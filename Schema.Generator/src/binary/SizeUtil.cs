@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 
 using Microsoft.CodeAnalysis;
 
@@ -149,6 +150,12 @@ public static class SizeUtil {
             BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME,
             out size)) {
       return true;
+    }
+
+    if (!typeSymbol.Locations.Any(l => l.IsInSource) ||
+        !typeSymbol.HasAttribute<BinarySchemaAttribute>()) {
+      size = -1;
+      return false;
     }
 
     try {

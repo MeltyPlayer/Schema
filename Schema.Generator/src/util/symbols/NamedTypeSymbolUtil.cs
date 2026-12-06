@@ -50,6 +50,10 @@ public static class NamedTypeSymbolUtil {
       }
     }
 
+    var members = new List<ISymbol>();
+    var indexBySymbol = new Dictionary<ISymbol, int>(
+        SymbolEqualityComparer.Default);
+
     foreach (var currentSymbol in baseClassesAndSelf) {
       foreach (var memberSymbol in currentSymbol.GetMembers()) {
         // Skips static/const fields
@@ -62,9 +66,28 @@ public static class NamedTypeSymbolUtil {
           continue;
         }
 
-        yield return memberSymbol;
+        var overriddenSymbol = memberSymbol switch {
+            IPropertySymbol { OverriddenProperty: { } overriddenProp }
+                => (ISymbol) overriddenProp,
+            IMethodSymbol { OverriddenMethod: { } overriddenMethod }
+                => overriddenMethod,
+            _ => null,
+        };
+
+        if (overriddenSymbol != null &&
+            indexBySymbol.TryGetValue(overriddenSymbol,
+                                      out var existingIndex)) {
+          members[existingIndex] = memberSymbol;
+          indexBySymbol[memberSymbol] = existingIndex;
+          continue;
+        }
+
+        indexBySymbol[memberSymbol] = members.Count;
+        members.Add(memberSymbol);
       }
     }
+
+    return members;
   }
 
   public static string GetQualifiersAndNameAndGenericParametersFor(

@@ -98,7 +98,7 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
             } catch (Exception ex) {
               context.ReportDiagnostic(
                   Rules.CreateExceptionDiagnostic(
-                      mappedBySymbol.Keys.First(),
+                      kvp.Key,
                       ex));
             }
           }

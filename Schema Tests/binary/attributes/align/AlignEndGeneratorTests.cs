@@ -157,7 +157,7 @@ internal class AlignEndGeneratorTests {
         ///<br/>
         ///   Offsets:<br/>
         ///     - Wrapper: 0x0<br/>
-        ///     - Align: 0x4<br/>
+        ///     - Align: (indeterminate)<br/>
         ///     - Field: (indeterminate)<br/>
         /// </remarks>
         public partial class AlignWrapper;

@@ -149,18 +149,18 @@ internal static class AccessChainUtil {
     // Asserts that we're not referencing something that comes before the
     // current member.
     if (upDownStack.Count == 0) {
-      var members = containerSymbol.TypedSymbol.GetMembers();
+      var members = containerSymbol.TypedSymbol.GetInstanceMembers();
       var membersAndIndices =
           members.Select((member, index) => (member, index)).ToArray();
       var indexOfThisMember = membersAndIndices
-                              .Single(memberAndIndex =>
-                                          memberAndIndex.member.Name ==
-                                          thisMemberName)
+                              .Last(memberAndIndex =>
+                                        memberAndIndex.member.Name ==
+                                        thisMemberName)
                               .index;
       var indexOfOtherMember = membersAndIndices
-                               .Single(memberAndIndex =>
-                                           memberAndIndex.member.Name ==
-                                           currentMemberName)
+                               .Last(memberAndIndex =>
+                                         memberAndIndex.member.Name ==
+                                         currentMemberName)
                                .index;
 
       if (indexOfThisMember < indexOfOtherMember) {

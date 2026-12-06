@@ -269,7 +269,9 @@ public class TypeInfoParser {
       out bool isMemberReadonly) {
     switch (memberSymbol) {
       case IPropertySymbol propertySymbol: {
-        isMemberReadonly = propertySymbol.SetMethod == null;
+        isMemberReadonly = propertySymbol.SetMethod is null or {
+            IsInitOnly: true
+        };
         memberTypeSymbol = propertySymbol.Type;
         return true;
       }

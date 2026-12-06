@@ -49,11 +49,12 @@ public static class AttributeUtil {
     }
 
     var attributeSyntax =
-        attributeData.ApplicationSyntaxReference.GetSyntax() as
+        attributeData.ApplicationSyntaxReference?.GetSyntax() as
             AttributeSyntax;
-    var argumentSyntaxList = attributeSyntax.ArgumentList?.Arguments;
-    var argumentText = argumentSyntaxList?.Select(arg => arg.ToString())
-                                         .ToArray();
+    var constructorArgSyntaxes =
+        attributeSyntax?.ArgumentList?.Arguments
+                        .Where(arg => arg.NameEquals == null)
+                        .ToArray();
 
     ISymbol parentType;
     if (attachedSymbol is IMethodSymbol or IFieldSymbol or IPropertySymbol) {
@@ -66,12 +67,12 @@ public static class AttributeUtil {
     var arguments =
         attributeData
             .ConstructorArguments
-            .Select((a, i) => a.Value is string
-                        ? NameofUtil
-                            .GetChainedAccessFromCallerArgumentExpression(
-                                parentType,
-                                argumentText[i])
-                        : a.Value)
+            .Select((a, i) => GetConstructorArgumentValue_(
+                        a,
+                        i,
+                        parameters[i].Name,
+                        constructorArgSyntaxes,
+                        parentType))
             .Concat(
                 Enumerable.Repeat(Type.Missing,
                                   Math.Max(0,
@@ -87,5 +88,36 @@ public static class AttributeUtil {
         null,
         arguments,
         CultureInfo.InvariantCulture));
+  }
+
+  private static object? GetConstructorArgumentValue_(
+      TypedConstant argument,
+      int index,
+      string parameterName,
+      AttributeArgumentSyntax[]? constructorArgSyntaxes,
+      ISymbol parentType) {
+    if (argument.Value is not string stringValue) {
+      return argument.Value;
+    }
+
+    var matchingArgSyntax =
+        constructorArgSyntaxes?.FirstOrDefault(
+            arg => arg.NameColon?.Name.Identifier.ValueText == parameterName) ??
+        (constructorArgSyntaxes != null &&
+         index < constructorArgSyntaxes.Length &&
+         constructorArgSyntaxes[index].NameColon == null
+            ? constructorArgSyntaxes[index]
+            : null);
+
+    var exprText = matchingArgSyntax?.Expression.ToString().Trim();
+    if (exprText != null &&
+        exprText.StartsWith("nameof(", StringComparison.Ordinal) &&
+        exprText.EndsWith(")")) {
+      return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
+          parentType,
+          exprText);
+    }
+
+    return stringValue;
   }
 }

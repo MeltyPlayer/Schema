@@ -108,8 +108,12 @@ public static partial class BetterSymbol {
 
 public static class BetterSymbolExtensions {
   extension(IBetterSymbol<ITypeSymbol> betterSymbol) {
-    public IBetterSymbol GetMember(string childName)
-      => betterSymbol.GetMember(betterSymbol.TypedSymbol.GetMembers(childName)
-                                            .Single());
+    public IBetterSymbol GetMember(string childName) {
+      var members = betterSymbol.TypedSymbol is INamedTypeSymbol namedTypeSymbol
+          ? namedTypeSymbol.GetInstanceMembers()
+                           .Where(m => m.Name == childName)
+          : betterSymbol.TypedSymbol.GetMembers(childName);
+      return betterSymbol.GetMember(members.Last());
+    }
   }
 }

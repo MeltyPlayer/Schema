@@ -350,11 +350,14 @@ internal class RSequenceUntilEndOfStreamAttributeTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = new A[br.Length - br.Position];
-            for (var i = 0; i < this.Field.Length; ++i) {
-              var e = new A();
-              e.Read(br);
-              this.Field[i] = e;
+            {
+              var temp = new List<A>();
+              while (!br.Eof) {
+                var e = new A();
+                e.Read(br);
+                temp.Add(e);
+              }
+              this.Field = temp.ToArray();
             }
           }
         }
@@ -490,11 +493,14 @@ internal class RSequenceUntilEndOfStreamAttributeTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = new A[br.Length - br.Position];
-            for (var i = 0; i < this.Field.Length; ++i) {
-              var e = new A();
-              e.Read(br);
-              this.Field[i] = e;
+            {
+              var temp = new List<A>();
+              while (!br.Eof) {
+                var e = new A();
+                e.Read(br);
+                temp.Add(e);
+              }
+              this.Field = temp.ToArray();
             }
           }
         }
@@ -567,6 +573,75 @@ internal class RSequenceUntilEndOfStreamAttributeTests {
                 e.Read(br);
                 this.Field.Add(e);
               }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Wrapper {
+          public void Write(IBinaryWriter bw) {
+            foreach (var e in this.Field) {
+              e.Write(bw);
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestFixedSizeBinarySchemaStructArrayUntilEndOfStream() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Wrapper : IBinaryConvertible {
+          [RSequenceUntilEndOfStream]
+          public FixedStruct[] Field { get; set; }
+        }
+
+        [BinarySchema]
+        public partial struct FixedStruct : IBinaryConvertible {
+          public ushort Field { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Field: 0x0<br/>
+        /// </remarks>
+        public partial class Wrapper;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Wrapper {
+          public void Read(IBinaryReader br) {
+            this.Field = new FixedStruct[(br.Length - br.Position) >> 1];
+            for (var i = 0; i < this.Field.Length; ++i) {
+              var e = new FixedStruct();
+              e.Read(br);
+              this.Field[i] = e;
             }
           }
         }

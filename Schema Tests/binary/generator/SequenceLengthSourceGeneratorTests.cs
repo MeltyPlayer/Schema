@@ -230,14 +230,12 @@ internal class SequenceLengthSourceGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x3C<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         /// </remarks>
-        public partial class ConstLengthWrapper {
-          public const int SCHEMA_SIZE = 0x3C;
-        }
+        public partial class ConstLengthWrapper;
 
         """,
         """

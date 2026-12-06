@@ -80,14 +80,12 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         /// </remarks>
-        public partial class Wrapper {
-          public const int SCHEMA_SIZE = 0x0;
-        }
+        public partial class Wrapper;
 
         """,
         """
@@ -151,14 +149,12 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         /// </remarks>
-        public partial class Wrapper {
-          public const int SCHEMA_SIZE = 0x0;
-        }
+        public partial class Wrapper;
 
         """,
         """
@@ -221,14 +217,12 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         /// </remarks>
-        public partial class Wrapper {
-          public const int SCHEMA_SIZE = 0x0;
-        }
+        public partial class Wrapper;
 
         """,
         """
@@ -293,14 +287,12 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         /// </remarks>
-        public partial class Wrapper {
-          public const int SCHEMA_SIZE = 0x0;
-        }
+        public partial class Wrapper;
 
         """,
         """

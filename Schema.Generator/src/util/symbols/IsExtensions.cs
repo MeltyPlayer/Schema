@@ -152,7 +152,7 @@ public static class IsExtensions {
     if (symbol.Implements(typeof(IConstLengthSequence<,>),
                           out var constLengthSequenceTypeV2)) {
       elementType = constLengthSequenceTypeV2.TypeArguments.ToArray()[1];
-      sequenceType = SequenceType.MUTABLE_SEQUENCE;
+      sequenceType = SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE;
       return true;
     }
 

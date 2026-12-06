@@ -82,17 +82,17 @@ public static class SequencesUtil {
     list.ResizeInPlace(length);
   }
 
-  public static void CloneAndResizeSequence<TSequence, T>(
+  public static TSequence CloneAndResizeSequence<TSequence, T>(
       IConstLengthSequence<TSequence, T> list,
       int length) where TSequence : IConstLengthSequence<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
-    list.CloneWithNewLength(length);
+    return list.CloneWithNewLength(length);
   }
 
-  public static void CloneAndResizeSequence<TSequence, T>(
+  public static TSequence CloneAndResizeSequence<TSequence, T>(
       IReadOnlySequence<TSequence, T> list,
       int length) where TSequence : IReadOnlySequence<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
-    list.CloneWithNewLength(length);
+    return list.CloneWithNewLength(length);
   }
 }

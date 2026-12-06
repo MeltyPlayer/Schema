@@ -53,7 +53,7 @@ internal class DiagnosticReporter : IDiagnosticReporter {
                                DiagnosticDescriptor diagnosticDescriptor)
     => this.ReportDiagnosticImpl_(
         Diagnostic.Create(diagnosticDescriptor,
-                          symbol.Locations.First(),
+                          symbol.Locations.FirstOrDefault() ?? Location.None,
                           symbol.Name));
 
   public void Report(Rule rule)
@@ -65,10 +65,11 @@ internal class DiagnosticReporter : IDiagnosticReporter {
   public void ReportException(Exception exception)
     => this.ReportDiagnosticImpl_(
         Diagnostic.Create(Rules.SymbolException,
-                          this.symbol_.Locations.First(),
+                          this.symbol_.Locations.FirstOrDefault() ??
+                          Location.None,
                           exception.Message,
-                          exception.StackTrace.Replace("\r\n", "")
-                                   .Replace("\n", "")));
+                          exception.StackTrace?.Replace("\r\n", "")
+                                   .Replace("\n", "") ?? ""));
 
   private void ReportDiagnosticImpl_(Diagnostic diagnostic) {
     this.diagnostics_.Add(diagnostic);

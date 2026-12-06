@@ -87,7 +87,7 @@ public static partial class Rules {
       DiagnosticDescriptor descriptor)
     => Diagnostic.Create(
         descriptor,
-        symbol.Locations.First(),
+        symbol.Locations.FirstOrDefault() ?? Location.None,
         symbol.Name);
 
   public static void ReportDiagnostic(
@@ -102,9 +102,9 @@ public static partial class Rules {
       Exception exception)
     => Diagnostic.Create(
         Rules.SymbolException,
-        symbol.Locations.First(),
+        symbol.Locations.FirstOrDefault() ?? Location.None,
         exception.Message,
-        exception.StackTrace.Replace("\r\n", "").Replace("\n", ""));
+        exception.StackTrace?.Replace("\r\n", "").Replace("\n", "") ?? "");
 
   public static Diagnostic CreateExceptionDiagnostic(
       Exception exception)
@@ -112,7 +112,7 @@ public static partial class Rules {
         Rules.Exception,
         null,
         exception.Message,
-        exception.StackTrace.Replace("\r\n", "").Replace("\n", ""));
+        exception.StackTrace?.Replace("\r\n", "").Replace("\n", "") ?? "");
 
 
   public static void ReportExceptionDiagnostic(
