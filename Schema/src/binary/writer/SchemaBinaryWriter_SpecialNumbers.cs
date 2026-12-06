@@ -48,7 +48,11 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteHalfs(ReadOnlySpan<float> values) {
     foreach (var value in values) {
+#if NET6_0_OR_GREATER
+      var half = (Half) value;
+#else
       var half = new Half(value);
+#endif
       this.impl_.WriteAndFlip(half);
     }
   }

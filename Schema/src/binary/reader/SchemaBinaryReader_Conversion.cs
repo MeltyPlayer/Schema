@@ -42,7 +42,11 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertHalf_(ushort value)
+#if NET6_0_OR_GREATER
+    => (float) BitConverter.UInt16BitsToHalf(value);
+#else
     => Half.ToHalf(value);
+#endif
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertSn8_(ReadOnlySpan<byte> buffer, int i)

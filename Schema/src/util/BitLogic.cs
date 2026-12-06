@@ -57,8 +57,8 @@ namespace schema.util {
     public static uint ConvertSingleToFixedPoint(float x,
                                                  byte signBits,
                                                  byte integerBits,
-                                                 byte fractionBits) 
-      => (uint) (x * Math.Pow(2, fractionBits)) &
+                                                 byte fractionBits)
+      => (uint) (long) (x * Math.Pow(2, fractionBits)) &
          BitLogic.CreateMask(signBits + integerBits + fractionBits);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,6 +66,7 @@ namespace schema.util {
                                                  byte signBits,
                                                  byte integerBits,
                                                  byte fractionBits)
-      => (uint) (x * Math.Pow(2, fractionBits)) & BitLogic.CreateMask(signBits + integerBits + fractionBits);
+      => (uint) (long) (x * Math.Pow(2, fractionBits)) &
+         BitLogic.CreateMask(signBits + integerBits + fractionBits);
   }
 }
