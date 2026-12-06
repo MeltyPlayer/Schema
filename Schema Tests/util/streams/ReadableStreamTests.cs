@@ -62,4 +62,24 @@ public class ReadableStreamTests {
 
     CollectionAssert.AreEqual(new[] { 1, 2, 3, 0, 0 }, span.ToArray());
   }
+
+  private sealed class ChunkedMemoryStream(byte[] data, int maxChunkSize)
+      : MemoryStream(data) {
+    public override int Read(byte[] buffer, int offset, int count)
+      => base.Read(buffer, offset, Math.Min(count, maxChunkSize));
+
+    public override int Read(Span<byte> buffer)
+      => base.Read(buffer.Slice(0, Math.Min(buffer.Length, maxChunkSize)));
+  }
+
+  [Test]
+  public void TestReadIntoBufferHandlesChunkedStream() {
+    var expected = new byte[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 };
+    using var chunked = new ChunkedMemoryStream(expected, 2);
+    var rs = new ReadableStream(chunked);
+
+    Span<byte> buffer = stackalloc byte[expected.Length];
+    rs.ReadIntoBuffer(buffer);
+    CollectionAssert.AreEqual(expected, buffer.ToArray());
+  }
 }

@@ -74,7 +74,8 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSn8(float value) {
-    var sn8 = (byte) (value * (255f / 2));
+    var clamped = Math.Min(Math.Max(value, -1f), 1f);
+    var sn8 = (byte) (sbyte) (clamped * 127f);
     this.WriteByte(sn8);
   }
 
@@ -102,7 +103,8 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSn16(float value) {
-    var sn16 = (short) (value * (65535f / 2));
+    var clamped = Math.Min(Math.Max(value, -1f), 1f);
+    var sn16 = (short) (clamped * 32767f);
     this.WriteInt16(sn16);
   }
 

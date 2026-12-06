@@ -92,6 +92,10 @@ public class NoopSpanElementReverser : ISpanElementReverser {
 }
 
 public class EndianBinaryBufferedStream : IEndiannessStack {
+  private static readonly SpanElementReverser SPAN_ELEMENT_REVERSER_ = new();
+  private static readonly NoopSpanElementReverser NOOP_SPAN_ELEMENT_REVERSER_ =
+      new();
+
   private readonly EndiannessStackImpl endiannessImpl_;
 
   private bool isCurrentlyOppositeEndianness_;
@@ -215,7 +219,7 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
 
     this.isCurrentlyOppositeEndianness_ = newOppositeEndiannessOfSystem;
     this.reverserImpl_ = newOppositeEndiannessOfSystem
-        ? new SpanElementReverser()
-        : new NoopSpanElementReverser();
+        ? SPAN_ELEMENT_REVERSER_
+        : NOOP_SPAN_ELEMENT_REVERSER_;
   }
 }

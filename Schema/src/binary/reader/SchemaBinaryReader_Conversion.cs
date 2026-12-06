@@ -50,14 +50,15 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertSn8_(ReadOnlySpan<byte> buffer, int i)
-    => SchemaBinaryReader.ConvertSByte_(buffer, i) / (255f / 2);
+    => Math.Max(SchemaBinaryReader.ConvertSByte_(buffer, i) / 127f, -1f);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertUn8_(ReadOnlySpan<byte> buffer, int i)
     => SchemaBinaryReader.ConvertByte_(buffer, i) / 255f;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static float ConvertSn16_(short value) => value / (65535f / 2);
+  private static float ConvertSn16_(short value)
+    => Math.Max(value / 32767f, -1f);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertUn16_(ushort value) => value / 65535f;

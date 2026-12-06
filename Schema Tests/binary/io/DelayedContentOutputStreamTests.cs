@@ -250,6 +250,39 @@ public class DelayedContentOutputStreamTests {
     AssertSequence_([4, 0, 1, 2], actualBytes);
   }
 
+  [Test]
+  public async Task TestAlignWithNonZeroInitialStreamPosition() {
+    var impl = new DelayedContentOutputStream(null);
+    var totalLengthTask = impl.GetAbsoluteLength();
+    impl.WriteDelayed(
+        totalLengthTask.ContinueWith(length => new[] { (byte) length.Result }),
+        Task.FromResult(1L));
+
+    impl.WriteByte(0x11);
+    impl.Align(4);
+
+    var alignedPosTask = impl.GetAbsolutePosition();
+    impl.WriteDelayed(
+        alignedPosTask.ContinueWith(pos => new[] { (byte) pos.Result }),
+        Task.FromResult(1L));
+    impl.WriteByte(0x22);
+    impl.WriteByte(0x33);
+
+    using var memoryStream = new MemoryStream();
+    memoryStream.Write([0xAA, 0xBB, 0xCC]);
+    await impl.CompleteAndCopyToDelayed(new WritableStream(memoryStream));
+
+    var bytes = memoryStream.ToArray();
+    // 3 prefix bytes + 1 totalLength (7) + 1 byte (0x11) + 2 align bytes (to rel offset 4)
+    // + 1 alignedPos (4) + 2 bytes (0x22, 0x33) = 10 bytes
+    AssertSequence_(new byte[] {
+        0xAA, 0xBB, 0xCC,
+        7,
+        0x11, 0, 0,
+        4, 0x22, 0x33,
+    }, bytes);
+  }
+
 
   private async Task<byte[]> ToBytes_(
       DelayedContentOutputStream subDelayedContentOutputStream) {

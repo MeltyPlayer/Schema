@@ -269,11 +269,12 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
     this.lengthTaskCompletionSource_.SetResult(position);
 
     // Writes data.
+    var basePosition = stream.Position;
     var dataChunks = await Task.WhenAll(this.dataChunks_);
     foreach (var dataChunk in dataChunks) {
       switch (dataChunk) {
         case AlignDataChunk alignDataChunk: {
-          var pos = stream.Position;
+          var pos = stream.Position - basePosition;
           var amt = alignDataChunk.Amount;
           var align = this.GetAlign_(pos, amt);
           for (var i = 0; i < align; ++i) {

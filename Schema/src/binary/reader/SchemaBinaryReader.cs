@@ -50,25 +50,15 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     this.positionManagerImpl_ = new StreamPositionManager(baseStream);
   }
 
-  ~SchemaBinaryReader() => this.Dispose(false);
-
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Close() => Dispose();
 
   public void Dispose() {
-    this.Dispose(true);
-    GC.SuppressFinalize((object) this);
-  }
-
-  private void Dispose(bool disposing) {
     if (this.disposed_) {
       return;
     }
 
-    if (disposing && this.BaseStream_ != null) {
-      this.BaseStream_.Dispose();
-    }
-
+    this.BaseStream_?.Dispose();
     this.disposed_ = true;
   }
 

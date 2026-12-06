@@ -2,11 +2,13 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
 using schema.binary;
 using schema.binary.attributes;
+using schema.binary.testing;
 using schema.util.enumerables;
 using schema.util.sequences;
 
@@ -157,5 +159,90 @@ public partial class ISequenceTests {
 
       return false;
     }
+  }
+
+  [BinarySchema]
+  public partial class ConstLengthSeqImpl
+      : IConstLengthSequence<ConstLengthSeqImpl, byte> {
+    [RSequenceLengthSource(nameof(Count))]
+    private byte[] data_ = [];
+
+    [Skip]
+    public int Count => this.data_.Length;
+
+    [Skip]
+    public byte this[int index] {
+      get => this.data_[index];
+      set => this.data_[index] = value;
+    }
+
+    public byte GetDefault() => 0;
+
+    public ConstLengthSeqImpl CloneWithNewLength(int newLength)
+      => new() { data_ = this.data_.Resized(newLength).ToArray() };
+
+    IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+    public IEnumerator<byte> GetEnumerator()
+      => ((IEnumerable<byte>) this.data_).GetEnumerator();
+  }
+
+  [BinarySchema]
+  public partial class ReadOnlySeqImpl
+      : IReadOnlySequence<ReadOnlySeqImpl, byte> {
+    [RSequenceLengthSource(nameof(Count))]
+    private byte[] data_ = [];
+
+    [Skip]
+    public int Count => this.data_.Length;
+
+    [Skip]
+    public byte this[int index] => this.data_[index];
+
+    public byte GetDefault() => 0;
+
+    public ReadOnlySeqImpl CloneWithNewLength(int newLength)
+      => new() { data_ = this.data_.Resized(newLength).ToArray() };
+
+    IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+    public IEnumerator<byte> GetEnumerator()
+      => ((IEnumerable<byte>) this.data_).GetEnumerator();
+  }
+
+  [BinarySchema]
+  public partial class ConstLengthSeqWrapper : IBinaryConvertible {
+    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    public ConstLengthSeqImpl Sequence { get; set; } = new();
+
+    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    public ReadOnlySeqImpl ReadOnlySequence { get; set; } = new();
+  }
+
+  [Test]
+  public async Task TestConstLengthSequenceCloneAndResizeRoundTrip() {
+    var seq = new ConstLengthSeqImpl().CloneWithNewLength(3);
+    seq[0] = 11;
+    seq[1] = 22;
+    seq[2] = 33;
+
+    var readOnlySeq = new ReadOnlySeqImpl().CloneWithNewLength(2);
+    var wrapper = new ConstLengthSeqWrapper {
+        Sequence = seq,
+        ReadOnlySequence = readOnlySeq,
+    };
+    var bw = new SchemaBinaryWriter();
+    wrapper.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(new byte[] { 3, 11, 22, 33, 2, 0, 0 }, bytes);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var read = br.ReadNew<ConstLengthSeqWrapper>();
+    Assert.AreEqual(3, read.Sequence.Count);
+    CollectionAssert.AreEqual(new byte[] { 11, 22, 33 }, read.Sequence);
+    Assert.AreEqual(2, read.ReadOnlySequence.Count);
+    CollectionAssert.AreEqual(new byte[] { 0, 0 }, read.ReadOnlySequence);
+
+    var roResized = SequencesUtil.CloneAndResizeSequence(
+        (IReadOnlySequence<ReadOnlySeqImpl, byte>) readOnlySeq, 4);
+    Assert.AreEqual(4, roResized.Count);
   }
 }

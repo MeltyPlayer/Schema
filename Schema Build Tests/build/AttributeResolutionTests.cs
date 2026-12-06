@@ -20,7 +20,7 @@ namespace other.ns {
 }
 
 namespace build {
-  internal partial class Slice4RegressionTests {
+  internal partial class AttributeResolutionTests {
     [schema.binary.BinarySchema]
     public partial class QualifiedSchemaClass : IBinaryConvertible {
       public ushort Value { get; set; }
@@ -74,3 +74,4 @@ namespace build {
     }
   }
 }
+
