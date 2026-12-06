@@ -6,10 +6,12 @@
     <RootNamespace>schema</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Schema/Schema.csproj" />
+    <ProjectReference Include="../Schema.Abstractions/Schema.Abstractions.csproj" />
     <ProjectReference Include="../Schema.Generator/Schema.Generator.csproj"
                       PrivateAssets="all"
                       OutputItemType="Analyzer"

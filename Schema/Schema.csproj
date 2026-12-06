@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_CopyAbstractionsToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -30,10 +31,36 @@
     <PackageReference Include="IsExternalInit" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="PolySharp" Version="1.16.0" PrivateAssets="all" />
     <PackageReference Include="System.Collections.Immutable" Version="5.0.0" />
+    <PackageReference Include="System.Memory" Version="4.6.0" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
     <PackageReference Include="Tedd.BitUtils" Version="1.0.7" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Schema.Abstractions\Schema.Abstractions.csproj" />
+    <ProjectReference Include="..\Schema.Abstractions\Schema.Abstractions.csproj"
+                      PrivateAssets="all" />
+    <ProjectReference Include="..\Schema.Generator\Schema.Generator.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
   </ItemGroup>
+
+  <Target Name="_CopyAbstractionsToPackage" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))"
+                            Condition="'%(Filename)' == 'Schema.Abstractions'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_PackGeneratorAnalyzer" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="..\Schema.Generator\Schema.Generator.csproj"
+             Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_GeneratorAnalyzerOutputs" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_GeneratorAnalyzerOutputs)"
+            Pack="true"
+            PackagePath="analyzers/dotnet/cs"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>
