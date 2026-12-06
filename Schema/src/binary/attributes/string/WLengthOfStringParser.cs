@@ -11,7 +11,8 @@ internal class WLengthOfStringParser : IAttributeParser {
                                   ITypeInfo memberTypeInfo,
                                   IMemberType memberType) {
     var lengthOfStringAttributes =
-        memberBetterSymbol.GetAttributes<WLengthOfStringAttribute>()
+        memberBetterSymbol.GetBoundAttributes<WLengthOfStringAttribute,
+                              BoundLengthOfString>()
                           .ToArray();
     if (lengthOfStringAttributes.Length == 0) {
       return;

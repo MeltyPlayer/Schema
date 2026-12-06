@@ -9,7 +9,8 @@ internal class WSizeOfMemberInBytesParser : IAttributeParser {
                                   ITypeInfo memberTypeInfo,
                                   IMemberType memberType) {
     var sizeOfAttribute =
-        memberBetterSymbol.GetAttribute<WSizeOfMemberInBytesAttribute>();
+        memberBetterSymbol.GetBoundAttribute<WSizeOfMemberInBytesAttribute,
+            BoundSizeOfMemberInBytes>();
     if (sizeOfAttribute == null) {
       return;
     }

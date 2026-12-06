@@ -1,10 +1,8 @@
 ﻿using System;
-using System.Reflection;
 
 using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
-using schema.binary.parser;
 using schema.binary.steps;
 using schema.binary.text;
 using schema.util.symbols;

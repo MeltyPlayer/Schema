@@ -54,9 +54,7 @@ internal static class AccessChainUtil {
     if (assertOrder) {
       foreach (var node in typeChain.RootToTarget) {
         if (!node.IsOrderValid &&
-            node.MemberSymbol.Symbol
-                .GetAttribute<SkipAttribute>(diagnosticReporter) ==
-            null) {
+            !node.MemberSymbol.Symbol.HasAttribute<SkipAttribute>()) {
           diagnosticReporter.ReportDiagnostic(
               node.MemberSymbol.Symbol,
               Rules.DependentMustComeAfterSource);
@@ -73,10 +71,8 @@ internal static class AccessChainUtil {
     for (var i = 0; i < accessChain.RootToTarget.Count; ++i) {
       var typeChainNode = accessChain.RootToTarget[i];
 
-      var binarySchemaAttribute =
-          typeChainNode.ContainerSymbol.Symbol.GetAttribute<BinarySchemaAttribute>(
-              diagnosticReporter);
-      if (binarySchemaAttribute == null) {
+      if (!typeChainNode.ContainerSymbol.Symbol
+                        .HasAttribute<BinarySchemaAttribute>()) {
         diagnosticReporter.ReportDiagnostic(
             typeChainNode.MemberSymbol.Symbol,
             Rules.AllMembersInChainMustUseSchema);

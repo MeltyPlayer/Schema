@@ -1,7 +1,5 @@
 ﻿using System;
 
-using schema.util.diagnostics;
-
 
 namespace schema.binary.attributes;
 
@@ -10,26 +8,13 @@ namespace schema.binary.attributes;
 ///   the start of the containing stream. Null values
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class WPointerToOrNullAttribute
-    : BMemberAttribute,
-      IPointerToAttribute {
-  private readonly string otherMemberName_;
-
+public class WPointerToOrNullAttribute : Attribute {
   public WPointerToOrNullAttribute(string otherMemberName,
                                    long nullValue = 0) {
-    this.otherMemberName_ = otherMemberName;
+    this.OtherMemberName = otherMemberName;
     this.NullValue = nullValue;
   }
 
-  protected override void InitFields(IDiagnosticReporter diagnosticReporter,
-                                     IMemberReference memberThisIsAttachedTo) {
-    this.AccessChainToOtherMember =
-        this.GetAccessChainRelativeToContainer(
-            this.otherMemberName_,
-            false);
-  }
-
-  public IChain<IAccessChainNode> AccessChainToOtherMember { get; private set; }
-
-  public long? NullValue { get; }
+  public string OtherMemberName { get; }
+  public long NullValue { get; }
 }

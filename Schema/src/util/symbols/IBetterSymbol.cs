@@ -22,6 +22,18 @@ public interface IBetterSymbol : IDiagnosticReporter {
 
   IEnumerable<TAttribute> GetAttributes<TAttribute>()
       where TAttribute : Attribute;
+
+  /// <summary>
+  ///   Gets the generator-side bound form of an attribute, i.e. with any
+  ///   member names passed into it resolved.
+  /// </summary>
+  TBinding? GetBoundAttribute<TAttribute, TBinding>()
+      where TAttribute : Attribute
+      where TBinding : class;
+
+  IEnumerable<TBinding> GetBoundAttributes<TAttribute, TBinding>()
+      where TAttribute : Attribute
+      where TBinding : class;
 }
 
 public interface IBetterSymbol<out TSymbol> : IBetterSymbol

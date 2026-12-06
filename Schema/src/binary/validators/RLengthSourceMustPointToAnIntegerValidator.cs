@@ -21,16 +21,18 @@ public sealed class RLengthSourceMustPointToAnIntegerValidator
   public void Validate(ISchemaValueMember valueMember) {
     var memberSymbol = valueMember.MemberSymbol;
 
-    if (memberSymbol.TryGetAttribute<RSequenceLengthSourceAttribute>(
-            out var rSequenceLengthSourceAttribute) &&
-        !rSequenceLengthSourceAttribute.OtherMember.IsInteger) {
+    if (memberSymbol.GetBoundAttribute<RSequenceLengthSourceAttribute,
+                ISequenceLengthSourceAttribute>() is {
+            OtherMember.IsInteger: false
+        }) {
       memberSymbol.Report(
           RSEQUENCE_LENGTH_SOURCE_MUST_POINT_TO_AN_INTEGER_RULE);
     }
 
-    if (memberSymbol.TryGetAttribute<RStringLengthSourceAttribute>(
-            out var rStringLengthSourceAttribute) &&
-        !rStringLengthSourceAttribute.OtherMember.IsInteger) {
+    if (memberSymbol.GetBoundAttribute<RStringLengthSourceAttribute,
+                IStringLengthSourceAttribute>() is {
+            OtherMember.IsInteger: false
+        }) {
       memberSymbol.Report(
           RSTRING_LENGTH_SOURCE_MUST_POINT_TO_AN_INTEGER_RULE);
     }

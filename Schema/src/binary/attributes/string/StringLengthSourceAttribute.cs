@@ -4,9 +4,7 @@
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class StringLengthSourceAttribute
-    : Attribute,
-      IStringLengthSourceAttribute {
+public class StringLengthSourceAttribute : Attribute {
   /// <summary>
   ///   Parses a length with the given format immediately before the string.
   /// </summary>
@@ -23,6 +21,5 @@ public class StringLengthSourceAttribute
   public StringLengthSourceType Method { get; }
 
   public SchemaIntegerType ImmediateLengthType { get; }
-  public IMemberReference? OtherMember { get; }
   public int ConstLength { get; }
 }

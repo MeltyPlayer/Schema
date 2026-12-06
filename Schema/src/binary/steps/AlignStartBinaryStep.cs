@@ -3,5 +3,5 @@
 namespace schema.binary.steps;
 
 public sealed class AlignStartBinaryStep : IBinaryStep {
-  public required AlignStartAttribute Attribute { get; init; }
+  public required BoundAlignStart Attribute { get; init; }
 }

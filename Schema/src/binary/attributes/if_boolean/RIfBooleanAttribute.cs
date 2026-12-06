@@ -1,28 +1,13 @@
-﻿using schema.util.diagnostics;
+﻿using System;
+
 
 namespace schema.binary.attributes;
 
-public class RIfBooleanAttribute : BMemberAttribute, IIfBooleanAttribute {
-  private readonly string? otherMemberName_;
-
+public class RIfBooleanAttribute : Attribute {
   public RIfBooleanAttribute(string otherMemberName) {
-    this.SourceType = IfBooleanSourceType.OTHER_MEMBER;
-    this.otherMemberName_ = otherMemberName;
+    this.OtherMemberName = otherMemberName;
   }
 
-  protected override void InitFields(
-      IDiagnosticReporter diagnosticReporter,
-      IMemberReference memberThisIsAttachedTo) {
-    if (this.otherMemberName_ != null) {
-      this.OtherMember =
-          this.GetReadTimeOnlySourceRelativeToContainer(this.otherMemberName_);
-
-      // TODO: Validate types
-    }
-  }
-
-  public IfBooleanSourceType SourceType { get; }
-
-  public SchemaIntegerType ImmediateBooleanType { get; }
-  public IMemberReference? OtherMember { get; private set; }
+  public IfBooleanSourceType SourceType => IfBooleanSourceType.OTHER_MEMBER;
+  public string OtherMemberName { get; }
 }

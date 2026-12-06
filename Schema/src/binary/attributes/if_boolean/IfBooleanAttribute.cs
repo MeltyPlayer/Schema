@@ -4,14 +4,11 @@
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class IfBooleanAttribute : Attribute, IIfBooleanAttribute {
+public class IfBooleanAttribute : Attribute {
   public IfBooleanAttribute(SchemaIntegerType lengthType) {
-    this.SourceType = IfBooleanSourceType.IMMEDIATE_VALUE;
     this.ImmediateBooleanType = lengthType;
   }
 
-  public IfBooleanSourceType SourceType { get; }
-
+  public IfBooleanSourceType SourceType => IfBooleanSourceType.IMMEDIATE_VALUE;
   public SchemaIntegerType ImmediateBooleanType { get; }
-  public IMemberReference? OtherMember { get; }
 }

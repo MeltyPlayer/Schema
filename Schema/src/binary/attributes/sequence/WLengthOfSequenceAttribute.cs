@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 
-using schema.util.diagnostics;
 
 
 namespace schema.binary.attributes;
@@ -29,21 +28,10 @@ namespace schema.binary.attributes;
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property,
                 AllowMultiple = true)]
-public class WLengthOfSequenceAttribute : BMemberAttribute {
-  private string otherMemberName_;
-
+public class WLengthOfSequenceAttribute : Attribute {
   public WLengthOfSequenceAttribute(string otherMemberName) {
-    this.otherMemberName_ = otherMemberName;
+    this.OtherMemberName = otherMemberName;
   }
 
-  protected override void InitFields(
-      IDiagnosticReporter diagnosticReporter,
-      IMemberReference memberThisIsAttachedTo) {
-    this.OtherMember =
-        this.GetMemberRelativeToContainer(this.otherMemberName_);
-
-    // TODO: Validate types
-  }
-
-  public IMemberReference? OtherMember { get; private set; }
+  public string OtherMemberName { get; }
 }

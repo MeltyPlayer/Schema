@@ -39,7 +39,7 @@ public interface ISchemaMethodMember : ISchemaMember { }
 public interface ISchemaValueMember : ISchemaMember {
   IMemberType MemberType { get; }
   bool IsSkipped { get; }
-  AlignStartAttribute? AlignStart { get; }
+  BoundAlignStart? AlignStart { get; }
   IIfBooleanAttribute? IfBoolean { get; }
   IOffset? Offset { get; }
   bool IsPosition { get; }
@@ -390,7 +390,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     // Get attributes
-    var alignStart = memberBetterSymbol.GetAttribute<AlignStartAttribute>();
+    var alignStart =
+        memberBetterSymbol
+            .GetBoundAttribute<AlignStartAttribute, BoundAlignStart>();
 
     {
       var sizeOfStreamAttribute =
@@ -419,9 +421,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     var ifBooleanAttribute =
-        (IIfBooleanAttribute?)
-        memberBetterSymbol.GetAttribute<IfBooleanAttribute>() ??
-        memberBetterSymbol.GetAttribute<RIfBooleanAttribute>();
+        memberBetterSymbol
+            .GetBoundAttribute<IfBooleanAttribute, IIfBooleanAttribute>() ??
+        memberBetterSymbol
+            .GetBoundAttribute<RIfBooleanAttribute, IIfBooleanAttribute>();
 
     IOffset? offset = null;
     {
@@ -543,9 +546,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     {
       // TODO: Implement this, support strings in arrays?
       var stringLengthSourceAttribute =
-          (IStringLengthSourceAttribute?)
-          memberBetterSymbol.GetAttribute<StringLengthSourceAttribute>() ??
-          memberBetterSymbol.GetAttribute<RStringLengthSourceAttribute>();
+          memberBetterSymbol
+              .GetBoundAttribute<StringLengthSourceAttribute,
+                  IStringLengthSourceAttribute>() ??
+          memberBetterSymbol
+              .GetBoundAttribute<RStringLengthSourceAttribute,
+                  IStringLengthSourceAttribute>();
       var isNullTerminatedString = memberBetterSymbol
           .HasAttribute<NullTerminatedStringAttribute>();
       var hasStringLengthAttribute =
@@ -643,7 +649,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     public required IBetterSymbol MemberSymbol { get; init; }
     public IMemberType MemberType { get; set; }
     public bool IsSkipped { get; set; }
-    public AlignStartAttribute? AlignStart { get; set; }
+    public BoundAlignStart? AlignStart { get; set; }
     public IIfBooleanAttribute? IfBoolean { get; set; }
     public IOffset Offset { get; set; }
     public bool IsPosition { get; set; }

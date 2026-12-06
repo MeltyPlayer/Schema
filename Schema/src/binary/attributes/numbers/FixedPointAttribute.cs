@@ -1,7 +1,5 @@
 ﻿using System;
 
-using schema.util.diagnostics;
-
 
 namespace schema.binary.attributes;
 
@@ -9,14 +7,10 @@ namespace schema.binary.attributes;
 public class FixedPointAttribute(
     int signBits,
     int integerBits,
-    int fractionBits) : BMemberAttribute {
+    int fractionBits) : Attribute {
   public int SignBits { get; set; } = signBits;
   public int IntegerBits { get; set; } = integerBits;
   public int FractionBits { get; set; } = fractionBits;
-
-  protected override void InitFields(IDiagnosticReporter diagnosticReporter,
-                                     IMemberReference memberThisIsAttachedTo) {
-  }
 
   public SchemaIntegerType IntegerType
     => (this.SignBits + this.IntegerBits + this.FractionBits) switch {

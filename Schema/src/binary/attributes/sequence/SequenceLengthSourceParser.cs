@@ -11,11 +11,12 @@ internal class SequenceLengthSourceParser : IAttributeParser {
                                   ITypeInfo memberTypeInfo,
                                   IMemberType memberType) {
     var lengthSourceAttribute =
-        (ISequenceLengthSourceAttribute?)
         memberBetterSymbol
-            .GetAttribute<SequenceLengthSourceAttribute>() ??
+            .GetBoundAttribute<SequenceLengthSourceAttribute,
+                ISequenceLengthSourceAttribute>() ??
         memberBetterSymbol
-            .GetAttribute<RSequenceLengthSourceAttribute>();
+            .GetBoundAttribute<RSequenceLengthSourceAttribute,
+                ISequenceLengthSourceAttribute>();
     var untilEndOfStreamAttribute =
         memberBetterSymbol.GetAttribute<RSequenceUntilEndOfStreamAttribute>();
 
@@ -36,7 +37,7 @@ internal class SequenceLengthSourceParser : IAttributeParser {
             case SequenceLengthSourceType.OTHER_MEMBER: {
               sequenceMemberType.LengthMember =
                   MemberReferenceUtil.WrapMemberReference(
-                      lengthSourceAttribute.OtherMember);
+                      lengthSourceAttribute.OtherMember!);
               break;
             }
             case SequenceLengthSourceType.CONST_LENGTH: {

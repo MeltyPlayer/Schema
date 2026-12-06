@@ -9,9 +9,10 @@ internal class WPointerToParser : IAttributeParser {
                                   ITypeInfo memberTypeInfo,
                                   IMemberType memberType) {
     var pointerToAttribute =
-        (IPointerToAttribute?) memberBetterSymbol
-            .GetAttribute<WPointerToAttribute>() ??
-        memberBetterSymbol.GetAttribute<WPointerToOrNullAttribute>();
+        memberBetterSymbol
+            .GetBoundAttribute<WPointerToAttribute, IPointerToAttribute>() ??
+        memberBetterSymbol
+            .GetBoundAttribute<WPointerToOrNullAttribute, IPointerToAttribute>();
     if (pointerToAttribute == null) {
       return;
     }

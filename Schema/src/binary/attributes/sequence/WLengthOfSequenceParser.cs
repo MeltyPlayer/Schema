@@ -11,7 +11,8 @@ internal class WLengthOfSequenceParser : IAttributeParser {
                                   ITypeInfo memberTypeInfo,
                                   IMemberType memberType) {
     var lengthOfSequenceAttributes =
-        memberBetterSymbol.GetAttributes<WLengthOfSequenceAttribute>()
+        memberBetterSymbol.GetBoundAttributes<WLengthOfSequenceAttribute,
+                              BoundLengthOfSequence>()
                           .ToArray();
     if (lengthOfSequenceAttributes.Length == 0) {
       return;

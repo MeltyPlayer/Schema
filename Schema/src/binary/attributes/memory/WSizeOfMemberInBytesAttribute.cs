@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 
-using schema.util.diagnostics;
 
 
 namespace schema.binary.attributes;
@@ -19,23 +18,10 @@ namespace schema.binary.attributes;
 ///   </para>
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class WSizeOfMemberInBytesAttribute : BMemberAttribute {
-  private string otherMemberName_;
-
+public class WSizeOfMemberInBytesAttribute : Attribute {
   public WSizeOfMemberInBytesAttribute(string otherMemberName) {
-    this.otherMemberName_ = otherMemberName;
+    this.OtherMemberName = otherMemberName;
   }
 
-  protected override void InitFields(
-      IDiagnosticReporter diagnosticReporter,
-      IMemberReference memberThisIsAttachedTo) {
-    this.AccessChainToOtherMember =
-        this.GetAccessChainRelativeToContainer(
-            this.otherMemberName_,
-            false);
-
-    // TODO: Validate types
-  }
-
-  public IChain<IAccessChainNode> AccessChainToOtherMember { get; private set; }
+  public string OtherMemberName { get; }
 }

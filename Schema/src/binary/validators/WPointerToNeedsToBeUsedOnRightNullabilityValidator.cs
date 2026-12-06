@@ -25,13 +25,14 @@ public sealed class WPointerToNeedsToBeUsedOnRightNullabilityValidator
       return;
     }
 
-    if (memberSymbol.TryGetAttribute(out WPointerToAttribute wPointerTo) &&
+    if (memberSymbol.GetBoundAttribute<WPointerToAttribute,
+            IPointerToAttribute>() is { } wPointerTo &&
         wPointerTo.AccessChainToOtherMember.Target.MemberTypeInfo.IsNullable) {
       memberSymbol.Report(WPOINTER_TO_CAN_ONLY_BE_USED_ON_NON_NULLABLE_RULE);
     }
 
-    if (memberSymbol.TryGetAttribute(
-            out WPointerToOrNullAttribute wPointerToOrNull) &&
+    if (memberSymbol.GetBoundAttribute<WPointerToOrNullAttribute,
+            IPointerToAttribute>() is { } wPointerToOrNull &&
         !wPointerToOrNull
             .AccessChainToOtherMember.Target.MemberTypeInfo
             .IsNullable) {
