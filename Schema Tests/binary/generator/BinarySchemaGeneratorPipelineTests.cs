@@ -72,13 +72,13 @@ internal class BinarySchemaGeneratorPipelineTests {
                           .ToArray();
     CollectionAssert.AreEquivalent(
         new[] {
-            "foo.bar.QualifiedTarget_offsets.g.cs",
-            "foo.bar.QualifiedTarget_reader.g.cs",
-            "foo.bar.QualifiedTarget_writer.g.cs",
-            "foo.bar.QualifiedTarget_interface.g.cs",
-            "foo.bar.GlobalQualifiedTarget_offsets.g.cs",
-            "foo.bar.GlobalQualifiedTarget_reader.g.cs",
-            "foo.bar.GlobalQualifiedTarget_writer.g.cs",
+            "foo.bar.QualifiedTarget_0_offsets.g.cs",
+            "foo.bar.QualifiedTarget_0_reader.g.cs",
+            "foo.bar.QualifiedTarget_0_writer.g.cs",
+            "foo.bar.QualifiedTarget_0_interface.g.cs",
+            "foo.bar.GlobalQualifiedTarget_0_offsets.g.cs",
+            "foo.bar.GlobalQualifiedTarget_0_reader.g.cs",
+            "foo.bar.GlobalQualifiedTarget_0_writer.g.cs",
         },
         hintNames);
   }
@@ -116,10 +116,10 @@ internal class BinarySchemaGeneratorPipelineTests {
     Assert.AreEqual(4, generatedByHint.Count);
     StringAssert.Contains(
         "this.First = br.ReadByte();",
-        generatedByHint["foo.bar.SplitType_reader.g.cs"]);
+        generatedByHint["foo.bar.SplitType_0_reader.g.cs"]);
     StringAssert.Contains(
         "this.Second = br.ReadUInt16();",
-        generatedByHint["foo.bar.SplitType_reader.g.cs"]);
+        generatedByHint["foo.bar.SplitType_0_reader.g.cs"]);
   }
 
   [Test]
