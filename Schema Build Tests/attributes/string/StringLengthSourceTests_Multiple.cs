@@ -56,4 +56,37 @@ public partial class StringLengthSourceTests {
 
     Assert.AreEqual(expectedSw, actualSw);
   }
+
+  [BinarySchema]
+  public partial class MultipleNullableStringWrapper : IBinaryConvertible {
+    [WLengthOfString(nameof(String1))]
+    [WLengthOfString(nameof(String2))]
+    private uint length_;
+
+    [RStringLengthSource(nameof(length_))]
+    public string? String1 { get; set; }
+
+    [RStringLengthSource(nameof(length_))]
+    public string String2 { get; set; }
+  }
+
+  [Test]
+  public void TestWriteAndReadMultipleNullable() {
+    var expectedSw = new MultipleNullableStringWrapper {
+        String1 = "abcd",
+        String2 = "efgh",
+    };
+
+    var ms = new MemoryStream();
+    var ew = new SchemaBinaryWriter(Endianness.BigEndian);
+    expectedSw.Write(ew);
+    ew.CompleteAndCopyTo(ms);
+
+    ms.Position = 0;
+    var er = new SchemaBinaryReader(ms, Endianness.BigEndian);
+    var actualSw = er.ReadNew<MultipleNullableStringWrapper>();
+
+    Assert.AreEqual(expectedSw.String1, actualSw.String1);
+    Assert.AreEqual(expectedSw.String2, actualSw.String2);
+  }
 }

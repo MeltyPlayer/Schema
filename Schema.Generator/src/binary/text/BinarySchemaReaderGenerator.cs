@@ -554,7 +554,7 @@ public class BinarySchemaReaderGenerator {
                   $"for (var i = 0; i < {memberAccessor}.Length; ++i)");
 
             if (elementType is IPrimitiveMemberType primitiveElementType) {
-              sw.WriteLine($"{memberAccessor}[i] = {GetReadOneViaMethodText_(sourceSymbol, primitiveElementType)});");
+              sw.WriteLine($"{memberAccessor}[i] = {GetReadOneViaMethodText_(sourceSymbol, primitiveElementType)};");
             } else if (elementType is IContainerMemberType containerElementType) {
               sw.WriteLine(
                   $"var e = new {sourceSymbol.GetQualifiedNameFromCurrentSymbol(

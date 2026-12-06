@@ -10,7 +10,8 @@ public static class SymbolUtil {
     var sb = new StringBuilder();
 
     var fullyQualifiedNamespace = symbol.GetFullyQualifiedNamespace();
-    if (fullyQualifiedNamespace != null) {
+    if (fullyQualifiedNamespace is { Length: > 0 } &&
+        fullyQualifiedNamespace != "global::") {
       sb.Append(fullyQualifiedNamespace)
         .Append(".");
     }

@@ -165,7 +165,7 @@ internal class RSequenceUntilEndOfStreamAttributeTests {
           public void Read(IBinaryReader br) {
             this.Field = new int[(br.Length - br.Position) / 3];
             for (var i = 0; i < this.Field.Length; ++i) {
-              this.Field[i] = br.ReadInt24());
+              this.Field[i] = br.ReadInt24();
             }
           }
         }

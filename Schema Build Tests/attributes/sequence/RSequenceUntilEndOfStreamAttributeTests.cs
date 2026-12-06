@@ -266,4 +266,34 @@ public partial class RSequenceUntilEndOfStreamAttributeTests {
 
     Assert.AreEqual(expectedSw, actualSw);
   }
+
+  [BinarySchema]
+  public partial class Int24ArraySequenceWrapper : IBinaryConvertible {
+    [RSequenceUntilEndOfStream]
+    [NumberFormat(SchemaNumberType.INT24)]
+    public int[] Values { get; set; }
+
+    public override bool Equals(object? other)
+      => other is Int24ArraySequenceWrapper otherWrapper &&
+         this.Values.SequenceEqual(otherWrapper.Values);
+
+    public override int GetHashCode() => 0;
+  }
+
+  [Test]
+  public void TestWriteAndReadInt24Array() {
+    var expectedSw = new Int24ArraySequenceWrapper {
+        Values = [1, -2, 8388607, -8388608],
+    };
+
+    var ms = new MemoryStream();
+    var ew = new SchemaBinaryWriter(Endianness.LittleEndian);
+    expectedSw.Write(ew);
+    ew.CompleteAndCopyTo(ms);
+
+    ms.Position = 0;
+    var er = new SchemaBinaryReader(ms, Endianness.LittleEndian);
+    var actualSw = er.ReadNew<Int24ArraySequenceWrapper>();
+    Assert.AreEqual(expectedSw, actualSw);
+  }
 }

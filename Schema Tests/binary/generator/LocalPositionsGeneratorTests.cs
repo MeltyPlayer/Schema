@@ -24,12 +24,13 @@ internal class LocalPositionsGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x1<br/>
         ///<br/>
-        ///   Offsets: (none)<br/>
+        ///   Offsets:<br/>
+        ///     - Value: 0x0<br/>
         /// </remarks>
         public partial class LocalPositionsWrapper {
-          public const int SCHEMA_SIZE = 0x0;
+          public const int SCHEMA_SIZE = 0x1;
         }
 
         """,

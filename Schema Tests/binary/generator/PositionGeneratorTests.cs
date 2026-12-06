@@ -29,15 +29,15 @@ internal class PositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x11<br/>
+        ///   Size: 0x1<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Position: 0x0<br/>
-        ///     - Value: 0x8<br/>
-        ///     - ExpectedPosition: 0x9<br/>
+        ///     - Value: 0x0<br/>
+        ///     - ExpectedPosition: 0x1<br/>
         /// </remarks>
         public partial class PositionWrapper {
-          public const int SCHEMA_SIZE = 0x11;
+          public const int SCHEMA_SIZE = 0x1;
         }
 
         """,

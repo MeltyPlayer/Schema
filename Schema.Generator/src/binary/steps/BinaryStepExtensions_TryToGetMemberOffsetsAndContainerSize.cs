@@ -78,8 +78,15 @@ public static partial class BinaryStepExtensions {
           containerSize = null;
           break;
         }
-        case ClearMemberBinaryStep or LocalSpaceBinaryStep: {
-          // (Doesn't impact size, skip.)          
+        case ClearMemberBinaryStep or AtPositionBinarySteps: {
+          // (Doesn't impact sequential stream size, skip.)
+          break;
+        }
+        case LocalSpaceBinaryStep localSpaceBinaryStep: {
+          TryToGetStepOffsetsAndContainerSizeImpl_(
+              localSpaceBinaryStep.Children,
+              stepOffsets,
+              ref containerSize);
           break;
         }
         case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
@@ -126,8 +133,10 @@ public static partial class BinaryStepExtensions {
           });
 
           if (valueMember != null) {
-            if (SizeUtil.TryGetSizeOfType(valueMember.MemberType!,
-                                          out var memberSize)) {
+            if (valueMember.IsPosition) {
+              // [RPositionRelativeToStream] inspects br.Position without consuming bytes.
+            } else if (SizeUtil.TryGetSizeOfType(valueMember.MemberType!,
+                                                 out var memberSize)) {
               containerSize += memberSize;
             } else {
               containerSize = null;

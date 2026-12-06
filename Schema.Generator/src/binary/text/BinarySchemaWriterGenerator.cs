@@ -300,17 +300,11 @@ public class BinarySchemaWriterGenerator {
                 = integerMemberType?.LengthOfStringMembers;
             var isLengthOfString = lengthOfStringMembers is { Length: > 0 };
             if (isLengthOfString) {
-              var first = lengthOfStringMembers[0];
-              var firstTypeInfo = first.MemberTypeInfo;
-              if (!firstTypeInfo.IsNullable) {
-                accessText = $"{first.Name}.Length";
-              } else {
-                accessText = $"{first.Name}?.Length ?? 0";
-              }
+              accessText = GetStringLengthAccessor_(lengthOfStringMembers![0]);
 
               if (lengthOfStringMembers.Length > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(member => $"{member.Name}.Length"))});");
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(GetStringLengthAccessor_))});");
               }
             }
 
@@ -319,22 +313,12 @@ public class BinarySchemaWriterGenerator {
             var isLengthOfSequence = lengthOfSequenceMembers is
                 { Length: > 0 };
             if (isLengthOfSequence) {
-              var first = lengthOfSequenceMembers[0];
-              var firstTypeInfo = first.MemberTypeInfo as ISequenceTypeInfo;
-              var firstLengthName = firstTypeInfo.LengthName;
-              if (!firstTypeInfo.IsNullable) {
-                accessText = $"{first.Name}.{firstLengthName}";
-              } else {
-                accessText = $"{first.Name}?.{firstLengthName} ?? 0";
-              }
+              accessText =
+                  GetSequenceLengthAccessor_(lengthOfSequenceMembers![0]);
+
               if (lengthOfSequenceMembers.Length > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(
-                                                        member => {
-                                                          var lengthName =
-                                                              (member.MemberTypeInfo as ISequenceTypeInfo).LengthName;
-                                                          return $"{member.Name}.{lengthName}";
-                                                        }))});");
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(GetSequenceLengthAccessor_))});");
               }
             }
 
@@ -584,6 +568,19 @@ public class BinarySchemaWriterGenerator {
 
     sw.WriteLine($"{WRITER}.Write{label}s({spanText});");
     return true;
+  }
+
+  private static string GetStringLengthAccessor_(IMemberReference member)
+    => member.MemberTypeInfo.IsNullable
+        ? $"{member.Name}?.Length ?? 0"
+        : $"{member.Name}.Length";
+
+  private static string GetSequenceLengthAccessor_(IMemberReference member) {
+    var sequenceTypeInfo = (member.MemberTypeInfo as ISequenceTypeInfo)!;
+    var lengthName = sequenceTypeInfo.LengthName;
+    return sequenceTypeInfo.IsNullable
+        ? $"{member.Name}?.{lengthName} ?? 0"
+        : $"{member.Name}.{lengthName}";
   }
 
   private static string GetWritePrimitiveText_(

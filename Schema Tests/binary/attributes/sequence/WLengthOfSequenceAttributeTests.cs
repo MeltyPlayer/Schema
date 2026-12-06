@@ -340,4 +340,81 @@ internal class WLengthOfSequenceAttributeTests {
 
         """);
   }
+
+  [Test]
+  public void TestMultipleNullable() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class SequenceWrapper : IBinaryConvertible {
+          [WLengthOfSequence(nameof(Sequence1))]
+          [WLengthOfSequence(nameof(Sequence2))]
+          public int Length { get; private set; }
+
+          [RSequenceLengthSource(nameof(Length))]
+          public byte[]? Sequence1 { get; set; }
+
+          [RSequenceLengthSource(nameof(Length))]
+          public List<byte> Sequence2 { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Length: 0x0<br/>
+        ///     - Sequence1: 0x4<br/>
+        ///     - Sequence2: (indeterminate)<br/>
+        /// </remarks>
+        public partial class SequenceWrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class SequenceWrapper {
+          public void Read(IBinaryReader br) {
+            this.Length = br.ReadInt32();
+            this.Sequence1 = SequencesUtil.CloneAndResizeSequence(this.Sequence1, this.Length);
+            br.ReadBytes(this.Sequence1);
+            SequencesUtil.ResizeSequenceInPlace(this.Sequence2, this.Length);
+            br.ReadBytes(this.Sequence2.AsSpan());
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.asserts;
+
+        namespace foo.bar;
+
+        public partial class SequenceWrapper {
+          public void Write(IBinaryWriter bw) {
+            Asserts.AllEqual(Sequence1?.Length ?? 0, Sequence2.Count);
+            bw.WriteInt32(Sequence1?.Length ?? 0);
+            if (this.Sequence1 != null) {
+              bw.WriteBytes(this.Sequence1);
+            }
+            bw.WriteBytes(this.Sequence2.AsSpan());
+          }
+        }
+
+        """);
+  }
 }

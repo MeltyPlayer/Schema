@@ -12,6 +12,10 @@ namespace schema.binary;
 public static class SizeUtil {
   public static bool TryGetSizeOfType(IMemberType type, out int size) {
     switch (type) {
+      case IFloatMemberType { FixedPointAttribute: { } fixedPointAttribute }: {
+        size = GetSize(fixedPointAttribute.IntegerType);
+        return true;
+      }
       case IPrimitiveMemberType primitiveMemberType: {
         if (primitiveMemberType.UseAltFormat) {
           size = GetSize(primitiveMemberType.AltFormat);

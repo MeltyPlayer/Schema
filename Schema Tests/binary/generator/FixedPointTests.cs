@@ -27,14 +27,14 @@ internal class FixedPointTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xC<br/>
+        ///   Size: 0x8<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - SingleField: 0x0<br/>
         ///     - DoubleField: 0x4<br/>
         /// </remarks>
         public partial class Wrapper {
-          public const int SCHEMA_SIZE = 0xC;
+          public const int SCHEMA_SIZE = 0x8;
         }
 
         """,
@@ -92,14 +92,14 @@ internal class FixedPointTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xC<br/>
+        ///   Size: 0x8<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - SingleField: 0x0<br/>
         ///     - DoubleField: 0x4<br/>
         /// </remarks>
         public partial class Wrapper {
-          public const int SCHEMA_SIZE = 0xC;
+          public const int SCHEMA_SIZE = 0x8;
         }
 
         """,
