@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Schema/Schema.csproj" PrivateAssets="all" OutputItemType="Analyzer" />
+    <ProjectReference Include="../Schema/Schema.csproj" />
+    <ProjectReference Include="../Schema.Generator/Schema.Generator.csproj"
+                      PrivateAssets="all"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

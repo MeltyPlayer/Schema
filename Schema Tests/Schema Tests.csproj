@@ -17,6 +17,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzer.Testing" Version="1.1.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.0.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.Test.Resources.Proprietary" Version="1.1.0-beta1-20150824-02" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.1.0-preview-20211130-02" />
@@ -31,6 +32,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Schema/Schema.csproj" />
+    <ProjectReference Include="../Schema.Generator/Schema.Generator.csproj" />
     <ProjectReference Include="../SchemaTypes/SchemaTypes.csproj" />
   </ItemGroup>
 

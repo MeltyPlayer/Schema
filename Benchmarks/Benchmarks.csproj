@@ -15,5 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Schema\Schema.csproj" />
+    <ProjectReference Include="..\Schema.Generator\Schema.Generator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
