@@ -48,13 +48,21 @@
     <PackageReference Include="Tedd.BitUtils" Version="1.0.7" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Schema.Abstractions\Schema.Abstractions.csproj" />
+  </ItemGroup>
+
   <PropertyGroup>
     <GetTargetPathDependsOn>$(GetTargetPathDependsOn);GetDependencyTargetPaths</GetTargetPathDependsOn>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
   <Target Name="GetDependencyTargetPaths">
+    <MSBuild Projects="..\Schema.Abstractions\Schema.Abstractions.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_SchemaAbstractionsTargetPath" />
+    </MSBuild>
     <ItemGroup>
+      <TargetPathWithTargetPlatformMoniker Include="@(_SchemaAbstractionsTargetPath)" IncludeRuntimeDependency="false" />
       <TargetPathWithTargetPlatformMoniker Include="$(PKGCommunityToolkit_HighPerformance)\lib\netstandard2.0\CommunityToolkit.HighPerformance.dll" IncludeRuntimeDependency="false" />
       <!-- Include the netstandard2.0 DLL into the package -->
       <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />

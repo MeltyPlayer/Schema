@@ -8,11 +8,6 @@ using schema.util.streams;
 
 namespace schema.binary;
 
-public interface ILocalSpaceStack {
-  void PushLocalSpace();
-  void PopLocalSpace();
-}
-
 public interface IPositionManager : ILocalSpaceStack {
   long Position { get; set; }
   long Length { get; }

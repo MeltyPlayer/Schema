@@ -1,52 +1,8 @@
-﻿// Decompiled with JetBrains decompiler
-// Type: System.IO.Endianness
-// Assembly: MKDS Course Modifier, Version=4.0.0.0, Culture=neutral, PublicKeyToken=null
-// MVID: DAEF8B62-698B-42D0-BEDD-3770EB8C9FE8
-// Assembly location: R:\Documents\CSharpWorkspace\Pikmin2Utility\MKDS Course Modifier\MKDS Course Modifier.exe
-
-using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 
 namespace schema.binary;
-
-public enum EndiannessSource {
-  STREAM,
-  CONTAINER,
-  MEMBER
-}
-
-public enum Endianness {
-  BigEndian,
-  LittleEndian,
-}
-
-public static class EndiannessUtil {
-  public static Endianness SystemEndianness
-    => BitConverter.IsLittleEndian
-        ? Endianness.LittleEndian
-        : Endianness.BigEndian;
-
-  public static bool MatchesSystem(this Endianness endianness)
-    => endianness == SystemEndianness;
-
-  public static Endianness GetOpposite(this Endianness endianness)
-    => endianness switch {
-        Endianness.BigEndian    => Endianness.LittleEndian,
-        Endianness.LittleEndian => Endianness.BigEndian,
-    };
-}
-
-public interface IEndiannessStack {
-  Endianness Endianness { get; }
-
-  bool IsOppositeEndiannessOfSystem { get; }
-
-  void PushContainerEndianness(Endianness endianness);
-  void PushMemberEndianness(Endianness endianness);
-  void PopEndianness();
-}
 
 public class EndiannessStackImpl : IEndiannessStack {
   private readonly Stack<(EndiannessSource, Endianness)?> endiannessStack_ =
@@ -120,3 +76,4 @@ public class EndiannessStackImpl : IEndiannessStack {
     return prev;
   }
 }
+

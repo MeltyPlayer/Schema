@@ -158,15 +158,6 @@ public static class SequenceTypeExtensions {
                        or SequenceType.READ_ONLY_SEQUENCE;
 }
 
-public enum SequenceLengthSourceType {
-  UNSPECIFIED,
-  IMMEDIATE_VALUE,
-  OTHER_MEMBER,
-  CONST_LENGTH,
-  READ_ONLY,
-  UNTIL_END_OF_STREAM,
-}
-
 public interface ISequenceMemberType : IMemberType {
   ISequenceTypeInfo SequenceTypeInfo { get; }
 

@@ -15,9 +15,6 @@ using schema.util.text;
 
 namespace schema.autoInterface;
 
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-public class GenerateInterfaceAttribute : Attribute;
-
 [Generator(LanguageNames.CSharp)]
 public class AutoInterfaceTypeGenerator
     : BNamedTypesWithAttributeGenerator<GenerateInterfaceAttribute> {

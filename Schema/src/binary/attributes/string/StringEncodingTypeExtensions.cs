@@ -1,15 +1,7 @@
-﻿using System.Text;
+using System.Text;
 
 
 namespace schema.binary.attributes;
-
-public enum StringEncodingType {
-  ASCII,
-  UTF8,
-  UTF16,
-  UTF32,
-  SHIFT_JIS,
-}
 
 public static class StringEncodingTypeExtensions {
   public static Encoding GetEncoding(
@@ -26,3 +18,4 @@ public static class StringEncodingTypeExtensions {
         StringEncodingType.SHIFT_JIS => Encoding.GetEncoding(932),
     };
 }
+
