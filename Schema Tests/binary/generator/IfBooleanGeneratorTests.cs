@@ -100,7 +100,9 @@ internal class IfBooleanGeneratorTests {
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
             bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
-            this.ImmediateValue?.Write(bw);
+            if (this.ImmediateValue != null) {
+              this.ImmediateValue.Write(bw);
+            }
             bw.WriteByte((byte) (this.NullableArray != null ? 1 : 0));
             if (this.NullableArray != null) {
               foreach (var e in this.NullableArray) {
@@ -253,6 +255,103 @@ internal class IfBooleanGeneratorTests {
             this.Field.Write(bw);
             if (this.OtherValue != null) {
               bw.WriteInt32(this.OtherValue.Value);
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestIfBooleanWithAlignStartOnNullableContainer() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Wrapper : IBinaryConvertible {
+          [IfBoolean(SchemaIntegerType.BYTE)]
+          [AlignStart(4)]
+          public A? ImmediateValue { get; set; }
+
+          [IntegerFormat(SchemaIntegerType.BYTE)]
+          private bool Flag { get; set; }
+
+          [RIfBoolean(nameof(Flag))]
+          [AlignStart(4)]
+          public A? OtherContainer { get; set; }
+        }
+
+        public class A : IBinaryConvertible { }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - IfBoolean (Immediate): 0x0<br/>
+        ///     - Align: 0x1<br/>
+        ///     - ImmediateValue: (indeterminate)<br/>
+        ///     - Flag: (indeterminate)<br/>
+        ///     - Align: (indeterminate)<br/>
+        ///     - OtherContainer: (indeterminate)<br/>
+        /// </remarks>
+        public partial class Wrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Wrapper {
+          public void Read(IBinaryReader br) {
+            {
+              var b = br.ReadByte() != 0;
+              if (b) {
+                br.Align(4);
+                this.ImmediateValue = br.ReadNew<A>();
+              }
+              else {
+                this.ImmediateValue = null;
+              }
+            }
+            this.Flag = br.ReadByte() != 0;
+            if (this.Flag) {
+              br.Align(4);
+              this.OtherContainer = br.ReadNew<A>();
+            }
+            else {
+              this.OtherContainer = null;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Wrapper {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
+            if (this.ImmediateValue != null) {
+              bw.Align(4);
+              this.ImmediateValue.Write(bw);
+            }
+            bw.WriteByte((byte) (this.Flag ? 1 : 0));
+            if (this.OtherContainer != null) {
+              bw.Align(4);
+              this.OtherContainer.Write(bw);
             }
           }
         }

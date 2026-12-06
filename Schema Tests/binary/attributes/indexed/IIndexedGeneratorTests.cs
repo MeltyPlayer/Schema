@@ -117,7 +117,9 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
+            for (var i = 0; i < this.Field.Length; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
               e.Write(bw);
             }
           }
@@ -186,7 +188,9 @@ internal class IIndexedGeneratorTests {
         
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
+            for (var i = 0; i < this.Field.Count; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
               e.Write(bw);
             }
           }
@@ -255,7 +259,9 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
+            for (var i = 0; i < this.Field.Length; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
               e.Write(bw);
             }
           }
@@ -325,7 +331,108 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
+            for (var i = 0; i < this.Field.Count; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
+              e.Write(bw);
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestReadsIndexedUntilEndOfStream() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Wrapper : IBinaryConvertible {
+          [RSequenceUntilEndOfStream]
+          public FixedElem[] FixedArray { get; set; }
+
+          [RSequenceUntilEndOfStream]
+          public List<VarElem> VarList { get; } = new();
+        }
+
+        [BinarySchema]
+        public partial class FixedElem : IBinaryConvertible, IIndexed {
+          public int Index { get; set; }
+          public byte Value { get; set; }
+        }
+
+        public partial class VarElem : IBinaryConvertible, IIndexed {
+          public int Index { get; set; }
+          [StringLengthSource(SchemaIntegerType.BYTE)]
+          public string Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - FixedArray: 0x0<br/>
+        ///     - VarList: (indeterminate)<br/>
+        /// </remarks>
+        public partial class Wrapper;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Wrapper {
+          public void Read(IBinaryReader br) {
+            this.FixedArray = new FixedElem[br.Length - br.Position];
+            for (var i = 0; i < this.FixedArray.Length; ++i) {
+              var e = new FixedElem();
+              e.Index = i;
+              e.Read(br);
+              this.FixedArray[i] = e;
+            }
+            {
+              this.VarList.Clear();
+              var i = 0;
+              while (!br.Eof) {
+                var e = new VarElem();
+                e.Index = i++;
+                e.Read(br);
+                this.VarList.Add(e);
+              }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Wrapper {
+          public void Write(IBinaryWriter bw) {
+            for (var i = 0; i < this.FixedArray.Length; ++i) {
+              var e = this.FixedArray[i];
+              e.Index = i;
+              e.Write(bw);
+            }
+            for (var i = 0; i < this.VarList.Count; ++i) {
+              var e = this.VarList[i];
+              e.Index = i;
               e.Write(bw);
             }
           }

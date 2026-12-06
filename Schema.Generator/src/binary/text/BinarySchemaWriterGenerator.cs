@@ -110,8 +110,7 @@ public class BinarySchemaWriterGenerator {
       case IfBooleanBinarySteps ifBooleanBinarySteps: {
         var ifBoolean = ifBooleanBinarySteps.Attribute;
         var member = ifBooleanBinarySteps.Member;
-        var shouldSkipWhenNull = member.MemberType.TypeInfo.IsNullable &&
-                                 member.MemberType is not IContainerMemberType;
+        var shouldSkipWhenNull = member.MemberType.TypeInfo.IsNullable;
         if (ifBoolean.SourceType == IfBooleanSourceType.IMMEDIATE_VALUE) {
           sw.WriteLine(
               $"{GetWritePrimitiveText_(SchemaPrimitiveType.BOOLEAN, ifBoolean.ImmediateBooleanType.AsNumberType(), $"this.{member.Name} != null")};");
@@ -428,18 +427,61 @@ public class BinarySchemaWriterGenerator {
       IContainerMemberType containerMemberType,
       ISchemaValueMember member) {
     var memberName = member.Name;
-    if (containerMemberType.IsChild) {
-      sw.WriteLine($"this.{memberName}.Parent = this;");
+    var isChild = containerMemberType.IsChild;
+    var isNullable = containerMemberType.TypeInfo.IsNullable;
+    var isStruct = containerMemberType.TypeSymbol.IsStruct();
+
+    if (isNullable && member.IfBoolean == null) {
+      HandleMemberTracking_(
+          sw,
+          member,
+          () => {
+            if (!isChild) {
+              sw.WriteLine($"this.{memberName}?.Write({WRITER});");
+              return;
+            }
+
+            sw.EnterBlock($"if (this.{memberName} != null)");
+            if (isStruct) {
+              sw.WriteLine($"var value = this.{memberName}.Value;")
+                .WriteLine("value.Parent = this;")
+                .WriteLine($"value.Write({WRITER});");
+            } else {
+              sw.WriteLine($"this.{memberName}.Parent = this;")
+                .WriteLine($"this.{memberName}.Write({WRITER});");
+            }
+            sw.ExitBlock();
+          });
+      return;
+    }
+
+    var memberAccessor =
+        isNullable && isStruct ? $"this.{memberName}.Value" : $"this.{memberName}";
+
+    if (!isStruct) {
+      if (isChild) {
+        sw.WriteLine($"{memberAccessor}.Parent = this;");
+      }
+
+      HandleMemberTracking_(
+          sw,
+          member,
+          () => sw.WriteLine($"{memberAccessor}.Write({WRITER});"));
+      return;
     }
 
     HandleMemberTracking_(
         sw,
         member,
         () => {
-          if (containerMemberType.TypeInfo.IsNullable) {
-            sw.WriteLine($"this.{memberName}?.Write({WRITER});");
+          if (isChild) {
+            sw.EnterBlock()
+              .WriteLine($"var value = {memberAccessor};")
+              .WriteLine("value.Parent = this;")
+              .WriteLine($"value.Write({WRITER});")
+              .ExitBlock();
           } else {
-            sw.WriteLine($"this.{memberName}.Write({WRITER});");
+            sw.WriteLine($"{memberAccessor}.Write({WRITER});");
           }
         });
   }
@@ -527,14 +569,36 @@ public class BinarySchemaWriterGenerator {
           }
 
           if (elementType is IContainerMemberType containerElementType) {
-            sw.EnterBlock($"foreach (var e in this.{member.Name})");
+            var isStruct = containerElementType.TypeSymbol.IsStruct();
+            var isIndexed = containerElementType.TypeSymbol.IsIndexed();
+            var isChild = containerElementType.IsChild;
 
-            if (containerElementType.IsChild) {
-              sw.WriteLine("e.Parent = this;");
+            if (!isIndexed && !(isStruct && isChild)) {
+              sw.EnterBlock($"foreach (var e in this.{member.Name})");
+
+              if (isChild) {
+                sw.WriteLine("e.Parent = this;");
+              }
+
+              sw.WriteLine($"e.Write({WRITER});")
+                .ExitBlock();
+            } else {
+              var arrayLengthName = sequenceTypeInfo.LengthName;
+              sw.EnterBlock(
+                    $"for (var i = 0; i < this.{member.Name}.{arrayLengthName}; ++i)")
+                .WriteLine($"var e = this.{member.Name}[i];");
+
+              if (isChild) {
+                sw.WriteLine("e.Parent = this;");
+              }
+
+              if (isIndexed) {
+                sw.WriteLine("e.Index = i;");
+              }
+
+              sw.WriteLine($"e.Write({WRITER});")
+                .ExitBlock();
             }
-
-            sw.WriteLine($"e.Write({WRITER});")
-              .ExitBlock();
             return;
           }
 

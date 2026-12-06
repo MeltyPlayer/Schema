@@ -454,12 +454,8 @@ public class BinarySchemaReaderGenerator {
       ITypeSymbol sourceSymbol,
       IContainerMemberType containerMemberType,
       ISchemaValueMember member) {
-    // TODO: Do value types need to be handled differently?
     var memberName = member.Name;
-    if (containerMemberType.IsChild) {
-      sw.WriteLine($"this.{memberName}.Parent = this;");
-    }
-
+    var isChild = containerMemberType.IsChild;
     var isNullable = containerMemberType.TypeInfo.IsNullable;
     var isStruct = containerMemberType.TypeSymbol.IsStruct();
 
@@ -468,18 +464,31 @@ public class BinarySchemaReaderGenerator {
             containerMemberType.TypeSymbol.AsNonNullable());
 
     if (isNullable) {
-      sw.WriteLine(
-          $"this.{memberName} = {READER}.ReadNew<{qualifiedTypeName}>();");
-    } else {
-      if (!isStruct) {
-        sw.WriteLine($"this.{memberName}.Read({READER});");
-      } else {
+      if (isChild) {
         sw.EnterBlock()
-          .WriteLine($"var value = this.{memberName};")
+          .WriteLine($"var value = new {qualifiedTypeName}();")
+          .WriteLine("value.Parent = this;")
           .WriteLine($"value.Read({READER});")
           .WriteLine($"this.{memberName} = value;")
           .ExitBlock();
+      } else {
+        sw.WriteLine(
+            $"this.{memberName} = {READER}.ReadNew<{qualifiedTypeName}>();");
       }
+    } else if (isStruct) {
+      sw.EnterBlock()
+        .WriteLine($"var value = this.{memberName};");
+      if (isChild) {
+        sw.WriteLine("value.Parent = this;");
+      }
+      sw.WriteLine($"value.Read({READER});")
+        .WriteLine($"this.{memberName} = value;")
+        .ExitBlock();
+    } else {
+      if (isChild) {
+        sw.WriteLine($"this.{memberName}.Parent = this;");
+      }
+      sw.WriteLine($"this.{memberName}.Read({READER});");
     }
   }
 
@@ -542,8 +551,11 @@ public class BinarySchemaReaderGenerator {
           }
 
           var elementType = arrayType.ElementType;
+          if (elementType is IGenericMemberType genericElementType) {
+            elementType = genericElementType.ConstraintType;
+          }
           if (SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
-                  elementType,
+                  elementType!,
                   out var label)) {
             sw.WriteLine(
                 $"{memberAccessor} = {READER}.Read{label}s({readCountAccessor});");
@@ -562,6 +574,10 @@ public class BinarySchemaReaderGenerator {
 
               if (containerElementType.IsChild) {
                 sw.WriteLine("e.Parent = this;");
+              }
+
+              if (containerElementType.TypeSymbol.IsIndexed()) {
+                sw.WriteLine("e.Index = i;");
               }
 
               sw.WriteLine($"e.Read({READER});");
@@ -587,13 +603,18 @@ public class BinarySchemaReaderGenerator {
       }
 
       {
+        var elementType = arrayType.ElementType;
+        if (elementType is IGenericMemberType genericElementType) {
+          elementType = genericElementType.ConstraintType;
+        }
+        var isIndexed = elementType is IContainerMemberType containerElem &&
+                        containerElem.TypeSymbol.IsIndexed();
+        if (isIndexed) {
+          sw.WriteLine("var i = 0;");
+        }
+
         sw.EnterBlock($"while (!{READER}.Eof)");
         {
-          var elementType = arrayType.ElementType;
-          if (elementType is IGenericMemberType genericElementType) {
-            elementType = genericElementType.ConstraintType;
-          }
-
           if (elementType is IPrimitiveMemberType primitiveElementType) {
             sw.WriteLine(
                 $"{target}.Add({GetReadOneViaMethodText_(sourceSymbol, primitiveElementType)});");
@@ -605,6 +626,10 @@ public class BinarySchemaReaderGenerator {
 
             if (containerElementType.IsChild) {
               sw.WriteLine("e.Parent = this;");
+            }
+
+            if (isIndexed) {
+              sw.WriteLine("e.Index = i++;");
             }
 
             sw.WriteLine($"e.Read({READER});");

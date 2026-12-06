@@ -263,4 +263,232 @@ internal class IChildOfGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestNullableClassParent() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Parent : IBinaryConvertible {
+          [IfBoolean(SchemaIntegerType.BYTE)]
+          public ChildOfWrapper? Child { get; set; }
+        }
+
+        public partial class ChildOfWrapper : IBinaryConvertible, IChildOf<Parent> {
+          public Parent Parent { get; set; }
+
+          public byte Field { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - IfBoolean (Immediate): 0x0<br/>
+        ///     - Child: 0x1<br/>
+        /// </remarks>
+        public partial class Parent;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Parent {
+          public void Read(IBinaryReader br) {
+            {
+              var b = br.ReadByte() != 0;
+              if (b) {
+                {
+                  var value = new ChildOfWrapper();
+                  value.Parent = this;
+                  value.Read(br);
+                  this.Child = value;
+                }
+              }
+              else {
+                this.Child = null;
+              }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Parent {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteByte((byte) (this.Child != null ? 1 : 0));
+            if (this.Child != null) {
+              this.Child.Parent = this;
+              this.Child.Write(bw);
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestStructParent() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Parent : IBinaryConvertible {
+          public ChildStruct Child { get; set; }
+        }
+
+        public partial struct ChildStruct : IBinaryConvertible, IChildOf<Parent> {
+          public Parent Parent { get; set; }
+
+          public byte Field { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Child: 0x0<br/>
+        /// </remarks>
+        public partial class Parent;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Parent {
+          public void Read(IBinaryReader br) {
+            {
+              var value = this.Child;
+              value.Parent = this;
+              value.Read(br);
+              this.Child = value;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Parent {
+          public void Write(IBinaryWriter bw) {
+            {
+              var value = this.Child;
+              value.Parent = this;
+              value.Write(bw);
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestStructArrayParent() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Parent : IBinaryConvertible {
+          [SequenceLengthSource(SchemaIntegerType.BYTE)]
+          public ChildStruct[] Children { get; set; }
+        }
+
+        public partial struct ChildStruct : IBinaryConvertible, IChildOf<Parent> {
+          public Parent Parent { get; set; }
+
+          public byte Field { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Children.Length: 0x0<br/>
+        ///     - Children: 0x1<br/>
+        /// </remarks>
+        public partial class Parent;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class Parent {
+          public void Read(IBinaryReader br) {
+            {
+              var c = br.ReadByte();
+              this.Children = SequencesUtil.CloneAndResizeSequence(this.Children, c);
+            }
+            for (var i = 0; i < this.Children.Length; ++i) {
+              var e = this.Children[i];
+              e.Parent = this;
+              e.Read(br);
+              this.Children[i] = e;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Parent {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteByte((byte) this.Children.Length);
+            for (var i = 0; i < this.Children.Length; ++i) {
+              var e = this.Children[i];
+              e.Parent = this;
+              e.Write(bw);
+            }
+          }
+        }
+
+        """);
+  }
 }
