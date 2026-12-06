@@ -12,38 +12,9 @@ using schema.util.symbols;
 namespace schema.binary.parser;
 
 internal static class MemberReferenceUtil {
-  public static INamedTypeSymbol BinaryConvertibleTypeSymbol {
-    get;
-    private set;
-  }
-
-  public static INamedTypeSymbol BinarySerializableTypeSymbol {
-    get;
-    private set;
-  }
-
-  public static INamedTypeSymbol BinaryDeserializableTypeSymbol {
-    get;
-    private set;
-  }
-
-  public static void PopulateBinaryTypes(Compilation compilation) {
-    MemberReferenceUtil.BinaryConvertibleTypeSymbol
-        = Asserts.CastNonnull(
-            compilation.GetTypeByMetadataName(
-                "schema.binary.IBinaryConvertible"));
-    MemberReferenceUtil.BinarySerializableTypeSymbol
-        = Asserts.CastNonnull(
-            compilation.GetTypeByMetadataName(
-                "schema.binary.IBinarySerializable"));
-    MemberReferenceUtil.BinaryDeserializableTypeSymbol
-        = Asserts.CastNonnull(
-            compilation.GetTypeByMetadataName(
-                "schema.binary.IBinaryDeserializable"));
-  }
-
   public static IMemberType WrapTypeInfoWithMemberType(
-      ITypeInfo memberTypeInfo) {
+      ITypeInfo memberTypeInfo,
+      BetterSymbolCache symbolCache) {
     switch (memberTypeInfo) {
       case IIntegerTypeInfo integerTypeInfo:
       case IBoolTypeInfo boolTypeInfo:
@@ -90,11 +61,11 @@ internal static class MemberReferenceUtil {
 
         ITypeSymbol? constraintTypeSymbol = null;
         if (isBinarySerializable && isBinaryDeserializable) {
-          constraintTypeSymbol = BinaryConvertibleTypeSymbol;
+          constraintTypeSymbol = symbolCache.BinaryConvertibleTypeSymbol;
         } else if (isBinarySerializable) {
-          constraintTypeSymbol = BinarySerializableTypeSymbol;
+          constraintTypeSymbol = symbolCache.BinarySerializableTypeSymbol;
         } else if (isBinaryDeserializable) {
-          constraintTypeSymbol = BinaryDeserializableTypeSymbol;
+          constraintTypeSymbol = symbolCache.BinaryDeserializableTypeSymbol;
         }
 
         IMemberType? constraintMemberType = null;
@@ -104,7 +75,7 @@ internal static class MemberReferenceUtil {
                                                out var constraintTypeInfo);
           constraintMemberType =
               MemberReferenceUtil
-                  .WrapTypeInfoWithMemberType(constraintTypeInfo);
+                  .WrapTypeInfoWithMemberType(constraintTypeInfo, symbolCache);
         }
 
         return new BinarySchemaContainerParser.GenericMemberType {
@@ -116,7 +87,8 @@ internal static class MemberReferenceUtil {
         return new BinarySchemaContainerParser.SequenceMemberType {
             SequenceTypeInfo = sequenceTypeInfo,
             ElementType =
-                WrapTypeInfoWithMemberType(sequenceTypeInfo.ElementTypeInfo),
+                WrapTypeInfoWithMemberType(sequenceTypeInfo.ElementTypeInfo,
+                                           symbolCache),
             LengthSourceType =
                 sequenceTypeInfo.IsLengthConst
                     ? SequenceLengthSourceType.READ_ONLY
@@ -139,7 +111,8 @@ internal static class MemberReferenceUtil {
         Name = memberReference.Name,
         MemberSymbol = memberReference.MemberSymbol,
         MemberType = MemberReferenceUtil.WrapTypeInfoWithMemberType(
-            memberReference.MemberTypeInfo),
+            memberReference.MemberTypeInfo,
+            memberReference.MemberSymbol.SymbolCache),
     };
 
   public static bool IsKnownStruct(this ITypeSymbol typeSymbol,

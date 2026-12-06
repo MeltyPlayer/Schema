@@ -1,0 +1,152 @@
+using System.Linq;
+using System.Threading.Tasks;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+using NUnit.Framework;
+
+using schema.autoInterface;
+
+
+namespace schema.binary.text;
+
+internal class BinarySchemaGeneratorPipelineTests {
+  private static GeneratorDriverRunResult RunGenerators_(
+      string source,
+      params IIncrementalGenerator[] generators) {
+    var syntaxTree = CSharpSyntaxTree.ParseText(source);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone()
+                                          .AddSyntaxTrees(syntaxTree);
+    var driver = CSharpGeneratorDriver.Create(
+        generators.Select(g => g.AsSourceGenerator()).ToArray());
+    return driver.RunGenerators(compilation).GetRunResult();
+  }
+
+  [Test]
+  public void TestQualifiedAttributeAndIgnoresUnrelatedAttribute() {
+    var result = RunGenerators_(
+        """
+        using System;
+        using schema.binary;
+
+        namespace other.lib {
+          [AttributeUsage(AttributeTargets.Class)]
+          public sealed class BinarySchemaAttribute : Attribute;
+
+          [AttributeUsage(AttributeTargets.Class)]
+          public sealed class GenerateInterfaceAttribute : Attribute;
+
+          [BinarySchema]
+          public class UnrelatedClass {
+            public int Value { get; set; }
+          }
+
+          [GenerateInterface]
+          public class UnrelatedInterfaceTarget {
+            public int Value { get; set; }
+          }
+        }
+
+        namespace foo.bar {
+          [schema.binary.BinarySchema]
+          [schema.autoInterface.GenerateInterface]
+          public partial class QualifiedTarget : IBinaryConvertible {
+            public byte Value { get; set; }
+          }
+
+          [global::schema.binary.BinarySchemaAttribute]
+          public partial class GlobalQualifiedTarget : IBinaryConvertible {
+            public short Value { get; set; }
+          }
+        }
+        """,
+        new BinarySchemaGenerator(),
+        new AutoInterfaceTypeGenerator());
+
+    Assert.IsEmpty(result.Diagnostics);
+
+    var hintNames = result.Results
+                          .SelectMany(r => r.GeneratedSources)
+                          .Select(s => s.HintName)
+                          .ToArray();
+    CollectionAssert.AreEquivalent(
+        new[] {
+            "foo.bar.QualifiedTarget_offsets.g.cs",
+            "foo.bar.QualifiedTarget_reader.g.cs",
+            "foo.bar.QualifiedTarget_writer.g.cs",
+            "foo.bar.QualifiedTarget_interface.g.cs",
+            "foo.bar.GlobalQualifiedTarget_offsets.g.cs",
+            "foo.bar.GlobalQualifiedTarget_reader.g.cs",
+            "foo.bar.GlobalQualifiedTarget_writer.g.cs",
+        },
+        hintNames);
+  }
+
+  [Test]
+  public void TestDuplicatePartialDeclarationsWithAttributesAreDeduplicated() {
+    var result = RunGenerators_(
+        """
+        using schema.autoInterface;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [GenerateInterface]
+        public partial class SplitType : IBinaryConvertible {
+          public byte First { get; set; }
+        }
+
+        [BinarySchema]
+        [GenerateInterface]
+        public partial class SplitType {
+          public ushort Second { get; set; }
+        }
+        """,
+        new BinarySchemaGenerator(),
+        new AutoInterfaceTypeGenerator());
+
+    Assert.IsEmpty(result.Diagnostics);
+
+    var generatedByHint = result.Results
+                                .SelectMany(r => r.GeneratedSources)
+                                .ToDictionary(s => s.HintName,
+                                              s => s.SourceText.ToString());
+    Assert.AreEqual(4, generatedByHint.Count);
+    StringAssert.Contains(
+        "this.First = br.ReadByte();",
+        generatedByHint["foo.bar.SplitType_reader.g.cs"]);
+    StringAssert.Contains(
+        "this.Second = br.ReadUInt16();",
+        generatedByHint["foo.bar.SplitType_reader.g.cs"]);
+  }
+
+  [Test]
+  public void TestConcurrentGeneratorRunsAreThreadSafe() {
+    Parallel.For(0, 16, i => {
+      var result = RunGenerators_(
+          $$"""
+          using schema.binary;
+          using schema.binary.attributes;
+
+          namespace foo.concurrent{{i}};
+
+          [BinarySchema]
+          public partial class GenericWrapper<T> : IBinaryConvertible
+              where T : IBinaryConvertible, new() {
+            public byte Tag { get; set; }
+            public T Payload { get; set; } = new();
+          }
+          """,
+          new BinarySchemaGenerator());
+
+      Assert.IsEmpty(result.Diagnostics);
+      var generated = result.Results
+                            .SelectMany(r => r.GeneratedSources)
+                            .Select(s => s.HintName)
+                            .ToArray();
+      Assert.AreEqual(3, generated.Length);
+    });
+  }
+}

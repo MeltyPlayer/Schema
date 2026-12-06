@@ -11,7 +11,9 @@ using schema.util.symbols;
 namespace schema.binary;
 
 public static class SizeUtil {
-  public static bool TryGetSizeOfType(IMemberType type, out int size) {
+  public static bool TryGetSizeOfType(IMemberType type,
+                                      BetterSymbolCache symbolCache,
+                                      out int size) {
     switch (type) {
       case IFloatMemberType { FixedPointAttribute: { } fixedPointAttribute }: {
         size = GetSize(fixedPointAttribute.IntegerType);
@@ -43,7 +45,9 @@ public static class SizeUtil {
       case ISequenceMemberType sequenceType: {
         if (sequenceType.LengthSourceType is SequenceLengthSourceType
                 .CONST_LENGTH) {
-          if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize)) {
+          if (TryGetSizeOfType(sequenceType.ElementType,
+                               symbolCache,
+                               out var elementSize)) {
             size = (int) sequenceType.ConstLength * elementSize;
             return true;
           }
@@ -54,6 +58,7 @@ public static class SizeUtil {
       case IContainerMemberType containerType: {
         return TryGetSizeOfContainer(
             (containerType.TypeSymbol as INamedTypeSymbol)!,
+            symbolCache,
             out size);
       }
     }
@@ -140,6 +145,7 @@ public static class SizeUtil {
 
   public static bool TryGetSizeOfContainer(
       INamedTypeSymbol typeSymbol,
+      BetterSymbolCache symbolCache,
       out int size) {
     if (typeSymbol.IsInterface()) {
       size = -1;
@@ -160,7 +166,7 @@ public static class SizeUtil {
 
     try {
       var container = BinarySchemaContainerParser.Instance.ParseContainer(
-          BetterSymbol.FromType(typeSymbol));
+          symbolCache.FromType(typeSymbol));
       if (container.IsRecursive()) {
         size = -1;
         return false;
@@ -169,7 +175,8 @@ public static class SizeUtil {
       container.ToBinarySteps()
                .TryToGetMemberOffsetsAndContainerSize(
                    out _,
-                   out var containerSize);
+                   out var containerSize,
+                   symbolCache);
       if (containerSize != null) {
         size = containerSize.Value;
         return true;

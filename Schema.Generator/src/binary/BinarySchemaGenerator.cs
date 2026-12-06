@@ -27,10 +27,9 @@ public class BinarySchemaGenerator
   public override bool TryToMap(
       TypeDeclarationSyntax syntax,
       INamedTypeSymbol typeSymbol,
+      BetterSymbolCache symbolCache,
       out IBinarySchemaContainer mapped) {
-    BetterSymbol.ClearCache();
-
-    var betterSymbol = BetterSymbol.FromType(typeSymbol);
+    var betterSymbol = symbolCache.FromType(typeSymbol);
     try {
       mapped = this.parser_.ParseContainer(betterSymbol);
     } catch (Exception e) {
@@ -73,10 +72,6 @@ public class BinarySchemaGenerator
         }
       }
     }
-  }
-
-  public override void PreprocessCompilation(Compilation compilation) {
-    MemberReferenceUtil.PopulateBinaryTypes(compilation);
   }
 
   public override IEnumerable<Diagnostic> GetDiagnosticsForMappedNamedType(

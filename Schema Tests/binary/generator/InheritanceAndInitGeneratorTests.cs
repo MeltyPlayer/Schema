@@ -211,4 +211,3 @@ internal class InheritanceAndInitGeneratorTests {
         """);
   }
 }
-

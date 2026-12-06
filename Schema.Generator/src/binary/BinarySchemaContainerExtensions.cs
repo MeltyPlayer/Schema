@@ -10,7 +10,8 @@ public static class BinarySchemaContainerExtensions {
   public static bool IsRecursive(this IBinarySchemaContainer container) {
     var containerTypeSymbol = container.TypeSymbol;
 
-    var checkedTypeSymbols = new HashSet<ITypeSymbol>();
+    var checkedTypeSymbols = new HashSet<ITypeSymbol>(
+        SymbolEqualityComparer.Default);
 
     var memberQueue = new Queue<ISchemaMember>();
     foreach (var member in container.Members) {
@@ -28,13 +29,13 @@ public static class BinarySchemaContainerExtensions {
         continue;
       }
 
-      if (typeSymbol.Equals(containerTypeSymbol)) {
+      if (SymbolEqualityComparer.Default.Equals(typeSymbol, containerTypeSymbol)) {
         return true;
       }
 
       if (valueMember.MemberType is ISequenceMemberType sequenceMemberType) {
         var elementType = sequenceMemberType.ElementType.TypeSymbol;
-        if (elementType.Equals(containerTypeSymbol)) {
+        if (SymbolEqualityComparer.Default.Equals(elementType, containerTypeSymbol)) {
           return true;
         }
 
@@ -43,7 +44,7 @@ public static class BinarySchemaContainerExtensions {
 
       if (valueMember.MemberType is IContainerMemberType containerMemberType) {
         var childContainer = BinarySchemaContainerParser.Instance.ParseContainer(
-            BetterSymbol.FromType(
+            container.TypeBetterSymbol.SymbolCache.FromType(
                 (containerMemberType.TypeSymbol as INamedTypeSymbol)!));
         foreach (var childMember in childContainer.Members) {
           memberQueue.Enqueue(childMember);

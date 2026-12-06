@@ -188,8 +188,9 @@ internal static class AccessChainUtil {
       var subMemberPath = otherMemberPath.Substring(periodIndex + 1);
       return GetAccessChainForRelativeMemberImpl_(
           diagnosticReporter,
-          BetterSymbol.FromType((memberTypeSymbol as INamedTypeSymbol)!,
-                                diagnosticReporter!),
+          containerSymbol.SymbolCache.FromType(
+              (memberTypeSymbol as INamedTypeSymbol)!,
+              diagnosticReporter!),
           subMemberPath,
           thisMemberName,
           upDownStack,

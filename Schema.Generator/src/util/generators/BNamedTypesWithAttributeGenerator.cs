@@ -5,7 +5,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary;
-using schema.binary.parser;
 
 
 namespace schema.util.generators;
@@ -24,71 +23,67 @@ public abstract class BNamedTypesWithAttributeGenerator<TAttribute>
 
   public void Initialize(IncrementalGeneratorInitializationContext context) {
     var syntaxAndSymbolProvider
-        = context.SyntaxProvider.CreateSyntaxProvider(
-            (syntaxNode, _) => {
-              if (!(syntaxNode is AttributeSyntax attributeSyntax &&
-                    IsCorrectAttributeSyntax_(attributeSyntax))) {
-                return false;
-              }
+        = context.SyntaxProvider
+                 .CreateSyntaxProvider(
+                     (syntaxNode, _)
+                         => syntaxNode is AttributeSyntax attributeSyntax &&
+                            AttributeSyntaxUtil
+                                .IsPotentialAttributeSyntax<TAttribute>(
+                                    attributeSyntax) &&
+                            attributeSyntax.Parent?.Parent is
+                                TypeDeclarationSyntax,
+                     (context, _) => {
+                       var attributeSyntax = (AttributeSyntax) context.Node;
+                       if (!AttributeSyntaxUtil
+                               .IsExactAttributeType<TAttribute>(
+                                   context.SemanticModel,
+                                   attributeSyntax)) {
+                         return default;
+                       }
 
-              return attributeSyntax.Parent?.Parent is TypeDeclarationSyntax;
-            },
-            (context, _) => {
-              var syntax
-                  = ((context.Node as AttributeSyntax)?.Parent?.Parent as
-                      TypeDeclarationSyntax)!;
-              var symbol
-                  = (context.SemanticModel.GetDeclaredSymbol(syntax) as
-                      INamedTypeSymbol)!;
-              return (syntax, symbol);
-            });
+                       var syntax
+                           = (attributeSyntax.Parent?.Parent as
+                               TypeDeclarationSyntax)!;
+                       var symbol
+                           = context.SemanticModel.GetDeclaredSymbol(syntax) as
+                               INamedTypeSymbol;
+                       return (syntax, symbol);
+                     })
+                 .Where(pair => pair.symbol != null);
 
     var filteredSyntaxAndSymbolProvider = syntaxAndSymbolProvider.Where(
         syntaxAndSymbol
             => this.FilterNamedTypesBeforeGenerating(syntaxAndSymbol.syntax,
-              syntaxAndSymbol.symbol));
-
-    context.RegisterImplementationSourceOutput(
-        context.CompilationProvider,
-        (_, compilation) => {
-          MemberReferenceUtil.PopulateBinaryTypes(compilation);
-        });
+              syntaxAndSymbol.symbol!));
 
     context.RegisterSourceOutput(
-        filteredSyntaxAndSymbolProvider.Combine(context.CompilationProvider),
-        (context, syntaxAndSymbolAndCompilation) => {
-          var (syntaxAndSymbol, compilation) = syntaxAndSymbolAndCompilation;
-          var (syntax, symbol) = syntaxAndSymbol;
-          try {
-            var semanticModel
-                = compilation.GetSemanticModel(syntax.SyntaxTree);
-            foreach (var (fileName, source) in this
-                         .GenerateSourcesForNamedType(
-                             symbol,
-                             semanticModel,
-                             syntax)) {
-              context.AddSource(fileName, source);
+        filteredSyntaxAndSymbolProvider.Collect()
+                                       .Combine(context.CompilationProvider),
+        (context, allPairsAndCompilation) => {
+          var (allPairs, compilation) = allPairsAndCompilation;
+          var seenSymbols = new HashSet<INamedTypeSymbol>(
+              SymbolEqualityComparer.Default);
+
+          foreach (var (syntax, symbol) in allPairs) {
+            if (!seenSymbols.Add(symbol!)) {
+              continue;
             }
-          } catch (Exception e) {
-            context.ReportDiagnostic(
-                Rules.CreateExceptionDiagnostic(symbol, e));
+
+            try {
+              var semanticModel
+                  = compilation.GetSemanticModel(syntax.SyntaxTree);
+              foreach (var (fileName, source) in this
+                           .GenerateSourcesForNamedType(
+                               symbol!,
+                               semanticModel,
+                               syntax)) {
+                context.AddSource(fileName, source);
+              }
+            } catch (Exception e) {
+              context.ReportDiagnostic(
+                  Rules.CreateExceptionDiagnostic(symbol!, e));
+            }
           }
         });
-  }
-
-  private const string ATTRIBUTE_SUFFIX = "Attribute";
-
-  private static bool IsCorrectAttributeSyntax_(
-      AttributeSyntax syntax) {
-    var syntaxName = syntax.Name.ToString();
-    var typeName = typeof(TAttribute).Name;
-
-    if (syntaxName == typeName) {
-      return true;
-    }
-
-    return typeName.Length == syntaxName.Length + ATTRIBUTE_SUFFIX.Length &&
-           typeName.StartsWith(syntaxName) &&
-           typeName.EndsWith(ATTRIBUTE_SUFFIX);
   }
 }

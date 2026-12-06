@@ -11,6 +11,7 @@ namespace schema.util.symbols;
 public interface IBetterSymbol : IDiagnosticReporter {
   ISymbol Symbol { get; }
   string Name { get; }
+  BetterSymbolCache SymbolCache { get; }
 
   IBetterSymbol<INamedTypeSymbol> GetContainingType();
   IBetterSymbol GetMember(ISymbol memberName);

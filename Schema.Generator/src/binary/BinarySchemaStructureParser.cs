@@ -23,6 +23,7 @@ public interface IBinarySchemaContainerParser {
 public interface IBinarySchemaContainer {
   IReadOnlyList<Diagnostic> Diagnostics { get; }
   INamedTypeSymbol TypeSymbol { get; }
+  IBetterSymbol<INamedTypeSymbol> TypeBetterSymbol { get; }
   IReadOnlyList<ISchemaMember> Members { get; }
   bool LocalPositions { get; }
   Endianness? Endianness { get; }
@@ -177,6 +178,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     => new BinarySchemaContainer {
         Diagnostics = containerSymbol.Diagnostics,
         TypeSymbol = containerSymbol.TypedSymbol,
+        TypeBetterSymbol = containerSymbol,
         Members = [],
     };
 
@@ -270,6 +272,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var schemaContainer = new BinarySchemaContainer {
         Diagnostics = containerBetterSymbol.Diagnostics,
         TypeSymbol = containerSymbol,
+        TypeBetterSymbol = containerBetterSymbol,
         Members = members,
         LocalPositions = localPositions,
         Endianness = containerEndianness,
@@ -278,7 +281,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     // Hooks up size of dependencies.
     var containerByNamedTypeSymbol =
-        new Dictionary<INamedTypeSymbol, IBinarySchemaContainer>();
+        new Dictionary<INamedTypeSymbol, IBinarySchemaContainer>(
+            SymbolEqualityComparer.Default);
     containerByNamedTypeSymbol[containerSymbol] = schemaContainer;
     {
       var sizeOfMemberInBytesDependencyFixer =
@@ -363,7 +367,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     // Gets the type of the current member
     var memberType =
-        MemberReferenceUtil.WrapTypeInfoWithMemberType(memberTypeInfo);
+        MemberReferenceUtil.WrapTypeInfoWithMemberType(
+            memberTypeInfo,
+            containerBetterSymbol.SymbolCache);
 
     var attributeParsers = new IAttributeParser[] {
         new FixedPointParser(),
@@ -442,7 +448,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                 MemberSymbol = memberBetterSymbol,
                 MemberType =
                     MemberReferenceUtil.WrapTypeInfoWithMemberType(
-                        offsetTypeInfo),
+                        offsetTypeInfo,
+                        containerBetterSymbol.SymbolCache),
             },
             NullValue = atPositionAttribute.NullValue,
         };
@@ -610,7 +617,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     // Gets the type of the current member
     var memberType =
-        MemberReferenceUtil.WrapTypeInfoWithMemberType(memberTypeInfo);
+        MemberReferenceUtil.WrapTypeInfoWithMemberType(
+            memberTypeInfo,
+            memberBetterSymbol.SymbolCache);
 
     return new SchemaValueMember {
         Name = memberSymbol.Name,
@@ -624,6 +633,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   private class BinarySchemaContainer : IBinarySchemaContainer {
     public IReadOnlyList<Diagnostic> Diagnostics { get; set; }
     public INamedTypeSymbol TypeSymbol { get; set; }
+    public IBetterSymbol<INamedTypeSymbol> TypeBetterSymbol { get; set; }
     public IReadOnlyList<ISchemaMember> Members { get; set; }
     public bool LocalPositions { get; set; }
     public Endianness? Endianness { get; set; }

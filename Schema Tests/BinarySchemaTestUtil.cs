@@ -37,8 +37,7 @@ internal static class BinarySchemaTestUtil {
     var compilation = BinarySchemaTestUtil.Compilation.Clone()
                                           .AddSyntaxTrees(syntaxTree);
 
-    new BinarySchemaGenerator().PreprocessCompilation(compilation);
-
+    var symbolCache = new BetterSymbolCache(compilation);
     var semanticModel = compilation.GetSemanticModel(syntaxTree);
 
     var structures = syntaxTree
@@ -98,12 +97,13 @@ internal static class BinarySchemaTestUtil {
 
                                return new BinarySchemaContainerParser()
                                    .ParseContainer(
-                                       BetterSymbol.FromType(namedTypeSymbol));
+                                       symbolCache.FromType(namedTypeSymbol));
                              })
                      .ToArray();
 
     var structureByNamedTypeSymbol =
-        new Dictionary<INamedTypeSymbol, IBinarySchemaContainer>();
+        new Dictionary<INamedTypeSymbol, IBinarySchemaContainer>(
+            SymbolEqualityComparer.Default);
     foreach (var structure in structures) {
       structureByNamedTypeSymbol[structure.TypeSymbol] = structure;
     }

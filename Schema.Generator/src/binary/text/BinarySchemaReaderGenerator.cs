@@ -534,6 +534,7 @@ public class BinarySchemaReaderGenerator {
       {
         if (isArray &&
             SizeUtil.TryGetSizeOfType(arrayType.ElementType,
+                                      member.MemberSymbol.SymbolCache,
                                       out var size)) {
           var remainingLengthAccessor =
               $"{READER}.Length - {READER}.Position";

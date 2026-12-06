@@ -1,12 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary;
+using schema.util.symbols;
 
 
 namespace schema.util.generators;
@@ -16,15 +15,12 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
     : IIncrementalGenerator where TAttribute : Attribute {
   public abstract bool TryToMap(TypeDeclarationSyntax syntax,
                                 INamedTypeSymbol typeSymbol,
+                                BetterSymbolCache symbolCache,
                                 out TMapped mapped);
 
   public abstract void PreprocessAllMapped(
       IReadOnlyDictionary<INamedTypeSymbol, TMapped> secondaries);
 
-  public abstract void PreprocessCompilation(
-      Compilation compilation);
-
-  
   public abstract IEnumerable<Diagnostic>
       GetDiagnosticsForMappedNamedType(TMapped mapped);
 
@@ -32,53 +28,60 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
       GenerateSourcesForMappedNamedType(TMapped mapped);
 
   public void Initialize(IncrementalGeneratorInitializationContext context) {
-    context.RegisterImplementationSourceOutput(
-        context.CompilationProvider,
-        (context, compilation) => {
-          try {
-            this.PreprocessCompilation(compilation);
-          } catch (Exception e) {
-            context.ReportDiagnostic(Rules.CreateExceptionDiagnostic(e));
-          }
-        });
-
     var syntaxAndSymbolProvider
-        = context.SyntaxProvider.CreateSyntaxProvider(
-            (syntaxNode, _) => {
-              if (!(syntaxNode is AttributeSyntax attributeSyntax &&
-                    IsCorrectAttributeSyntax_(attributeSyntax))) {
-                return false;
-              }
+        = context.SyntaxProvider
+                 .CreateSyntaxProvider(
+                     (syntaxNode, _)
+                         => syntaxNode is AttributeSyntax attributeSyntax &&
+                            AttributeSyntaxUtil
+                                .IsPotentialAttributeSyntax<TAttribute>(
+                                    attributeSyntax) &&
+                            attributeSyntax.Parent?.Parent is
+                                TypeDeclarationSyntax,
+                     (context, _) => {
+                       var attributeSyntax = (AttributeSyntax) context.Node;
+                       if (!AttributeSyntaxUtil
+                               .IsExactAttributeType<TAttribute>(
+                                   context.SemanticModel,
+                                   attributeSyntax)) {
+                         return default;
+                       }
 
-              return attributeSyntax.Parent?.Parent is TypeDeclarationSyntax;
-            },
-            (context, _) => {
-              var syntax
-                  = ((context.Node as AttributeSyntax)?.Parent?.Parent as
-                      TypeDeclarationSyntax)!;
-              var symbol
-                  = (context.SemanticModel.GetDeclaredSymbol(syntax) as
-                      INamedTypeSymbol)!;
-              return (syntax, symbol);
-            });
-
-    var mappedProvider =
-        syntaxAndSymbolProvider
-            .Select(
-                (syntaxAndSymbol, _) => {
-                  var (syntax, symbol) = syntaxAndSymbol;
-                  var success = this.TryToMap(syntax, symbol, out var mapped);
-                  return (success, (symbol, mapped));
-                })
-            .Where(successAndMapped => successAndMapped.success)
-            .Select((successAndMapped, _) => successAndMapped.Item2);
+                       var syntax
+                           = (attributeSyntax.Parent?.Parent as
+                               TypeDeclarationSyntax)!;
+                       var symbol
+                           = context.SemanticModel.GetDeclaredSymbol(syntax) as
+                               INamedTypeSymbol;
+                       return (syntax, symbol);
+                     })
+                 .Where(pair => pair.symbol != null);
 
     context.RegisterSourceOutput(
-        mappedProvider.Collect(),
-        (context, allMapped) => {
-          var mappedBySymbol
-              = allMapped.ToDictionary(pair => pair.symbol,
-                                       pair => pair.mapped);
+        syntaxAndSymbolProvider.Collect().Combine(context.CompilationProvider),
+        (context, allPairsAndCompilation) => {
+          var (allPairs, compilation) = allPairsAndCompilation;
+          var symbolCache = new BetterSymbolCache(compilation);
+
+          var mappedBySymbol = new Dictionary<INamedTypeSymbol, TMapped>(
+              SymbolEqualityComparer.Default);
+          foreach (var (syntax, symbol) in allPairs) {
+            if (mappedBySymbol.ContainsKey(symbol!)) {
+              continue;
+            }
+
+            try {
+              if (this.TryToMap(syntax,
+                                symbol!,
+                                symbolCache,
+                                out var mapped)) {
+                mappedBySymbol[symbol!] = mapped;
+              }
+            } catch (Exception ex) {
+              context.ReportDiagnostic(
+                  Rules.CreateExceptionDiagnostic(symbol!, ex));
+            }
+          }
 
           this.PreprocessAllMapped(mappedBySymbol);
 
@@ -103,21 +106,5 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
             }
           }
         });
-  }
-
-  private const string ATTRIBUTE_SUFFIX = "Attribute";
-
-  private static bool IsCorrectAttributeSyntax_(
-      AttributeSyntax syntax) {
-    var syntaxName = syntax.Name.ToString();
-    var typeName = typeof(TAttribute).Name;
-
-    if (syntaxName == typeName) {
-      return true;
-    }
-
-    return typeName.Length == syntaxName.Length + ATTRIBUTE_SUFFIX.Length &&
-           typeName.StartsWith(syntaxName) &&
-           typeName.EndsWith(ATTRIBUTE_SUFFIX);
   }
 }

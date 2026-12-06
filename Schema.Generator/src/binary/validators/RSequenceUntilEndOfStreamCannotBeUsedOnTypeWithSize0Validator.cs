@@ -19,7 +19,9 @@ public sealed class RSequenceUntilEndOfStreamCannotBeUsedOnTypeWithSize0Validato
 
     if (memberSymbol.HasAttribute<RSequenceUntilEndOfStreamAttribute>() &&
         valueMember.MemberType is ISequenceMemberType { ElementType: var elementType } &&
-        SizeUtil.TryGetSizeOfType(elementType, out var size) && 
+        SizeUtil.TryGetSizeOfType(elementType,
+                                  memberSymbol.SymbolCache,
+                                  out var size) &&
         size == 0) {
       memberSymbol.Report(RSEQUENCE_END_OF_STREAM_CANNOT_BE_USED_WITH_EMPTY_ELEMENTS);
     }

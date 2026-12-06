@@ -25,7 +25,8 @@ public class BinarySchemaOffsetsGenerator {
           container.ToBinarySteps()
                    .TryToGetMemberOffsetsAndContainerSize(
                        out var memberOffsets,
-                       out var containerSize);
+                       out var containerSize,
+                       container.TypeBetterSymbol.SymbolCache);
           if (containerSize == null) {
             sw.WriteLine("///   Size: (indeterminate)<br/>");
           } else {
