@@ -42,7 +42,7 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual(str, br.ReadString(StringEncodingType.SHIFT_JIS, str.Length));
+    Assert.AreEqual(str, br.ReadString(StringEncodingType.SHIFT_JIS, this.shiftJis_.GetByteCount(str)));
   }
 
   [Test]

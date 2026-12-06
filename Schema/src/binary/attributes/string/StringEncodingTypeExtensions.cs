@@ -17,5 +17,11 @@ public static class StringEncodingTypeExtensions {
         StringEncodingType.UTF32 => Encoding.UTF32,
         StringEncodingType.SHIFT_JIS => Encoding.GetEncoding(932),
     };
+
+  public static int GetByteCount(
+      this StringEncodingType stringEncodingType,
+      string value,
+      Endianness endianness)
+    => stringEncodingType.GetEncoding(endianness).GetByteCount(value);
 }
 

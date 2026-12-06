@@ -408,7 +408,9 @@ public class BinarySchemaWriterGenerator {
               castText = $"({castType}) ";
             }
 
-            var accessText = $"this.{member.Name}.Length";
+            var accessText = stringType.EncodingType == StringEncodingType.ASCII
+                ? $"this.{member.Name}.Length"
+                : $"StringEncodingType.{stringType.EncodingType}.GetByteCount(this.{member.Name}, {WRITER}.Endianness)";
 
             var writeType = stringType.ImmediateLengthType.GetIntLabel();
             sw.WriteLine(
@@ -634,10 +636,23 @@ public class BinarySchemaWriterGenerator {
     return true;
   }
 
-  private static string GetStringLengthAccessor_(IMemberReference member)
-    => member.MemberTypeInfo.IsNullable
-        ? $"{member.Name}?.Length ?? 0"
-        : $"{member.Name}.Length";
+  private static string GetStringLengthAccessor_(IMemberReference member) {
+    var encodingType =
+        member.MemberSymbol.GetAttribute<StringEncodingAttribute>()
+              ?.EncodingType ??
+        StringEncodingType.ASCII;
+    if (encodingType == StringEncodingType.ASCII) {
+      return member.MemberTypeInfo.IsNullable
+          ? $"{member.Name}?.Length ?? 0"
+          : $"{member.Name}.Length";
+    }
+
+    var byteCountExpr =
+        $"StringEncodingType.{encodingType}.GetByteCount({member.Name}, {WRITER}.Endianness)";
+    return member.MemberTypeInfo.IsNullable
+        ? $"({member.Name} != null ? {byteCountExpr} : 0)"
+        : byteCountExpr;
+  }
 
   private static string GetSequenceLengthAccessor_(IMemberReference member) {
     var sequenceTypeInfo = (member.MemberTypeInfo as ISequenceTypeInfo)!;

@@ -22,9 +22,18 @@ public static class DependencyExtensions {
     => container
        .Members
        .OfType<ISchemaValueMember>()
-       .Any(member => member.MemberType is IStringType {
-           EncodingType: not StringEncodingType.ASCII,
-       });
+       .Any(member =>
+                member.MemberType is IStringType {
+                    EncodingType: not StringEncodingType.ASCII,
+                } ||
+                (member.MemberType is IIntegerMemberType {
+                     LengthOfStringMembers: { } strMembers
+                 } &&
+                 strMembers.Any(
+                     m => (m.MemberSymbol.GetAttribute<StringEncodingAttribute>()
+                            ?.EncodingType ??
+                           StringEncodingType.ASCII) !=
+                          StringEncodingType.ASCII)));
 
   public static bool DependsOnSchemaUtil(this IBinarySchemaContainer container)
     => container

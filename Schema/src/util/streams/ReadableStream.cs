@@ -46,8 +46,20 @@ public class ReadableStream : ISeekableReadableStream {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadIntoBuffer(Span<byte> dst)
-    => Asserts.Equal(dst.Length, this.TryToReadIntoBuffer(dst));
+  public void ReadIntoBuffer(Span<byte> dst) {
+#if NET7_0_OR_GREATER
+    this.Impl.ReadExactly(dst);
+#else
+    var totalRead = 0;
+    while (totalRead < dst.Length) {
+      var bytesRead = this.Impl.Read(dst.Slice(totalRead));
+      if (bytesRead == 0) {
+        throw new EndOfStreamException();
+      }
+      totalRead += bytesRead;
+    }
+#endif
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int TryToReadIntoBuffer(Span<byte> dst) => this.Impl.Read(dst);

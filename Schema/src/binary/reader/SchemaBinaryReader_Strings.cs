@@ -1,15 +1,18 @@
 ﻿using System;
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
 
 using schema.binary.attributes;
 using schema.text.reader;
+using schema.util.asserts;
 using schema.util.strings;
 
 
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryReader {
+  private const int MAX_STACKALLOC_COUNT_ = 256;
   // ASCII Chars
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertChar(char expectedValue)
@@ -27,12 +30,28 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadChars(Span<char> dst) {
-    // Reading a byte span and then copying them individually was found to be faster in benchmarking.
-    Span<byte> bytes = stackalloc byte[dst.Length];
-    this.ReadBytes(bytes);
+    if (dst.Length == 0) {
+      return;
+    }
 
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = (char) bytes[i];
+    // Reading a byte span and then copying them individually was found to be faster in benchmarking.
+    byte[]? rentedBytes = null;
+    Span<byte> bytes = dst.Length <= MAX_STACKALLOC_COUNT_
+        ? stackalloc byte[dst.Length]
+        : (rentedBytes = ArrayPool<byte>.Shared.Rent(dst.Length)).AsSpan(
+            0,
+            dst.Length);
+
+    try {
+      this.ReadBytes(bytes);
+
+      for (var i = 0; i < dst.Length; ++i) {
+        dst[i] = (char) bytes[i];
+      }
+    } finally {
+      if (rentedBytes != null) {
+        ArrayPool<byte>.Shared.Return(rentedBytes);
+      }
     }
   }
 
@@ -80,39 +99,48 @@ public sealed partial class SchemaBinaryReader {
     }
 
     var basePosition = this.Position;
-
+    var remaining = this.Length - basePosition;
     var maxByteCount = encoding.GetMaxByteCount(dst.Length);
 
-    Span<byte> buffer = stackalloc byte[maxByteCount];
-    var bufferPtr =
-        (byte*) Unsafe.AsPointer(ref buffer.GetPinnableReference());
-    var dstPtr = (char*) Unsafe.AsPointer(ref dst.GetPinnableReference());
+    byte[]? rented = null;
+    Span<byte> buffer = maxByteCount <= MAX_STACKALLOC_COUNT_
+        ? stackalloc byte[maxByteCount]
+        : (rented = ArrayPool<byte>.Shared.Rent(maxByteCount)).AsSpan(
+            0,
+            maxByteCount);
 
-    var decoder = encoding.GetDecoder();
-    while (maxByteCount > 0) {
-      this.Position = basePosition;
-      this.bufferedStream_.BaseStream.TryToReadIntoBuffer(
-          buffer.Slice(0, maxByteCount));
-
-      decoder.Convert(bufferPtr,
-                      maxByteCount,
-                      dstPtr,
-                      dst.Length,
-                      false,
-                      out var bytesUsed,
-                      out var charsUsed,
-                      out var completed);
-
-      if (charsUsed == dst.Length) {
-        this.Position = basePosition + bytesUsed;
-        encoding.GetChars(buffer.Slice(0, bytesUsed), dst);
+    try {
+      var bytesRead = this.TryToReadIntoBuffer(buffer);
+      if (bytesRead == 0) {
+        this.Position = basePosition;
+        Asserts.Equal(dst.Length, 0);
         return;
       }
 
-      --maxByteCount;
-    }
+      var decoder = encoding.GetDecoder();
+      fixed (byte* bufferPtr = buffer)
+      fixed (char* dstPtr = dst) {
+        decoder.Convert(bufferPtr,
+                        bytesRead,
+                        dstPtr,
+                        dst.Length,
+                        bytesRead == remaining,
+                        out var bytesUsed,
+                        out var charsUsed,
+                        out _);
 
-    this.Position = basePosition;
+        if (charsUsed != dst.Length) {
+          this.Position = basePosition;
+          Asserts.Equal(dst.Length, charsUsed);
+        }
+
+        this.Position = basePosition + bytesUsed;
+      }
+    } finally {
+      if (rented != null) {
+        ArrayPool<byte>.Shared.Return(rented);
+      }
+    }
   }
 
 
@@ -153,35 +181,30 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endTokens);
 
   public string ReadUpTo(Encoding encoding, ReadOnlySpan<char> endTokens) {
-    var strBuilder = new StringBuilder();
+    using var sb = new ValueStringBuilder();
     while (!this.Eof) {
       var c = this.ReadChar(encoding);
-      foreach (var endToken in endTokens) {
-        if (c == endToken) {
-          break;
-        }
+      if (endTokens.IndexOf(c) != -1) {
+        break;
       }
 
-      strBuilder.Append(c);
+      sb.Append(c);
     }
 
-    return strBuilder.ToString();
+    return sb.ToString();
   }
 
   public string ReadUpTo(ReadOnlySpan<char> endTokens) {
     using var sb = new ValueStringBuilder();
     while (!this.Eof) {
       var c = this.ReadChar();
-      foreach (var endToken in endTokens) {
-        if (c == endToken) {
-          break;
-        }
+      if (endTokens.IndexOf(c) != -1) {
+        break;
       }
 
       sb.Append(c);
     }
 
-    Done:
     return sb.ToString();
   }
 
@@ -192,16 +215,19 @@ public sealed partial class SchemaBinaryReader {
       var originalOffset = this.Position;
 
       foreach (var endToken in endTokens) {
-        if (firstC == endToken[0]) {
+        if (endToken.Length > 0 && firstC == endToken[0]) {
+          var matched = true;
           for (var i = 1; i < endToken.Length; ++i) {
-            var c = this.ReadChar();
-            if (c != endToken[1]) {
+            if (this.Eof || this.ReadChar() != endToken[i]) {
               this.Position = originalOffset;
+              matched = false;
               break;
             }
           }
 
-          goto Done;
+          if (matched) {
+            goto Done;
+          }
         }
       }
 
@@ -224,16 +250,19 @@ public sealed partial class SchemaBinaryReader {
       var originalOffset = this.Position;
 
       foreach (var endToken in endTokens) {
-        if (firstC == endToken[0]) {
+        if (endToken.Length > 0 && firstC == endToken[0]) {
+          var matched = true;
           for (var i = 1; i < endToken.Length; ++i) {
-            var c = this.ReadChar(encoding);
-            if (c != endToken[1]) {
+            if (this.Eof || this.ReadChar(encoding) != endToken[i]) {
               this.Position = originalOffset;
+              matched = false;
               break;
             }
           }
 
-          goto Done;
+          if (matched) {
+            goto Done;
+          }
         }
       }
 
@@ -277,24 +306,71 @@ public sealed partial class SchemaBinaryReader {
   public void AssertString(Encoding encoding, string expectedValue)
     => SchemaBinaryReader.AssertStrings_(
         expectedValue.TrimNt(),
-        this.ReadString(encoding, expectedValue.Length).AsSpan());
+        this.ReadString(encoding, encoding.GetByteCount(expectedValue))
+            .AsSpan());
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public string ReadString(long count) {
-    Span<char> buffer = stackalloc char[(int) count];
-    this.ReadChars(buffer);
-    return buffer.TrimNt().ToString();
+    if (count <= 0) {
+      return string.Empty;
+    }
+
+    var intCount = checked((int) count);
+    char[]? rented = null;
+    Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_
+        ? stackalloc char[intCount]
+        : (rented = ArrayPool<char>.Shared.Rent(intCount)).AsSpan(0, intCount);
+
+    try {
+      this.ReadChars(buffer);
+      return buffer.TrimNt().ToString();
+    } finally {
+      if (rented != null) {
+        ArrayPool<char>.Shared.Return(rented);
+      }
+    }
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public string ReadString(StringEncodingType encodingType, long count)
     => this.ReadString(encodingType.GetEncoding(this.Endianness), count);
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadString(Encoding encoding, long count) {
-    Span<char> buffer = stackalloc char[(int) count];
-    this.ReadChars(encoding, buffer);
-    return buffer.TrimNt().ToString();
+  public string ReadString(Encoding encoding, long byteCount) {
+    if (byteCount <= 0) {
+      return string.Empty;
+    }
+
+    var intByteCount = checked((int) byteCount);
+    byte[]? rentedBytes = null;
+    Span<byte> bytes = intByteCount <= MAX_STACKALLOC_COUNT_
+        ? stackalloc byte[intByteCount]
+        : (rentedBytes = ArrayPool<byte>.Shared.Rent(intByteCount)).AsSpan(
+            0,
+            intByteCount);
+
+    try {
+      this.ReadBytes(bytes);
+
+      var maxCharCount = encoding.GetMaxCharCount(intByteCount);
+      char[]? rentedChars = null;
+      Span<char> chars = maxCharCount <= MAX_STACKALLOC_COUNT_
+          ? stackalloc char[maxCharCount]
+          : (rentedChars = ArrayPool<char>.Shared.Rent(maxCharCount)).AsSpan(
+              0,
+              maxCharCount);
+
+      try {
+        var actualChars = encoding.GetChars(bytes, chars);
+        return chars.Slice(0, actualChars).TrimNt().ToString();
+      } finally {
+        if (rentedChars != null) {
+          ArrayPool<char>.Shared.Return(rentedChars);
+        }
+      }
+    } finally {
+      if (rentedBytes != null) {
+        ArrayPool<byte>.Shared.Return(rentedBytes);
+      }
+    }
   }
 
 

@@ -81,8 +81,14 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     => this.bufferedStream_.FillBuffer(count, optStride);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadIntoBuffer(Span<byte> dst)
-    => Asserts.Equal(dst.Length, this.TryToReadIntoBuffer(dst));
+  public void ReadIntoBuffer(Span<byte> dst) {
+    var remaining = this.Length - this.Position;
+    if (dst.Length > remaining) {
+      Asserts.Equal(dst.Length, (int) Math.Max(0, remaining));
+    }
+
+    this.BaseStream_.ReadIntoBuffer(dst);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int TryToReadIntoBuffer(Span<byte> dst) {
@@ -90,9 +96,23 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     var length = this.Length;
 
     var remaining = length - position;
-    var maxReadCount = Math.Min(dst.Length, remaining);
+    if (remaining <= 0 || dst.Length == 0) {
+      return 0;
+    }
 
-    var actualReadCount = this.BaseStream_.TryToReadIntoBuffer(dst.Slice(0, (int) maxReadCount));
-    return actualReadCount;
+    var maxReadCount = (int) Math.Min(dst.Length, remaining);
+    var target = dst.Slice(0, maxReadCount);
+
+    var totalRead = 0;
+    while (totalRead < maxReadCount) {
+      var actualReadCount =
+          this.BaseStream_.TryToReadIntoBuffer(target.Slice(totalRead));
+      if (actualReadCount == 0) {
+        break;
+      }
+      totalRead += actualReadCount;
+    }
+
+    return totalRead;
   }
 }

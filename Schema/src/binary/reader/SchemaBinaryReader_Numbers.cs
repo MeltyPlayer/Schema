@@ -31,8 +31,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadBytes(Span<byte> dst)
-    => this.bufferedStream_.BaseStream.ReadIntoBuffer(dst);
+  public void ReadBytes(Span<byte> dst) => this.ReadIntoBuffer(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
