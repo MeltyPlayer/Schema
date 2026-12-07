@@ -149,4 +149,77 @@ internal class BinarySchemaGeneratorPipelineTests {
       Assert.AreEqual(3, generated.Length);
     });
   }
+
+  protected static (GeneratorDriver Driver,
+                    Compilation Compilation,
+                    GeneratorDriverRunResult Result)
+      CreateAndRunIncremental_(
+          string source,
+          string path = "TestFile.cs",
+          params IIncrementalGenerator[] generators) {
+    var syntaxTree = CSharpSyntaxTree.ParseText(source, path: path);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone()
+                                          .AddSyntaxTrees(syntaxTree);
+    GeneratorDriver driver = CSharpGeneratorDriver.Create(
+        generators.Select(g => g.AsSourceGenerator()).ToArray(),
+        driverOptions: new GeneratorDriverOptions(
+            IncrementalGeneratorOutputKind.None,
+            trackIncrementalGeneratorSteps: true));
+    driver = driver.RunGenerators(compilation);
+    return (driver, compilation, driver.GetRunResult());
+  }
+
+  protected static (GeneratorDriver Driver,
+                    Compilation Compilation,
+                    GeneratorDriverRunResult Result)
+      UpdateSourceAndRunIncremental_(
+          GeneratorDriver driver,
+          Compilation previousCompilation,
+          string newSource,
+          string path = "TestFile.cs") {
+    var oldTree = previousCompilation.SyntaxTrees.Single(t => t.FilePath == path);
+    var newTree = CSharpSyntaxTree.ParseText(newSource, path: path);
+    var newCompilation = previousCompilation.ReplaceSyntaxTree(oldTree, newTree);
+    driver = driver.RunGenerators(newCompilation);
+    return (driver, newCompilation, driver.GetRunResult());
+  }
+
+  [Test]
+  public void TestIncrementalStepTrackingDriverHarnessCapturesSteps() {
+    var source = """
+                 using schema.binary;
+
+                 namespace foo.bar;
+
+                 [BinarySchema]
+                 public partial class TrackedSample : IBinaryConvertible {
+                   public byte Value { get; set; }
+                 }
+                 """;
+    var (driver, compilation, firstResult) = CreateAndRunIncremental_(
+        source,
+        generators: new BinarySchemaGenerator());
+    Assert.IsEmpty(firstResult.Diagnostics);
+    Assert.IsNotEmpty(firstResult.Results[0].TrackedOutputSteps);
+
+    // Re-running with the same Compilation instance hits Roslyn's Cached/Unchanged paths.
+    var nextDriver = driver.RunGenerators(compilation);
+    var reasons = nextDriver.GetRunResult()
+                            .Results[0]
+                            .TrackedOutputSteps
+                            .SelectMany(kvp => kvp.Value)
+                            .SelectMany(step => step.Outputs)
+                            .Select(o => o.Reason)
+                            .ToArray();
+    Assert.IsNotEmpty(reasons);
+    Assert.IsTrue(reasons.All(r => r is IncrementalStepRunReason.Cached
+                                       or IncrementalStepRunReason.Unchanged));
+
+    // Also verify UpdateSourceAndRunIncremental_ runs cleanly after a text edit.
+    var (_, _, editedResult) = UpdateSourceAndRunIncremental_(
+        driver,
+        compilation,
+        source + "\n// comment");
+    Assert.IsEmpty(editedResult.Diagnostics);
+  }
 }
