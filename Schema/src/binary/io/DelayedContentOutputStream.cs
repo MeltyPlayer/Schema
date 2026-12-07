@@ -1,6 +1,6 @@
 ﻿using System;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -49,7 +49,8 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   private List<DelayedContentOutputStream> children_ = [];
 
-  private LinkedList<byte>? currentBytes_ = null;
+  private byte[]? currentBuffer_ = null;
+  private int currentCount_ = 0;
   private readonly Task<long> startPositionTask_;
   private readonly TaskCompletionSource<long>? lengthTaskCompletionSource_;
   private readonly Task<long> lengthTask_;
@@ -158,17 +159,19 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
   public void WriteByte(byte value) {
     this.AssertNotCompleted_();
 
-    this.CreateCurrentBytesIfNull_();
-    this.currentBytes_!.AddLast(value);
+    this.EnsureCapacity_(1);
+    this.currentBuffer_![this.currentCount_++] = value;
   }
 
   public void WriteBytes(ReadOnlySpan<byte> bytes) {
     this.AssertNotCompleted_();
-
-    this.CreateCurrentBytesIfNull_();
-    foreach (var b in bytes) {
-      this.currentBytes_!.AddLast(b);
+    if (bytes.IsEmpty) {
+      return;
     }
+
+    this.EnsureCapacity_(bytes.Length);
+    bytes.CopyTo(this.currentBuffer_.AsSpan(this.currentCount_));
+    this.currentCount_ += bytes.Length;
   }
 
   public void WriteBytesAndFlip(ReadOnlySpan<byte> values, int size) {
@@ -270,24 +273,42 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
 
     // Writes data.
     var basePosition = stream.Position;
-    var dataChunks = await Task.WhenAll(this.dataChunks_);
-    foreach (var dataChunk in dataChunks) {
-      switch (dataChunk) {
-        case AlignDataChunk alignDataChunk: {
-          var pos = stream.Position - basePosition;
-          var amt = alignDataChunk.Amount;
-          var align = this.GetAlign_(pos, amt);
-          for (var i = 0; i < align; ++i) {
-            stream.WriteByte(0);
-          }
+    IDataChunk[]? dataChunks = null;
+    try {
+      dataChunks = await Task.WhenAll(this.dataChunks_);
+      foreach (var dataChunk in dataChunks) {
+        switch (dataChunk) {
+          case AlignDataChunk alignDataChunk: {
+            var pos = stream.Position - basePosition;
+            var amt = alignDataChunk.Amount;
+            var align = this.GetAlign_(pos, amt);
+            for (var i = 0; i < align; ++i) {
+              stream.WriteByte(0);
+            }
 
-          break;
+            break;
+          }
+          case BytesDataChunk bytesDataChunk: {
+            stream.Write(
+                bytesDataChunk.Bytes.AsSpan(bytesDataChunk.Offset,
+                                            bytesDataChunk.Count));
+            break;
+          }
         }
-        case BytesDataChunk bytesDataChunk: {
-          stream.Write(
-              bytesDataChunk.Bytes.AsSpan(bytesDataChunk.Offset,
-                                          bytesDataChunk.Count));
-          break;
+      }
+    } finally {
+      if (dataChunks != null) {
+        foreach (var dataChunk in dataChunks) {
+          if (dataChunk is BytesDataChunk { IsPooled: true } pooledChunk) {
+            ArrayPool<byte>.Shared.Return(pooledChunk.Bytes);
+          }
+        }
+      } else {
+        foreach (var chunkTask in this.dataChunks_) {
+          if (chunkTask.Status == TaskStatus.RanToCompletion &&
+              chunkTask.Result is BytesDataChunk { IsPooled: true } pooledChunk) {
+            ArrayPool<byte>.Shared.Return(pooledChunk.Bytes);
+          }
         }
       }
     }
@@ -296,26 +317,41 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
   private void AssertNotCompleted_()
     => Asserts.False(this.parent_?.isCompleted_ ?? this.isCompleted_);
 
-  private void CreateCurrentBytesIfNull_() {
-    if (this.currentBytes_ != null) {
+  private void EnsureCapacity_(int additionalBytes) {
+    if (this.currentBuffer_ == null) {
+      this.currentBuffer_ =
+          ArrayPool<byte>.Shared.Rent(Math.Max(256, additionalBytes));
       return;
     }
 
-    this.currentBytes_ = [];
+    var required = this.currentCount_ + additionalBytes;
+    if (required <= this.currentBuffer_.Length) {
+      return;
+    }
+
+    var newCapacity = Math.Max(this.currentBuffer_.Length * 2, required);
+    var newBuffer = ArrayPool<byte>.Shared.Rent(newCapacity);
+    this.currentBuffer_.AsSpan(0, this.currentCount_).CopyTo(newBuffer);
+    ArrayPool<byte>.Shared.Return(this.currentBuffer_);
+    this.currentBuffer_ = newBuffer;
   }
 
   private void PushCurrentBytes_() {
-    if (this.currentBytes_ == null) {
+    if (this.currentBuffer_ == null || this.currentCount_ == 0) {
       return;
     }
 
     this.dataChunks_.Add(
         Task.FromResult<IDataChunk>(
-            new BytesDataChunk(this.currentBytes_.ToArray())));
+            new BytesDataChunk(this.currentBuffer_,
+                               0,
+                               this.currentCount_,
+                               isPooled: true)));
     this.sizeChunks_.Add(
         Task.FromResult<ISizeChunk>(
-            new BytesSizeChunk(this.currentBytes_.Count)));
-    this.currentBytes_ = null;
+            new BytesSizeChunk(this.currentCount_)));
+    this.currentBuffer_ = null;
+    this.currentCount_ = 0;
   }
 
   private void PushCurrentBytesInSelfAndChildren_() {
@@ -347,20 +383,21 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
   }
 
   private class BytesDataChunk : IDataChunk {
-    public BytesDataChunk(byte[] bytes) : this(bytes, 0, bytes.Length) { }
-
     public BytesDataChunk(
         byte[] bytes,
         int offset,
-        int count) {
+        int count,
+        bool isPooled = false) {
       this.Bytes = bytes;
       this.Offset = offset;
       this.Count = count;
+      this.IsPooled = isPooled;
     }
 
     public byte[] Bytes { get; }
     public int Offset { get; }
     public int Count { get; }
+    public bool IsPooled { get; }
   }
 
 

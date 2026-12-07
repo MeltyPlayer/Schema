@@ -283,6 +283,25 @@ public class DelayedContentOutputStreamTests {
     }, bytes);
   }
 
+  [Test]
+  public async Task TestWriteLargeAndMixedBufferGrowth() {
+    var impl = new DelayedContentOutputStream(null);
+    var expected = new byte[1200];
+    for (var i = 0; i < expected.Length; ++i) {
+      expected[i] = (byte) (i * 31 + 7);
+    }
+
+    // Mix single-byte writes and span writes across multiple 256 -> 512 -> 1024+ growths.
+    for (var i = 0; i < 300; ++i) {
+      impl.WriteByte(expected[i]);
+    }
+    impl.WriteBytes(expected.AsSpan(300, 400));
+    impl.WriteBytes(expected.AsSpan(700, 500));
+
+    var actualBytes = await ToBytes_(impl);
+    AssertSequence_(expected, actualBytes);
+  }
+
 
   private async Task<byte[]> ToBytes_(
       DelayedContentOutputStream subDelayedContentOutputStream) {
