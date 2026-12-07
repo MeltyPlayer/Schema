@@ -55,7 +55,8 @@
   <Target Name="_PackGeneratorAnalyzer" BeforeTargets="_GetPackageFiles">
     <MSBuild Projects="..\Schema.Generator\Schema.Generator.csproj"
              Targets="GetTargetPath"
-             Properties="Configuration=$(Configuration)">
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework">
       <Output TaskParameter="TargetOutputs" ItemName="_GeneratorAnalyzerOutputs" />
     </MSBuild>
     <ItemGroup>
