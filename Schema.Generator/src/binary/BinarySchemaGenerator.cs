@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
 using schema.binary.text;
+using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
 
@@ -23,12 +24,12 @@ public class BinarySchemaGenerator
   private readonly BinarySchemaReaderGenerator readerImpl_ = new();
   private readonly BinarySchemaWriterGenerator writerImpl_ = new();
 
-  public override bool TryToMap(
+  public override IBinarySchemaContainer Map(
       TypeDeclarationSyntax syntax,
       INamedTypeSymbol typeSymbol,
-      BetterSymbolCache symbolCache,
-      out IBinarySchemaContainer mapped) {
+      BetterSymbolCache symbolCache) {
     var betterSymbol = symbolCache.FromType(typeSymbol);
+    IBinarySchemaContainer mapped;
     try {
       mapped = this.parser_.ParseContainer(betterSymbol);
     } catch (Exception e) {
@@ -41,53 +42,58 @@ public class BinarySchemaGenerator
       mapped = this.parser_.StubContainer(betterSymbol);
     }
 
-    return true;
+    return mapped;
   }
 
-  public override void PreprocessAllMapped(
-      IDictionary<INamedTypeSymbol, IBinarySchemaContainer>
-          containerByNamedTypeSymbol) {
-    // Hooks up size of dependencies.
-    var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
-    var sizeOfMemberInBytesDependencyFixer =
-        new WSizeOfMemberInBytesDependencyFixer();
-    foreach (var container in containerByNamedTypeSymbol.Values) {
-      foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
-        if (member.MemberType is IIntegerMemberType integerMemberType) {
-          if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
-                trackedMembersByContainerKey,
-                integerMemberType.AccessChainToSizeOf);
-          }
+  public override IEnumerable<ExternalTargetDependency> GetExternalDependencies(
+      IBinarySchemaContainer container) {
+    var selfTypeKey = container.Type.FullTypeKey;
+    foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
+      if (member.MemberType is not IIntegerMemberType integerMemberType) {
+        continue;
+      }
 
-          var pointerToAttribute = integerMemberType.PointerToAttribute;
-          if (pointerToAttribute != null) {
-            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
-                trackedMembersByContainerKey,
-                pointerToAttribute.AccessChainToOtherMember);
-          }
+      if (integerMemberType.AccessChainToSizeOf is { } accessChainToSizeOf) {
+        foreach (var dep in CollectExternalNodes_(
+                     selfTypeKey,
+                     accessChainToSizeOf)) {
+          yield return dep;
+        }
+      }
+
+      if (integerMemberType.PointerToAttribute is { } pointerToAttribute) {
+        foreach (var dep in CollectExternalNodes_(
+                     selfTypeKey,
+                     pointerToAttribute.AccessChainToOtherMember)) {
+          yield return dep;
         }
       }
     }
+  }
 
-    if (trackedMembersByContainerKey.Count == 0) {
-      return;
-    }
-
-    foreach (var key in containerByNamedTypeSymbol.Keys.ToArray()) {
-      var container = containerByNamedTypeSymbol[key];
-      if (trackedMembersByContainerKey.TryGetValue(
-              container.Type.FullTypeKey,
-              out var memberNames)) {
-        containerByNamedTypeSymbol[key] =
-            container.WithTrackedMembers(memberNames);
+  private static IEnumerable<ExternalTargetDependency> CollectExternalNodes_(
+      string selfTypeKey,
+      IChain<IAccessChainNode> accessChain) {
+    foreach (var node in accessChain.RootToTarget.Skip(1)) {
+      if (node.ContainerTypeKey != selfTypeKey) {
+        yield return new ExternalTargetDependency(
+            node.ContainerTypeKey,
+            node.MemberName);
       }
     }
   }
 
-  public override IEnumerable<Diagnostic> GetDiagnosticsForMappedNamedType(
-      IBinarySchemaContainer container)
-    => container.DiagnosticModels.Select(d => d.ToDiagnostic());
+  public override string GetContainerTypeKey(IBinarySchemaContainer mapped)
+    => mapped.Type.FullTypeKey;
+
+  public override IBinarySchemaContainer ApplyExternalDependencies(
+      IBinarySchemaContainer mapped,
+      IReadOnlyCollection<string> trackedMemberNames)
+    => mapped.WithTrackedMembers(trackedMemberNames);
+
+  public override IEnumerable<DiagnosticModel>
+      GetDiagnosticsForMappedNamedType(IBinarySchemaContainer container)
+    => container.DiagnosticModels;
 
   public override IEnumerable<(string fileName, string source)>
       GenerateSourcesForMappedNamedType(IBinarySchemaContainer container) {

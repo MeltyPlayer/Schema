@@ -11,5 +11,6 @@ internal sealed class WSizeOfMemberInBytesBinder
     => new BoundSizeOfMemberInBytes(
         resolver.GetAccessChainRelativeToContainer(
             attribute.OtherMemberName,
-            false));
+            false,
+            true));
 }

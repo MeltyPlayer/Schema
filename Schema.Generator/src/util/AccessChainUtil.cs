@@ -30,8 +30,6 @@ public interface IAccessChainNode {
   string MemberName { get; }
   bool IsNullable { get; }
   bool IsOrderValid { get; }
-  bool HasBinarySchema { get; }
-  LocationModel MemberLocation { get; }
 }
 
 internal static class AccessChainUtil {
@@ -40,13 +38,15 @@ internal static class AccessChainUtil {
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       string otherMemberPath,
       string thisMemberName,
-      bool assertOrder
+      bool assertOrder,
+      bool assertAllUseSchema = false
   ) => GetAccessChainForRelativeMember(
       diagnosticReporter,
       containerSymbol,
       otherMemberPath,
       thisMemberName,
       assertOrder,
+      assertAllUseSchema,
       out _,
       out _,
       out _);
@@ -60,8 +60,34 @@ internal static class AccessChainUtil {
       out IBetterSymbol targetMemberSymbol,
       out ITypeSymbol targetMemberTypeSymbol,
       out ITypeInfo targetMemberTypeInfo
+  ) => GetAccessChainForRelativeMember(
+      diagnosticReporter,
+      containerSymbol,
+      otherMemberPath,
+      thisMemberName,
+      assertOrder,
+      false,
+      out targetMemberSymbol,
+      out targetMemberTypeSymbol,
+      out targetMemberTypeInfo);
+
+  public static IChain<IAccessChainNode> GetAccessChainForRelativeMember(
+      IDiagnosticReporter diagnosticReporter,
+      IBetterSymbol<INamedTypeSymbol> containerSymbol,
+      string otherMemberPath,
+      string thisMemberName,
+      bool assertOrder,
+      bool assertAllUseSchema,
+      out IBetterSymbol targetMemberSymbol,
+      out ITypeSymbol targetMemberTypeSymbol,
+      out ITypeInfo targetMemberTypeInfo
   ) {
     var nodes = new List<IAccessChainNode>();
+    var nodeDetails = new List<(string MemberName,
+                                bool IsOrderValid,
+                                bool HasBinarySchema,
+                                bool IsSkipped,
+                                LocationModel Location)>();
     var path = GetAccessChainForRelativeMemberImpl_(
         diagnosticReporter,
         containerSymbol,
@@ -69,6 +95,7 @@ internal static class AccessChainUtil {
         thisMemberName,
         new UpDownStack<string>(),
         nodes,
+        nodeDetails,
         true,
         null!,
         out targetMemberSymbol,
@@ -77,13 +104,25 @@ internal static class AccessChainUtil {
     );
 
     if (assertOrder) {
-      foreach (var node in nodes) {
-        if (!node.IsOrderValid && node is AccessChainNode { IsSkipped: false }) {
+      foreach (var detail in nodeDetails) {
+        if (!detail.IsOrderValid && !detail.IsSkipped) {
           diagnosticReporter.ReportDiagnosticModel(
               DiagnosticModel.Create(
                   Rules.DependentMustComeAfterSource,
-                  node.MemberLocation.ToLocation(),
-                  node.MemberName));
+                  detail.Location.ToLocation(),
+                  detail.MemberName));
+        }
+      }
+    }
+
+    if (assertAllUseSchema) {
+      foreach (var detail in nodeDetails) {
+        if (!detail.HasBinarySchema) {
+          diagnosticReporter.ReportDiagnosticModel(
+              DiagnosticModel.Create(
+                  Rules.AllMembersInChainMustUseSchema,
+                  detail.Location.ToLocation(),
+                  detail.MemberName));
         }
       }
     }
@@ -97,17 +136,8 @@ internal static class AccessChainUtil {
   public static void AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
       IDiagnosticReporter diagnosticReporter,
       IChain<IAccessChainNode> accessChain) {
-    for (var i = 0; i < accessChain.RootToTarget.Count; ++i) {
-      var typeChainNode = accessChain.RootToTarget[i];
-
-      if (!typeChainNode.HasBinarySchema) {
-        diagnosticReporter.ReportDiagnosticModel(
-            DiagnosticModel.Create(
-                Rules.AllMembersInChainMustUseSchema,
-                typeChainNode.MemberLocation.ToLocation(),
-                typeChainNode.MemberName));
-      }
-    }
+    // Already validated during GetAccessChainForRelativeMember while
+    // source locations were available, keeping AccessChainNode free of spans.
   }
 
   private static void GetMemberInContainer_(
@@ -136,6 +166,7 @@ internal static class AccessChainUtil {
       string thisMemberName,
       IUpDownStack<string> upDownStack,
       List<IAccessChainNode> nodes,
+      List<(string MemberName, bool IsOrderValid, bool HasBinarySchema, bool IsSkipped, LocationModel Location)> nodeDetails,
       bool isRoot,
       string prevMemberName,
       out IBetterSymbol targetMemberSymbol,
@@ -159,10 +190,13 @@ internal static class AccessChainUtil {
           containerKey,
           rootSymbol.Name,
           rootTypeInfo.IsNullable,
+          true));
+      nodeDetails.Add((
+          rootSymbol.Name,
           true,
           containerHasBinarySchema,
-          LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault()),
-          rootSymbol.Symbol.HasAttribute<SkipAttribute>()));
+          rootSymbol.Symbol.HasAttribute<SkipAttribute>(),
+          LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault())));
 
       prevMemberName = thisMemberName;
     }
@@ -208,10 +242,13 @@ internal static class AccessChainUtil {
         containerKey,
         memberSymbol.Name,
         memberTypeInfo.IsNullable,
+        comesAfter));
+    nodeDetails.Add((
+        memberSymbol.Name,
         comesAfter,
         containerHasBinarySchema,
-        LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault()),
-        memberSymbol.Symbol.HasAttribute<SkipAttribute>()));
+        memberSymbol.Symbol.HasAttribute<SkipAttribute>(),
+        LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault())));
 
     if (currentMemberName == nameof(IChildOf<IBinaryConvertible>.Parent) &&
         containerSymbol.TypedSymbol.IsChild(out _)) {
@@ -232,6 +269,7 @@ internal static class AccessChainUtil {
           thisMemberName,
           upDownStack,
           nodes,
+          nodeDetails,
           false,
           currentMemberName,
           out targetMemberSymbol,
@@ -280,8 +318,5 @@ internal static class AccessChainUtil {
       string ContainerTypeKey,
       string MemberName,
       bool IsNullable,
-      bool IsOrderValid,
-      bool HasBinarySchema,
-      LocationModel MemberLocation,
-      bool IsSkipped) : IAccessChainNode;
+      bool IsOrderValid) : IAccessChainNode;
 }

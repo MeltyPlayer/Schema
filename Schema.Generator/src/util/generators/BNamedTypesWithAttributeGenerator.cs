@@ -46,7 +46,7 @@ public abstract class BNamedTypesWithAttributeGenerator<TAttribute, TModel>
 
               // For split partial types carrying [TAttribute] on multiple parts,
               // only emit from the canonical first declaration holding the attribute.
-              if (!IsCanonicalAttributeDeclaration_(
+              if (!AttributeDeclarationUtil.IsCanonicalAttributeDeclaration(
                       symbol,
                       syntax,
                       attributeFullName)) {
@@ -86,22 +86,5 @@ public abstract class BNamedTypesWithAttributeGenerator<TAttribute, TModel>
             }
           }
         });
-  }
-
-  private static bool IsCanonicalAttributeDeclaration_(
-      INamedTypeSymbol symbol,
-      TypeDeclarationSyntax syntax,
-      string attributeFullName) {
-    var firstAttrRef = symbol.GetAttributes()
-                             .FirstOrDefault(a =>
-                                 a.AttributeClass?.ToDisplayString() ==
-                                 attributeFullName)
-                             ?.ApplicationSyntaxReference;
-    if (firstAttrRef == null) {
-      return true;
-    }
-
-    return firstAttrRef.SyntaxTree == syntax.SyntaxTree &&
-           syntax.Span.Contains(firstAttrRef.Span);
   }
 }

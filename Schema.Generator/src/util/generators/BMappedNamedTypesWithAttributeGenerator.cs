@@ -1,109 +1,163 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary;
+using schema.util.diagnostics;
 using schema.util.symbols;
 
 
 namespace schema.util.generators;
 
+public readonly record struct ExternalTargetDependency(
+    string ContainerTypeKey,
+    string MemberName);
+
 public abstract class BMappedNamedTypesWithAttributeGenerator<
     TAttribute, TMapped>
-    : IIncrementalGenerator where TAttribute : Attribute {
-  public abstract bool TryToMap(TypeDeclarationSyntax syntax,
-                                INamedTypeSymbol typeSymbol,
-                                BetterSymbolCache symbolCache,
-                                out TMapped mapped);
+    : IIncrementalGenerator
+    where TAttribute : Attribute
+    where TMapped : class {
+  private readonly record struct ParseOutcome(
+      TMapped? Model,
+      EquatableArray<ExternalTargetDependency> ExternalTargets,
+      DiagnosticModel? ExceptionDiagnostic) {
+    public bool HasValue => this.Model is not null ||
+                            this.ExceptionDiagnostic is not null;
+  }
 
-  public abstract void PreprocessAllMapped(
-      IDictionary<INamedTypeSymbol, TMapped> secondaries);
+  public abstract TMapped Map(
+      TypeDeclarationSyntax syntax,
+      INamedTypeSymbol typeSymbol,
+      BetterSymbolCache symbolCache);
 
-  public abstract IEnumerable<Diagnostic>
+  public virtual IEnumerable<ExternalTargetDependency> GetExternalDependencies(
+      TMapped mapped) => [];
+
+  public virtual string GetContainerTypeKey(TMapped mapped) => "";
+
+  public virtual TMapped ApplyExternalDependencies(
+      TMapped mapped,
+      IReadOnlyCollection<string> trackedMemberNames) => mapped;
+
+  public abstract IEnumerable<DiagnosticModel>
       GetDiagnosticsForMappedNamedType(TMapped mapped);
 
   public abstract IEnumerable<(string fileName, string source)>
       GenerateSourcesForMappedNamedType(TMapped mapped);
 
   public void Initialize(IncrementalGeneratorInitializationContext context) {
-    var syntaxAndSymbolProvider
-        = context.SyntaxProvider
-                 .CreateSyntaxProvider(
-                     (syntaxNode, _)
-                         => syntaxNode is AttributeSyntax attributeSyntax &&
-                            AttributeSyntaxUtil
-                                .IsPotentialAttributeSyntax<TAttribute>(
-                                    attributeSyntax) &&
-                            attributeSyntax.Parent?.Parent is
-                                TypeDeclarationSyntax,
-                     (context, _) => {
-                       var attributeSyntax = (AttributeSyntax) context.Node;
-                       if (!AttributeSyntaxUtil
-                               .IsExactAttributeType<TAttribute>(
-                                   context.SemanticModel,
-                                   attributeSyntax)) {
-                         return default;
-                       }
+    var attributeFullName = typeof(TAttribute).FullName!;
+    var mappedProvider = context.SyntaxProvider.ForAttributeWithMetadataName(
+            attributeFullName,
+            static (syntaxNode, _) => syntaxNode is TypeDeclarationSyntax,
+            (attrContext, _) => {
+              if (attrContext.TargetSymbol is not INamedTypeSymbol symbol ||
+                  attrContext.TargetNode is not TypeDeclarationSyntax syntax) {
+                return default;
+              }
 
-                       var syntax
-                           = (attributeSyntax.Parent?.Parent as
-                               TypeDeclarationSyntax)!;
-                       var symbol
-                           = context.SemanticModel.GetDeclaredSymbol(syntax) as
-                               INamedTypeSymbol;
-                       return (syntax, symbol);
-                     })
-                 .Where(pair => pair.symbol != null);
+              if (!AttributeDeclarationUtil.IsCanonicalAttributeDeclaration(
+                      symbol,
+                      syntax,
+                      attributeFullName)) {
+                return default;
+              }
+
+              try {
+                var symbolCache =
+                    new BetterSymbolCache(attrContext.SemanticModel.Compilation);
+                var mapped = this.Map(syntax, symbol, symbolCache);
+                var externalTargets =
+                    this.GetExternalDependencies(mapped)
+                        .Distinct()
+                        .OrderBy(t => t.ContainerTypeKey, StringComparer.Ordinal)
+                        .ThenBy(t => t.MemberName, StringComparer.Ordinal)
+                        .ToEquatableArray();
+                return new ParseOutcome(mapped, externalTargets, null);
+              } catch (Exception ex) {
+                return new ParseOutcome(
+                    null,
+                    EquatableArray<ExternalTargetDependency>.Empty,
+                    DiagnosticModel.ForException(symbol, ex));
+              }
+            })
+        .Where(outcome => outcome.HasValue);
+
+    var allExternalTargets =
+        mappedProvider
+            .SelectMany((outcome, _) => outcome.ExternalTargets.AsImmutableArray())
+            .Collect()
+            .Select((items, _) =>
+                        items.Distinct()
+                             .OrderBy(x => x.ContainerTypeKey,
+                                      StringComparer.Ordinal)
+                             .ThenBy(x => x.MemberName,
+                                     StringComparer.Ordinal)
+                             .ToEquatableArray());
+
+    var resolvedModels =
+        mappedProvider
+            .Combine(allExternalTargets)
+            .Select((pair, _) => {
+              var (outcome, targets) = pair;
+              if (outcome.Model is not { } model) {
+                return outcome;
+              }
+
+              if (targets.IsEmpty) {
+                return outcome with {
+                    ExternalTargets =
+                    EquatableArray<ExternalTargetDependency>.Empty,
+                };
+              }
+
+              var containerKey = this.GetContainerTypeKey(model);
+              List<string>? matchingMemberNames = null;
+              foreach (var target in targets) {
+                if (target.ContainerTypeKey == containerKey) {
+                  matchingMemberNames ??= [];
+                  matchingMemberNames.Add(target.MemberName);
+                }
+              }
+
+              var updatedModel = matchingMemberNames != null
+                  ? this.ApplyExternalDependencies(model, matchingMemberNames)
+                  : model;
+              return new ParseOutcome(
+                  updatedModel,
+                  EquatableArray<ExternalTargetDependency>.Empty,
+                  outcome.ExceptionDiagnostic);
+            });
 
     context.RegisterSourceOutput(
-        syntaxAndSymbolProvider.Collect().Combine(context.CompilationProvider),
-        (context, allPairsAndCompilation) => {
-          var (allPairs, compilation) = allPairsAndCompilation;
-          var symbolCache = new BetterSymbolCache(compilation);
-
-          var mappedBySymbol = new Dictionary<INamedTypeSymbol, TMapped>(
-              SymbolEqualityComparer.Default);
-          foreach (var (syntax, symbol) in allPairs) {
-            if (mappedBySymbol.ContainsKey(symbol!)) {
-              continue;
-            }
-
-            try {
-              if (this.TryToMap(syntax,
-                                symbol!,
-                                symbolCache,
-                                out var mapped)) {
-                mappedBySymbol[symbol!] = mapped;
-              }
-            } catch (Exception ex) {
-              context.ReportDiagnostic(
-                  Rules.CreateExceptionDiagnostic(symbol!, ex));
-            }
+        resolvedModels,
+        (outputContext, outcome) => {
+          if (outcome.ExceptionDiagnostic is { } exceptionDiagnostic) {
+            outputContext.ReportDiagnostic(exceptionDiagnostic.ToDiagnostic());
+            return;
           }
 
-          this.PreprocessAllMapped(mappedBySymbol);
+          if (outcome.Model is not { } model) {
+            return;
+          }
 
-          foreach (var kvp in mappedBySymbol) {
-            var mapped = kvp.Value;
-
-            try {
-              foreach (var diagnostic in this.GetDiagnosticsForMappedNamedType(
-                             mapped)) {
-                context.ReportDiagnostic(diagnostic);
-              }
-
-              foreach (var (fileName, source) in this
-                           .GenerateSourcesForMappedNamedType(mapped)) {
-                context.AddSource(fileName, source);
-              }
-            } catch (Exception ex) {
-              context.ReportDiagnostic(
-                  Rules.CreateExceptionDiagnostic(
-                      kvp.Key,
-                      ex));
+          try {
+            foreach (var diagnosticModel in
+                     this.GetDiagnosticsForMappedNamedType(model)) {
+              outputContext.ReportDiagnostic(diagnosticModel.ToDiagnostic());
             }
+
+            foreach (var (fileName, source) in
+                     this.GenerateSourcesForMappedNamedType(model)) {
+              outputContext.AddSource(fileName, source);
+            }
+          } catch (Exception ex) {
+            outputContext.ReportDiagnostic(
+                Rules.CreateExceptionDiagnostic(ex));
           }
         });
   }

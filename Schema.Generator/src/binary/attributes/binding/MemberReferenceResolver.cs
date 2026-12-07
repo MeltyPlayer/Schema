@@ -84,13 +84,15 @@ internal sealed class MemberReferenceResolver {
 
   public IChain<IAccessChainNode> GetAccessChainRelativeToContainer(
       string otherMemberPath,
-      bool assertOrder)
+      bool assertOrder,
+      bool assertAllUseSchema = false)
     => AccessChainUtil.GetAccessChainForRelativeMember(
         this.diagnosticReporter_,
         this.containerTypeSymbol_,
         otherMemberPath,
         this.attachedMemberName_,
-        assertOrder);
+        assertOrder,
+        assertAllUseSchema);
 
   public IMemberReference GetReadTimeOnlySourceRelativeToContainer(
       string otherMemberName) {

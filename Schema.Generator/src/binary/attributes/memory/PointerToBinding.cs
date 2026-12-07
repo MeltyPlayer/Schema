@@ -20,7 +20,8 @@ internal sealed class WPointerToBinder
     => new BoundPointerTo(
         resolver.GetAccessChainRelativeToContainer(
             attribute.OtherMemberName,
-            false),
+            false,
+            true),
         null);
 }
 
@@ -31,6 +32,7 @@ internal sealed class WPointerToOrNullBinder
     => new BoundPointerTo(
         resolver.GetAccessChainRelativeToContainer(
             attribute.OtherMemberName,
-            false),
+            false,
+            true),
         attribute.NullValue);
 }

@@ -305,4 +305,226 @@ internal class BinarySchemaGeneratorPipelineTests {
     Assert.IsTrue(v3Reasons.All(r => r is IncrementalStepRunReason.Cached
                                        or IncrementalStepRunReason.Unchanged));
   }
+
+  [Test]
+  public void TestBinarySchemaCachesUnmodifiedTypesAcrossEdits() {
+    var sourceV1 = """
+                   using schema.binary;
+
+                   namespace foo.bar;
+
+                   [BinarySchema]
+                   public partial class TypeFoo : IBinaryConvertible {
+                     public int FooValue { get; set; }
+                   }
+
+                   [BinarySchema]
+                   public partial class TypeBar : IBinaryConvertible {
+                     public ushort BarValue { get; set; }
+                   }
+
+                   public class UnrelatedHelper {
+                     public int Compute() => 1;
+                   }
+                   """;
+    var (driver, compilation, firstResult) = CreateAndRunIncremental_(
+        sourceV1,
+        generators: new BinarySchemaGenerator());
+    Assert.IsEmpty(firstResult.Diagnostics);
+    Assert.AreEqual(6, firstResult.Results[0].GeneratedSources.Length);
+
+    // Editing only TypeFoo must leave TypeBar's outputs Cached / Unchanged.
+    var sourceV2 = """
+                   using schema.binary;
+
+                   namespace foo.bar;
+
+                   [BinarySchema]
+                   public partial class TypeFoo : IBinaryConvertible {
+                     public int FooValue { get; set; }
+                     public byte ExtraByte { get; set; }
+                   }
+
+                   [BinarySchema]
+                   public partial class TypeBar : IBinaryConvertible {
+                     public ushort BarValue { get; set; }
+                   }
+
+                   public class UnrelatedHelper {
+                     public int Compute() => 1;
+                   }
+                   """;
+    var (driver2, compilation2, secondResult) = UpdateSourceAndRunIncremental_(
+        driver,
+        compilation,
+        sourceV2);
+    Assert.IsEmpty(secondResult.Diagnostics);
+
+    var outputReasonsV2 = secondResult.Results[0]
+                                      .TrackedOutputSteps
+                                      .SelectMany(kvp => kvp.Value)
+                                      .SelectMany(s => s.Outputs)
+                                      .Select(o => o.Reason)
+                                      .ToArray();
+    Assert.AreEqual(
+        1,
+        outputReasonsV2.Count(r => r == IncrementalStepRunReason.Modified));
+    Assert.AreEqual(
+        1,
+        outputReasonsV2.Count(r => r is IncrementalStepRunReason.Cached
+                                     or IncrementalStepRunReason.Unchanged));
+
+    // Editing only UnrelatedHelper must leave BOTH outputs Cached / Unchanged.
+    var sourceV3 = sourceV2.Replace("=> 1;", "=> 99;");
+    var (_, _, thirdResult) = UpdateSourceAndRunIncremental_(
+        driver2,
+        compilation2,
+        sourceV3);
+    Assert.IsEmpty(thirdResult.Diagnostics);
+
+    var outputReasonsV3 = thirdResult.Results[0]
+                                     .TrackedOutputSteps
+                                     .SelectMany(kvp => kvp.Value)
+                                     .SelectMany(s => s.Outputs)
+                                     .Select(o => o.Reason)
+                                     .ToArray();
+    Assert.AreEqual(2, outputReasonsV3.Length);
+    Assert.IsTrue(
+        outputReasonsV3.All(r => r is IncrementalStepRunReason.Cached
+                                   or IncrementalStepRunReason.Unchanged));
+  }
+
+  [Test]
+  public void TestBinarySchemaCrossContainerDependencyInvalidatesOnlyAffectedContainers() {
+    var sourceV1 = """
+                   using schema.binary;
+                   using schema.binary.attributes;
+
+                   namespace foo.deps;
+
+                   [BinarySchema]
+                   public partial class ChildContainer : IBinaryConvertible {
+                     [SequenceLengthSource(SchemaIntegerType.BYTE)]
+                     public byte[] Data { get; set; } = [];
+                   }
+
+                   [BinarySchema]
+                   public partial class ParentContainer : IBinaryConvertible {
+                     public uint Tag { get; set; }
+                     public ChildContainer Child { get; } = new();
+                   }
+
+                   [BinarySchema]
+                   public partial class UnrelatedContainer : IBinaryConvertible {
+                     public int Count { get; set; }
+                   }
+                   """;
+    var (driver, compilation, firstResult) = CreateAndRunIncremental_(
+        sourceV1,
+        generators: new BinarySchemaGenerator());
+    Assert.IsEmpty(firstResult.Diagnostics);
+    var childWriterV1 =
+        firstResult.Results[0]
+                   .GeneratedSources
+                   .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
+                   .SourceText
+                   .ToString();
+    StringAssert.DoesNotContain("MarkStartOfMember(\"Data\")", childWriterV1);
+
+    // Add [WPointerTo("Child.Data")] on ParentContainer. Both ParentContainer and ChildContainer
+    // must regenerate (2 Modified outputs), while UnrelatedContainer stays Cached / Unchanged (1).
+    var sourceV2 = """
+                   using schema.binary;
+                   using schema.binary.attributes;
+
+                   namespace foo.deps;
+
+                   [BinarySchema]
+                   public partial class ChildContainer : IBinaryConvertible {
+                     [SequenceLengthSource(SchemaIntegerType.BYTE)]
+                     public byte[] Data { get; set; } = [];
+                   }
+
+                   [BinarySchema]
+                   public partial class ParentContainer : IBinaryConvertible {
+                     public uint Tag { get; set; }
+
+                     [WPointerTo("Child.Data")]
+                     private uint dataPtr_;
+
+                     public ChildContainer Child { get; } = new();
+                   }
+
+                   [BinarySchema]
+                   public partial class UnrelatedContainer : IBinaryConvertible {
+                     public int Count { get; set; }
+                   }
+                   """;
+    var (driver2, compilation2, secondResult) = UpdateSourceAndRunIncremental_(
+        driver,
+        compilation,
+        sourceV2);
+    Assert.IsEmpty(secondResult.Diagnostics);
+
+    var childWriterV2 =
+        secondResult.Results[0]
+                    .GeneratedSources
+                    .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
+                    .SourceText
+                    .ToString();
+    StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV2);
+    StringAssert.Contains("MarkEndOfMember()", childWriterV2);
+
+    var outputReasonsV2 = secondResult.Results[0]
+                                      .TrackedOutputSteps
+                                      .SelectMany(kvp => kvp.Value)
+                                      .SelectMany(s => s.Outputs)
+                                      .Select(o => o.Reason)
+                                      .ToArray();
+    Assert.AreEqual(
+        2,
+        outputReasonsV2.Count(r => r == IncrementalStepRunReason.Modified));
+    Assert.AreEqual(
+        1,
+        outputReasonsV2.Count(r => r is IncrementalStepRunReason.Cached
+                                     or IncrementalStepRunReason.Unchanged));
+
+    // Removing the cross-container pointer removes MarkStartOfMember on ChildContainer
+    // while again leaving UnrelatedContainer untouched.
+    var (_, _, thirdResult) = UpdateSourceAndRunIncremental_(
+        driver2,
+        compilation2,
+        sourceV1);
+    Assert.IsEmpty(thirdResult.Diagnostics);
+    var childWriterV3 =
+        thirdResult.Results[0]
+                   .GeneratedSources
+                   .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
+                   .SourceText
+                   .ToString();
+    StringAssert.DoesNotContain("MarkStartOfMember(\"Data\")", childWriterV3);
+  }
+
+  [Test]
+  public void TestBinarySchemaDiagnosticLocationSurvivesEquatablePipeline() {
+    var source = """
+                 using schema.binary;
+
+                 namespace foo.diag;
+
+                 [BinarySchema]
+                 public class NonPartialSchema : IBinaryConvertible {
+                   public byte Value { get; set; }
+                 }
+                 """;
+    var (_, _, result) = CreateAndRunIncremental_(
+        source,
+        path: "DiagFile.cs",
+        generators: new BinarySchemaGenerator());
+    Assert.AreEqual(1, result.Diagnostics.Length);
+    var diag = result.Diagnostics[0];
+    Assert.AreEqual("DiagFile.cs", diag.Location.GetLineSpan().Path);
+    Assert.AreEqual(LocationKind.ExternalFile, diag.Location.Kind);
+    Assert.Greater(diag.Location.GetLineSpan().StartLinePosition.Line, 0);
+  }
 }
