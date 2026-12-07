@@ -5,16 +5,16 @@ using schema.util.symbols;
 namespace schema.binary.attributes;
 
 internal class WPointerToParser : IAttributeParser {
-  public void ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
-                                  ITypeInfo memberTypeInfo,
-                                  IMemberType memberType) {
+  public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
+                                         ITypeInfo memberTypeInfo,
+                                         IMemberType memberType) {
     var pointerToAttribute =
         memberBetterSymbol
             .GetBoundAttribute<WPointerToAttribute, IPointerToAttribute>() ??
         memberBetterSymbol
             .GetBoundAttribute<WPointerToOrNullAttribute, IPointerToAttribute>();
     if (pointerToAttribute == null) {
-      return;
+      return memberType;
     }
 
     AccessChainUtil.AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
@@ -22,9 +22,12 @@ internal class WPointerToParser : IAttributeParser {
         pointerToAttribute.AccessChainToOtherMember);
 
     if (memberTypeInfo is IIntegerTypeInfo &&
-        memberType is BinarySchemaContainerParser.IntegerMemberType
-            integerMemberType) {
-      integerMemberType.PointerToAttribute = pointerToAttribute;
+        memberType is IntegerMemberType integerMemberType) {
+      return integerMemberType with {
+          PointerToAttribute = pointerToAttribute,
+      };
     }
+
+    return memberType;
   }
 }

@@ -6,10 +6,8 @@ using System.Text;
 
 using schema.binary.attributes;
 using schema.binary.dependencies;
-using schema.binary.parser;
 using schema.binary.steps;
 using schema.util.asserts;
-using schema.util.symbols;
 using schema.util.text;
 
 
@@ -19,7 +17,7 @@ public class BinarySchemaWriterGenerator {
   public const string WRITER = "bw";
 
   public string Generate(IBinarySchemaContainer container) {
-    var typeSymbol = container.TypeSymbol;
+    var type = container.Type;
 
     var sb = new StringBuilder();
     using var sw = new SourceWriter(new StringWriter(sb));
@@ -52,10 +50,9 @@ public class BinarySchemaWriterGenerator {
     }
 
     sw.WriteNamespaceAndParentTypeBlocks(
-        typeSymbol,
+        type,
         () => {
-          sw.EnterBlock(
-              typeSymbol.GetQualifiersAndNameAndGenericParametersFor());
+          sw.EnterBlock(type.DeclarationHeader);
 
           sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
           HandleSteps_(sw, container.ToBinarySteps());
@@ -110,7 +107,7 @@ public class BinarySchemaWriterGenerator {
       case IfBooleanBinarySteps ifBooleanBinarySteps: {
         var ifBoolean = ifBooleanBinarySteps.Attribute;
         var member = ifBooleanBinarySteps.Member;
-        var shouldSkipWhenNull = member.MemberType.TypeInfo.IsNullable;
+        var shouldSkipWhenNull = member.MemberType.IsNullable;
         if (ifBoolean.SourceType == IfBooleanSourceType.IMMEDIATE_VALUE) {
           sw.WriteLine(
               $"{GetWritePrimitiveText_(SchemaPrimitiveType.BOOLEAN, ifBoolean.ImmediateBooleanType.AsNumberType(), $"this.{member.Name} != null")};");
@@ -182,7 +179,7 @@ public class BinarySchemaWriterGenerator {
       memberType = genericMemberType.ConstraintType;
     }
 
-    var shouldSkipWhenNull = member.MemberType.TypeInfo.IsNullable &&
+    var shouldSkipWhenNull = member.MemberType.IsNullable &&
                              member.MemberType is not IContainerMemberType &&
                              member.IfBoolean == null;
     if (shouldSkipWhenNull) {
@@ -260,18 +257,17 @@ public class BinarySchemaWriterGenerator {
         member,
         () => {
           if (member.MemberType is IFloatMemberType {
-                  FixedPointAttribute: not null
+                  FixedPoint: { } fixedPoint
               } floatMemberType) {
             var target
                 = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
                     ? "Single"
                     : "Double";
-            var fixedPointAttribute = floatMemberType.FixedPointAttribute;
             sw.WriteLine(
                 $"{GetWritePrimitiveText_(
                     SchemaPrimitiveType.UINT32,
-                    fixedPointAttribute.IntegerType.AsNumberType(),
-                    $"BitLogic.Convert{target}ToFixedPoint(this.{member.Name}, {fixedPointAttribute.SignBits}, {fixedPointAttribute.IntegerBits}, {fixedPointAttribute.FractionBits})")};");
+                    fixedPoint.IntegerType.AsNumberType(),
+                    $"BitLogic.Convert{target}ToFixedPoint(this.{member.Name}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})")};");
             return;
           }
 
@@ -291,31 +287,30 @@ public class BinarySchemaWriterGenerator {
                  };
           if (isNotDelayed) {
             var accessText = $"this.{member.Name}";
-            if (member.MemberType.TypeInfo.IsNullable) {
+            if (member.MemberType.IsNullable) {
               accessText = $"{accessText}.Value";
             }
 
             var lengthOfStringMembers
-                = integerMemberType?.LengthOfStringMembers;
-            var isLengthOfString = lengthOfStringMembers is { Length: > 0 };
+                = integerMemberType?.LengthOfStringMembers ?? default;
+            var isLengthOfString = lengthOfStringMembers.Count > 0;
             if (isLengthOfString) {
-              accessText = GetStringLengthAccessor_(lengthOfStringMembers![0]);
+              accessText = GetStringLengthAccessor_(lengthOfStringMembers[0]);
 
-              if (lengthOfStringMembers.Length > 1) {
+              if (lengthOfStringMembers.Count > 1) {
                 sw.WriteLine(
                     $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(GetStringLengthAccessor_))});");
               }
             }
 
             var lengthOfSequenceMembers
-                = integerMemberType?.LengthOfSequenceMembers;
-            var isLengthOfSequence = lengthOfSequenceMembers is
-                { Length: > 0 };
+                = integerMemberType?.LengthOfSequenceMembers ?? default;
+            var isLengthOfSequence = lengthOfSequenceMembers.Count > 0;
             if (isLengthOfSequence) {
               accessText =
-                  GetSequenceLengthAccessor_(lengthOfSequenceMembers![0]);
+                  GetSequenceLengthAccessor_(lengthOfSequenceMembers[0]);
 
-              if (lengthOfSequenceMembers.Length > 1) {
+              if (lengthOfSequenceMembers.Count > 1) {
                 sw.WriteLine(
                     $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(GetSequenceLengthAccessor_))});");
               }
@@ -430,8 +425,8 @@ public class BinarySchemaWriterGenerator {
       ISchemaValueMember member) {
     var memberName = member.Name;
     var isChild = containerMemberType.IsChild;
-    var isNullable = containerMemberType.TypeInfo.IsNullable;
-    var isStruct = containerMemberType.TypeSymbol.IsStruct();
+    var isNullable = containerMemberType.IsNullable;
+    var isStruct = containerMemberType.IsStruct;
 
     if (isNullable && member.IfBoolean == null) {
       HandleMemberTracking_(
@@ -497,7 +492,7 @@ public class BinarySchemaWriterGenerator {
         member,
         () => {
           var accessText = $"this.{member.Name}";
-          if (knownStructMemberType.TypeInfo.IsNullable) {
+          if (knownStructMemberType.IsNullable) {
             accessText += ".Value";
           }
 
@@ -520,7 +515,7 @@ public class BinarySchemaWriterGenerator {
           SequenceLengthSourceType.IMMEDIATE_VALUE;
 
       if (isImmediate) {
-        var arrayLengthName = sequenceMemberType.SequenceTypeInfo.LengthName;
+        var arrayLengthName = sequenceMemberType.LengthName;
         var arrayLengthAccessor = $"this.{member.Name}.{arrayLengthName}";
 
         sw.WriteLine(
@@ -539,8 +534,7 @@ public class BinarySchemaWriterGenerator {
         () => {
           var sequenceMemberType =
               Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
-          var sequenceTypeInfo = sequenceMemberType.SequenceTypeInfo;
-          var sequenceType = sequenceTypeInfo.SequenceType;
+          var sequenceType = sequenceMemberType.SequenceType;
 
           if (sequenceType.IsISequence()) {
             sw.WriteLine($"this.{member.Name}.Write({WRITER});");
@@ -561,7 +555,7 @@ public class BinarySchemaWriterGenerator {
 
           if (elementType is IPrimitiveMemberType primitiveElementType) {
             // Primitives that *do* need to be cast have to be written individually.
-            var arrayLengthName = sequenceTypeInfo.LengthName;
+            var arrayLengthName = sequenceMemberType.LengthName;
             sw.EnterBlock(
                   $"for (var i = 0; i < this.{member.Name}.{arrayLengthName}; ++i)")
               .WriteLine(
@@ -571,8 +565,8 @@ public class BinarySchemaWriterGenerator {
           }
 
           if (elementType is IContainerMemberType containerElementType) {
-            var isStruct = containerElementType.TypeSymbol.IsStruct();
-            var isIndexed = containerElementType.TypeSymbol.IsIndexed();
+            var isStruct = containerElementType.IsStruct;
+            var isIndexed = containerElementType.IsIndexed;
             var isChild = containerElementType.IsChild;
 
             if (!isIndexed && !(isStruct && isChild)) {
@@ -585,7 +579,7 @@ public class BinarySchemaWriterGenerator {
               sw.WriteLine($"e.Write({WRITER});")
                 .ExitBlock();
             } else {
-              var arrayLengthName = sequenceTypeInfo.LengthName;
+              var arrayLengthName = sequenceMemberType.LengthName;
               sw.EnterBlock(
                     $"for (var i = 0; i < this.{member.Name}.{arrayLengthName}; ++i)")
                 .WriteLine($"var e = this.{member.Name}[i];");
@@ -637,27 +631,23 @@ public class BinarySchemaWriterGenerator {
   }
 
   private static string GetStringLengthAccessor_(IMemberReference member) {
-    var encodingType =
-        member.MemberSymbol.GetAttribute<StringEncodingAttribute>()
-              ?.EncodingType ??
-        StringEncodingType.ASCII;
+    var encodingType = member.StringEncoding;
     if (encodingType == StringEncodingType.ASCII) {
-      return member.MemberTypeInfo.IsNullable
+      return member.IsNullable
           ? $"{member.Name}?.Length ?? 0"
           : $"{member.Name}.Length";
     }
 
     var byteCountExpr =
         $"StringEncodingType.{encodingType}.GetByteCount({member.Name}, {WRITER}.Endianness)";
-    return member.MemberTypeInfo.IsNullable
+    return member.IsNullable
         ? $"({member.Name} != null ? {byteCountExpr} : 0)"
         : byteCountExpr;
   }
 
   private static string GetSequenceLengthAccessor_(IMemberReference member) {
-    var sequenceTypeInfo = (member.MemberTypeInfo as ISequenceTypeInfo)!;
-    var lengthName = sequenceTypeInfo.LengthName;
-    return sequenceTypeInfo.IsNullable
+    var lengthName = member.SequenceLengthName;
+    return member.IsNullable
         ? $"{member.Name}?.{lengthName} ?? 0"
         : $"{member.Name}.{lengthName}";
   }

@@ -6,7 +6,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
-using schema.binary.parser;
 using schema.binary.text;
 using schema.util.generators;
 using schema.util.symbols;
@@ -33,12 +32,12 @@ public class BinarySchemaGenerator
     try {
       mapped = this.parser_.ParseContainer(betterSymbol);
     } catch (Exception e) {
-      mapped = this.parser_.StubContainer(betterSymbol);
       betterSymbol.ReportException(e);
+      mapped = this.parser_.StubContainer(betterSymbol);
     }
 
     // If there's any errors, it's safest to just not generate anything.
-    if (betterSymbol.Diagnostics.Count > 0) {
+    if (betterSymbol.DiagnosticModels.Count > 0) {
       mapped = this.parser_.StubContainer(betterSymbol);
     }
 
@@ -46,66 +45,67 @@ public class BinarySchemaGenerator
   }
 
   public override void PreprocessAllMapped(
-      IReadOnlyDictionary<INamedTypeSymbol, IBinarySchemaContainer>
+      IDictionary<INamedTypeSymbol, IBinarySchemaContainer>
           containerByNamedTypeSymbol) {
     // Hooks up size of dependencies.
-    {
-      var sizeOfMemberInBytesDependencyFixer =
-          new WSizeOfMemberInBytesDependencyFixer();
-      foreach (var container in containerByNamedTypeSymbol.Values) {
-        foreach (var member in
-                 container.Members.OfType<ISchemaValueMember>()) {
-          if (member.MemberType is IIntegerMemberType integerMemberType) {
-            if (integerMemberType.AccessChainToSizeOf != null) {
-              sizeOfMemberInBytesDependencyFixer.AddDependenciesForContainer(
-                  containerByNamedTypeSymbol,
-                  integerMemberType.AccessChainToSizeOf);
-            }
+    var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
+    var sizeOfMemberInBytesDependencyFixer =
+        new WSizeOfMemberInBytesDependencyFixer();
+    foreach (var container in containerByNamedTypeSymbol.Values) {
+      foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
+        if (member.MemberType is IIntegerMemberType integerMemberType) {
+          if (integerMemberType.AccessChainToSizeOf != null) {
+            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+                trackedMembersByContainerKey,
+                integerMemberType.AccessChainToSizeOf);
+          }
 
-            var pointerToAttribute = integerMemberType.PointerToAttribute;
-            if (pointerToAttribute != null) {
-              sizeOfMemberInBytesDependencyFixer.AddDependenciesForContainer(
-                  containerByNamedTypeSymbol,
-                  pointerToAttribute.AccessChainToOtherMember);
-            }
+          var pointerToAttribute = integerMemberType.PointerToAttribute;
+          if (pointerToAttribute != null) {
+            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+                trackedMembersByContainerKey,
+                pointerToAttribute.AccessChainToOtherMember);
           }
         }
+      }
+    }
+
+    if (trackedMembersByContainerKey.Count == 0) {
+      return;
+    }
+
+    foreach (var key in containerByNamedTypeSymbol.Keys.ToArray()) {
+      var container = containerByNamedTypeSymbol[key];
+      if (trackedMembersByContainerKey.TryGetValue(
+              container.Type.FullTypeKey,
+              out var memberNames)) {
+        containerByNamedTypeSymbol[key] =
+            container.WithTrackedMembers(memberNames);
       }
     }
   }
 
   public override IEnumerable<Diagnostic> GetDiagnosticsForMappedNamedType(
       IBinarySchemaContainer container)
-    => container.Diagnostics;
+    => container.DiagnosticModels.Select(d => d.ToDiagnostic());
 
   public override IEnumerable<(string fileName, string source)>
       GenerateSourcesForMappedNamedType(IBinarySchemaContainer container) {
-    var containerSymbol = container.TypeSymbol;
+    var uniqueName = container.Type.UniqueGeneratorName;
 
-    var needsRead = containerSymbol.Implements<IBinaryDeserializable>() &&
-                    containerSymbol.MemberNames.All(member => member != "Read");
-    var needsWrite = containerSymbol.Implements<IBinarySerializable>() &&
-                     containerSymbol.MemberNames.All(member => member != "Write");
-
-    if (needsRead || needsWrite) {
-      var offetsCode = this.offsetsImpl_.Generate(container);
-      yield return (
-          $"{containerSymbol.GetUniqueNameForGenerator()}_offsets.g",
-          offetsCode);
+    if (container.NeedsRead || container.NeedsWrite) {
+      var offsetsCode = this.offsetsImpl_.Generate(container);
+      yield return ($"{uniqueName}_offsets.g", offsetsCode);
     }
 
-    if (needsRead) {
+    if (container.NeedsRead) {
       var readerCode = this.readerImpl_.Generate(container);
-      yield return (
-          $"{containerSymbol.GetUniqueNameForGenerator()}_reader.g",
-          readerCode);
+      yield return ($"{uniqueName}_reader.g", readerCode);
     }
 
-    if (needsWrite) {
+    if (container.NeedsWrite) {
       var writerCode = this.writerImpl_.Generate(container);
-      yield return (
-          $"{containerSymbol.GetUniqueNameForGenerator()}_writer.g",
-          writerCode);
+      yield return ($"{uniqueName}_writer.g", writerCode);
     }
   }
 }

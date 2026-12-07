@@ -1,11 +1,8 @@
 namespace schema.binary.attributes;
 
 /// <summary>Bound form of <see cref="WSizeOfMemberInBytesAttribute"/>.</summary>
-public sealed class BoundSizeOfMemberInBytes(
-    IChain<IAccessChainNode> accessChainToOtherMember) {
-  public IChain<IAccessChainNode> AccessChainToOtherMember { get; } =
-    accessChainToOtherMember;
-}
+public sealed record BoundSizeOfMemberInBytes(
+    IChain<IAccessChainNode> AccessChainToOtherMember);
 
 internal sealed class WSizeOfMemberInBytesBinder
     : BAttributeBinder<WSizeOfMemberInBytesAttribute> {
@@ -16,4 +13,3 @@ internal sealed class WSizeOfMemberInBytesBinder
             attribute.OtherMemberName,
             false));
 }
-

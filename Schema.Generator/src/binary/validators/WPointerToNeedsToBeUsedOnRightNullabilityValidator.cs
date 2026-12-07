@@ -1,5 +1,6 @@
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.symbols;
 
 namespace schema.binary.validators;
 
@@ -17,25 +18,22 @@ public sealed class WPointerToNeedsToBeUsedOnRightNullabilityValidator
               $"{nameof(WPointerToOrNullAttribute)} can only be used on nullables",
               $"Member '{{0}}' points to a non-nullable member, so {nameof(WPointerToAttribute)} should be used instead.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind != SchemaTypeKind.INTEGER) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind != SchemaTypeKind.INTEGER) {
       return;
     }
 
     if (memberSymbol.GetBoundAttribute<WPointerToAttribute,
             IPointerToAttribute>() is { } wPointerTo &&
-        wPointerTo.AccessChainToOtherMember.Target.MemberTypeInfo.IsNullable) {
+        wPointerTo.AccessChainToOtherMember.Target.IsNullable) {
       memberSymbol.Report(WPOINTER_TO_CAN_ONLY_BE_USED_ON_NON_NULLABLE_RULE);
     }
 
     if (memberSymbol.GetBoundAttribute<WPointerToOrNullAttribute,
             IPointerToAttribute>() is { } wPointerToOrNull &&
-        !wPointerToOrNull
-            .AccessChainToOtherMember.Target.MemberTypeInfo
-            .IsNullable) {
+        !wPointerToOrNull.AccessChainToOtherMember.Target.IsNullable) {
       memberSymbol.Report(WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_NULLABLE_RULE);
     }
   }

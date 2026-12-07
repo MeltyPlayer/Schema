@@ -1,8 +1,11 @@
 ﻿using System.Collections.Generic;
 
+using schema.util.generators;
+
 namespace schema.binary.steps;
 
-public sealed class MemberEndiannessBinaryStep : IGroupBinaryStep {
+public sealed record MemberEndiannessBinaryStep : IGroupBinaryStep {
   public required Endianness Endianness { get; init; }
-  public required IReadOnlyList<IBinaryStep> Children { get; init; }
+  public required EquatableArray<IBinaryStep> Children { get; init; }
+  IReadOnlyList<IBinaryStep> IGroupBinaryStep.Children => this.Children;
 }

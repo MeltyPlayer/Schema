@@ -18,9 +18,9 @@ public sealed class RLengthSourceMustPointToAnIntegerValidator
               $"{nameof(RStringLengthSourceAttribute)} must point to an integer",
               $"String member '{{0}}''s {nameof(RStringLengthSourceAttribute)} must point to a member that is an integer.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
     if (memberSymbol.GetBoundAttribute<RSequenceLengthSourceAttribute,
                 ISequenceLengthSourceAttribute>() is {
             OtherMember.IsInteger: false

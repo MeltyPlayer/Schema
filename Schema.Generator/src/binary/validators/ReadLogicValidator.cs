@@ -12,8 +12,8 @@ public sealed class ReadLogicValidator : IMethodMemberValidator {
               $"{nameof(ReadLogicAttribute)} must be used on a method with a single {nameof(IBinaryReader)} parameter",
               $"Member '{{0}}' must be a method with just a single {nameof(IBinaryReader)} parameter.");
 
-  public void Validate(ISchemaMethodMember methodMember) {
-    var memberSymbol = methodMember.MemberSymbol;
+  public void Validate(IBetterSymbol memberSymbol,
+                       ISchemaMethodMember methodMember) {
     var methodSymbol = memberSymbol.Symbol as IMethodSymbol;
     var isMethod = methodSymbol != null;
     var hasCorrectParameters

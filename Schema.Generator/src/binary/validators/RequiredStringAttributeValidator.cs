@@ -21,11 +21,10 @@ public sealed class RequiredStringAttributeValidator
           $"Readonly strings cannot have a {nameof(StringLengthSourceAttribute)} or {nameof(RStringLengthSourceAttribute)}",
           $"String member '{{0}}' is readonly, so it cannot have a {nameof(StringLengthSourceAttribute)} or {nameof(RStringLengthSourceAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind != SchemaTypeKind.STRING) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind != SchemaTypeKind.STRING) {
       return;
     }
 

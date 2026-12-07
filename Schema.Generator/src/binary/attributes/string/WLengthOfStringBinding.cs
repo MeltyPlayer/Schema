@@ -1,9 +1,7 @@
 namespace schema.binary.attributes;
 
 /// <summary>Bound form of <see cref="WLengthOfStringAttribute"/>.</summary>
-public sealed class BoundLengthOfString(IMemberReference<string> otherMember) {
-  public IMemberReference<string> OtherMember { get; } = otherMember;
-}
+public sealed record BoundLengthOfString(IMemberReference<string> OtherMember);
 
 internal sealed class WLengthOfStringBinder
     : BAttributeBinder<WLengthOfStringAttribute> {
@@ -13,4 +11,3 @@ internal sealed class WLengthOfStringBinder
         resolver.GetMemberRelativeToContainer<string>(
             attribute.OtherMemberName));
 }
-

@@ -113,7 +113,7 @@ public static class SchemaGeneratorUtil {
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
       out string text) {
-    switch (sequenceMemberType.SequenceTypeInfo.SequenceType) {
+    switch (sequenceMemberType.SequenceType) {
       case SequenceType.MUTABLE_ARRAY or SequenceType.IMMUTABLE_ARRAY: {
         text = $"this.{member.Name}";
         return true;

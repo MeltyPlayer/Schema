@@ -11,12 +11,10 @@ using schema.util.symbols;
 namespace schema.binary;
 
 public static class SizeUtil {
-  public static bool TryGetSizeOfType(IMemberType type,
-                                      BetterSymbolCache symbolCache,
-                                      out int size) {
+  public static bool TryGetSizeOfType(IMemberType type, out int size) {
     switch (type) {
-      case IFloatMemberType { FixedPointAttribute: { } fixedPointAttribute }: {
-        size = GetSize(fixedPointAttribute.IntegerType);
+      case IFloatMemberType { FixedPoint: { } fixedPoint }: {
+        size = GetSize(fixedPoint.IntegerType);
         return true;
       }
       case IPrimitiveMemberType primitiveMemberType: {
@@ -45,9 +43,7 @@ public static class SizeUtil {
       case ISequenceMemberType sequenceType: {
         if (sequenceType.LengthSourceType is SequenceLengthSourceType
                 .CONST_LENGTH) {
-          if (TryGetSizeOfType(sequenceType.ElementType,
-                               symbolCache,
-                               out var elementSize)) {
+          if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize)) {
             size = (int) sequenceType.ConstLength * elementSize;
             return true;
           }
@@ -56,10 +52,12 @@ public static class SizeUtil {
         break;
       }
       case IContainerMemberType containerType: {
-        return TryGetSizeOfContainer(
-            (containerType.TypeSymbol as INamedTypeSymbol)!,
-            symbolCache,
-            out size);
+        if (containerType.StaticSizeInBytes is { } staticSize) {
+          size = staticSize;
+          return true;
+        }
+
+        break;
       }
     }
 
@@ -101,11 +99,11 @@ public static class SizeUtil {
   };
 
   public static int GetSize(KnownStruct type) => type switch {
-      KnownStruct.VECTOR2 => 2 * 4,
-      KnownStruct.VECTOR3 => 3 * 4,
-      KnownStruct.VECTOR4 => 4 * 4,
-      KnownStruct.MATRIX4X4 => 4 * 4 * 4,
-      KnownStruct.MATRIX3X2 => 3 * 2 * 4,
+      KnownStruct.VECTOR2    => 2 * 4,
+      KnownStruct.VECTOR3    => 3 * 4,
+      KnownStruct.VECTOR4    => 4 * 4,
+      KnownStruct.MATRIX4X4  => 4 * 4 * 4,
+      KnownStruct.MATRIX3X2  => 3 * 2 * 4,
       KnownStruct.QUATERNION => 4 * 4,
       _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
   };
@@ -165,18 +163,17 @@ public static class SizeUtil {
     }
 
     try {
-      var container = BinarySchemaContainerParser.Instance.ParseContainer(
-          symbolCache.FromType(typeSymbol));
-      if (container.IsRecursive()) {
+      if (typeSymbol.IsRecursive()) {
         size = -1;
         return false;
       }
 
+      var container = BinarySchemaContainerParser.Instance.ParseContainer(
+          symbolCache.FromType(typeSymbol));
       container.ToBinarySteps()
                .TryToGetMemberOffsetsAndContainerSize(
                    out _,
-                   out var containerSize,
-                   symbolCache);
+                   out var containerSize);
       if (containerSize != null) {
         size = containerSize.Value;
         return true;

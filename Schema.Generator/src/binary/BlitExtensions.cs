@@ -35,7 +35,7 @@ public static class BlitExtensions {
         return false;
       }
       case IFloatMemberType floatMemberType: {
-        if (floatMemberType.FixedPointAttribute != null) {
+        if (floatMemberType.FixedPoint != null) {
           outNumberType = default;
           outCount = default;
           return false;

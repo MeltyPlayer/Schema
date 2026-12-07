@@ -13,8 +13,8 @@ namespace schema.util.diagnostics;
 internal class DiagnosticReporter : IDiagnosticReporter {
   private readonly ISymbol symbol_;
   private SyntaxNodeAnalysisContext? context_;
-  private readonly List<Diagnostic> diagnostics_;
-  private List<Diagnostic>? unreportedDiagnostics_;
+  private readonly List<DiagnosticModel> diagnosticModels_;
+  private List<DiagnosticModel>? unreportedDiagnosticModels_;
 
   public DiagnosticReporter(ISymbol symbol,
                             SyntaxNodeAnalysisContext? context = null)
@@ -22,29 +22,31 @@ internal class DiagnosticReporter : IDiagnosticReporter {
 
   private DiagnosticReporter(ISymbol symbol,
                              SyntaxNodeAnalysisContext? context,
-                             List<Diagnostic> diagnostics) {
+                             List<DiagnosticModel> diagnosticModels) {
     this.symbol_ = symbol;
     this.context_ = context;
-    this.diagnostics_ = diagnostics;
-    this.unreportedDiagnostics_ =
+    this.diagnosticModels_ = diagnosticModels;
+    this.unreportedDiagnosticModels_ =
         context == null ? [] : null;
   }
 
   public void WithContext(SyntaxNodeAnalysisContext context) {
     this.context_ = context;
 
-    if (this.unreportedDiagnostics_ != null) {
-      foreach (var diagnostic in this.unreportedDiagnostics_) {
-        this.context_.Value.ReportDiagnostic(diagnostic);
+    if (this.unreportedDiagnosticModels_ != null) {
+      foreach (var diagnosticModel in this.unreportedDiagnosticModels_) {
+        this.context_.Value.ReportDiagnostic(diagnosticModel.ToDiagnostic());
       }
 
-      this.unreportedDiagnostics_.Clear();
-      this.unreportedDiagnostics_ = null;
+      this.unreportedDiagnosticModels_.Clear();
+      this.unreportedDiagnosticModels_ = null;
     }
   }
 
   public IDiagnosticReporter GetSubReporter(ISymbol childSymbol)
-    => new DiagnosticReporter(childSymbol, this.context_, this.diagnostics_);
+    => new DiagnosticReporter(childSymbol,
+                              this.context_,
+                              this.diagnosticModels_);
 
   public void ReportDiagnostic(DiagnosticDescriptor diagnosticDescriptor)
     => this.ReportDiagnostic(this.symbol_, diagnosticDescriptor);
@@ -52,9 +54,7 @@ internal class DiagnosticReporter : IDiagnosticReporter {
   public void ReportDiagnostic(ISymbol symbol,
                                DiagnosticDescriptor diagnosticDescriptor)
     => this.ReportDiagnosticImpl_(
-        Diagnostic.Create(diagnosticDescriptor,
-                          symbol.Locations.FirstOrDefault() ?? Location.None,
-                          symbol.Name));
+        DiagnosticModel.ForSymbol(diagnosticDescriptor, symbol));
 
   public void Report(Rule rule)
     => this.ReportDiagnostic(rule.DiagnosticDescriptor);
@@ -64,21 +64,23 @@ internal class DiagnosticReporter : IDiagnosticReporter {
 
   public void ReportException(Exception exception)
     => this.ReportDiagnosticImpl_(
-        Diagnostic.Create(Rules.SymbolException,
-                          this.symbol_.Locations.FirstOrDefault() ??
-                          Location.None,
-                          exception.Message,
-                          exception.StackTrace?.Replace("\r\n", "")
-                                   .Replace("\n", "") ?? ""));
+        DiagnosticModel.ForException(this.symbol_, exception));
 
-  private void ReportDiagnosticImpl_(Diagnostic diagnostic) {
-    this.diagnostics_.Add(diagnostic);
+  public void ReportDiagnosticModel(DiagnosticModel model)
+    => this.ReportDiagnosticImpl_(model);
+
+  private void ReportDiagnosticImpl_(DiagnosticModel diagnosticModel) {
+    this.diagnosticModels_.Add(diagnosticModel);
     if (this.context_ != null) {
-      this.context_?.ReportDiagnostic(diagnostic);
+      this.context_?.ReportDiagnostic(diagnosticModel.ToDiagnostic());
     } else {
-      this.unreportedDiagnostics_.Add(diagnostic);
+      this.unreportedDiagnosticModels_.Add(diagnosticModel);
     }
   }
 
-  public IReadOnlyList<Diagnostic> Diagnostics => this.diagnostics_;
+  public IReadOnlyList<DiagnosticModel> DiagnosticModels
+    => this.diagnosticModels_;
+
+  public IReadOnlyList<Diagnostic> Diagnostics
+    => this.diagnosticModels_.Select(d => d.ToDiagnostic()).ToArray();
 }

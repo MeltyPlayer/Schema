@@ -1,5 +1,5 @@
 ﻿namespace schema.binary.steps;
 
-public sealed class ClearMemberBinaryStep : IBinaryStep {
+public sealed record ClearMemberBinaryStep : IBinaryStep {
   public required ISchemaValueMember Member { get; init; }
 }

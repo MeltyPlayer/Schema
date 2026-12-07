@@ -9,19 +9,20 @@ internal class SupportedElementTypeAsserter {
   public void AssertElementTypesAreSupported(
       IDiagnosticReporter diagnosticReporter,
       ITypeSymbol containerTypeV2,
+      ITypeInfo memberTypeInfo,
       IMemberType memberType) {
-    if (memberType is not ISequenceMemberType sequenceMemberType) {
+    if (memberType is not ISequenceMemberType sequenceMemberType ||
+        memberTypeInfo is not ISequenceTypeInfo sequenceTypeInfo) {
       return;
     }
 
     // Allow any type in sequence, assume it will be handled by the implementation.
-    if (sequenceMemberType.SequenceTypeInfo.SequenceType is SequenceType
-            .MUTABLE_SEQUENCE
-        or SequenceType.READ_ONLY_SEQUENCE) {
+    if (sequenceMemberType.SequenceType is SequenceType.MUTABLE_SEQUENCE
+                                        or SequenceType.READ_ONLY_SEQUENCE) {
       return;
     }
 
-    var elementTypeInfo = sequenceMemberType.ElementType.TypeInfo;
+    var elementTypeInfo = sequenceTypeInfo.ElementTypeInfo;
     if (elementTypeInfo is IContainerTypeInfo elementContainerTypeInfo) {
       var elementContainerTypeV2 = elementContainerTypeInfo.TypeSymbol;
       if (!elementContainerTypeV2.IsAtLeastAsBinaryConvertibleAs(

@@ -1,6 +1,8 @@
 using System.Linq;
 
 using schema.binary.attributes;
+using schema.binary.parser;
+using schema.util.symbols;
 
 namespace schema.binary.validators;
 
@@ -18,9 +20,9 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
               $"{nameof(WLengthOfStringAttribute)} must point to a string",
               $"Member '{{0}}''s {nameof(WLengthOfStringAttribute)} points to a member that is not a string.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
     if (memberSymbol
         .GetBoundAttributes<WLengthOfSequenceAttribute,
             BoundLengthOfSequence>()

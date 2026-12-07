@@ -1,14 +1,10 @@
 namespace schema.binary.attributes;
 
 /// <summary>Bound form of <see cref="AlignStartAttribute"/>.</summary>
-public sealed class BoundAlignStart(
-    AlignSourceType method,
-    uint constAlign,
-    IMemberReference? otherMember) {
-  public AlignSourceType Method { get; } = method;
-  public uint ConstAlign { get; } = constAlign;
-  public IMemberReference? OtherMember { get; } = otherMember;
-}
+public sealed record BoundAlignStart(
+    AlignSourceType Method,
+    uint ConstAlign,
+    IMemberReference? OtherMember);
 
 internal sealed class AlignStartBinder
     : BAttributeBinder<AlignStartAttribute> {
@@ -22,4 +18,3 @@ internal sealed class AlignStartBinder
                                otherMember);
   }
 }
-

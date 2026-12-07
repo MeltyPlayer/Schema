@@ -25,11 +25,10 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
           $"{nameof(NullTerminatedStringAttribute)} can only be used on strings",
           $"Member '{{0}}' is not a string, so it cannot have a {nameof(NullTerminatedStringAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind == SchemaTypeKind.STRING) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind == SchemaTypeKind.STRING) {
       return;
     }
 

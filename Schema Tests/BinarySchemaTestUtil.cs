@@ -101,31 +101,33 @@ internal static class BinarySchemaTestUtil {
                              })
                      .ToArray();
 
-    var structureByNamedTypeSymbol =
-        new Dictionary<INamedTypeSymbol, IBinarySchemaContainer>(
-            SymbolEqualityComparer.Default);
-    foreach (var structure in structures) {
-      structureByNamedTypeSymbol[structure.TypeSymbol] = structure;
-    }
-
+    var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
     var sizeOfMemberInBytesDependencyFixer =
         new WSizeOfMemberInBytesDependencyFixer();
     foreach (var structure in structures) {
       foreach (var member in structure.Members.OfType<ISchemaValueMember>()) {
         if (member.MemberType is IIntegerMemberType integerMemberType) {
           if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberInBytesDependencyFixer.AddDependenciesForContainer(
-                structureByNamedTypeSymbol,
+            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+                trackedMembersByContainerKey,
                 integerMemberType.AccessChainToSizeOf);
           }
 
           var pointerToAttribute = integerMemberType.PointerToAttribute;
           if (pointerToAttribute != null) {
-            sizeOfMemberInBytesDependencyFixer.AddDependenciesForContainer(
-                structureByNamedTypeSymbol,
+            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+                trackedMembersByContainerKey,
                 pointerToAttribute.AccessChainToOtherMember);
           }
         }
+      }
+    }
+
+    for (var i = 0; i < structures.Length; ++i) {
+      if (trackedMembersByContainerKey.TryGetValue(
+              structures[i].Type.FullTypeKey,
+              out var memberNames)) {
+        structures[i] = structures[i].WithTrackedMembers(memberNames);
       }
     }
 

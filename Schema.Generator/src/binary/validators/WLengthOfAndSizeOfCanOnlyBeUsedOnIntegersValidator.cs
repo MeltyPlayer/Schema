@@ -1,5 +1,6 @@
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.symbols;
 
 namespace schema.binary.validators;
 
@@ -28,11 +29,10 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
               $"{nameof(WSizeOfStreamInBytesAttribute)} can only be used on integers",
               $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WSizeOfStreamInBytesAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind == SchemaTypeKind.INTEGER) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind == SchemaTypeKind.INTEGER) {
       return;
     }
 

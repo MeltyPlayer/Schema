@@ -7,9 +7,9 @@ using schema.util.symbols;
 namespace schema.binary.attributes;
 
 internal class SequenceLengthSourceParser : IAttributeParser {
-  public void ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
-                                  ITypeInfo memberTypeInfo,
-                                  IMemberType memberType) {
+  public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
+                                         ITypeInfo memberTypeInfo,
+                                         IMemberType memberType) {
     var lengthSourceAttribute =
         memberBetterSymbol
             .GetBoundAttribute<SequenceLengthSourceAttribute,
@@ -20,39 +20,34 @@ internal class SequenceLengthSourceParser : IAttributeParser {
     var untilEndOfStreamAttribute =
         memberBetterSymbol.GetAttribute<RSequenceUntilEndOfStreamAttribute>();
 
-    if (memberType is BinarySchemaContainerParser.SequenceMemberType
-        sequenceMemberType) {
-      if (sequenceMemberType.LengthSourceType ==
-          SequenceLengthSourceType.UNSPECIFIED) {
-        if (lengthSourceAttribute != null) {
-          sequenceMemberType.LengthSourceType =
-              lengthSourceAttribute.Method;
+    if (memberType is SequenceMemberType {
+            LengthSourceType: SequenceLengthSourceType.UNSPECIFIED
+        } sequenceMemberType) {
+      if (lengthSourceAttribute != null) {
+        return lengthSourceAttribute.Method switch {
+            SequenceLengthSourceType.IMMEDIATE_VALUE => sequenceMemberType with {
+                LengthSourceType = SequenceLengthSourceType.IMMEDIATE_VALUE,
+                ImmediateLengthType = lengthSourceAttribute.LengthType,
+            },
+            SequenceLengthSourceType.OTHER_MEMBER => sequenceMemberType with {
+                LengthSourceType = SequenceLengthSourceType.OTHER_MEMBER,
+                LengthMember = lengthSourceAttribute.OtherMember,
+            },
+            SequenceLengthSourceType.CONST_LENGTH => sequenceMemberType with {
+                LengthSourceType = SequenceLengthSourceType.CONST_LENGTH,
+                ConstLength = lengthSourceAttribute.ConstLength,
+            },
+            _ => throw new NotImplementedException(),
+        };
+      }
 
-          switch (sequenceMemberType.LengthSourceType) {
-            case SequenceLengthSourceType.IMMEDIATE_VALUE: {
-              sequenceMemberType.ImmediateLengthType =
-                  lengthSourceAttribute.LengthType;
-              break;
-            }
-            case SequenceLengthSourceType.OTHER_MEMBER: {
-              sequenceMemberType.LengthMember =
-                  MemberReferenceUtil.WrapMemberReference(
-                      lengthSourceAttribute.OtherMember!);
-              break;
-            }
-            case SequenceLengthSourceType.CONST_LENGTH: {
-              sequenceMemberType.ConstLength =
-                  lengthSourceAttribute.ConstLength;
-              break;
-            }
-            default:
-              throw new NotImplementedException();
-          }
-        } else if (untilEndOfStreamAttribute != null) {
-          sequenceMemberType.LengthSourceType =
-              SequenceLengthSourceType.UNTIL_END_OF_STREAM;
-        }
+      if (untilEndOfStreamAttribute != null) {
+        return sequenceMemberType with {
+            LengthSourceType = SequenceLengthSourceType.UNTIL_END_OF_STREAM,
+        };
       }
     }
+
+    return memberType;
   }
 }

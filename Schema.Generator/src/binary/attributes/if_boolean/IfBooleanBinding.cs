@@ -10,14 +10,10 @@ public interface IIfBooleanAttribute {
 ///   Bound form of <see cref="IfBooleanAttribute"/> and
 ///   <see cref="RIfBooleanAttribute"/>.
 /// </summary>
-public sealed class BoundIfBoolean(
-    IfBooleanSourceType sourceType,
-    SchemaIntegerType immediateBooleanType,
-    IMemberReference? otherMember) : IIfBooleanAttribute {
-  public IfBooleanSourceType SourceType { get; } = sourceType;
-  public SchemaIntegerType ImmediateBooleanType { get; } = immediateBooleanType;
-  public IMemberReference? OtherMember { get; } = otherMember;
-}
+public sealed record BoundIfBoolean(
+    IfBooleanSourceType SourceType,
+    SchemaIntegerType ImmediateBooleanType,
+    IMemberReference? OtherMember) : IIfBooleanAttribute;
 
 internal sealed class IfBooleanBinder : BAttributeBinder<IfBooleanAttribute> {
   protected override object Bind(IfBooleanAttribute attribute,
@@ -36,4 +32,3 @@ internal sealed class RIfBooleanBinder : BAttributeBinder<RIfBooleanAttribute> {
         resolver.GetReadTimeOnlySourceRelativeToContainer(
             attribute.OtherMemberName));
 }
-

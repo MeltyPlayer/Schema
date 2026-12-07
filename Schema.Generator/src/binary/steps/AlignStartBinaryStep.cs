@@ -2,6 +2,6 @@
 
 namespace schema.binary.steps;
 
-public sealed class AlignStartBinaryStep : IBinaryStep {
+public sealed record AlignStartBinaryStep : IBinaryStep {
   public required BoundAlignStart Attribute { get; init; }
 }

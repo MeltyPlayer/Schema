@@ -1,9 +1,11 @@
 ﻿using System.Collections.Generic;
 
+using schema.util.generators;
+
 namespace schema.binary.steps;
 
 public static partial class BinaryStepExtensions {
-  public static IReadOnlyList<IBinaryStep> ToBinarySteps(
+  public static EquatableArray<IBinaryStep> ToBinarySteps(
       this IBinarySchemaContainer container) {
     var steps = new List<IBinaryStep>();
     foreach (var member in container.Members) {
@@ -24,10 +26,10 @@ public static partial class BinaryStepExtensions {
           memberSteps = [
               new AtPositionBinarySteps {
                   Offset = offset,
-                  ValidOffsetChildren = memberSteps,
-                  InvalidValidOffsetChildren = [
+                  ValidOffsetChildren = memberSteps.ToEquatableArray(),
+                  InvalidValidOffsetChildren = new IBinaryStep[] {
                       new ClearMemberBinaryStep { Member = valueMember }
-                  ]
+                  }.ToEquatableArray()
               }
           ];
         }
@@ -36,7 +38,7 @@ public static partial class BinaryStepExtensions {
           memberSteps = [
               new MemberEndiannessBinaryStep {
                   Endianness = valueMember.Endianness.Value,
-                  Children = memberSteps
+                  Children = memberSteps.ToEquatableArray()
               }
           ];
         }
@@ -46,10 +48,10 @@ public static partial class BinaryStepExtensions {
               new IfBooleanBinarySteps {
                   Attribute = ifBoolean,
                   Member = valueMember,
-                  TrueChildren = memberSteps,
-                  FalseChildren = [
+                  TrueChildren = memberSteps.ToEquatableArray(),
+                  FalseChildren = new IBinaryStep[] {
                       new ClearMemberBinaryStep { Member = valueMember }
-                  ]
+                  }.ToEquatableArray()
               }
           ];
         }
@@ -62,19 +64,20 @@ public static partial class BinaryStepExtensions {
     if (containerEndianness != null) {
       steps = [
           new ContainerEndiannessBinaryStep {
-              Endianness = containerEndianness.Value, Children = steps
+              Endianness = containerEndianness.Value,
+              Children = steps.ToEquatableArray()
           }
       ];
     }
 
     if (container.LocalPositions) {
-      steps = [new LocalSpaceBinaryStep { Children = steps }];
+      steps = [new LocalSpaceBinaryStep { Children = steps.ToEquatableArray() }];
     }
 
     if (container.AlignEnd != null) {
-      steps.Add(new AlignEndBinaryStep { Attribute = container.AlignEnd });
+      steps.Add(new AlignEndBinaryStep { Attribute = container.AlignEnd.Value });
     }
 
-    return steps;
+    return steps.ToEquatableArray();
   }
 }

@@ -9,14 +9,9 @@ public interface IPointerToAttribute {
 ///   Bound form of <see cref="WPointerToAttribute"/> and
 ///   <see cref="WPointerToOrNullAttribute"/>.
 /// </summary>
-public sealed class BoundPointerTo(
-    IChain<IAccessChainNode> accessChainToOtherMember,
-    long? nullValue) : IPointerToAttribute {
-  public IChain<IAccessChainNode> AccessChainToOtherMember { get; } =
-    accessChainToOtherMember;
-
-  public long? NullValue { get; } = nullValue;
-}
+public sealed record BoundPointerTo(
+    IChain<IAccessChainNode> AccessChainToOtherMember,
+    long? NullValue) : IPointerToAttribute;
 
 internal sealed class WPointerToBinder
     : BAttributeBinder<WPointerToAttribute> {
@@ -39,4 +34,3 @@ internal sealed class WPointerToOrNullBinder
             false),
         attribute.NullValue);
 }
-

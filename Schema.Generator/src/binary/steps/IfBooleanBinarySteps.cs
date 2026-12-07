@@ -1,13 +1,12 @@
-﻿using System.Collections.Generic;
-
-using schema.binary.attributes;
+﻿using schema.binary.attributes;
+using schema.util.generators;
 
 namespace schema.binary.steps;
 
-public sealed class IfBooleanBinarySteps : IBinaryStep {
+public sealed record IfBooleanBinarySteps : IBinaryStep {
   public required IIfBooleanAttribute Attribute { get; init; }
   public required ISchemaValueMember Member { get; init; }
 
-  public required IReadOnlyList<IBinaryStep> TrueChildren { get; init; }
-  public required IReadOnlyList<IBinaryStep> FalseChildren { get; init; }
+  public required EquatableArray<IBinaryStep> TrueChildren { get; init; }
+  public required EquatableArray<IBinaryStep> FalseChildren { get; init; }
 }

@@ -315,17 +315,15 @@ public static class SymbolTypeUtil {
       out IBetterSymbol memberSymbol,
       out ITypeSymbol memberTypeSymbol,
       out ITypeInfo memberTypeInfo) {
-    var typeChain = AccessChainUtil.GetAccessChainForRelativeMember(
+    AccessChainUtil.GetAccessChainForRelativeMember(
         diagnosticReporter,
         containerTypeSymbol,
         otherMemberName,
         thisMemberNameForFirstPass,
-        assertOrder);
-
-    var target = typeChain.Target;
-    memberSymbol = target.MemberSymbol;
-    memberTypeSymbol = target.MemberTypeSymbol;
-    memberTypeInfo = target.MemberTypeInfo;
+        assertOrder,
+        out memberSymbol,
+        out memberTypeSymbol,
+        out memberTypeInfo);
   }
 
   public static string EscapeKeyword(this string text)

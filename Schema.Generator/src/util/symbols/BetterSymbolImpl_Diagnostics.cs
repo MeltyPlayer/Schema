@@ -38,6 +38,12 @@ public partial class BetterSymbol {
     public void ReportException(Exception exception)
       => this.diagnosticReporter_.ReportException(exception);
 
+    public void ReportDiagnosticModel(DiagnosticModel diagnosticModel)
+      => this.diagnosticReporter_.ReportDiagnosticModel(diagnosticModel);
+
+    public IReadOnlyList<DiagnosticModel> DiagnosticModels
+      => this.diagnosticReporter_.DiagnosticModels;
+
     public IReadOnlyList<Diagnostic> Diagnostics
       => this.diagnosticReporter_.Diagnostics;
   }

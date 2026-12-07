@@ -19,7 +19,7 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
                                 out TMapped mapped);
 
   public abstract void PreprocessAllMapped(
-      IReadOnlyDictionary<INamedTypeSymbol, TMapped> secondaries);
+      IDictionary<INamedTypeSymbol, TMapped> secondaries);
 
   public abstract IEnumerable<Diagnostic>
       GetDiagnosticsForMappedNamedType(TMapped mapped);

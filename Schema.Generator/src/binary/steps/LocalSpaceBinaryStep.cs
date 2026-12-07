@@ -1,7 +1,10 @@
 ﻿using System.Collections.Generic;
 
+using schema.util.generators;
+
 namespace schema.binary.steps;
 
-public sealed class LocalSpaceBinaryStep : IGroupBinaryStep {
-  public required IReadOnlyList<IBinaryStep> Children { get; init; }
+public sealed record LocalSpaceBinaryStep : IGroupBinaryStep {
+  public required EquatableArray<IBinaryStep> Children { get; init; }
+  IReadOnlyList<IBinaryStep> IGroupBinaryStep.Children => this.Children;
 }

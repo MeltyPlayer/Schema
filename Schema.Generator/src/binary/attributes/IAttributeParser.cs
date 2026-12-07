@@ -5,7 +5,7 @@ using schema.util.symbols;
 namespace schema.binary.attributes;
 
 internal interface IAttributeParser {
-  void ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
-                           ITypeInfo memberTypeInfo,
-                           IMemberType memberType);
+  IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
+                                  ITypeInfo memberTypeInfo,
+                                  IMemberType memberType);
 }

@@ -1,16 +1,16 @@
 ﻿using System;
-
-using Microsoft.CodeAnalysis;
-
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
+using Microsoft.CodeAnalysis;
+
 using schema.binary.attributes;
-using schema.util.data;
 using schema.binary.parser;
 using schema.util.asserts;
+using schema.util.data;
 using schema.util.diagnostics;
+using schema.util.generators;
 using schema.util.symbols;
 
 
@@ -26,11 +26,12 @@ public interface IChain<out T> {
 }
 
 public interface IAccessChainNode {
-  IBetterSymbol<INamedTypeSymbol> ContainerSymbol { get; }
-  IBetterSymbol MemberSymbol { get; }
-  ITypeSymbol MemberTypeSymbol { get; }
-  ITypeInfo MemberTypeInfo { get; }
+  string ContainerTypeKey { get; }
+  string MemberName { get; }
+  bool IsNullable { get; }
   bool IsOrderValid { get; }
+  bool HasBinarySchema { get; }
+  LocationModel MemberLocation { get; }
 }
 
 internal static class AccessChainUtil {
@@ -40,29 +41,57 @@ internal static class AccessChainUtil {
       string otherMemberPath,
       string thisMemberName,
       bool assertOrder
+  ) => GetAccessChainForRelativeMember(
+      diagnosticReporter,
+      containerSymbol,
+      otherMemberPath,
+      thisMemberName,
+      assertOrder,
+      out _,
+      out _,
+      out _);
+
+  public static IChain<IAccessChainNode> GetAccessChainForRelativeMember(
+      IDiagnosticReporter diagnosticReporter,
+      IBetterSymbol<INamedTypeSymbol> containerSymbol,
+      string otherMemberPath,
+      string thisMemberName,
+      bool assertOrder,
+      out IBetterSymbol targetMemberSymbol,
+      out ITypeSymbol targetMemberTypeSymbol,
+      out ITypeInfo targetMemberTypeInfo
   ) {
-    var typeChain = GetAccessChainForRelativeMemberImpl_(
+    var nodes = new List<IAccessChainNode>();
+    var path = GetAccessChainForRelativeMemberImpl_(
         diagnosticReporter,
         containerSymbol,
         otherMemberPath,
         thisMemberName,
         new UpDownStack<string>(),
-        null,
-        null
+        nodes,
+        true,
+        null!,
+        out targetMemberSymbol,
+        out targetMemberTypeSymbol,
+        out targetMemberTypeInfo
     );
 
     if (assertOrder) {
-      foreach (var node in typeChain.RootToTarget) {
-        if (!node.IsOrderValid &&
-            !node.MemberSymbol.Symbol.HasAttribute<SkipAttribute>()) {
-          diagnosticReporter.ReportDiagnostic(
-              node.MemberSymbol.Symbol,
-              Rules.DependentMustComeAfterSource);
+      foreach (var node in nodes) {
+        if (!node.IsOrderValid && node is AccessChainNode { IsSkipped: false }) {
+          diagnosticReporter.ReportDiagnosticModel(
+              DiagnosticModel.Create(
+                  Rules.DependentMustComeAfterSource,
+                  node.MemberLocation.ToLocation(),
+                  node.MemberName));
         }
       }
     }
 
-    return typeChain;
+    return new AccessChain(
+        nodes.ToEquatableArray(),
+        path,
+        otherMemberPath);
   }
 
   public static void AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
@@ -71,11 +100,12 @@ internal static class AccessChainUtil {
     for (var i = 0; i < accessChain.RootToTarget.Count; ++i) {
       var typeChainNode = accessChain.RootToTarget[i];
 
-      if (!typeChainNode.ContainerSymbol.Symbol
-                        .HasAttribute<BinarySchemaAttribute>()) {
-        diagnosticReporter.ReportDiagnostic(
-            typeChainNode.MemberSymbol.Symbol,
-            Rules.AllMembersInChainMustUseSchema);
+      if (!typeChainNode.HasBinarySchema) {
+        diagnosticReporter.ReportDiagnosticModel(
+            DiagnosticModel.Create(
+                Rules.AllMembersInChainMustUseSchema,
+                typeChainNode.MemberLocation.ToLocation(),
+                typeChainNode.MemberName));
       }
     }
   }
@@ -99,34 +129,40 @@ internal static class AccessChainUtil {
                                      out memberTypeInfo);
   }
 
+  private static string GetAccessChainForRelativeMemberImpl_(
+      IDiagnosticReporter? diagnosticReporter,
+      IBetterSymbol<INamedTypeSymbol> containerSymbol,
+      string otherMemberPath,
+      string thisMemberName,
+      IUpDownStack<string> upDownStack,
+      List<IAccessChainNode> nodes,
+      bool isRoot,
+      string prevMemberName,
+      out IBetterSymbol targetMemberSymbol,
+      out ITypeSymbol targetMemberTypeSymbol,
+      out ITypeInfo targetMemberTypeInfo
+  ) {
+    var containerKey = containerSymbol.TypedSymbol.ToDisplayString(
+        SymbolDisplayFormat.FullyQualifiedFormat);
+    var containerHasBinarySchema =
+        containerSymbol.Symbol.HasAttribute<BinarySchemaAttribute>();
 
-  private static IChain<IAccessChainNode>
-      GetAccessChainForRelativeMemberImpl_(
-          IDiagnosticReporter? diagnosticReporter,
-          IBetterSymbol<INamedTypeSymbol> containerSymbol,
-          string otherMemberPath,
-          string thisMemberName,
-          IUpDownStack<string> upDownStack,
-          AccessChain accessChain,
-          string prevMemberName
-      ) {
-    if (accessChain == null) {
+    if (isRoot) {
       AccessChainUtil.GetMemberInContainer_(
           containerSymbol,
           thisMemberName,
           out var rootSymbol,
-          out var rootTypeSymbol,
+          out _,
           out var rootTypeInfo);
 
-      accessChain = new AccessChain(
-          new AccessChainNode {
-              ContainerSymbol = containerSymbol,
-              MemberSymbol = rootSymbol,
-              MemberTypeSymbol = rootTypeSymbol,
-              MemberTypeInfo = rootTypeInfo,
-              IsOrderValid = true,
-          },
-          otherMemberPath);
+      nodes.Add(new AccessChainNode(
+          containerKey,
+          rootSymbol.Name,
+          rootTypeInfo.IsNullable,
+          true,
+          containerHasBinarySchema,
+          LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault()),
+          rootSymbol.Symbol.HasAttribute<SkipAttribute>()));
 
       prevMemberName = thisMemberName;
     }
@@ -168,13 +204,14 @@ internal static class AccessChainUtil {
       }
     }
 
-    accessChain.AddLinkInChain(new AccessChainNode {
-        ContainerSymbol = containerSymbol,
-        MemberSymbol = memberSymbol,
-        MemberTypeSymbol = memberTypeSymbol,
-        MemberTypeInfo = memberTypeInfo,
-        IsOrderValid = comesAfter,
-    });
+    nodes.Add(new AccessChainNode(
+        containerKey,
+        memberSymbol.Name,
+        memberTypeInfo.IsNullable,
+        comesAfter,
+        containerHasBinarySchema,
+        LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault()),
+        memberSymbol.Symbol.HasAttribute<SkipAttribute>()));
 
     if (currentMemberName == nameof(IChildOf<IBinaryConvertible>.Parent) &&
         containerSymbol.TypedSymbol.IsChild(out _)) {
@@ -194,9 +231,17 @@ internal static class AccessChainUtil {
           subMemberPath,
           thisMemberName,
           upDownStack,
-          accessChain,
-          currentMemberName);
+          nodes,
+          false,
+          currentMemberName,
+          out targetMemberSymbol,
+          out targetMemberTypeSymbol,
+          out targetMemberTypeInfo);
     }
+
+    targetMemberSymbol = memberSymbol;
+    targetMemberTypeSymbol = memberTypeSymbol;
+    targetMemberTypeInfo = memberTypeInfo;
 
     // Asserts that we didn't ultimately reach the same member as this.
     if (upDownStack.Count == 0 &&
@@ -217,35 +262,26 @@ internal static class AccessChainUtil {
       }
     }
 
-    accessChain.Path = totalPath.ToString();
-
-    return accessChain;
+    return totalPath.ToString();
   }
 
-  private class AccessChain : IChain<IAccessChainNode> {
-    private readonly List<IAccessChainNode> rootToTarget_ = [];
-
-    public AccessChain(IAccessChainNode root, string rawPath) {
-      this.AddLinkInChain(root);
-      this.RawPath = rawPath;
-    }
-
-    public IAccessChainNode Root => this.RootToTarget.First();
-    public IAccessChainNode Target => this.RootToTarget.Last();
-    public IReadOnlyList<IAccessChainNode> RootToTarget => this.rootToTarget_;
-
-    public void AddLinkInChain(IAccessChainNode node)
-      => this.rootToTarget_.Add(node);
-
-    public string Path { get; set; }
-    public string RawPath { get; }
+  public sealed record AccessChain(
+      EquatableArray<IAccessChainNode> RootToTargetNodes,
+      string Path,
+      string RawPath) : IChain<IAccessChainNode> {
+    public IAccessChainNode Root => this.RootToTargetNodes[0];
+    public IAccessChainNode Target
+      => this.RootToTargetNodes[this.RootToTargetNodes.Count - 1];
+    public IReadOnlyList<IAccessChainNode> RootToTarget
+      => this.RootToTargetNodes;
   }
 
-  private class AccessChainNode : IAccessChainNode {
-    public IBetterSymbol<INamedTypeSymbol> ContainerSymbol { get; set; }
-    public IBetterSymbol MemberSymbol { get; set; }
-    public ITypeSymbol MemberTypeSymbol { get; set; }
-    public ITypeInfo MemberTypeInfo { get; set; }
-    public bool IsOrderValid { get; set; }
-  }
+  public sealed record AccessChainNode(
+      string ContainerTypeKey,
+      string MemberName,
+      bool IsNullable,
+      bool IsOrderValid,
+      bool HasBinarySchema,
+      LocationModel MemberLocation,
+      bool IsSkipped) : IAccessChainNode;
 }

@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
 using schema.util.asserts;
+using schema.util.generators;
 using schema.util.symbols;
 
 
@@ -14,38 +15,86 @@ namespace schema.binary.parser;
 internal static class MemberReferenceUtil {
   public static IMemberType WrapTypeInfoWithMemberType(
       ITypeInfo memberTypeInfo,
+      ITypeSymbol sourceTypeSymbol,
       BetterSymbolCache symbolCache) {
     switch (memberTypeInfo) {
-      case IIntegerTypeInfo integerTypeInfo:
-      case IBoolTypeInfo boolTypeInfo:
-      case ICharTypeInfo charTypeInfo:
-      case IEnumTypeInfo enumTypeInfo: {
-        return new BinarySchemaContainerParser.IntegerMemberType {
-            PrimitiveTypeInfo =
-                Asserts.CastNonnull(memberTypeInfo as IPrimitiveTypeInfo),
-        };
+      case IIntegerTypeInfo:
+      case IBoolTypeInfo:
+      case ICharTypeInfo:
+      case IEnumTypeInfo: {
+        var primitiveTypeInfo =
+            Asserts.CastNonnull(memberTypeInfo as IPrimitiveTypeInfo);
+        var enumQualifiedName =
+            primitiveTypeInfo.PrimitiveType == SchemaPrimitiveType.ENUM
+                ? sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                    primitiveTypeInfo.TypeSymbol)
+                : "";
+        return new IntegerMemberType(
+            PrimitiveType: primitiveTypeInfo.PrimitiveType,
+            IsReadOnly: primitiveTypeInfo.IsReadOnly,
+            IsNullable: primitiveTypeInfo.IsNullable,
+            UseAltFormat: false,
+            AltFormat: default,
+            EnumQualifiedName: enumQualifiedName,
+            SizeOfStream: false,
+            LengthOfStringMembers: EquatableArray<IMemberReference>.Empty,
+            LengthOfSequenceMembers: EquatableArray<IMemberReference>.Empty,
+            AccessChainToSizeOf: null,
+            PointerToAttribute: null);
       }
-      case INumberTypeInfo numberTypeInfo: {
-        return new BinarySchemaContainerParser.FloatMemberType {
-            PrimitiveTypeInfo =
-                Asserts.CastNonnull(memberTypeInfo as IPrimitiveTypeInfo),
-        };
+      case INumberTypeInfo: {
+        var primitiveTypeInfo =
+            Asserts.CastNonnull(memberTypeInfo as IPrimitiveTypeInfo);
+        return new FloatMemberType(
+            PrimitiveType: primitiveTypeInfo.PrimitiveType,
+            IsReadOnly: primitiveTypeInfo.IsReadOnly,
+            IsNullable: primitiveTypeInfo.IsNullable,
+            UseAltFormat: false,
+            AltFormat: default,
+            EnumQualifiedName: "",
+            FixedPoint: null);
       }
       case IStringTypeInfo stringTypeInfo: {
-        return new BinarySchemaContainerParser.StringType {
-            TypeInfo = memberTypeInfo,
-        };
+        return new StringType(
+            IsReadOnly: stringTypeInfo.IsReadOnly,
+            IsNullable: stringTypeInfo.IsNullable,
+            EncodingType: default,
+            IsNullTerminated: false,
+            LengthSourceType: default,
+            ImmediateLengthType: default,
+            LengthMember: null,
+            ConstLength: 0);
       }
       case IContainerTypeInfo containerTypeInfo: {
+        var nonNullableTypeSymbol = containerTypeInfo.TypeSymbol.AsNonNullable();
+        var nonNullableQualifiedName =
+            sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                nonNullableTypeSymbol);
+
         if (IsKnownStruct(containerTypeInfo.TypeSymbol, out var knownStruct)) {
-          return new BinarySchemaContainerParser.KnownStructMemberType {
-              ContainerTypeInfo = containerTypeInfo, KnownStruct = knownStruct
-          };
+          return new KnownStructMemberType(
+              IsReadOnly: containerTypeInfo.IsReadOnly,
+              IsNullable: containerTypeInfo.IsNullable,
+              KnownStruct: knownStruct,
+              NonNullableQualifiedName: nonNullableQualifiedName);
         }
 
-        return new BinarySchemaContainerParser.ContainerMemberType {
-            ContainerTypeInfo = containerTypeInfo,
-        };
+        int? staticSizeInBytes =
+            nonNullableTypeSymbol is INamedTypeSymbol namedContainerSymbol &&
+            SizeUtil.TryGetSizeOfContainer(namedContainerSymbol,
+                                           symbolCache,
+                                           out var size)
+                ? size
+                : null;
+
+        return new ContainerMemberType(
+            IsReadOnly: containerTypeInfo.IsReadOnly,
+            IsNullable: containerTypeInfo.IsNullable,
+            IsChild: false,
+            IsStruct: containerTypeInfo.TypeSymbol.IsStruct(),
+            IsIndexed: containerTypeInfo.TypeSymbol.IsIndexed(),
+            NonNullableQualifiedName: nonNullableQualifiedName,
+            StaticSizeInBytes: staticSizeInBytes);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;
@@ -75,45 +124,59 @@ internal static class MemberReferenceUtil {
                                                out var constraintTypeInfo);
           constraintMemberType =
               MemberReferenceUtil
-                  .WrapTypeInfoWithMemberType(constraintTypeInfo, symbolCache);
+                  .WrapTypeInfoWithMemberType(constraintTypeInfo!,
+                                              sourceTypeSymbol,
+                                              symbolCache);
         }
 
-        return new BinarySchemaContainerParser.GenericMemberType {
-            ConstraintType = constraintMemberType,
-            GenericTypeInfo = genericTypeInfo,
-        };
+        return new GenericMemberType(
+            IsReadOnly: genericTypeInfo.IsReadOnly,
+            IsNullable: genericTypeInfo.IsNullable,
+            ConstraintType: constraintMemberType,
+            NonNullableQualifiedName:
+            sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                genericTypeInfo.TypeSymbol.AsNonNullable()));
       }
       case ISequenceTypeInfo sequenceTypeInfo: {
-        return new BinarySchemaContainerParser.SequenceMemberType {
-            SequenceTypeInfo = sequenceTypeInfo,
-            ElementType =
-                WrapTypeInfoWithMemberType(sequenceTypeInfo.ElementTypeInfo,
-                                           symbolCache),
-            LengthSourceType =
-                sequenceTypeInfo.IsLengthConst
-                    ? SequenceLengthSourceType.READ_ONLY
-                    : sequenceTypeInfo
-                      .TypeSymbol
-                      .HasAttribute<RSequenceUntilEndOfStreamAttribute>()
-                        ? SequenceLengthSourceType.UNTIL_END_OF_STREAM
-                        : SequenceLengthSourceType.UNSPECIFIED,
-        };
+        var nonNullableSequenceName =
+            sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                sequenceTypeInfo.TypeSymbol.AsNonNullable());
+        var elementQualifiedName =
+            sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                sequenceTypeInfo.ElementTypeInfo.TypeSymbol);
+        var elementNonNullableQualifiedName =
+            sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                sequenceTypeInfo.ElementTypeInfo.TypeSymbol.AsNonNullable());
+
+        return new SequenceMemberType(
+            IsReadOnly: sequenceTypeInfo.IsReadOnly,
+            IsNullable: sequenceTypeInfo.IsNullable,
+            SequenceType: sequenceTypeInfo.SequenceType,
+            IsLengthConst: sequenceTypeInfo.IsLengthConst,
+            LengthName: sequenceTypeInfo.LengthName,
+            NonNullableQualifiedName: nonNullableSequenceName,
+            ElementQualifiedName: elementQualifiedName,
+            ElementNonNullableQualifiedName: elementNonNullableQualifiedName,
+            LengthSourceType:
+            sequenceTypeInfo.IsLengthConst
+                ? SequenceLengthSourceType.READ_ONLY
+                : sequenceTypeInfo
+                  .TypeSymbol
+                  .HasAttribute<RSequenceUntilEndOfStreamAttribute>()
+                    ? SequenceLengthSourceType.UNTIL_END_OF_STREAM
+                    : SequenceLengthSourceType.UNSPECIFIED,
+            ImmediateLengthType: default,
+            LengthMember: null,
+            ConstLength: 0,
+            ElementType: WrapTypeInfoWithMemberType(
+                sequenceTypeInfo.ElementTypeInfo,
+                sourceTypeSymbol,
+                symbolCache));
       }
 
       default: throw new ArgumentOutOfRangeException(nameof(memberTypeInfo));
     }
   }
-
-  public static BinarySchemaContainerParser.SchemaValueMember
-      WrapMemberReference(
-          IMemberReference memberReference)
-    => new() {
-        Name = memberReference.Name,
-        MemberSymbol = memberReference.MemberSymbol,
-        MemberType = MemberReferenceUtil.WrapTypeInfoWithMemberType(
-            memberReference.MemberTypeInfo,
-            memberReference.MemberSymbol.SymbolCache),
-    };
 
   public static bool IsKnownStruct(this ITypeSymbol typeSymbol,
                                    out KnownStruct knownStruct) {

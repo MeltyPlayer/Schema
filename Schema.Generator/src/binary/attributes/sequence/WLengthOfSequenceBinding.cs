@@ -1,9 +1,7 @@
 namespace schema.binary.attributes;
 
 /// <summary>Bound form of <see cref="WLengthOfSequenceAttribute"/>.</summary>
-public sealed class BoundLengthOfSequence(IMemberReference otherMember) {
-  public IMemberReference OtherMember { get; } = otherMember;
-}
+public sealed record BoundLengthOfSequence(IMemberReference OtherMember);
 
 internal sealed class WLengthOfSequenceBinder
     : BAttributeBinder<WLengthOfSequenceAttribute> {
@@ -12,4 +10,3 @@ internal sealed class WLengthOfSequenceBinder
     => new BoundLengthOfSequence(
         resolver.GetMemberRelativeToContainer(attribute.OtherMemberName));
 }
-

@@ -24,5 +24,8 @@ public interface IDiagnosticReporter {
 
   void ReportException(Exception exception);
 
+  void ReportDiagnosticModel(DiagnosticModel diagnosticModel);
+
+  IReadOnlyList<DiagnosticModel> DiagnosticModels { get; }
   IReadOnlyList<Diagnostic> Diagnostics { get; }
 }

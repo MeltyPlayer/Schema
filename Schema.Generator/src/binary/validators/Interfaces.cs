@@ -12,9 +12,11 @@ public interface IContainerValidator : IValidator {
 }
 
 public interface IMethodMemberValidator : IValidator {
-  void Validate(ISchemaMethodMember methodMember);
+  void Validate(IBetterSymbol memberSymbol, ISchemaMethodMember methodMember);
 }
 
 public interface IValueMemberValidator : IValidator {
-  void Validate(ISchemaValueMember valueMember);
+  void Validate(IBetterSymbol memberSymbol,
+                ITypeInfo? memberTypeInfo,
+                ISchemaValueMember valueMember);
 }

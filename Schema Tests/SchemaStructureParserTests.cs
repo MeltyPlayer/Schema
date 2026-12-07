@@ -20,8 +20,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("ByteWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("ByteWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -52,8 +52,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("SByteWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("SByteWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -84,8 +84,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("Int16Wrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("Int16Wrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -124,8 +124,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("EnumWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("EnumWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -160,7 +160,7 @@ public partial class SchemaStructureParserTests {
     var memberType = field.MemberType;
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
-                    arrayType.SequenceTypeInfo.SequenceType);
+                    arrayType.SequenceType);
     Assert.AreEqual(SequenceLengthSourceType.READ_ONLY,
                     arrayType.LengthSourceType);
 
@@ -191,7 +191,7 @@ public partial class SchemaStructureParserTests {
     var memberType = field.MemberType;
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
-                    arrayType.SequenceTypeInfo.SequenceType);
+                    arrayType.SequenceType);
     Assert.AreEqual(SequenceLengthSourceType.READ_ONLY,
                     arrayType.LengthSourceType);
 
@@ -218,8 +218,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("ByteWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("ByteWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -250,8 +250,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("ByteWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("ByteWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -282,8 +282,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("ByteWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("ByteWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -314,8 +314,8 @@ public partial class SchemaStructureParserTests {
 
     Assert.IsEmpty(structure.Diagnostics);
 
-    Assert.AreEqual("bar", structure.TypeSymbol.ContainingNamespace.Name);
-    Assert.AreEqual("ByteWrapper", structure.TypeSymbol.Name);
+    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
+    Assert.AreEqual("ByteWrapper", structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 

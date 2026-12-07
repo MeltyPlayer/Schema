@@ -3,14 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-using Microsoft.CodeAnalysis;
-
 using schema.binary.attributes;
 using schema.binary.dependencies;
-using schema.binary.parser;
 using schema.binary.steps;
 using schema.util.asserts;
-using schema.util.symbols;
 using schema.util.text;
 
 
@@ -20,7 +16,7 @@ public class BinarySchemaReaderGenerator {
   public const string READER = "br";
 
   public string Generate(IBinarySchemaContainer container) {
-    var typeSymbol = container.TypeSymbol;
+    var type = container.Type;
 
     var sb = new StringBuilder();
     using var sw = new SourceWriter(new StringWriter(sb));
@@ -52,13 +48,12 @@ public class BinarySchemaReaderGenerator {
     }
 
     sw.WriteNamespaceAndParentTypeBlocks(
-        typeSymbol,
+        type,
         () => {
-          sw.EnterBlock(
-              typeSymbol.GetQualifiersAndNameAndGenericParametersFor());
+          sw.EnterBlock(type.DeclarationHeader);
 
           sw.EnterBlock($"public void Read(IBinaryReader {READER})");
-          HandleSteps_(sw, typeSymbol, container.ToBinarySteps(), false);
+          HandleSteps_(sw, container.ToBinarySteps(), false);
           sw.ExitBlock();
 
           // TODO: Handle fancier cases here
@@ -73,17 +68,15 @@ public class BinarySchemaReaderGenerator {
 
   private static void HandleSteps_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       IEnumerable<IBinaryStep> steps,
       bool inBlock) {
     foreach (var step in steps) {
-      HandleStep_(sw, sourceSymbol, step, inBlock);
+      HandleStep_(sw, step, inBlock);
     }
   }
 
   private static void HandleStep_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       IBinaryStep step,
       bool inBlock) {
     switch (step) {
@@ -110,7 +103,7 @@ public class BinarySchemaReaderGenerator {
 
         var conditions = new List<string>();
         if (nullValue != null) {
-          conditions.Add($"this.{offset.OffsetName.Name} != {nullValue}");
+          conditions.Add($"this.{offset.OffsetMemberName} != {nullValue}");
         }
 
         HandleMaybeIfBlock_(
@@ -123,10 +116,9 @@ public class BinarySchemaReaderGenerator {
 
               sw.WriteLine($"var tempLocation = {READER}.Position;")
                 .WriteLine(
-                    $"{READER}.Position = this.{offset.OffsetName.Name};");
+                    $"{READER}.Position = this.{offset.OffsetMemberName};");
 
               HandleSteps_(sw,
-                           sourceSymbol,
                            atPositionBinarySteps.ValidOffsetChildren,
                            true);
 
@@ -138,7 +130,6 @@ public class BinarySchemaReaderGenerator {
             },
             () => {
               HandleSteps_(sw,
-                           sourceSymbol,
                            atPositionBinarySteps.InvalidValidOffsetChildren,
                            inBlock);
             });
@@ -158,10 +149,10 @@ public class BinarySchemaReaderGenerator {
               sw,
               ["b"],
               enteredBlock => {
-                HandleSteps_(sw, sourceSymbol, ifBooleanBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, inBlock || enteredBlock);
               },
               () => {
-                HandleSteps_(sw, sourceSymbol, ifBooleanBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBooleanBinarySteps.FalseChildren, true);
               });
           sw.ExitBlock();
         } else {
@@ -169,10 +160,10 @@ public class BinarySchemaReaderGenerator {
               sw,
               [$"this.{ifBoolean.OtherMember.Name}"],
               enteredBlock => {
-                HandleSteps_(sw, sourceSymbol, ifBooleanBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, inBlock || enteredBlock);
               },
               () => {
-                HandleSteps_(sw, sourceSymbol, ifBooleanBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBooleanBinarySteps.FalseChildren, true);
               });
         }
 
@@ -180,7 +171,7 @@ public class BinarySchemaReaderGenerator {
       }
       case LocalSpaceBinaryStep localSpaceBinaryStep: {
         sw.WriteLine($"{READER}.PushLocalSpace();");
-        HandleSteps_(sw, sourceSymbol, localSpaceBinaryStep.Children, inBlock);
+        HandleSteps_(sw, localSpaceBinaryStep.Children, inBlock);
         sw.WriteLine($"{READER}.PopLocalSpace();");
         break;
       }
@@ -189,7 +180,6 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine(
             $"{READER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
         HandleSteps_(sw,
-                     sourceSymbol,
                      containerEndiannessBinaryStep.Children,
                      inBlock);
         sw.WriteLine($"{READER}.PopEndianness();");
@@ -200,37 +190,36 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine(
             $"{READER}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
         HandleSteps_(sw,
-                     sourceSymbol,
                      memberEndiannessBinaryStep.Children,
                      inBlock);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }
       case MemberBinaryStep memberBinaryStep: {
-        ReadMember_(sw, sourceSymbol, memberBinaryStep.Member, inBlock);
+        ReadMember_(sw, memberBinaryStep.Member, inBlock);
         break;
       }
       case ClearMemberBinaryStep clearMemberBinaryStep: {
         var member = clearMemberBinaryStep.Member;
 
-        if (member.MemberType.TypeInfo.IsNullable) {
+        if (member.MemberType.IsNullable) {
           sw.WriteLine($"this.{member.Name} = null;");
         } else {
-          switch (member.MemberType.TypeInfo) {
-            case IPrimitiveTypeInfo: {
+          switch (member.MemberType) {
+            case IPrimitiveMemberType: {
               sw.WriteLine($"this.{member.Name} = default;");
               break;
             }
-            case IStringTypeInfo stringTypeInfo: {
-              var defaultValue = stringTypeInfo.IsNullable ? "null" : "\"\"";
+            case IStringType stringType: {
+              var defaultValue = stringType.IsNullable ? "null" : "\"\"";
               sw.WriteLine($"this.{member.Name} = {defaultValue};");
               break;
             }
-            case IContainerTypeInfo: {
+            case IContainerMemberType or IKnownStructMemberType or IGenericMemberType: {
               sw.WriteLine($"this.{member.Name} = default;");
               break;
             }
-            case ISequenceTypeInfo: {
+            case ISequenceMemberType: {
               ResizeArray_(sw, member, "0");
               break;
             }
@@ -245,13 +234,11 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadMember_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       ISchemaMember member,
       bool inBlock) {
     if (member is ISchemaValueMember valueMember) {
       ReadValueMember_(
           sw,
-          sourceSymbol,
           valueMember,
           inBlock);
     } else if (member is ISchemaMethodMember) {
@@ -261,7 +248,6 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadValueMember_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       ISchemaValueMember member,
       bool inBlock) {
     if (member.IsPosition) {
@@ -283,7 +269,6 @@ public class BinarySchemaReaderGenerator {
       case IPrimitiveMemberType: {
         ReadPrimitive_(
             sw,
-            sourceSymbol,
             member);
         break;
       }
@@ -293,20 +278,18 @@ public class BinarySchemaReaderGenerator {
       }
       case IContainerMemberType containerMemberType: {
         ReadContainer_(sw,
-                       sourceSymbol,
                        containerMemberType,
                        member);
         break;
       }
       case IKnownStructMemberType knownStructMemberType: {
         ReadKnownStruct_(sw,
-                         sourceSymbol,
                          knownStructMemberType,
                          member);
         break;
       }
       case ISequenceMemberType: {
-        ReadArray_(sw, sourceSymbol, member);
+        ReadArray_(sw, member);
         break;
       }
       default: {
@@ -347,14 +330,13 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadPrimitive_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       ISchemaValueMember member) {
     var primitiveType =
         Asserts.CastNonnull(member.MemberType as IPrimitiveMemberType);
 
     if (!primitiveType.IsReadOnly) {
       sw.WriteLine(
-          $"this.{member.Name} = {GetReadOneViaMethodText_(sourceSymbol, primitiveType)};");
+          $"this.{member.Name} = {GetReadOneViaMethodText_(primitiveType)};");
     } else {
       sw.WriteLine($"{GetAssertOneViaMethodText_(
           primitiveType,
@@ -451,17 +433,14 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadContainer_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       IContainerMemberType containerMemberType,
       ISchemaValueMember member) {
     var memberName = member.Name;
     var isChild = containerMemberType.IsChild;
-    var isNullable = containerMemberType.TypeInfo.IsNullable;
-    var isStruct = containerMemberType.TypeSymbol.IsStruct();
+    var isNullable = containerMemberType.IsNullable;
+    var isStruct = containerMemberType.IsStruct;
 
-    var qualifiedTypeName
-        = sourceSymbol.GetQualifiedNameFromCurrentSymbol(
-            containerMemberType.TypeSymbol.AsNonNullable());
+    var qualifiedTypeName = containerMemberType.NonNullableQualifiedName;
 
     if (isNullable) {
       if (isChild) {
@@ -494,11 +473,10 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadKnownStruct_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       IKnownStructMemberType knownStructMemberType,
       ISchemaValueMember member) {
     sw.WriteLine(
-        $"this.{member.Name} = {GetReadOneViaMethodText_(sourceSymbol, knownStructMemberType)};");
+        $"this.{member.Name} = {GetReadOneViaMethodText_(knownStructMemberType)};");
 
     // TODO: Handle assertions
     if (knownStructMemberType.IsReadOnly) {
@@ -508,34 +486,28 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadArray_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       ISchemaValueMember member) {
     var arrayType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
 
-    var sequenceTypeInfo = arrayType.SequenceTypeInfo;
-    var sequenceType = sequenceTypeInfo.SequenceType;
+    var sequenceType = arrayType.SequenceType;
 
-    if (sequenceTypeInfo is { IsNullable: true, SequenceType: not SequenceType.MUTABLE_ARRAY }) {
+    if (arrayType is { IsNullable: true, SequenceType: not SequenceType.MUTABLE_ARRAY }) {
       sw.WriteLine(
-          $"this.{member.Name} = new {sourceSymbol.GetQualifiedNameFromCurrentSymbol(member.MemberType.TypeSymbol.AsNonNullable())}();");
+          $"this.{member.Name} = new {arrayType.NonNullableQualifiedName}();");
     }
 
     // TODO: Not valid for sequences (yet?)
     if (arrayType.LengthSourceType ==
         SequenceLengthSourceType.UNTIL_END_OF_STREAM) {
-      var qualifiedElementName
-          = sourceSymbol.GetQualifiedNameFromCurrentSymbol(
-              arrayType.ElementType.TypeSymbol);
+      var qualifiedElementName = arrayType.ElementQualifiedName;
 
       var memberAccessor = $"this.{member.Name}";
 
       var isArray = sequenceType == SequenceType.MUTABLE_ARRAY;
       {
         if (isArray &&
-            SizeUtil.TryGetSizeOfType(arrayType.ElementType,
-                                      member.MemberSymbol.SymbolCache,
-                                      out var size)) {
+            SizeUtil.TryGetSizeOfType(arrayType.ElementType, out var size)) {
           var remainingLengthAccessor =
               $"{READER}.Length - {READER}.Position";
 
@@ -567,17 +539,16 @@ public class BinarySchemaReaderGenerator {
                   $"for (var i = 0; i < {memberAccessor}.Length; ++i)");
 
             if (elementType is IPrimitiveMemberType primitiveElementType) {
-              sw.WriteLine($"{memberAccessor}[i] = {GetReadOneViaMethodText_(sourceSymbol, primitiveElementType)};");
+              sw.WriteLine($"{memberAccessor}[i] = {GetReadOneViaMethodText_(primitiveElementType)};");
             } else if (elementType is IContainerMemberType containerElementType) {
               sw.WriteLine(
-                  $"var e = new {sourceSymbol.GetQualifiedNameFromCurrentSymbol(
-                      arrayType.ElementType.TypeSymbol.AsNonNullable())}();");
+                  $"var e = new {arrayType.ElementNonNullableQualifiedName}();");
 
               if (containerElementType.IsChild) {
                 sw.WriteLine("e.Parent = this;");
               }
 
-              if (containerElementType.TypeSymbol.IsIndexed()) {
+              if (containerElementType.IsIndexed) {
                 sw.WriteLine("e.Index = i;");
               }
 
@@ -609,7 +580,7 @@ public class BinarySchemaReaderGenerator {
           elementType = genericElementType.ConstraintType;
         }
         var isIndexed = elementType is IContainerMemberType containerElem &&
-                        containerElem.TypeSymbol.IsIndexed();
+                        containerElem.IsIndexed;
         if (isIndexed) {
           sw.WriteLine("var i = 0;");
         }
@@ -618,12 +589,11 @@ public class BinarySchemaReaderGenerator {
         {
           if (elementType is IPrimitiveMemberType primitiveElementType) {
             sw.WriteLine(
-                $"{target}.Add({GetReadOneViaMethodText_(sourceSymbol, primitiveElementType)});");
+                $"{target}.Add({GetReadOneViaMethodText_(primitiveElementType)});");
           } else if
               (elementType is IContainerMemberType containerElementType) {
             sw.WriteLine(
-                $"var e = new {sourceSymbol.GetQualifiedNameFromCurrentSymbol(
-                    arrayType.ElementType.TypeSymbol.AsNonNullable())}();");
+                $"var e = new {arrayType.ElementNonNullableQualifiedName}();");
 
             if (containerElementType.IsChild) {
               sw.WriteLine("e.Parent = this;");
@@ -666,7 +636,7 @@ public class BinarySchemaReaderGenerator {
           SequenceLengthSourceType.CONST_LENGTH =>
               $"{arrayType.ConstLength}",
           SequenceLengthSourceType.READ_ONLY =>
-              $"this.{member.Name}.{arrayType.SequenceTypeInfo.LengthName}"
+              $"this.{member.Name}.{arrayType.LengthName}"
       };
 
       if (arrayType.LengthSourceType !=
@@ -676,8 +646,8 @@ public class BinarySchemaReaderGenerator {
              !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
             (arrayType.LengthSourceType ==
              SequenceLengthSourceType.OTHER_MEMBER &&
-             !(arrayType.LengthMember.MemberType as IPrimitiveMemberType)!
-              .PrimitiveType.AsIntegerType()
+             !arrayType.LengthMember!.PrimitiveType
+              .AsIntegerType()
               .CanBeStoredInAnInt32())) {
           castText = "(int) ";
         }
@@ -698,7 +668,6 @@ public class BinarySchemaReaderGenerator {
 
       ReadIntoArray_(
           sw,
-          sourceSymbol,
           member);
     }
   }
@@ -710,9 +679,8 @@ public class BinarySchemaReaderGenerator {
     var sequenceType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     var inPlace =
-        sequenceType.SequenceTypeInfo.SequenceType ==
-        SequenceType.MUTABLE_LIST ||
-        sequenceType.SequenceTypeInfo is {
+        sequenceType.SequenceType == SequenceType.MUTABLE_LIST ||
+        sequenceType is {
             SequenceType: SequenceType.MUTABLE_SEQUENCE,
             IsLengthConst: false
         };
@@ -724,12 +692,10 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadIntoArray_(
       ISourceWriter sw,
-      ITypeSymbol sourceSymbol,
       ISchemaValueMember member) {
     var sequenceMemberType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
-    var sequenceTypeInfo = sequenceMemberType.SequenceTypeInfo;
-    var sequenceType = sequenceTypeInfo.SequenceType;
+    var sequenceType = sequenceMemberType.SequenceType;
 
     if (sequenceType.IsISequence()) {
       sw.WriteLine($"this.{member.Name}.Read({READER});");
@@ -752,12 +718,12 @@ public class BinarySchemaReaderGenerator {
     if (elementType is IPrimitiveMemberType primitiveElementType) {
       // Primitives that *do* need to be cast have to be read individually.
       if (!primitiveElementType.IsReadOnly) {
-        var arrayLengthName = sequenceTypeInfo.LengthName;
+        var arrayLengthName = sequenceMemberType.LengthName;
 
         sw.EnterBlock(
               $"for (var i = 0; i < this.{member.Name}.{arrayLengthName}; ++i)")
           .WriteLine(
-              $"this.{member.Name}[i] = {GetReadOneViaMethodText_(sourceSymbol, primitiveElementType)};")
+              $"this.{member.Name}[i] = {GetReadOneViaMethodText_(primitiveElementType)};")
           .ExitBlock();
       } else {
         sw.EnterBlock(
@@ -771,8 +737,8 @@ public class BinarySchemaReaderGenerator {
     }
 
     if (elementType is IContainerMemberType containerElementType) {
-      var isStruct = containerElementType.TypeSymbol.IsStruct();
-      var isIndexed = containerElementType.TypeSymbol.IsIndexed();
+      var isStruct = containerElementType.IsStruct;
+      var isIndexed = containerElementType.IsIndexed;
       var isChild = containerElementType.IsChild;
 
       if (!isStruct && !isIndexed) {
@@ -785,7 +751,7 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"e.Read({READER});");
         sw.ExitBlock();
       } else {
-        var arrayLengthName = sequenceTypeInfo.LengthName;
+        var arrayLengthName = sequenceMemberType.LengthName;
         sw.EnterBlock(
             $"for (var i = 0; i < this.{member.Name}.{arrayLengthName}; ++i)");
         sw.WriteLine(
@@ -842,19 +808,17 @@ public class BinarySchemaReaderGenerator {
   }
 
   private static string GetReadOneViaMethodText_(
-      ITypeSymbol sourceSymbol,
       IMemberType memberType) {
     if (memberType is IFloatMemberType {
-            FixedPointAttribute: not null
+            FixedPoint: { } fixedPoint
         } floatMemberType) {
       var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
           ? "Single"
           : "Double";
-      var fixedPointAttribute = floatMemberType.FixedPointAttribute;
       var readIntegerText =
-          $"{READER}.Read{SchemaGeneratorUtil.GetIntLabel(fixedPointAttribute.IntegerType)}()";
+          $"{READER}.Read{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}()";
       return
-          $"BitLogic.ConvertFixedPointTo{target}({readIntegerText}, {fixedPointAttribute.SignBits}, {fixedPointAttribute.IntegerBits}, {fixedPointAttribute.FractionBits})";
+          $"BitLogic.ConvertFixedPointTo{target}({readIntegerText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
     }
 
     var readLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
@@ -874,8 +838,7 @@ public class BinarySchemaReaderGenerator {
           primitiveType !=
           altFormat.AsPrimitiveType().GetUnderlyingPrimitiveType()) {
         var castType = primitiveType == SchemaPrimitiveType.ENUM
-            ? sourceSymbol.GetQualifiedNameFromCurrentSymbol(
-                primitiveMemberType.TypeSymbol)
+            ? primitiveMemberType.EnumQualifiedName
             : SchemaGeneratorUtil.GetTypeName(
                 primitiveMemberType.PrimitiveType.AsNumberType());
         castText = $"({castType}) ";
@@ -889,16 +852,15 @@ public class BinarySchemaReaderGenerator {
       IMemberType memberType,
       string accessText) {
     if (memberType is IFloatMemberType {
-            FixedPointAttribute: not null
+            FixedPoint: { } fixedPoint
         } floatMemberType) {
       var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
           ? "Single"
           : "Double";
-      var fixedPointAttribute = floatMemberType.FixedPointAttribute;
       var assertIntegerText =
-          $"{READER}.Assert{SchemaGeneratorUtil.GetIntLabel(fixedPointAttribute.IntegerType)}";
+          $"{READER}.Assert{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}";
       return
-          $"{assertIntegerText}(BitLogic.Convert{target}ToFixedPoint({accessText}, {fixedPointAttribute.SignBits}, {fixedPointAttribute.IntegerBits}, {fixedPointAttribute.FractionBits}))";
+          $"{assertIntegerText}(BitLogic.Convert{target}ToFixedPoint({accessText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits}))";
     }
 
     var assertLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);

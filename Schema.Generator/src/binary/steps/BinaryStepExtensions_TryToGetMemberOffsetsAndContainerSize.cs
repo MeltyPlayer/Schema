@@ -1,8 +1,6 @@
 ﻿using System.Collections.Generic;
 
 using schema.binary.attributes;
-using schema.binary.parser;
-using schema.util.symbols;
 
 namespace schema.binary.steps;
 
@@ -10,7 +8,7 @@ public interface IStepOffset {
   int? Offset { get; }
 }
 
-public class MemberOffset : IStepOffset {
+public sealed record MemberOffset : IStepOffset {
   public required ISchemaMember Member { get; init; }
   public required int? Offset { get; init; }
 
@@ -18,7 +16,7 @@ public class MemberOffset : IStepOffset {
     => $"{this.Member.Name}: {(this.Offset == null ? "(indeterminate)" : $"0x{this.Offset:X}")}";
 }
 
-public class LabelledOffset : IStepOffset {
+public sealed record LabelledOffset : IStepOffset {
   public required string Text { get; init; }
   public required int? Offset { get; init; }
 
@@ -31,16 +29,14 @@ public static partial class BinaryStepExtensions {
   public static void TryToGetMemberOffsetsAndContainerSize(
       this IReadOnlyList<IBinaryStep> steps,
       out IReadOnlyList<IStepOffset> outStepOffsets,
-      out int? containerSize,
-      BetterSymbolCache? symbolCache = null) {
+      out int? containerSize) {
     var stepOffsets = new List<IStepOffset>();
     containerSize = 0;
 
     TryToGetStepOffsetsAndContainerSizeImpl_(
         steps,
         stepOffsets,
-        ref containerSize,
-        symbolCache);
+        ref containerSize);
 
     outStepOffsets = stepOffsets;
   }
@@ -49,7 +45,6 @@ public static partial class BinaryStepExtensions {
       IReadOnlyList<IBinaryStep> steps,
       List<IStepOffset> stepOffsets,
       ref int? containerSize,
-      BetterSymbolCache? symbolCache,
       bool onlyFirstIsDeterminate = false) {
     foreach (var step in steps) {
       switch (step) {
@@ -69,7 +64,6 @@ public static partial class BinaryStepExtensions {
               ifBooleanStep.TrueChildren,
               stepOffsets,
               ref containerSize,
-              symbolCache,
               true);
 
           containerSize = null;
@@ -77,7 +71,7 @@ public static partial class BinaryStepExtensions {
         }
         case AlignStartBinaryStep or AlignEndBinaryStep: {
           stepOffsets.Add(new LabelledOffset {
-              Text = "Align", 
+              Text = "Align",
               Offset = containerSize
           });
           containerSize = null;
@@ -91,24 +85,21 @@ public static partial class BinaryStepExtensions {
           TryToGetStepOffsetsAndContainerSizeImpl_(
               localSpaceBinaryStep.Children,
               stepOffsets,
-              ref containerSize,
-              symbolCache);
+              ref containerSize);
           break;
         }
         case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
           TryToGetStepOffsetsAndContainerSizeImpl_(
               containerEndiannessBinaryStep.Children,
               stepOffsets,
-              ref containerSize,
-              symbolCache);
+              ref containerSize);
           break;
         }
         case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
           TryToGetStepOffsetsAndContainerSizeImpl_(
               memberEndiannessBinaryStep.Children,
               stepOffsets,
-              ref containerSize,
-              symbolCache);
+              ref containerSize);
           break;
         }
         case MemberBinaryStep memberBinaryStep: {
@@ -145,7 +136,6 @@ public static partial class BinaryStepExtensions {
               // [RPositionRelativeToStream] inspects br.Position without consuming bytes.
             } else if (SizeUtil.TryGetSizeOfType(
                            valueMember.MemberType!,
-                           symbolCache ?? valueMember.MemberSymbol.SymbolCache,
                            out var memberSize)) {
               containerSize += memberSize;
             } else {

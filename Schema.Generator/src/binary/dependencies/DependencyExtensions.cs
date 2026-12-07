@@ -14,7 +14,7 @@ public static class DependencyExtensions {
        .Any(member => member.MemberType is ISequenceMemberType {
            LengthSourceType: not SequenceLengthSourceType
                .UNTIL_END_OF_STREAM,
-           SequenceTypeInfo: { IsLengthConst: false },
+           IsLengthConst: false,
        });
 
   public static bool DependsOnSchemaAttributes(
@@ -27,20 +27,17 @@ public static class DependencyExtensions {
                     EncodingType: not StringEncodingType.ASCII,
                 } ||
                 (member.MemberType is IIntegerMemberType {
-                     LengthOfStringMembers: { } strMembers
+                     LengthOfStringMembers: var strMembers
                  } &&
                  strMembers.Any(
-                     m => (m.MemberSymbol.GetAttribute<StringEncodingAttribute>()
-                            ?.EncodingType ??
-                           StringEncodingType.ASCII) !=
-                          StringEncodingType.ASCII)));
+                     m => m.StringEncoding != StringEncodingType.ASCII)));
 
   public static bool DependsOnSchemaUtil(this IBinarySchemaContainer container)
     => container
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.MemberType is IFloatMemberType {
-           FixedPointAttribute: not null
+           FixedPoint: not null
        });
 
 
@@ -50,8 +47,8 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.MemberType is
-                IIntegerMemberType { LengthOfStringMembers.Length: > 1 }
-                or IIntegerMemberType { LengthOfSequenceMembers.Length: > 1 });
+                IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
+                or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 });
 
 
   public static bool DependsOnSystemThreadingTasks(

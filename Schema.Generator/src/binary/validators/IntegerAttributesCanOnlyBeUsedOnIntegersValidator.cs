@@ -11,13 +11,12 @@ public sealed class IntegerAttributesCanOnlyBeUsedOnIntegersValidator
           $"{nameof(IntegerFormatAttribute)} can only be used on integers",
           $"Member '{{0}}' is not an integer, so it cannot have a {nameof(IntegerFormatAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind is SchemaTypeKind.BOOL
-                         or SchemaTypeKind.INTEGER
-                         or SchemaTypeKind.ENUM ||
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind is SchemaTypeKind.BOOL
+                          or SchemaTypeKind.INTEGER
+                          or SchemaTypeKind.ENUM ||
         typeInfo is ISequenceTypeInfo {
             ElementTypeInfo.Kind: SchemaTypeKind.BOOL
                                   or SchemaTypeKind.INTEGER

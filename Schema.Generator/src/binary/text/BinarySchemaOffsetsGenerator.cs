@@ -2,7 +2,6 @@
 using System.Text;
 
 using schema.binary.steps;
-using schema.util.symbols;
 using schema.util.text;
 
 
@@ -12,21 +11,20 @@ public class BinarySchemaOffsetsGenerator {
   public const string SCHEMA_SIZE_NAME = "SCHEMA_SIZE";
 
   public string Generate(IBinarySchemaContainer container) {
-    var typeSymbol = container.TypeSymbol;
+    var type = container.Type;
 
     var sb = new StringBuilder();
     using var sw = new SourceWriter(new StringWriter(sb));
 
     sw.WriteNamespaceAndParentTypeBlocks(
-        typeSymbol,
+        type,
         () => {
           sw.WriteLine("/// <remarks>");
 
           container.ToBinarySteps()
                    .TryToGetMemberOffsetsAndContainerSize(
                        out var memberOffsets,
-                       out var containerSize,
-                       container.TypeBetterSymbol.SymbolCache);
+                       out var containerSize);
           if (containerSize == null) {
             sw.WriteLine("///   Size: (indeterminate)<br/>");
           } else {
@@ -48,12 +46,11 @@ public class BinarySchemaOffsetsGenerator {
           sw.WriteLine("/// </remarks>");
 
           if (containerSize == null) {
-            sw.WriteLine(
-                $"{typeSymbol.GetQualifiersAndNameAndGenericParametersFor()};");
+            sw.WriteLine($"{type.DeclarationHeader};");
           } else {
-            sw.EnterBlock(
-                $"{typeSymbol.GetQualifiersAndNameAndGenericParametersFor()}");
-            sw.WriteLine($"public const int {SCHEMA_SIZE_NAME} = 0x{containerSize.Value:X};");
+            sw.EnterBlock(type.DeclarationHeader);
+            sw.WriteLine(
+                $"public const int {SCHEMA_SIZE_NAME} = 0x{containerSize.Value:X};");
             sw.ExitBlock();
           }
         });

@@ -13,15 +13,12 @@ public sealed class RSequenceUntilEndOfStreamCannotBeUsedOnTypeWithSize0Validato
           $"{nameof(RSequenceUntilEndOfStreamAttribute)} cannot be used with empty elements",
           $"Member '{{0}}' is an array whose element are size 0, so {nameof(RSequenceUntilEndOfStreamAttribute)} would run in an infinite loop.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
     if (memberSymbol.HasAttribute<RSequenceUntilEndOfStreamAttribute>() &&
         valueMember.MemberType is ISequenceMemberType { ElementType: var elementType } &&
-        SizeUtil.TryGetSizeOfType(elementType,
-                                  memberSymbol.SymbolCache,
-                                  out var size) &&
+        SizeUtil.TryGetSizeOfType(elementType, out var size) &&
         size == 0) {
       memberSymbol.Report(RSEQUENCE_END_OF_STREAM_CANNOT_BE_USED_WITH_EMPTY_ELEMENTS);
     }

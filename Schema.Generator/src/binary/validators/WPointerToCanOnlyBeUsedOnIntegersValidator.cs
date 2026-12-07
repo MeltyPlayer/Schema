@@ -1,5 +1,6 @@
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.symbols;
 
 namespace schema.binary.validators;
 
@@ -15,11 +16,10 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
           $"{nameof(WPointerToOrNullAttribute)} can only be used on sequences",
           $"Member '{{0}}' is not an integer, so it cannot have a {nameof(WPointerToOrNullAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind == SchemaTypeKind.INTEGER) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind == SchemaTypeKind.INTEGER) {
       return;
     }
 

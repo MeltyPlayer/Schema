@@ -1,5 +1,6 @@
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.symbols;
 
 namespace schema.binary.validators;
 
@@ -19,11 +20,10 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
           $"{nameof(RSequenceUntilEndOfStreamAttribute)} can only be used on sequences",
           $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RSequenceUntilEndOfStreamAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind == SchemaTypeKind.SEQUENCE) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind == SchemaTypeKind.SEQUENCE) {
       return;
     }
 

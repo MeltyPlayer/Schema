@@ -21,11 +21,10 @@ public sealed class RequiredSequenceAttributeValidator
           $"Const-length sequences cannot have a {nameof(SequenceLengthSourceAttribute)}, {nameof(RSequenceLengthSourceAttribute)}, or {nameof(RSequenceUntilEndOfStreamAttribute)}",
           $"Sequence member '{{0}}' has a const-length, so it cannot have a {nameof(SequenceLengthSourceAttribute)}, {nameof(RSequenceLengthSourceAttribute)}, or {nameof(RSequenceUntilEndOfStreamAttribute)}.");
 
-  public void Validate(ISchemaValueMember valueMember) {
-    var memberSymbol = valueMember.MemberSymbol;
-    var typeInfo = valueMember.MemberType.TypeInfo;
-
-    if (typeInfo.Kind != SchemaTypeKind.SEQUENCE) {
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? typeInfo,
+                       ISchemaValueMember valueMember) {
+    if (typeInfo?.Kind != SchemaTypeKind.SEQUENCE) {
       return;
     }
 

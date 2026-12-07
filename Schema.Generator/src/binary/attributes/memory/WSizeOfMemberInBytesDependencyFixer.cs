@@ -1,27 +1,22 @@
-﻿using Microsoft.CodeAnalysis;
-
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
-
 
 namespace schema.binary.attributes;
 
 public class WSizeOfMemberInBytesDependencyFixer {
-  public void AddDependenciesForContainer(
-      IReadOnlyDictionary<INamedTypeSymbol, IBinarySchemaContainer>
-          containerByNamedTypeSymbol,
+  public void CollectDependencies(
+      Dictionary<string, HashSet<string>> trackedMembersByContainerKey,
       IChain<IAccessChainNode> accessChain) {
     foreach (var typeChainNode in accessChain.RootToTarget.Skip(1)) {
-      if (containerByNamedTypeSymbol.TryGetValue(
-              typeChainNode.ContainerSymbol.TypedSymbol,
-              out var container)) {
-        var member = container.Members.Single(
-                member =>
-                    member.Name ==
-                    typeChainNode.MemberSymbol.Name)
-            as BinarySchemaContainerParser.SchemaValueMember;
-        member.TrackStartAndEnd = true;
+      if (!trackedMembersByContainerKey.TryGetValue(
+              typeChainNode.ContainerTypeKey,
+              out var memberNames)) {
+        memberNames = [];
+        trackedMembersByContainerKey[typeChainNode.ContainerTypeKey] =
+            memberNames;
       }
+
+      memberNames.Add(typeChainNode.MemberName);
     }
   }
 }

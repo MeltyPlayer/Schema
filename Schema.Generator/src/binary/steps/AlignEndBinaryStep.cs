@@ -1,7 +1,5 @@
-﻿using schema.binary.attributes;
+﻿namespace schema.binary.steps;
 
-namespace schema.binary.steps;
-
-public sealed class AlignEndBinaryStep : IBinaryStep {
-  public required AlignEndAttribute Attribute { get; init; }
+public sealed record AlignEndBinaryStep : IBinaryStep {
+  public required AlignEndModel Attribute { get; init; }
 }

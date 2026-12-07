@@ -7,6 +7,8 @@ using schema.binary.attributes;
 using schema.binary.parser;
 using schema.binary.parser.asserts;
 using schema.binary.validators;
+using schema.util.diagnostics;
+using schema.util.generators;
 using schema.util.symbols;
 
 
@@ -21,18 +23,32 @@ public interface IBinarySchemaContainerParser {
 }
 
 public interface IBinarySchemaContainer {
+  EquatableArray<DiagnosticModel> DiagnosticModels { get; }
   IReadOnlyList<Diagnostic> Diagnostics { get; }
-  INamedTypeSymbol TypeSymbol { get; }
-  IBetterSymbol<INamedTypeSymbol> TypeBetterSymbol { get; }
-  IReadOnlyList<ISchemaMember> Members { get; }
+  TypeDeclarationModel Type { get; }
+  bool NeedsRead { get; }
+  bool NeedsWrite { get; }
+  EquatableArray<ISchemaMember> Members { get; }
   bool LocalPositions { get; }
   Endianness? Endianness { get; }
-  AlignEndAttribute? AlignEnd { get; }
+  AlignEndModel? AlignEnd { get; }
+
+  IBinarySchemaContainer WithTrackedMembers(
+      IReadOnlyCollection<string> trackedMemberNames);
 }
+
+public readonly record struct AlignEndModel(
+    AlignSourceType Method,
+    uint ConstAlign);
+
+public readonly record struct FixedPointModel(
+    int SignBits,
+    int IntegerBits,
+    int FractionBits,
+    SchemaIntegerType IntegerType);
 
 public interface ISchemaMember {
   string Name { get; }
-  IBetterSymbol MemberSymbol { get; }
 }
 
 public interface ISchemaMethodMember : ISchemaMember { }
@@ -49,31 +65,35 @@ public interface ISchemaValueMember : ISchemaMember {
 }
 
 public interface IMemberType {
-  ITypeInfo TypeInfo { get; }
-  ITypeSymbol TypeSymbol { get; }
   bool IsReadOnly { get; }
+  bool IsNullable { get; }
 }
 
 public interface IPrimitiveMemberType : IMemberType {
   SchemaPrimitiveType PrimitiveType { get; }
   bool UseAltFormat { get; }
   SchemaNumberType AltFormat { get; }
+  string EnumQualifiedName { get; }
 }
 
 public interface IIntegerMemberType : IPrimitiveMemberType {
   bool SizeOfStream { get; }
-  IMemberReference<string>[]? LengthOfStringMembers { get; }
-  IMemberReference[]? LengthOfSequenceMembers { get; }
+  EquatableArray<IMemberReference> LengthOfStringMembers { get; }
+  EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
   IChain<IAccessChainNode>? AccessChainToSizeOf { get; }
   IPointerToAttribute? PointerToAttribute { get; }
 }
 
 public interface IFloatMemberType : IPrimitiveMemberType {
-  FixedPointAttribute? FixedPointAttribute { get; }
+  FixedPointModel? FixedPoint { get; }
 }
 
 public interface IContainerMemberType : IMemberType {
   bool IsChild { get; }
+  bool IsStruct { get; }
+  bool IsIndexed { get; }
+  string NonNullableQualifiedName { get; }
+  int? StaticSizeInBytes { get; }
 }
 
 public enum KnownStruct {
@@ -87,14 +107,16 @@ public enum KnownStruct {
 
 public interface IKnownStructMemberType : IMemberType {
   KnownStruct KnownStruct { get; }
+  string NonNullableQualifiedName { get; }
 }
 
 public interface IGenericMemberType : IMemberType {
   IMemberType? ConstraintType { get; }
+  string NonNullableQualifiedName { get; }
 }
 
 public interface IOffset {
-  ISchemaValueMember OffsetName { get; }
+  string OffsetMemberName { get; }
   long? NullValue { get; }
 }
 
@@ -160,31 +182,166 @@ public static class SequenceTypeExtensions {
 }
 
 public interface ISequenceMemberType : IMemberType {
-  ISequenceTypeInfo SequenceTypeInfo { get; }
+  SequenceType SequenceType { get; }
+  bool IsLengthConst { get; }
+  string LengthName { get; }
+  string NonNullableQualifiedName { get; }
+  string ElementQualifiedName { get; }
+  string ElementNonNullableQualifiedName { get; }
 
   SequenceLengthSourceType LengthSourceType { get; }
   SchemaIntegerType ImmediateLengthType { get; }
-  ISchemaValueMember? LengthMember { get; }
+  IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
 
   IMemberType ElementType { get; }
+}
+
+public sealed record SchemaMethodMember(string Name) : ISchemaMethodMember;
+
+public sealed record SchemaValueMember(
+    string Name,
+    IMemberType MemberType,
+    bool IsSkipped,
+    BoundAlignStart? AlignStart,
+    IIfBooleanAttribute? IfBoolean,
+    IOffset? Offset,
+    bool IsPosition,
+    Endianness? Endianness,
+    bool TrackStartAndEnd) : ISchemaValueMember;
+
+public sealed record OffsetModel(
+    string OffsetMemberName,
+    long? NullValue) : IOffset;
+
+public sealed record IntegerMemberType(
+    SchemaPrimitiveType PrimitiveType,
+    bool IsReadOnly,
+    bool IsNullable,
+    bool UseAltFormat,
+    SchemaNumberType AltFormat,
+    string EnumQualifiedName,
+    bool SizeOfStream,
+    EquatableArray<IMemberReference> LengthOfStringMembers,
+    EquatableArray<IMemberReference> LengthOfSequenceMembers,
+    IChain<IAccessChainNode>? AccessChainToSizeOf,
+    IPointerToAttribute? PointerToAttribute) : IIntegerMemberType;
+
+public sealed record FloatMemberType(
+    SchemaPrimitiveType PrimitiveType,
+    bool IsReadOnly,
+    bool IsNullable,
+    bool UseAltFormat,
+    SchemaNumberType AltFormat,
+    string EnumQualifiedName,
+    FixedPointModel? FixedPoint) : IFloatMemberType;
+
+public sealed record ContainerMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    bool IsChild,
+    bool IsStruct,
+    bool IsIndexed,
+    string NonNullableQualifiedName,
+    int? StaticSizeInBytes) : IContainerMemberType;
+
+public sealed record KnownStructMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    KnownStruct KnownStruct,
+    string NonNullableQualifiedName) : IKnownStructMemberType;
+
+public sealed record GenericMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    IMemberType? ConstraintType,
+    string NonNullableQualifiedName) : IGenericMemberType;
+
+public sealed record StringType(
+    bool IsReadOnly,
+    bool IsNullable,
+    StringEncodingType EncodingType,
+    bool IsNullTerminated,
+    StringLengthSourceType LengthSourceType,
+    SchemaIntegerType ImmediateLengthType,
+    IMemberReference? LengthMember,
+    int ConstLength) : IStringType;
+
+public sealed record SequenceMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    SequenceType SequenceType,
+    bool IsLengthConst,
+    string LengthName,
+    string NonNullableQualifiedName,
+    string ElementQualifiedName,
+    string ElementNonNullableQualifiedName,
+    SequenceLengthSourceType LengthSourceType,
+    SchemaIntegerType ImmediateLengthType,
+    IMemberReference? LengthMember,
+    uint ConstLength,
+    IMemberType ElementType) : ISequenceMemberType;
+
+public sealed record BinarySchemaContainer(
+    EquatableArray<DiagnosticModel> DiagnosticModels,
+    TypeDeclarationModel Type,
+    bool NeedsRead,
+    bool NeedsWrite,
+    EquatableArray<ISchemaMember> Members,
+    bool LocalPositions,
+    Endianness? Endianness,
+    AlignEndModel? AlignEnd) : IBinarySchemaContainer {
+  public IReadOnlyList<Diagnostic> Diagnostics
+    => this.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray();
+
+  public IBinarySchemaContainer WithTrackedMembers(
+      IReadOnlyCollection<string> trackedMemberNames) {
+    if (trackedMemberNames.Count == 0) {
+      return this;
+    }
+
+    var changed = false;
+    var updatedMembers = new List<ISchemaMember>(this.Members.Count);
+    foreach (var member in this.Members) {
+      if (member is SchemaValueMember valueMember &&
+          !valueMember.TrackStartAndEnd &&
+          trackedMemberNames.Contains(valueMember.Name)) {
+        updatedMembers.Add(valueMember with { TrackStartAndEnd = true });
+        changed = true;
+      } else {
+        updatedMembers.Add(member);
+      }
+    }
+
+    return changed
+        ? this with { Members = updatedMembers.ToEquatableArray() }
+        : this;
+  }
 }
 
 public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   public static BinarySchemaContainerParser Instance { get; } = new();
 
   public IBinarySchemaContainer StubContainer(
-      IBetterSymbol<INamedTypeSymbol> containerSymbol)
-    => new BinarySchemaContainer {
-        Diagnostics = containerSymbol.Diagnostics,
-        TypeSymbol = containerSymbol.TypedSymbol,
-        TypeBetterSymbol = containerSymbol,
-        Members = [],
-    };
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
+    var containerSymbol = containerBetterSymbol.TypedSymbol;
+    GetReadWriteNeeds_(containerSymbol, out var needsRead, out var needsWrite);
+    return new BinarySchemaContainer(
+        DiagnosticModels: containerBetterSymbol.DiagnosticModels
+                                               .ToEquatableArray(),
+        Type: TypeDeclarationModel.FromSymbol(containerSymbol),
+        NeedsRead: needsRead,
+        NeedsWrite: needsWrite,
+        Members: EquatableArray<ISchemaMember>.Empty,
+        LocalPositions: false,
+        Endianness: null,
+        AlignEnd: null);
+  }
 
   public IBinarySchemaContainer ParseContainer(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
+    GetReadWriteNeeds_(containerSymbol, out var needsRead, out var needsWrite);
 
     if (containerSymbol.IsChild(out var parentSymbol)) {
       if (!parentSymbol.IsAtLeastAsBinaryConvertibleAs(containerSymbol)) {
@@ -197,15 +354,19 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerSymbol.HasAttribute<LocalPositionsAttribute>();
     var containerEndianness =
         new EndiannessParser().GetEndianness(containerBetterSymbol);
-    var alignEnd = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
+    var alignEndAttribute = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
+    AlignEndModel? alignEnd = alignEndAttribute != null
+        ? new AlignEndModel(alignEndAttribute.Method, alignEndAttribute.ConstAlign)
+        : null;
 
     var typeInfoParser = new TypeInfoParser();
     var parsedMembers =
         typeInfoParser.ParseMembers(containerSymbol).ToArray();
 
-    var members = new List<ISchemaMember>();
+    var membersWithSymbols =
+        new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo)>();
     foreach (var parsedMember in parsedMembers) {
-      var (parseStatus, memberSymbol, _, _) = parsedMember;
+      var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
       if (parseStatus ==
           TypeInfoParser.ParseStatus
                         .NOT_A_FIELD_OR_PROPERTY_OR_METHOD) {
@@ -223,20 +384,17 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         var isMethod = methodSymbol != null;
         var hasRunAtReadTimeAttribute =
             memberBetterSymbol.HasAttribute<ReadLogicAttribute>();
-        if (hasRunAtReadTimeAttribute) {
-          if (isMethod) {
-            if (methodSymbol.Parameters.Length == 1 &&
-                ComparisonExtensions.IsType((ISymbol) methodSymbol
-                                                .Parameters[0]
-                                                .Type,
-                                            typeof(IBinaryReader))) {
-              members.Add(
-                  new SchemaMethodMember {
-                      Name = methodSymbol.Name,
-                      MemberSymbol = memberBetterSymbol,
-                  });
-            }
-          }
+        if (hasRunAtReadTimeAttribute &&
+            isMethod &&
+            methodSymbol!.Parameters.Length == 1 &&
+            ComparisonExtensions.IsType((ISymbol) methodSymbol
+                                            .Parameters[0]
+                                            .Type,
+                                        typeof(IBinaryReader))) {
+          membersWithSymbols.Add((
+              new SchemaMethodMember(methodSymbol.Name),
+              memberBetterSymbol,
+              null));
         }
 
         if (isMethod) {
@@ -244,14 +402,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         }
       }
 
-      bool isSkipped =
+      var isSkipped =
           memberBetterSymbol.HasAttribute<SkipAttribute>() ||
           (memberSymbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
            parentSymbol != null) ||
           (containerSymbol.IsIndexed() &&
            memberSymbol.Name == nameof(IIndexed.Index));
-
-      // Skips parent field for child types
 
       var field =
           !isSkipped
@@ -261,45 +417,33 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                   memberBetterSymbol,
                   parsedMember)
               : this.ParseSkippedField_(
+                  containerSymbol,
                   memberBetterSymbol,
                   parsedMember);
 
       if (field != null) {
-        members.Add(field);
+        membersWithSymbols.Add((field, memberBetterSymbol, memberTypeInfo));
       }
     }
 
-    var schemaContainer = new BinarySchemaContainer {
-        Diagnostics = containerBetterSymbol.Diagnostics,
-        TypeSymbol = containerSymbol,
-        TypeBetterSymbol = containerBetterSymbol,
-        Members = members,
-        LocalPositions = localPositions,
-        Endianness = containerEndianness,
-        AlignEnd = alignEnd,
-    };
-
-    // Hooks up size of dependencies.
-    var containerByNamedTypeSymbol =
-        new Dictionary<INamedTypeSymbol, IBinarySchemaContainer>(
-            SymbolEqualityComparer.Default);
-    containerByNamedTypeSymbol[containerSymbol] = schemaContainer;
+    var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
     {
       var sizeOfMemberInBytesDependencyFixer =
           new WSizeOfMemberInBytesDependencyFixer();
-      foreach (var member in members.OfType<ISchemaValueMember>()) {
-        if (member.MemberType is IIntegerMemberType integerMemberType) {
+      foreach (var (member, _, _) in membersWithSymbols) {
+        if (member is ISchemaValueMember {
+                MemberType: IIntegerMemberType integerMemberType
+            }) {
           if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberInBytesDependencyFixer.AddDependenciesForContainer(
-                containerByNamedTypeSymbol,
+            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+                trackedMembersByContainerKey,
                 integerMemberType.AccessChainToSizeOf);
           }
 
-          var pointerToAttribute = integerMemberType.PointerToAttribute;
-          if (pointerToAttribute != null) {
-            sizeOfMemberInBytesDependencyFixer.AddDependenciesForContainer(
-                containerByNamedTypeSymbol,
-                pointerToAttribute.AccessChainToOtherMember);
+          if (integerMemberType.PointerToAttribute != null) {
+            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+                trackedMembersByContainerKey,
+                integerMemberType.PointerToAttribute.AccessChainToOtherMember);
           }
         }
       }
@@ -309,8 +453,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       validator.Validate(containerBetterSymbol);
     }
 
-    foreach (var member in members) {
-      var memberSymbol = member.MemberSymbol;
+    foreach (var (member, memberSymbol, memberTypeInfo) in membersWithSymbols) {
       if (memberSymbol.HasAttribute<SkipAttribute>()) {
         continue;
       }
@@ -318,32 +461,60 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       switch (member) {
         case ISchemaValueMember valueMember: {
           foreach (var validator in ValidatorManager.AllValueMemberValidators) {
-            validator.Validate(valueMember);
+            validator.Validate(memberSymbol, memberTypeInfo, valueMember);
           }
           break;
         }
         case ISchemaMethodMember methodMember: {
           foreach (var validator in ValidatorManager.AllMethodMemberValidators) {
-            validator.Validate(methodMember);
+            validator.Validate(memberSymbol, methodMember);
           }
           break;
         }
       }
+    }
 
+    var typeModel = TypeDeclarationModel.FromSymbol(containerSymbol);
+    var members = membersWithSymbols.Select(pair => pair.Member).ToEquatableArray();
+
+    var schemaContainer = new BinarySchemaContainer(
+        DiagnosticModels: containerBetterSymbol.DiagnosticModels
+                                               .ToEquatableArray(),
+        Type: typeModel,
+        NeedsRead: needsRead,
+        NeedsWrite: needsWrite,
+        Members: members,
+        LocalPositions: localPositions,
+        Endianness: containerEndianness,
+        AlignEnd: alignEnd);
+
+    if (trackedMembersByContainerKey.TryGetValue(
+            typeModel.FullTypeKey,
+            out var localTrackedMembers)) {
+      return schemaContainer.WithTrackedMembers(localTrackedMembers);
     }
 
     return schemaContainer;
+  }
+
+  private static void GetReadWriteNeeds_(
+      INamedTypeSymbol containerSymbol,
+      out bool needsRead,
+      out bool needsWrite) {
+    needsRead = containerSymbol.Implements<IBinaryDeserializable>() &&
+                containerSymbol.MemberNames.All(member => member != "Read");
+    needsWrite = containerSymbol.Implements<IBinarySerializable>() &&
+                 containerSymbol.MemberNames.All(member => member != "Write");
   }
 
   private ISchemaValueMember? ParseNonSkippedField_(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       INamedTypeSymbol containerTypeSymbol,
       IBetterSymbol memberBetterSymbol,
-      (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo)
+      (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
           parsedMember
   ) {
-    var (parseStatus, memberSymbol, memberTypeSymbol, memberTypeInfo) =
-        parsedMember;
+    var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
 
     if (parseStatus == TypeInfoParser.ParseStatus.NOT_IMPLEMENTED) {
       memberBetterSymbol.ReportDiagnostic(Rules.NotSupported);
@@ -368,7 +539,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     // Gets the type of the current member
     var memberType =
         MemberReferenceUtil.WrapTypeInfoWithMemberType(
-            memberTypeInfo,
+            memberTypeInfo!,
+            containerTypeSymbol,
             containerBetterSymbol.SymbolCache);
 
     var attributeParsers = new IAttributeParser[] {
@@ -381,9 +553,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     };
 
     foreach (var attributeParser in attributeParsers) {
-      attributeParser.ParseIntoMemberType(memberBetterSymbol,
-                                          memberTypeInfo,
-                                          memberType);
+      memberType = attributeParser.ParseIntoMemberType(
+          memberBetterSymbol,
+          memberTypeInfo!,
+          memberType);
     }
 
     // Get attributes
@@ -394,11 +567,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     {
       var sizeOfStreamAttribute =
           memberBetterSymbol.GetAttribute<WSizeOfStreamInBytesAttribute>();
-      if (sizeOfStreamAttribute != null) {
-        if (memberTypeInfo is IIntegerTypeInfo &&
-            memberType is IntegerMemberType integerMemberType) {
-          integerMemberType.SizeOfStream = true;
-        }
+      if (sizeOfStreamAttribute != null &&
+          memberTypeInfo is IIntegerTypeInfo &&
+          memberType is IntegerMemberType integerMemberType) {
+        memberType = integerMemberType with { SizeOfStream = true };
       }
     }
 
@@ -440,45 +612,34 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             true,
             out _,
             out _,
-            out var offsetTypeInfo);
+            out _);
 
-        offset = new Offset {
-            OffsetName = new SchemaValueMember {
-                Name = offsetName,
-                MemberSymbol = memberBetterSymbol,
-                MemberType =
-                    MemberReferenceUtil.WrapTypeInfoWithMemberType(
-                        offsetTypeInfo,
-                        containerBetterSymbol.SymbolCache),
-            },
-            NullValue = atPositionAttribute.NullValue,
-        };
+        offset = new OffsetModel(offsetName, atPositionAttribute.NullValue);
       }
     }
 
     new SupportedElementTypeAsserter()
         .AssertElementTypesAreSupported(memberBetterSymbol,
                                         containerTypeSymbol,
+                                        memberTypeInfo!,
                                         memberType);
 
     {
-      IMemberType? targetMemberType;
-      if (memberType is ISequenceMemberType sequenceMember) {
-        targetMemberType = sequenceMember.ElementType;
-      } else {
-        targetMemberType = memberType;
-      }
+      var (targetMemberType, targetTypeInfo) =
+          memberType is SequenceMemberType sequenceMember &&
+          memberTypeInfo is ISequenceTypeInfo seqTypeInfo
+              ? (sequenceMember.ElementType, seqTypeInfo.ElementTypeInfo)
+              : (memberType, memberTypeInfo!);
 
       var targetPrimitiveType = SchemaPrimitiveType.UNDEFINED;
       if (targetMemberType is IPrimitiveMemberType primitiveType) {
         targetPrimitiveType = primitiveType.PrimitiveType;
       }
 
-      // TODO: Apply this to element type as well
       var formatNumberType = SchemaNumberType.UNDEFINED;
       var formatIntegerType = SchemaIntegerType.UNDEFINED;
 
-      if (targetMemberType.TypeSymbol.IsEnum(out var underlyingType)) {
+      if (targetTypeInfo.TypeSymbol.IsEnum(out var underlyingType)) {
         formatIntegerType = underlyingType;
       }
 
@@ -506,7 +667,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
           var canPrimitiveTypeBeReadAsInteger =
               targetPrimitiveType.CanBeReadAsInteger();
-          if (!(targetMemberType is BPrimitiveMemberType &&
+          if (!(targetMemberType is IntegerMemberType or FloatMemberType &&
                 canPrimitiveTypeBeReadAsInteger)) {
             memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
           }
@@ -518,31 +679,40 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         formatNumberType = formatIntegerType.AsNumberType();
       }
 
-      if (targetMemberType is BPrimitiveMemberType primitiveMemberType) {
-        if (formatNumberType != SchemaNumberType.UNDEFINED) {
-          primitiveMemberType.UseAltFormat = true;
-          primitiveMemberType.AltFormat = formatNumberType;
-        }
+      if (formatNumberType != SchemaNumberType.UNDEFINED) {
+        targetMemberType = targetMemberType switch {
+            IntegerMemberType intMember => intMember with {
+                UseAltFormat = true,
+                AltFormat = formatNumberType,
+            },
+            FloatMemberType floatMember => floatMember with {
+                UseAltFormat = true,
+                AltFormat = formatNumberType,
+            },
+            _ => targetMemberType,
+        };
       }
 
       // Checks if the member is a child of the current type
-      {
-        if (targetMemberType is ContainerMemberType containerMemberType) {
-          if (targetMemberType.TypeSymbol.IsChild(
-                  out var expectedParentTypeSymbol)) {
-            if (expectedParentTypeSymbol.IsSameAs(containerTypeSymbol)) {
-              containerMemberType.IsChild = true;
-            } else {
-              memberBetterSymbol.ReportDiagnostic(
-                  Rules.ChildTypeCanOnlyBeContainedInParent);
-            }
-          }
+      if (targetMemberType is ContainerMemberType containerMemberType &&
+          targetTypeInfo.TypeSymbol.IsChild(
+              out var expectedParentTypeSymbol)) {
+        if (expectedParentTypeSymbol.IsSameAs(containerTypeSymbol)) {
+          targetMemberType = containerMemberType with { IsChild = true };
+        } else {
+          memberBetterSymbol.ReportDiagnostic(
+              Rules.ChildTypeCanOnlyBeContainedInParent);
         }
+      }
+
+      if (memberType is SequenceMemberType outerSequence) {
+        memberType = outerSequence with { ElementType = targetMemberType };
+      } else {
+        memberType = targetMemberType;
       }
     }
 
     {
-      // TODO: Implement this, support strings in arrays?
       var stringLengthSourceAttribute =
           memberBetterSymbol
               .GetBoundAttribute<StringLengthSourceAttribute,
@@ -555,59 +725,52 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       var hasStringLengthAttribute =
           stringLengthSourceAttribute != null || isNullTerminatedString;
 
-
       var encodingTypeAttribute =
           memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
 
-
       if (hasStringLengthAttribute || encodingTypeAttribute != null) {
         if (memberType is StringType stringType) {
-          stringType.EncodingType = encodingTypeAttribute?.EncodingType ??
-                                    StringEncodingType.ASCII;
-          stringType.IsNullTerminated = isNullTerminatedString;
-          stringType.LengthSourceType =
+          var lengthSourceType =
               stringLengthSourceAttribute?.Method ??
               StringLengthSourceType.NULL_TERMINATED;
-          switch (stringType.LengthSourceType) {
-            case StringLengthSourceType.CONST: {
-              stringType.ConstLength =
-                  stringLengthSourceAttribute!.ConstLength;
-              break;
-            }
-            case StringLengthSourceType.NULL_TERMINATED: {
-              break;
-            }
-            case StringLengthSourceType.IMMEDIATE_VALUE: {
-              stringType.ImmediateLengthType =
-                  stringLengthSourceAttribute.ImmediateLengthType;
-              break;
-            }
-            case StringLengthSourceType.OTHER_MEMBER: {
-              stringType.LengthMember =
-                  stringLengthSourceAttribute.OtherMember;
-              break;
-            }
-          }
+          memberType = stringType with {
+              EncodingType = encodingTypeAttribute?.EncodingType ??
+                             StringEncodingType.ASCII,
+              IsNullTerminated = isNullTerminatedString,
+              LengthSourceType = lengthSourceType,
+              ConstLength =
+              lengthSourceType == StringLengthSourceType.CONST
+                  ? stringLengthSourceAttribute!.ConstLength
+                  : stringType.ConstLength,
+              ImmediateLengthType =
+              lengthSourceType == StringLengthSourceType.IMMEDIATE_VALUE
+                  ? stringLengthSourceAttribute!.ImmediateLengthType
+                  : stringType.ImmediateLengthType,
+              LengthMember =
+              lengthSourceType == StringLengthSourceType.OTHER_MEMBER
+                  ? stringLengthSourceAttribute!.OtherMember
+                  : stringType.LengthMember,
+          };
         }
       }
     }
 
-    return new SchemaValueMember {
-        Name = memberSymbol.Name,
-        MemberSymbol = memberBetterSymbol,
-        MemberType = memberType,
-        IsSkipped = false,
-        AlignStart = alignStart,
-        IfBoolean = ifBooleanAttribute,
-        Offset = offset,
-        IsPosition = isPosition,
-        Endianness = memberEndianness,
-    };
+    return new SchemaValueMember(
+        Name: memberSymbol.Name,
+        MemberType: memberType,
+        IsSkipped: false,
+        AlignStart: alignStart,
+        IfBoolean: ifBooleanAttribute,
+        Offset: offset,
+        IsPosition: isPosition,
+        Endianness: memberEndianness,
+        TrackStartAndEnd: false);
   }
 
   private ISchemaValueMember? ParseSkippedField_(
+      INamedTypeSymbol containerTypeSymbol,
       IBetterSymbol memberBetterSymbol,
-      (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo)
+      (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
           parsedMember
   ) {
     var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
@@ -615,129 +778,21 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       return null;
     }
 
-    // Gets the type of the current member
     var memberType =
         MemberReferenceUtil.WrapTypeInfoWithMemberType(
-            memberTypeInfo,
+            memberTypeInfo!,
+            containerTypeSymbol,
             memberBetterSymbol.SymbolCache);
 
-    return new SchemaValueMember {
-        Name = memberSymbol.Name,
-        MemberSymbol = memberBetterSymbol,
-        MemberType = memberType,
-        IsSkipped = true,
-    };
-  }
-
-
-  private class BinarySchemaContainer : IBinarySchemaContainer {
-    public IReadOnlyList<Diagnostic> Diagnostics { get; set; }
-    public INamedTypeSymbol TypeSymbol { get; set; }
-    public IBetterSymbol<INamedTypeSymbol> TypeBetterSymbol { get; set; }
-    public IReadOnlyList<ISchemaMember> Members { get; set; }
-    public bool LocalPositions { get; set; }
-    public Endianness? Endianness { get; set; }
-    public AlignEndAttribute? AlignEnd { get; set; }
-  }
-
-  public class SchemaMethodMember : ISchemaMethodMember {
-    public required string Name { get; init; }
-    public required IBetterSymbol MemberSymbol { get; init; }
-  }
-
-  public class SchemaValueMember : ISchemaValueMember {
-    public required string Name { get; init; }
-    public required IBetterSymbol MemberSymbol { get; init; }
-    public IMemberType MemberType { get; set; }
-    public bool IsSkipped { get; set; }
-    public BoundAlignStart? AlignStart { get; set; }
-    public IIfBooleanAttribute? IfBoolean { get; set; }
-    public IOffset Offset { get; set; }
-    public bool IsPosition { get; set; }
-    public Endianness? Endianness { get; set; }
-    public bool TrackStartAndEnd { get; set; }
-  }
-
-  public abstract class BPrimitiveMemberType : IPrimitiveMemberType {
-    public IPrimitiveTypeInfo PrimitiveTypeInfo { get; set; }
-    public ITypeInfo TypeInfo => PrimitiveTypeInfo;
-    public ITypeSymbol TypeSymbol => TypeInfo.TypeSymbol;
-    public bool IsReadOnly => this.TypeInfo.IsReadOnly;
-
-    public SchemaPrimitiveType PrimitiveType
-      => this.PrimitiveTypeInfo.PrimitiveType;
-
-    public bool UseAltFormat { get; set; }
-    public SchemaNumberType AltFormat { get; set; }
-  }
-
-  public class IntegerMemberType : BPrimitiveMemberType, IIntegerMemberType {
-    public bool SizeOfStream { get; set; }
-    public IMemberReference<string>[]? LengthOfStringMembers { get; set; }
-    public IMemberReference[]? LengthOfSequenceMembers { get; set; }
-    public IChain<IAccessChainNode>? AccessChainToSizeOf { get; set; }
-    public IPointerToAttribute? PointerToAttribute { get; set; }
-  }
-
-  public class FloatMemberType : BPrimitiveMemberType, IFloatMemberType {
-    public FixedPointAttribute? FixedPointAttribute { get; set; }
-  }
-
-  public class ContainerMemberType : IContainerMemberType {
-    public IContainerTypeInfo ContainerTypeInfo { get; set; }
-    public ITypeInfo TypeInfo => this.ContainerTypeInfo;
-    public ITypeSymbol TypeSymbol => TypeInfo.TypeSymbol;
-    public bool IsReadOnly => this.TypeInfo.IsReadOnly;
-
-    public bool IsChild { get; set; }
-  }
-
-  public class KnownStructMemberType : IKnownStructMemberType {
-    public IContainerTypeInfo ContainerTypeInfo { get; set; }
-    public ITypeInfo TypeInfo => this.ContainerTypeInfo;
-    public ITypeSymbol TypeSymbol => TypeInfo.TypeSymbol;
-    public bool IsReadOnly => this.TypeInfo.IsReadOnly;
-
-    public KnownStruct KnownStruct { get; set; }
-  }
-
-  public class GenericMemberType : IGenericMemberType {
-    public IMemberType? ConstraintType { get; set; }
-    public IGenericTypeInfo GenericTypeInfo { get; set; }
-    public ITypeInfo TypeInfo => GenericTypeInfo;
-    public ITypeSymbol TypeSymbol => TypeInfo.TypeSymbol;
-    public bool IsReadOnly => this.TypeInfo.IsReadOnly;
-  }
-
-  public class Offset : IOffset {
-    public ISchemaValueMember OffsetName { get; set; }
-    public long? NullValue { get; set; }
-  }
-
-  public class StringType : IStringType {
-    public ITypeInfo TypeInfo { get; set; }
-    public ITypeSymbol TypeSymbol => TypeInfo.TypeSymbol;
-    public bool IsReadOnly => this.TypeInfo.IsReadOnly;
-
-    public StringEncodingType EncodingType { get; set; }
-    public bool IsNullTerminated { get; set; }
-    public StringLengthSourceType LengthSourceType { get; set; }
-    public SchemaIntegerType ImmediateLengthType { get; set; }
-    public IMemberReference? LengthMember { get; set; }
-    public int ConstLength { get; set; }
-  }
-
-  public class SequenceMemberType : ISequenceMemberType {
-    public ISequenceTypeInfo SequenceTypeInfo { get; set; }
-    public ITypeInfo TypeInfo => SequenceTypeInfo;
-    public ITypeSymbol TypeSymbol => TypeInfo.TypeSymbol;
-    public bool IsReadOnly => this.TypeInfo.IsReadOnly;
-
-    public SequenceLengthSourceType LengthSourceType { get; set; }
-    public SchemaIntegerType ImmediateLengthType { get; set; }
-    public ISchemaValueMember? LengthMember { get; set; }
-    public uint ConstLength { get; set; }
-
-    public IMemberType ElementType { get; set; }
+    return new SchemaValueMember(
+        Name: memberSymbol.Name,
+        MemberType: memberType,
+        IsSkipped: true,
+        AlignStart: null,
+        IfBoolean: null,
+        Offset: null,
+        IsPosition: false,
+        Endianness: null,
+        TrackStartAndEnd: false);
   }
 }

@@ -11,16 +11,11 @@ public interface IStringLengthSourceAttribute {
 ///   Bound form of <see cref="StringLengthSourceAttribute"/> and
 ///   <see cref="RStringLengthSourceAttribute"/>.
 /// </summary>
-public sealed class BoundStringLengthSource(
-    StringLengthSourceType method,
-    SchemaIntegerType immediateLengthType,
-    IMemberReference? otherMember,
-    int constLength) : IStringLengthSourceAttribute {
-  public StringLengthSourceType Method { get; } = method;
-  public SchemaIntegerType ImmediateLengthType { get; } = immediateLengthType;
-  public IMemberReference? OtherMember { get; } = otherMember;
-  public int ConstLength { get; } = constLength;
-}
+public sealed record BoundStringLengthSource(
+    StringLengthSourceType Method,
+    SchemaIntegerType ImmediateLengthType,
+    IMemberReference? OtherMember,
+    int ConstLength) : IStringLengthSourceAttribute;
 
 internal sealed class StringLengthSourceBinder
     : BAttributeBinder<StringLengthSourceAttribute> {
@@ -45,4 +40,3 @@ internal sealed class RStringLengthSourceBinder
         default);
   }
 }
-
