@@ -222,4 +222,87 @@ internal class BinarySchemaGeneratorPipelineTests {
         source + "\n// comment");
     Assert.IsEmpty(editedResult.Diagnostics);
   }
+
+  [Test]
+  public void TestAutoInterfaceCachesUnmodifiedTypesAcrossEdits() {
+    var sourceV1 = """
+                   using schema.autoInterface;
+
+                   namespace foo.bar;
+
+                   [GenerateInterface]
+                   public partial class TypeA {
+                     public int PropA { get; set; }
+                   }
+
+                   [GenerateInterface]
+                   public partial class TypeB {
+                     public string PropB { get; set; } = "";
+                   }
+
+                   public class UnrelatedHelper {
+                     public int Compute() => 1;
+                   }
+                   """;
+    var (driver, compilation, firstResult) = CreateAndRunIncremental_(
+        sourceV1,
+        generators: new AutoInterfaceTypeGenerator());
+    Assert.IsEmpty(firstResult.Diagnostics);
+    Assert.AreEqual(2, firstResult.Results[0].GeneratedSources.Length);
+
+    // Editing only TypeA and UnrelatedHelper must leave TypeB cached/unchanged!
+    var sourceV2 = """
+                   using schema.autoInterface;
+
+                   namespace foo.bar;
+
+                   [GenerateInterface]
+                   public partial class TypeA {
+                     public int PropA { get; set; }
+                     public byte Extra { get; set; }
+                   }
+
+                   [GenerateInterface]
+                   public partial class TypeB {
+                     public string PropB { get; set; } = "";
+                   }
+
+                   public class UnrelatedHelper {
+                     public int Compute() => 42;
+                   }
+                   """;
+    var (driver2, compilation2, secondResult) = UpdateSourceAndRunIncremental_(
+        driver,
+        compilation,
+        sourceV2);
+    Assert.IsEmpty(secondResult.Diagnostics);
+
+    var outputSteps = secondResult.Results[0]
+                                  .TrackedOutputSteps
+                                  .SelectMany(kvp => kvp.Value)
+                                  .SelectMany(s => s.Outputs)
+                                  .Select(o => o.Reason)
+                                  .ToArray();
+    Assert.IsTrue(outputSteps.Contains(IncrementalStepRunReason.Modified));
+    Assert.IsTrue(outputSteps.Any(r => r is IncrementalStepRunReason.Cached
+                                         or IncrementalStepRunReason.Unchanged));
+
+    // Editing only UnrelatedHelper must leave BOTH TypeA and TypeB cached/unchanged!
+    var sourceV3 = sourceV2.Replace("=> 42;", "=> 99;");
+    var (_, _, thirdResult) = UpdateSourceAndRunIncremental_(
+        driver2,
+        compilation2,
+        sourceV3);
+    Assert.IsEmpty(thirdResult.Diagnostics);
+
+    var v3Reasons = thirdResult.Results[0]
+                               .TrackedOutputSteps
+                               .SelectMany(kvp => kvp.Value)
+                               .SelectMany(s => s.Outputs)
+                               .Select(o => o.Reason)
+                               .ToArray();
+    Assert.IsNotEmpty(v3Reasons);
+    Assert.IsTrue(v3Reasons.All(r => r is IncrementalStepRunReason.Cached
+                                       or IncrementalStepRunReason.Unchanged));
+  }
 }
