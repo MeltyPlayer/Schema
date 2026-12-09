@@ -1,5 +1,7 @@
 ﻿using System;
 
+using schema.util.symbols;
+
 
 namespace schema.binary.text;
 
@@ -115,11 +117,11 @@ public static class SchemaGeneratorUtil {
       out string text) {
     switch (sequenceMemberType.SequenceType) {
       case SequenceType.MUTABLE_ARRAY or SequenceType.IMMUTABLE_ARRAY: {
-        text = $"this.{member.Name}";
+        text = $"this.{member.Name.EscapeKeyword()}";
         return true;
       }
       case SequenceType.MUTABLE_LIST: {
-        text = $"this.{member.Name}.AsSpan()";
+        text = $"this.{member.Name.EscapeKeyword()}.AsSpan()";
         return true;
       }
       default: {

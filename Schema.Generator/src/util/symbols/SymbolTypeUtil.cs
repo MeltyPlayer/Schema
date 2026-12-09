@@ -89,30 +89,43 @@ public static class SymbolTypeUtil {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static StringBuilder AppendSymbolQualifiers(
       this StringBuilder sb,
-      INamedTypeSymbol typeSymbol)
-    => sb.Append(typeSymbol.IsStatic ? "static " : "")
-         .Append(SymbolTypeUtil.AccessibilityToModifier(
-                     typeSymbol.DeclaredAccessibility))
-         .Append(" ")
-         .Append(typeSymbol is { IsAbstract: true, TypeKind: TypeKind.Class }
-                     ? "abstract "
-                     : "")
-         .Append("partial ")
-         .Append(typeSymbol.TypeKind switch {
-             TypeKind.Class => typeSymbol.IsRecord ? "record" : "class",
-             TypeKind.Struct => typeSymbol.IsRecord
-                 ? "record struct"
-                 : "struct",
-             TypeKind.Interface => "interface"
-         });
+      INamedTypeSymbol typeSymbol) {
+    if (typeSymbol.IsStatic) {
+      sb.Append("static ");
+    }
+
+    var accessibility = typeSymbol.IsFileLocal
+        ? "file"
+        : SymbolTypeUtil.AccessibilityToModifier(
+            typeSymbol.DeclaredAccessibility);
+    if (accessibility.Length > 0) {
+      sb.Append(accessibility).Append(' ');
+    }
+
+    if (typeSymbol is { IsAbstract: true, TypeKind: TypeKind.Class }) {
+      sb.Append("abstract ");
+    }
+
+    return sb.Append("partial ")
+             .Append(typeSymbol.TypeKind switch {
+                 TypeKind.Class => typeSymbol.IsRecord ? "record" : "class",
+                 TypeKind.Struct => typeSymbol.IsRecord
+                     ? "record struct"
+                     : "struct",
+                 TypeKind.Interface => "interface"
+             });
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static string AccessibilityToModifier(Accessibility accessibility)
     => accessibility switch {
-        Accessibility.Private   => "private",
-        Accessibility.Protected => "protected",
-        Accessibility.Internal  => "internal",
-        Accessibility.Public    => "public",
+        Accessibility.NotApplicable         => "",
+        Accessibility.Private               => "private",
+        Accessibility.ProtectedAndInternal  => "private protected",
+        Accessibility.Protected             => "protected",
+        Accessibility.Internal              => "internal",
+        Accessibility.ProtectedOrInternal   => "protected internal",
+        Accessibility.Public                => "public",
         _ => throw new ArgumentOutOfRangeException(
             nameof(accessibility),
             accessibility,
@@ -330,26 +343,81 @@ public static class SymbolTypeUtil {
     => !text.IsKeyword() ? text : $"@{text}";
 
   public static bool IsKeyword(this string text)
-    => text is "as"
+    => text is "abstract"
+               or "as"
+               or "base"
                or "bool"
+               or "break"
+               or "byte"
+               or "case"
+               or "catch"
                or "char"
+               or "checked"
                or "class"
                or "const"
+               or "continue"
+               or "decimal"
+               or "default"
+               or "delegate"
+               or "do"
                or "double"
+               or "else"
+               or "enum"
+               or "event"
+               or "explicit"
+               or "extern"
+               or "false"
+               or "finally"
+               or "fixed"
                or "float"
                or "for"
                or "foreach"
+               or "goto"
+               or "if"
+               or "implicit"
                or "in"
                or "int"
+               or "interface"
                or "internal"
-               or "public"
+               or "is"
+               or "lock"
+               or "long"
+               or "namespace"
+               or "new"
+               or "null"
+               or "object"
+               or "operator"
+               or "out"
+               or "override"
+               or "params"
                or "private"
                or "protected"
+               or "public"
+               or "readonly"
+               or "ref"
+               or "return"
+               or "sbyte"
+               or "sealed"
                or "short"
+               or "sizeof"
+               or "stackalloc"
                or "static"
                or "string"
                or "struct"
+               or "switch"
                or "this"
-               or "unmanaged"
-               or "void";
+               or "throw"
+               or "true"
+               or "try"
+               or "typeof"
+               or "uint"
+               or "ulong"
+               or "unchecked"
+               or "unsafe"
+               or "ushort"
+               or "using"
+               or "virtual"
+               or "void"
+               or "volatile"
+               or "while";
 }

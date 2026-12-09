@@ -159,7 +159,7 @@ internal static class BinarySchemaTestUtil {
         var expectedDiagnostic = expectedDiagnostics[e];
         if (actualDiagnostic.Descriptor.Equals(expectedDiagnostic)) {
           actualMatches[a] = true;
-          expectedMatches[a] = true;
+          expectedMatches[e] = true;
           break;
         }
       }

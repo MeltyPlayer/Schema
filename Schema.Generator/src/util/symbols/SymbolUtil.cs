@@ -18,8 +18,14 @@ public static class SymbolUtil {
 
     var declaringTypes = symbol.GetDeclaringTypesDownward();
     foreach (var declaringType in declaringTypes) {
-      sb.Append(declaringType.Name)
-        .Append('.');
+      sb.Append(declaringType.Name);
+      var declaringArity = declaringType.Arity;
+      if (declaringArity > 0) {
+        sb.Append('_')
+          .Append(declaringArity);
+      }
+
+      sb.Append('.');
     }
 
     sb.Append(symbol.Name)

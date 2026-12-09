@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.parser;
@@ -155,17 +157,21 @@ public class AutoInterfaceTypeGenerator
 
           // Interface
           sw.WriteLine("#nullable enable");
-          sw.Write(model.InterfaceAccessibilityModifier);
-          sw.Write(" interface ");
+          if (model.InterfaceAccessibilityModifier.Length > 0) {
+            sw.Write(model.InterfaceAccessibilityModifier).Write(" ");
+          }
+          sw.Write("interface ");
 
           if (model.MemberDeclarations.IsEmpty) {
             sw.Write(model.InterfaceHeader).WriteLine(";");
           } else {
             sw.EnterBlock(model.InterfaceHeader);
             foreach (var memberLine in model.MemberDeclarations) {
-              sw.Write(model.InterfaceAccessibilityModifier)
-                .Write(" ")
-                .WriteLine(memberLine);
+              if (model.InterfaceAccessibilityModifier.Length > 0) {
+                sw.Write(model.InterfaceAccessibilityModifier)
+                  .Write(" ");
+              }
+              sw.WriteLine(memberLine);
             }
             sw.ExitBlock();
           }
@@ -224,8 +230,8 @@ public class AutoInterfaceTypeGenerator
         if (propertySymbol.GetMethod != null) {
           sw.Write("get; ");
         }
-        if (propertySymbol.SetMethod != null) {
-          sw.Write("set; ");
+        if (propertySymbol.SetMethod is { } setMethod) {
+          sw.Write(setMethod.IsInitOnly ? "init; " : "set; ");
         }
         sw.Write("}");
         return sb.ToString();
@@ -276,34 +282,8 @@ public class AutoInterfaceTypeGenerator
 
 
           if (parameterSymbol.HasExplicitDefaultValue) {
-            var defaultValueType = parameterSymbol.Type.UnwrapNullable();
-
-            sw.Write(" = ");
-
-            var explicitDefaultValue = parameterSymbol.ExplicitDefaultValue;
-            if (defaultValueType.IsEnum(out _) &&
-                explicitDefaultValue != null) {
-              sw.Write(
-                  $"({typeSymbol.GetQualifiedNameFromCurrentSymbol(defaultValueType)}) {explicitDefaultValue}");
-            } else {
-              switch (explicitDefaultValue) {
-                case null:
-                  sw.Write("null");
-                  break;
-                case char:
-                  sw.Write($"'{explicitDefaultValue}'");
-                  break;
-                case string:
-                  sw.Write($"\"{explicitDefaultValue}\"");
-                  break;
-                case bool boolValue:
-                  sw.Write(boolValue ? "true" : "false");
-                  break;
-                default:
-                  sw.Write(explicitDefaultValue.ToString());
-                  break;
-              }
-            }
+            sw.Write(" = ")
+              .Write(FormatExplicitDefaultValue_(typeSymbol, parameterSymbol));
           }
         }
 
@@ -321,6 +301,53 @@ public class AutoInterfaceTypeGenerator
       default:
         throw new NotSupportedException();
     }
+  }
+
+  private static string FormatExplicitDefaultValue_(
+      ITypeSymbol sourceSymbol,
+      IParameterSymbol parameterSymbol) {
+    var defaultValueType = parameterSymbol.Type.UnwrapNullable();
+    var explicitDefaultValue = parameterSymbol.ExplicitDefaultValue;
+    if (defaultValueType.IsEnum(out _) && explicitDefaultValue != null) {
+      var enumTypeName =
+          sourceSymbol.GetQualifiedNameFromCurrentSymbol(defaultValueType);
+      var numericText = explicitDefaultValue is IFormattable formattableEnum
+          ? formattableEnum.ToString(null, CultureInfo.InvariantCulture)
+          : explicitDefaultValue.ToString() ?? "0";
+      return numericText.StartsWith("-", StringComparison.Ordinal)
+          ? $"({enumTypeName}) ({numericText})"
+          : $"({enumTypeName}) {numericText}";
+    }
+
+    return explicitDefaultValue switch {
+        null => parameterSymbol.Type.IsValueType &&
+                !parameterSymbol.Type.IsNullable(out _)
+            ? "default"
+            : "null",
+        char charValue => SymbolDisplay.FormatLiteral(charValue, quote: true),
+        string stringValue => SymbolDisplay.FormatLiteral(stringValue,
+                                                          quote: true),
+        bool boolValue => boolValue ? "true" : "false",
+        float floatValue when float.IsNaN(floatValue) => "float.NaN",
+        float floatValue when float.IsPositiveInfinity(floatValue)
+            => "float.PositiveInfinity",
+        float floatValue when float.IsNegativeInfinity(floatValue)
+            => "float.NegativeInfinity",
+        float floatValue
+            => $"{floatValue.ToString("R", CultureInfo.InvariantCulture)}f",
+        double doubleValue when double.IsNaN(doubleValue) => "double.NaN",
+        double doubleValue when double.IsPositiveInfinity(doubleValue)
+            => "double.PositiveInfinity",
+        double doubleValue when double.IsNegativeInfinity(doubleValue)
+            => "double.NegativeInfinity",
+        double doubleValue
+            => doubleValue.ToString("R", CultureInfo.InvariantCulture),
+        decimal decimalValue
+            => $"{decimalValue.ToString(CultureInfo.InvariantCulture)}m",
+        IFormattable formattable
+            => formattable.ToString(null, CultureInfo.InvariantCulture),
+        _ => explicitDefaultValue.ToString() ?? "null",
+    };
   }
 }
 

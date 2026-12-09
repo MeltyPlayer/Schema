@@ -26,8 +26,9 @@ public sealed class GeneratedSchemaTypeMustBePartialValidator
 
     var currentContainingSymbol = containerSymbol.GetContainingType();
     while (currentContainingSymbol != null) {
-      if (!containerSymbol.TypedSymbol.IsPartial()) {
-        containerSymbol.Report(WRAPPING_TYPE_MUST_BE_PARTIAL_RULE);
+      if (!currentContainingSymbol.TypedSymbol.IsPartial()) {
+        containerSymbol.Report(currentContainingSymbol.Symbol,
+                               WRAPPING_TYPE_MUST_BE_PARTIAL_RULE);
       }
 
       currentContainingSymbol = currentContainingSymbol.GetContainingType();

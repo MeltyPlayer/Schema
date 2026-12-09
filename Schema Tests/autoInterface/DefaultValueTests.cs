@@ -77,6 +77,7 @@ internal class DefaultValueTests {
 
           namespace foo.bar.other {
             public enum SomeType {
+              MINUS_ONE = -1,
               FOO = 123,
             }
           }
@@ -100,5 +101,48 @@ internal class DefaultValueTests {
           }
 
           """);
+  }
+
+  [Test]
+  [TestCase("SomeType.MINUS_ONE", "(other.SomeType) (-1)")]
+  public void TestSupportsNegativeDefaultEnums(string enumValue,
+                                               string readonlyValue)
+    => TestSupportsDefaultEnums(enumValue, readonlyValue);
+
+  [Test]
+  public void TestSupportsEscapedCharsStringsFloatsDecimalsAndDefaultStruct() {
+    InterfaceGeneratorTestUtil.AssertGenerated(
+        """
+        using System.Threading;
+        using schema.autoInterface;
+
+        namespace foo.bar;
+
+        [GenerateInterface]
+        public partial class Wrapper {
+          [Const]
+          public void Foo(
+              char quote = '\'',
+              char newline = '\n',
+              string escaped = "a\"b\\c\nd",
+              float single = 1.5f,
+              float nan = float.NaN,
+              float posInf = float.PositiveInfinity,
+              double negInf = double.NegativeInfinity,
+              decimal dec = 1.25m,
+              CancellationToken token = default);
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        public partial class Wrapper : IWrapper;
+
+        #nullable enable
+        public interface IWrapper {
+          public void Foo(char quote = '\'', char newline = '\n', string escaped = "a\"b\\c\nd", float single = 1.5f, float nan = float.NaN, float posInf = float.PositiveInfinity, double negInf = double.NegativeInfinity, System.Decimal dec = 1.25m, System.Threading.CancellationToken token = default);
+        }
+
+        """);
   }
 }

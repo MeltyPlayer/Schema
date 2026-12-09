@@ -8,6 +8,8 @@ internal class MemberTests {
   [TestCase("get;")]
   [TestCase("get; set;")]
   [TestCase("set;")]
+  [TestCase("get; init;")]
+  [TestCase("init;")]
   public void TestGetterAndSetter(string getterAndOrSetter) {
     InterfaceGeneratorTestUtil.AssertGenerated(
         $$"""

@@ -71,7 +71,7 @@ internal class EquatableModelTests {
 
     var model = TypeDeclarationModel.FromSymbol(nested);
 
-    Assert.AreEqual("outer.inner.Outer.Nested_1", model.UniqueGeneratorName);
+    Assert.AreEqual("outer.inner.Outer_1.Nested_1", model.UniqueGeneratorName);
 
     var symbolSb = new StringBuilder();
     using (var sw = new SourceWriter(new StringWriter(symbolSb))) {

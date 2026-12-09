@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
 using schema.autoInterface;
+using schema.binary.validators;
 
 
 namespace schema.binary.text;
@@ -526,5 +527,154 @@ internal class BinarySchemaGeneratorPipelineTests {
     Assert.AreEqual("DiagFile.cs", diag.Location.GetLineSpan().Path);
     Assert.AreEqual(LocationKind.ExternalFile, diag.Location.Kind);
     Assert.Greater(diag.Location.GetLineSpan().StartLinePosition.Line, 0);
+  }
+
+  [Test]
+  public void TestEnclosingNonPartialOuterTypeReportsWrappingRule() {
+    var (_, _, nonPartialOuterResult) = CreateAndRunIncremental_(
+        """
+        using schema.binary;
+
+        namespace foo.diag;
+
+        public class Outer {
+          [BinarySchema]
+          public partial class Inner : IBinaryConvertible {
+            public byte Value { get; set; }
+          }
+        }
+        """,
+        generators: new BinarySchemaGenerator());
+    BinarySchemaTestUtil.AssertDiagnostics(
+        nonPartialOuterResult.Diagnostics,
+        GeneratedSchemaTypeMustBePartialValidator
+            .WRAPPING_TYPE_MUST_BE_PARTIAL_RULE.DiagnosticDescriptor);
+    StringAssert.Contains("Outer", nonPartialOuterResult.Diagnostics[0].GetMessage());
+
+    var (_, _, partialOuterResult) = CreateAndRunIncremental_(
+        """
+        using schema.binary;
+
+        namespace foo.diag;
+
+        public partial class Outer {
+          [BinarySchema]
+          public class Inner : IBinaryConvertible {
+            public byte Value { get; set; }
+          }
+        }
+        """,
+        generators: new BinarySchemaGenerator());
+    BinarySchemaTestUtil.AssertDiagnostics(
+        partialOuterResult.Diagnostics,
+        GeneratedSchemaTypeMustBePartialValidator
+            .SCHEMA_TYPE_MUST_BE_PARTIAL_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestNestedTypesInsideGenericOuterTypesHaveDistinctHintNames() {
+    var result = RunGenerators_(
+        """
+        using schema.binary;
+
+        namespace foo.nested;
+
+        public partial class Outer<T> {
+          [BinarySchema]
+          public partial class Inner : IBinaryConvertible {
+            public byte Value { get; set; }
+          }
+        }
+
+        public partial class Outer<T1, T2> {
+          [BinarySchema]
+          public partial class Inner : IBinaryConvertible {
+            public ushort Value { get; set; }
+          }
+        }
+        """,
+        new BinarySchemaGenerator());
+
+    Assert.IsEmpty(result.Diagnostics);
+    var hintNames = result.Results
+                          .SelectMany(r => r.GeneratedSources)
+                          .Select(s => s.HintName)
+                          .ToArray();
+    CollectionAssert.AreEquivalent(
+        new[] {
+            "foo.nested.Outer_1.Inner_0_offsets.g.cs",
+            "foo.nested.Outer_1.Inner_0_reader.g.cs",
+            "foo.nested.Outer_1.Inner_0_writer.g.cs",
+            "foo.nested.Outer_2.Inner_0_offsets.g.cs",
+            "foo.nested.Outer_2.Inner_0_reader.g.cs",
+            "foo.nested.Outer_2.Inner_0_writer.g.cs",
+        },
+        hintNames);
+  }
+
+  [Test]
+  public void TestProtectedInternalAndPrivateProtectedNestedTypesAndKeywords() {
+    var result = RunGenerators_(
+        """
+        using schema.autoInterface;
+        using schema.binary;
+
+        namespace foo.access;
+
+        public partial class Enclosing {
+          [BinarySchema]
+          [GenerateInterface]
+          protected internal partial class ProtectedInternalSchema
+              : IBinaryConvertible {
+            public byte @object { get; set; }
+          }
+
+          [BinarySchema]
+          private protected partial class PrivateProtectedSchema
+              : IBinaryConvertible {
+            public ushort @event { get; set; }
+          }
+        }
+        """,
+        new BinarySchemaGenerator(),
+        new AutoInterfaceTypeGenerator());
+
+    Assert.IsEmpty(result.Diagnostics);
+  }
+
+  [Test]
+  public void TestReadOnlyKnownStructReportsDiagnosticWhenDeserializable() {
+    var (_, _, badResult) = CreateAndRunIncremental_(
+        """
+        using System.Numerics;
+        using schema.binary;
+
+        namespace foo.known;
+
+        [BinarySchema]
+        public partial class Wrapper : IBinaryConvertible {
+          public Vector3 Anchor { get; } = new(1, 2, 3);
+        }
+        """,
+        generators: new BinarySchemaGenerator());
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badResult.Diagnostics,
+        KnownStructCannotBeReadOnlyValidator
+            .READ_ONLY_KNOWN_STRUCT_NOT_SUPPORTED_RULE.DiagnosticDescriptor);
+
+    var (_, _, writeOnlyResult) = CreateAndRunIncremental_(
+        """
+        using System.Numerics;
+        using schema.binary;
+
+        namespace foo.known;
+
+        [BinarySchema]
+        public partial class WriteOnlyWrapper : IBinarySerializable {
+          public Vector3 Anchor { get; } = new(1, 2, 3);
+        }
+        """,
+        generators: new BinarySchemaGenerator());
+    Assert.IsEmpty(writeOnlyResult.Diagnostics);
   }
 }
