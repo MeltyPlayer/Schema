@@ -26,6 +26,16 @@ public static partial class BinaryStepExtensions {
       memberSteps.Add(new MemberBinaryStep { Member = member });
 
       if (member is ISchemaValueMember valueMember) {
+        if (valueMember.SubreadSize is { } subreadSize) {
+          memberSteps = [
+              new SubreadSizeBinaryStep {
+                  MemberName = valueMember.Name,
+                  Attribute = subreadSize,
+                  Children = memberSteps.ToEquatableArray(),
+              }
+          ];
+        }
+
         if (valueMember.Offset is { } offset) {
           memberSteps = [
               new AtPositionBinarySteps {

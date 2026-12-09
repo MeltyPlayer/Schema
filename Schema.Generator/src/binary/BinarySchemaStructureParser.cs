@@ -63,6 +63,7 @@ public interface ISchemaValueMember : ISchemaMember {
   uint? SkipBytes { get; }
   IIfBooleanAttribute? IfBoolean { get; }
   IOffset? Offset { get; }
+  ISubreadSizeSourceAttribute? SubreadSize { get; }
   bool IsPosition { get; }
   Endianness? Endianness { get; }
   bool TrackStartAndEnd { get; }
@@ -230,6 +231,7 @@ public sealed record SchemaValueMember(
     uint? SkipBytes,
     IIfBooleanAttribute? IfBoolean,
     IOffset? Offset,
+    ISubreadSizeSourceAttribute? SubreadSize,
     bool IsPosition,
     Endianness? Endianness,
     bool TrackStartAndEnd) : ISchemaValueMember;
@@ -679,6 +681,14 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
+    var subreadSizeAttribute =
+        memberBetterSymbol
+            .GetBoundAttribute<SubreadSizeSourceAttribute,
+                ISubreadSizeSourceAttribute>() ??
+        memberBetterSymbol
+            .GetBoundAttribute<RSubreadSizeSourceAttribute,
+                ISubreadSizeSourceAttribute>();
+
     new SupportedElementTypeAsserter()
         .AssertElementTypesAreSupported(memberBetterSymbol,
                                         containerTypeSymbol,
@@ -824,6 +834,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         SkipBytes: skipBytes,
         IfBoolean: ifBooleanAttribute,
         Offset: offset,
+        SubreadSize: subreadSizeAttribute,
         IsPosition: isPosition,
         Endianness: memberEndianness,
         TrackStartAndEnd: false);
@@ -854,6 +865,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         SkipBytes: null,
         IfBoolean: null,
         Offset: null,
+        SubreadSize: null,
         IsPosition: false,
         Endianness: null,
         TrackStartAndEnd: false);

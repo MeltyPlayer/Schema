@@ -10,8 +10,11 @@ namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
   public IBinaryWriter EnterBlock(out Task<long> delayedLength)
-    => new SchemaBinaryWriter(this.Endianness,
-                              this.impl_.EnterBlock(out delayedLength));
+    => new SchemaBinaryWriter(this.impl_.EnterBlock(out delayedLength),
+                              this.localPositionStack_,
+                              this.scopes_,
+                              this.startPositions_,
+                              this.endPositions_);
 
   public Task<long> GetLocalPosition()
     => Task.WhenAll(this.impl_.GetAbsolutePosition(),

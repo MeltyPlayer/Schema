@@ -57,7 +57,7 @@ public class BinarySchemaWriterGenerator {
 
           sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
           WriteUnionTagSyncs_(sw, container);
-          HandleSteps_(sw, container.ToBinarySteps());
+          HandleSteps_(sw, container.ToBinarySteps(), WRITER);
           sw.ExitBlock();
 
           // TODO: Handle fancier cases here
@@ -72,15 +72,17 @@ public class BinarySchemaWriterGenerator {
 
     private static void HandleSteps_(
       ISourceWriter sw,
-      IEnumerable<IBinaryStep> steps) {
+      IEnumerable<IBinaryStep> steps,
+      string writerName) {
     foreach (var step in steps) {
-      HandleStep_(sw, step);
+      HandleStep_(sw, step, writerName);
     }
   }
 
   private static void HandleStep_(
       ISourceWriter sw,
-      IBinaryStep step) {
+      IBinaryStep step,
+      string writerName) {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
@@ -88,7 +90,7 @@ public class BinarySchemaWriterGenerator {
             AlignSourceType.CONST        => $"{alignStart.ConstAlign}",
             AlignSourceType.OTHER_MEMBER => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
         };
-        sw.WriteLine($"{WRITER}.Align({valueName});");
+        sw.WriteLine($"{writerName}.Align({valueName});");
         break;
       }
       case AlignEndBinaryStep alignEndBinaryStep: {
@@ -96,18 +98,19 @@ public class BinarySchemaWriterGenerator {
         var valueName = alignEnd.Method switch {
             AlignSourceType.CONST => $"{alignEnd.ConstAlign}",
         };
-        sw.WriteLine($"{WRITER}.Align({valueName});");
+        sw.WriteLine($"{writerName}.Align({valueName});");
         break;
       }
       case SkipBytesBinaryStep skipBytesStep: {
-        sw.WriteLine($"{WRITER}.WriteZeros({skipBytesStep.Count});");
+        sw.WriteLine($"{writerName}.WriteZeros({skipBytesStep.Count});");
         break;
       }
       case AtPositionBinarySteps atPositionBinarySteps: {
         // (We ignore the at position logic at write time.)
         HandleSteps_(
             sw,
-            atPositionBinarySteps.ValidOffsetChildren);
+            atPositionBinarySteps.ValidOffsetChildren,
+            writerName);
         break;
       }
       case IfBooleanBinarySteps ifBooleanBinarySteps: {
@@ -117,14 +120,14 @@ public class BinarySchemaWriterGenerator {
         var shouldSkipWhenNull = member.MemberType.IsNullable;
         if (ifBoolean.SourceType == IfBooleanSourceType.IMMEDIATE_VALUE) {
           sw.WriteLine(
-              $"{GetWritePrimitiveText_(SchemaPrimitiveType.BOOLEAN, ifBoolean.ImmediateBooleanType.AsNumberType(), $"this.{memberName} != null")};");
+              $"{GetWritePrimitiveText_(SchemaPrimitiveType.BOOLEAN, ifBoolean.ImmediateBooleanType.AsNumberType(), $"this.{memberName} != null", writerName)};");
         }
 
         if (shouldSkipWhenNull) {
           sw.EnterBlock($"if (this.{memberName} != null)");
         }
 
-        HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren);
+        HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, writerName);
 
         if (shouldSkipWhenNull) {
           sw.ExitBlock();
@@ -133,37 +136,79 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case LocalSpaceBinaryStep localSpaceBinaryStep: {
-        sw.WriteLine($"{WRITER}.PushLocalSpace();");
-        HandleSteps_(sw, localSpaceBinaryStep.Children);
-        sw.WriteLine($"{WRITER}.PopLocalSpace();");
+        sw.WriteLine($"{writerName}.PushLocalSpace();");
+        HandleSteps_(sw, localSpaceBinaryStep.Children, writerName);
+        sw.WriteLine($"{writerName}.PopLocalSpace();");
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
         var endianness = containerEndiannessBinaryStep.Endianness;
         sw.WriteLine(
-            $"{WRITER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
+            $"{writerName}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
         HandleSteps_(sw,
-                     containerEndiannessBinaryStep.Children);
-        sw.WriteLine($"{WRITER}.PopEndianness();");
+                     containerEndiannessBinaryStep.Children,
+                     writerName);
+        sw.WriteLine($"{writerName}.PopEndianness();");
         break;
       }
       case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
         var endianness = memberEndiannessBinaryStep.Endianness;
         sw.WriteLine(
-            $"{WRITER}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
+            $"{writerName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
         HandleSteps_(sw,
-                     memberEndiannessBinaryStep.Children);
-        sw.WriteLine($"{WRITER}.PopEndianness();");
+                     memberEndiannessBinaryStep.Children,
+                     writerName);
+        sw.WriteLine($"{writerName}.PopEndianness();");
+        break;
+      }
+      case SubreadSizeBinaryStep subreadSizeBinaryStep: {
+        var attr = subreadSizeBinaryStep.Attribute;
+        if (attr.Method == SubreadSizeSourceType.IMMEDIATE_VALUE) {
+          var sizeType = attr.SizeType;
+          var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
+              sizeType.AsNumberType().AsPrimitiveType());
+          var sizeSourceVar = $"sizeSource_{writerName}";
+          var subWriterVar = $"{writerName}Sub";
+          var subSizeVar = $"subSize_{writerName}";
+
+          var delayedExpr = $"{sizeSourceVar}.Task";
+          var valueExpr = attr.SizeOffset == 0
+              ? "t.Result"
+              : $"(t.Result - ({attr.SizeOffset}))";
+          if (sizeType != SchemaIntegerType.INT64) {
+            var castType =
+                SchemaGeneratorUtil.GetTypeName(sizeType.AsNumberType());
+            delayedExpr =
+                $"{sizeSourceVar}.Task.ContinueWith(t => ({castType}) {valueExpr})";
+          } else if (attr.SizeOffset != 0) {
+            delayedExpr =
+                $"{sizeSourceVar}.Task.ContinueWith(t => t.Result - ({attr.SizeOffset}))";
+          }
+
+          sw.EnterBlock();
+          sw.WriteLine(
+              $"var {sizeSourceVar} = new TaskCompletionSource<long>();");
+          sw.WriteLine(
+              $"{writerName}.Write{sizeTypeLabel}Delayed({delayedExpr});");
+          sw.WriteLine(
+              $"var {subWriterVar} = {writerName}.EnterBlock(out var {subSizeVar});");
+          sw.WriteLine(
+              $"{subSizeVar}.ContinueWith(t => {sizeSourceVar}.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);");
+          HandleSteps_(sw, subreadSizeBinaryStep.Children, subWriterVar);
+          sw.ExitBlock();
+        } else {
+          HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName);
+        }
         break;
       }
       case MemberBinaryStep memberBinaryStep: {
         if (memberBinaryStep.Member is ISchemaValueMember valueMmeber) {
-          WriteValueMember_(sw, valueMmeber);
+          WriteValueMember_(sw, valueMmeber, writerName);
         } else if (memberBinaryStep.Member is ISchemaMethodMember {
                        IsWriteLogic: true
                    }) {
           sw.WriteLine(
-              $"this.{memberBinaryStep.Member.Name.EscapeKeyword()}({WRITER});");
+              $"this.{memberBinaryStep.Member.Name.EscapeKeyword()}({writerName});");
         }
         break;
       }
@@ -177,7 +222,8 @@ public class BinarySchemaWriterGenerator {
 
   private static void WriteValueMember_(
       ISourceWriter sw,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     if (member.IsSkipped) {
       return;
     }
@@ -200,33 +246,35 @@ public class BinarySchemaWriterGenerator {
 
     switch (memberType) {
       case IPrimitiveMemberType: {
-        WritePrimitive_(sw, member);
+        WritePrimitive_(sw, member, writerName);
         break;
       }
       case IStringType: {
-        WriteString_(sw, member);
+        WriteString_(sw, member, writerName);
         break;
       }
       case IContainerMemberType containerMemberType: {
         WriteContainer_(
             sw,
             containerMemberType,
-            member);
+            member,
+            writerName);
         break;
       }
       case IUnionMemberType unionMemberType: {
-        WriteUnion_(sw, unionMemberType, member);
+        WriteUnion_(sw, unionMemberType, member, writerName);
         break;
       }
       case IKnownStructMemberType knownStructMemberType: {
         WriteKnownStruct_(
             sw,
             knownStructMemberType,
-            member);
+            member,
+            writerName);
         break;
       }
       case ISequenceMemberType: {
-        WriteArray_(sw, member);
+        WriteArray_(sw, member, writerName);
         break;
       }
       default:
@@ -242,22 +290,24 @@ public class BinarySchemaWriterGenerator {
   private static void HandleMemberTracking_(
       ISourceWriter sw,
       ISchemaValueMember member,
+      string writerName,
       Action handler) {
     var shouldTrackStartAndEnd = member.TrackStartAndEnd;
     if (shouldTrackStartAndEnd) {
-      sw.WriteLine($"{WRITER}.MarkStartOfMember(\"{member.Name}\");");
+      sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
     }
 
     handler();
 
     if (shouldTrackStartAndEnd) {
-      sw.WriteLine($"{WRITER}.MarkEndOfMember();");
+      sw.WriteLine($"{writerName}.MarkEndOfMember();");
     }
   }
 
   private static void WritePrimitive_(
       ISourceWriter sw,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     var primitiveMemberType = member.MemberType as IPrimitiveMemberType;
     if (primitiveMemberType == null) {
       Asserts.Fail();
@@ -271,6 +321,7 @@ public class BinarySchemaWriterGenerator {
     HandleMemberTracking_(
         sw,
         member,
+        writerName,
         () => {
           var memberName = member.Name.EscapeKeyword();
           if (member.MemberType is IFloatMemberType {
@@ -284,7 +335,8 @@ public class BinarySchemaWriterGenerator {
                 $"{GetWritePrimitiveText_(
                     SchemaPrimitiveType.UINT32,
                     fixedPoint.IntegerType.AsNumberType(),
-                    $"BitLogic.Convert{target}ToFixedPoint(this.{memberName}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})")};");
+                    $"BitLogic.Convert{target}ToFixedPoint(this.{memberName}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
+                    writerName)};");
             return;
           }
 
@@ -312,11 +364,11 @@ public class BinarySchemaWriterGenerator {
                 = integerMemberType?.LengthOfStringMembers ?? default;
             var isLengthOfString = lengthOfStringMembers.Count > 0;
             if (isLengthOfString) {
-              accessText = GetStringLengthAccessor_(lengthOfStringMembers[0]);
+              accessText = GetStringLengthAccessor_(lengthOfStringMembers[0], writerName);
 
               if (lengthOfStringMembers.Count > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(GetStringLengthAccessor_))});");
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(m => GetStringLengthAccessor_(m, writerName)))});");
               }
             }
 
@@ -339,10 +391,11 @@ public class BinarySchemaWriterGenerator {
                   $"{GetWritePrimitiveText_(
                       SchemaPrimitiveType.INT32,
                       primitiveType.AsNumberType(),
-                      accessText)};");
+                      accessText,
+                      writerName)};");
             } else {
               sw.WriteLine(
-                  $"{GetWritePrimitiveText_(primitiveMemberType, accessText)};");
+                  $"{GetWritePrimitiveText_(primitiveMemberType, accessText, writerName)};");
             }
           } else {
             var needToCast = primitiveType != SchemaPrimitiveType.INT64;
@@ -361,11 +414,11 @@ public class BinarySchemaWriterGenerator {
             string accessText;
             if (accessChainToSizeOf != null) {
               accessText =
-                  $"{WRITER}.GetSizeOfMemberRelativeToScope(\"{accessChainToSizeOf.Path}\")";
+                  $"{writerName}.GetSizeOfMemberRelativeToScope(\"{accessChainToSizeOf.Path}\")";
             } else if (pointerToAttribute != null) {
               var accessChain = pointerToAttribute.AccessChainToOtherMember;
               accessText =
-                  $"{WRITER}.GetPointerToMemberRelativeToScope(\"{accessChain.Path}\")";
+                  $"{writerName}.GetPointerToMemberRelativeToScope(\"{accessChain.Path}\")";
 
               var nullValue = pointerToAttribute.NullValue;
               if (nullValue != null) {
@@ -376,21 +429,23 @@ public class BinarySchemaWriterGenerator {
                     $"(this.{escapedRawPath} == null ? Task.FromResult({nullValue.Value}L) : {accessText})";
               }
             } else {
-              accessText = $"{WRITER}.GetAbsoluteLength()";
+              accessText = $"{writerName}.GetAbsoluteLength()";
             }
 
             sw.WriteLine(
-                $"{WRITER}.Write{writeTypeLabel}Delayed({accessText}{castText});");
+                $"{writerName}.Write{writeTypeLabel}Delayed({accessText}{castText});");
           }
         });
   }
 
   private static void WriteString_(
       ISourceWriter sw,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     HandleMemberTracking_(
         sw,
         member,
+        writerName,
         () => {
           var stringType =
               Asserts.CastNonnull(member.MemberType as IStringType);
@@ -407,11 +462,11 @@ public class BinarySchemaWriterGenerator {
           if (stringType.LengthSourceType ==
               StringLengthSourceType.NULL_TERMINATED) {
             sw.WriteLine(
-                $"{WRITER}.WriteStringNT({encodingTypeWithComma}this.{memberName});");
+                $"{writerName}.WriteStringNT({encodingTypeWithComma}this.{memberName});");
           } else if (stringType.LengthSourceType ==
                      StringLengthSourceType.CONST) {
             sw.WriteLine(
-                $"{WRITER}.WriteStringWithExactLength({encodingTypeWithComma}this.{memberName}, {stringType.ConstLength});");
+                $"{writerName}.WriteStringWithExactLength({encodingTypeWithComma}this.{memberName}, {stringType.ConstLength});");
           } else if (stringType.LengthSourceType ==
                      StringLengthSourceType.IMMEDIATE_VALUE) {
             var immediateLengthType = stringType.ImmediateLengthType;
@@ -426,16 +481,16 @@ public class BinarySchemaWriterGenerator {
 
             var accessText = stringType.EncodingType == StringEncodingType.ASCII
                 ? $"this.{memberName}.Length"
-                : $"StringEncodingType.{stringType.EncodingType}.GetByteCount(this.{memberName}, {WRITER}.Endianness)";
+                : $"StringEncodingType.{stringType.EncodingType}.GetByteCount(this.{memberName}, {writerName}.Endianness)";
 
             var writeType = stringType.ImmediateLengthType.GetIntLabel();
             sw.WriteLine(
-                  $"{WRITER}.Write{writeType}({castText}{accessText});")
+                  $"{writerName}.Write{writeType}({castText}{accessText});")
               .WriteLine(
-                  $"{WRITER}.WriteString({encodingTypeWithComma}this.{memberName});");
+                  $"{writerName}.WriteString({encodingTypeWithComma}this.{memberName});");
           } else {
             sw.WriteLine(
-                $"{WRITER}.WriteString({encodingTypeWithComma}this.{memberName});");
+                $"{writerName}.WriteString({encodingTypeWithComma}this.{memberName});");
           }
         });
   }
@@ -443,7 +498,8 @@ public class BinarySchemaWriterGenerator {
   private static void WriteContainer_(
       ISourceWriter sw,
       IContainerMemberType containerMemberType,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     var memberName = member.Name.EscapeKeyword();
     var isChild = containerMemberType.IsChild;
     var isNullable = containerMemberType.IsNullable;
@@ -453,9 +509,10 @@ public class BinarySchemaWriterGenerator {
       HandleMemberTracking_(
           sw,
           member,
+          writerName,
           () => {
             if (!isChild) {
-              sw.WriteLine($"this.{memberName}?.Write({WRITER});");
+              sw.WriteLine($"this.{memberName}?.Write({writerName});");
               return;
             }
 
@@ -463,10 +520,10 @@ public class BinarySchemaWriterGenerator {
             if (isStruct) {
               sw.WriteLine($"var value = this.{memberName}.Value;")
                 .WriteLine("value.Parent = this;")
-                .WriteLine($"value.Write({WRITER});");
+                .WriteLine($"value.Write({writerName});");
             } else {
               sw.WriteLine($"this.{memberName}.Parent = this;")
-                .WriteLine($"this.{memberName}.Write({WRITER});");
+                .WriteLine($"this.{memberName}.Write({writerName});");
             }
             sw.ExitBlock();
           });
@@ -484,22 +541,24 @@ public class BinarySchemaWriterGenerator {
       HandleMemberTracking_(
           sw,
           member,
-          () => sw.WriteLine($"{memberAccessor}.Write({WRITER});"));
+          writerName,
+          () => sw.WriteLine($"{memberAccessor}.Write({writerName});"));
       return;
     }
 
     HandleMemberTracking_(
         sw,
         member,
+        writerName,
         () => {
           if (isChild) {
             sw.EnterBlock()
               .WriteLine($"var value = {memberAccessor};")
               .WriteLine("value.Parent = this;")
-              .WriteLine($"value.Write({WRITER});")
+              .WriteLine($"value.Write({writerName});")
               .ExitBlock();
           } else {
-            sw.WriteLine($"{memberAccessor}.Write({WRITER});");
+            sw.WriteLine($"{memberAccessor}.Write({writerName});");
           }
         });
   }
@@ -566,13 +625,15 @@ public class BinarySchemaWriterGenerator {
   private static void WriteUnion_(
       ISourceWriter sw,
       IUnionMemberType unionMemberType,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     var memberName = member.Name.EscapeKeyword();
     var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
 
     HandleMemberTracking_(
         sw,
         member,
+        writerName,
         () => {
           sw.EnterBlock($"switch (this.{memberName})");
           foreach (var unionCase in unionMemberType.Cases
@@ -585,7 +646,7 @@ public class BinarySchemaWriterGenerator {
             if (unionCase.IsTargetChild) {
               sw.WriteLine("value.Parent = this;");
             }
-            sw.WriteLine($"value.Write({WRITER});");
+            sw.WriteLine($"value.Write({writerName});");
             sw.WriteLine("break;");
             sw.ExitBlock();
           }
@@ -606,10 +667,12 @@ public class BinarySchemaWriterGenerator {
   private static void WriteKnownStruct_(
       ISourceWriter sw,
       IKnownStructMemberType knownStructMemberType,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     HandleMemberTracking_(
         sw,
         member,
+        writerName,
         () => {
           var accessText = $"this.{member.Name.EscapeKeyword()}";
           if (knownStructMemberType.IsNullable) {
@@ -619,13 +682,14 @@ public class BinarySchemaWriterGenerator {
           var knownStructName
               = SchemaGeneratorUtil.GetKnownStructName(
                   knownStructMemberType.KnownStruct);
-          sw.WriteLine($"{WRITER}.Write{knownStructName}({accessText});");
+          sw.WriteLine($"{writerName}.Write{knownStructName}({accessText});");
         });
   }
 
   private static void WriteArray_(
       ISourceWriter sw,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     var sequenceMemberType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     if (sequenceMemberType.LengthSourceType !=
@@ -639,18 +703,20 @@ public class BinarySchemaWriterGenerator {
         var arrayLengthAccessor = $"this.{member.Name.EscapeKeyword()}.{arrayLengthName}";
 
         sw.WriteLine(
-            $"{GetWritePrimitiveText_(SchemaPrimitiveType.INT32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor)};");
+            $"{GetWritePrimitiveText_(SchemaPrimitiveType.INT32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor, writerName)};");
       }
     }
 
-    WriteIntoArray_(sw, member);
+    WriteIntoArray_(sw, member, writerName);
   }
 
   private static void WriteIntoArray_(ISourceWriter sw,
-                                      ISchemaValueMember member) {
+                                      ISchemaValueMember member,
+                                      string writerName) {
     HandleMemberTracking_(
         sw,
         member,
+        writerName,
         () => {
           var sequenceMemberType =
               Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
@@ -658,7 +724,7 @@ public class BinarySchemaWriterGenerator {
           var memberName = member.Name.EscapeKeyword();
 
           if (sequenceType.IsISequence()) {
-            sw.WriteLine($"this.{memberName}.Write({WRITER});");
+            sw.WriteLine($"this.{memberName}.Write({writerName});");
             return;
           }
 
@@ -670,7 +736,7 @@ public class BinarySchemaWriterGenerator {
                 .ConstraintType;
           }
 
-          if (TryToWriteManyIntoArrayAtOnce_(sw, sequenceMemberType, member)) {
+          if (TryToWriteManyIntoArrayAtOnce_(sw, sequenceMemberType, member, writerName)) {
             return;
           }
 
@@ -680,7 +746,7 @@ public class BinarySchemaWriterGenerator {
             sw.EnterBlock(
                   $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)")
               .WriteLine(
-                  $"{GetWritePrimitiveText_(primitiveElementType, $"this.{memberName}[i]")};")
+                  $"{GetWritePrimitiveText_(primitiveElementType, $"this.{memberName}[i]", writerName)};")
               .ExitBlock();
             return;
           }
@@ -697,7 +763,7 @@ public class BinarySchemaWriterGenerator {
                 sw.WriteLine("e.Parent = this;");
               }
 
-              sw.WriteLine($"e.Write({WRITER});")
+              sw.WriteLine($"e.Write({writerName});")
                 .ExitBlock();
             } else {
               var arrayLengthName = sequenceMemberType.LengthName;
@@ -713,7 +779,7 @@ public class BinarySchemaWriterGenerator {
                 sw.WriteLine("e.Index = i;");
               }
 
-              sw.WriteLine($"e.Write({WRITER});")
+              sw.WriteLine($"e.Write({writerName});")
                 .ExitBlock();
             }
             return;
@@ -727,7 +793,8 @@ public class BinarySchemaWriterGenerator {
   private static bool TryToWriteManyIntoArrayAtOnce_(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string writerName) {
     if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(sequenceMemberType,
                                                     member,
                                                     out var spanText)) {
@@ -747,11 +814,13 @@ public class BinarySchemaWriterGenerator {
       return false;
     }
 
-    sw.WriteLine($"{WRITER}.Write{label}s({spanText});");
+    sw.WriteLine($"{writerName}.Write{label}s({spanText});");
     return true;
   }
 
-  private static string GetStringLengthAccessor_(IMemberReference member) {
+  private static string GetStringLengthAccessor_(
+      IMemberReference member,
+      string writerName) {
     var encodingType = member.StringEncoding;
     var memberName = member.Name.EscapeKeyword();
     if (encodingType == StringEncodingType.ASCII) {
@@ -761,7 +830,7 @@ public class BinarySchemaWriterGenerator {
     }
 
     var byteCountExpr =
-        $"StringEncodingType.{encodingType}.GetByteCount({memberName}, {WRITER}.Endianness)";
+        $"StringEncodingType.{encodingType}.GetByteCount({memberName}, {writerName}.Endianness)";
     return member.IsNullable
         ? $"({memberName} != null ? {byteCountExpr} : 0)"
         : byteCountExpr;
@@ -777,21 +846,24 @@ public class BinarySchemaWriterGenerator {
 
   private static string GetWritePrimitiveText_(
       IPrimitiveMemberType primitiveMemberType,
-      string accessText)
+      string accessText,
+      string writerName)
     => GetWritePrimitiveText_(
         primitiveMemberType.UseAltFormat,
         primitiveMemberType.PrimitiveType,
         primitiveMemberType.AltFormat.AsPrimitiveType(),
-        accessText);
+        accessText,
+        writerName);
 
   private static string GetWritePrimitiveText_(
       bool useAltFormat,
       SchemaPrimitiveType primitiveType,
       SchemaPrimitiveType altFormat,
-      string accessText) {
+      string accessText,
+      string writerName) {
     var writeType = useAltFormat ? altFormat : primitiveType;
     var writeMethod =
-        $"{WRITER}.Write{SchemaGeneratorUtil.GetPrimitiveLabel(writeType)}";
+        $"{writerName}.Write{SchemaGeneratorUtil.GetPrimitiveLabel(writeType)}";
 
     bool needToCast = false;
     if (primitiveType == SchemaPrimitiveType.BOOLEAN) {
@@ -819,10 +891,11 @@ public class BinarySchemaWriterGenerator {
   private static string GetWritePrimitiveText_(
       SchemaPrimitiveType srcType,
       SchemaNumberType dstType,
-      string accessText) {
+      string accessText,
+      string writerName) {
     var dstPrimitiveType = dstType.AsPrimitiveType();
     var writeType = SchemaGeneratorUtil.GetPrimitiveLabel(dstPrimitiveType);
-    var writeMethod = $"{WRITER}.Write{writeType}";
+    var writeMethod = $"{writerName}.Write{writeType}";
 
     bool needToCast;
     if (srcType == SchemaPrimitiveType.BOOLEAN) {

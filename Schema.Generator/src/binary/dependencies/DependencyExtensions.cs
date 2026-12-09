@@ -56,9 +56,12 @@ public static class DependencyExtensions {
     => container
        .Members
        .OfType<ISchemaValueMember>()
-       .Any(member => member.MemberType is IIntegerMemberType {
-           PointerToAttribute: { NullValue: { } }
-       });
+       .Any(member =>
+                member.SubreadSize?.Method ==
+                SubreadSizeSourceType.IMMEDIATE_VALUE ||
+                member.MemberType is IIntegerMemberType {
+                    PointerToAttribute: { NullValue: { } }
+                });
 
   public static bool DependsOnCollectionsImports(
       this IBinarySchemaContainer container)

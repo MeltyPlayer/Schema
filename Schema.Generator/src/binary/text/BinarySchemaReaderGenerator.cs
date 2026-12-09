@@ -204,6 +204,44 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }
+      case SubreadSizeBinaryStep subreadSizeBinaryStep: {
+        var attr = subreadSizeBinaryStep.Attribute;
+        var sizeOffset = attr.SizeOffset;
+        switch (attr.Method) {
+          case SubreadSizeSourceType.IMMEDIATE_VALUE: {
+            var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
+                attr.SizeType.AsNumberType().AsPrimitiveType());
+            sw.EnterBlock();
+            sw.WriteLine($"var subSize = {READER}.Read{sizeTypeLabel}();");
+            var sizeExpr = sizeOffset == 0
+                ? "subSize"
+                : $"(long) subSize + ({sizeOffset})";
+            sw.EnterBlock($"{READER}.Subread({sizeExpr}, () =>");
+            HandleSteps_(sw, subreadSizeBinaryStep.Children, true);
+            sw.WriteLine("});");
+            sw.ExitBlock();
+            break;
+          }
+          case SubreadSizeSourceType.OTHER_MEMBER: {
+            var otherMemberName = attr.OtherMember!.Name.EscapeKeyword();
+            var sizeExpr = sizeOffset == 0
+                ? $"this.{otherMemberName}"
+                : $"(long) this.{otherMemberName} + ({sizeOffset})";
+            sw.EnterBlock($"{READER}.Subread({sizeExpr}, () =>");
+            HandleSteps_(sw, subreadSizeBinaryStep.Children, true);
+            sw.WriteLine("});");
+            break;
+          }
+          case SubreadSizeSourceType.CONST_SIZE: {
+            sw.EnterBlock($"{READER}.Subread({attr.ConstSize}, () =>");
+            HandleSteps_(sw, subreadSizeBinaryStep.Children, true);
+            sw.WriteLine("});");
+            break;
+          }
+          default: throw new ArgumentOutOfRangeException();
+        }
+        break;
+      }
       case MemberBinaryStep memberBinaryStep: {
         ReadMember_(sw, memberBinaryStep.Member, inBlock);
         break;

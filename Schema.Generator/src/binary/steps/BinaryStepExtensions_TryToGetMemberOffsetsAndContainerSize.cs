@@ -106,6 +106,31 @@ public static partial class BinaryStepExtensions {
               ref containerSize);
           break;
         }
+        case SubreadSizeBinaryStep subreadSizeStep: {
+          var subreadAttr = subreadSizeStep.Attribute;
+          if (subreadAttr.Method == SubreadSizeSourceType.IMMEDIATE_VALUE) {
+            stepOffsets.Add(new LabelledOffset {
+                Text = $"{subreadSizeStep.MemberName}.Size",
+                Offset = containerSize
+            });
+            containerSize += SizeUtil.GetSize(subreadAttr.SizeType);
+          }
+
+          var startBeforeChildren = containerSize;
+          TryToGetStepOffsetsAndContainerSizeImpl_(
+              subreadSizeStep.Children,
+              stepOffsets,
+              ref containerSize);
+
+          if (subreadAttr.Method == SubreadSizeSourceType.CONST_SIZE) {
+            containerSize = startBeforeChildren != null
+                ? startBeforeChildren.Value + (int) subreadAttr.ConstSize
+                : null;
+          } else {
+            containerSize = null;
+          }
+          break;
+        }
         case MemberBinaryStep memberBinaryStep: {
           var valueMember = memberBinaryStep.Member as ISchemaValueMember;
 

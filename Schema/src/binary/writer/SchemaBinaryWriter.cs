@@ -1,8 +1,11 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 using schema.binary.io;
+using schema.util.data;
 
 
 namespace schema.binary;
@@ -22,10 +25,18 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
     this.localPositionStack_.Push(Task.FromResult(0L));
   }
 
-  private SchemaBinaryWriter(Endianness? endianness,
-                             ISubDelayedContentOutputStream impl) {
+  private SchemaBinaryWriter(
+      ISubDelayedContentOutputStream impl,
+      Stack<Task<long>> parentLocalPositionStack,
+      Stack<string> parentScopes,
+      OutOfOrderDictionary<string, long> startPositions,
+      OutOfOrderDictionary<string, long> endPositions) {
     this.impl_ = impl as IDelayedContentOutputStream;
-    this.localPositionStack_.Push(Task.FromResult(0L));
+    this.localPositionStack_ =
+        new Stack<Task<long>>(parentLocalPositionStack.Reverse());
+    this.scopes_ = new Stack<string>(parentScopes.Reverse());
+    this.startPositions_ = startPositions;
+    this.endPositions_ = endPositions;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
