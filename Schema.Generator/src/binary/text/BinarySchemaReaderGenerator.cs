@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 using schema.binary.attributes;
@@ -292,6 +293,10 @@ public class BinarySchemaReaderGenerator {
                        member);
         break;
       }
+      case IUnionMemberType unionMemberType: {
+        ReadUnion_(sw, unionMemberType, member);
+        break;
+      }
       case IKnownStructMemberType knownStructMemberType: {
         ReadKnownStruct_(sw,
                          knownStructMemberType,
@@ -482,6 +487,42 @@ public class BinarySchemaReaderGenerator {
       sw.WriteLine($"this.{memberName}.Read({READER});");
     }
   }
+
+  private static void ReadUnion_(
+      ISourceWriter sw,
+      IUnionMemberType unionMemberType,
+      ISchemaValueMember member) {
+    var memberName = member.Name.EscapeKeyword();
+    var tagAccessor = FormatEscapedMemberPath_(unionMemberType.AccessChainToTag.Path);
+
+    sw.EnterBlock($"switch (this.{tagAccessor})");
+    foreach (var unionCase in unionMemberType.Cases) {
+      sw.EnterBlock($"case {unionCase.TagLiteral}:");
+      if (unionCase.IsNullCase) {
+        sw.WriteLine($"this.{memberName} = null;");
+      } else {
+        sw.WriteLine(
+            $"var value = new {unionCase.NonNullableTargetQualifiedName}();");
+        if (unionCase.IsTargetChild) {
+          sw.WriteLine("value.Parent = this;");
+        }
+        sw.WriteLine($"value.Read({READER});");
+        sw.WriteLine($"this.{memberName} = value;");
+      }
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+
+    sw.EnterBlock("default:");
+    sw.WriteLine(
+        $"throw new InvalidOperationException(\"Unsupported union tag '\" + this.{tagAccessor} + \"' for member '{member.Name}'.\");");
+    sw.ExitBlock();
+
+    sw.ExitBlock();
+  }
+
+  private static string FormatEscapedMemberPath_(string path)
+    => string.Join(".", path.Split('.').Select(p => p.EscapeKeyword()));
 
   private static void ReadKnownStruct_(
       ISourceWriter sw,

@@ -56,6 +56,7 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock(type.DeclarationHeader);
 
           sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
+          WriteUnionTagSyncs_(sw, container);
           HandleSteps_(sw, container.ToBinarySteps());
           sw.ExitBlock();
 
@@ -211,6 +212,10 @@ public class BinarySchemaWriterGenerator {
             sw,
             containerMemberType,
             member);
+        break;
+      }
+      case IUnionMemberType unionMemberType: {
+        WriteUnion_(sw, unionMemberType, member);
         break;
       }
       case IKnownStructMemberType knownStructMemberType: {
@@ -498,6 +503,105 @@ public class BinarySchemaWriterGenerator {
           }
         });
   }
+
+  private static void WriteUnionTagSyncs_(
+      ISourceWriter sw,
+      IBinarySchemaContainer container) {
+    foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
+      if (member.IsSkipped ||
+          member.MemberType is not IUnionMemberType unionMemberType) {
+        continue;
+      }
+
+      var memberName = member.Name.EscapeKeyword();
+      var tagAccessor =
+          $"this.{FormatEscapedMemberPath_(unionMemberType.AccessChainToTag.Path)}";
+      var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
+      var needsNullGuard = member.MemberType.IsNullable && !hasNullCase;
+
+      if (needsNullGuard) {
+        sw.EnterBlock($"if (this.{memberName} != null)");
+      }
+
+      sw.EnterBlock($"{tagAccessor} = this.{memberName} switch");
+
+      foreach (var group in unionMemberType.Cases
+                                           .Where(c => !c.IsNullCase)
+                                           .GroupBy(
+                                               c => c.NonNullableTargetQualifiedName)) {
+        var tags = group.Select(g => g.TagLiteral).ToArray();
+        if (tags.Length == 1) {
+          sw.WriteLine($"{group.Key} => {tags[0]},");
+        } else {
+          sw.WriteLine(
+              $"{group.Key} when {tagAccessor} is {string.Join(" or ", tags)} => {tagAccessor},");
+          sw.WriteLine($"{group.Key} => {tags[0]},");
+        }
+      }
+
+      if (hasNullCase) {
+        var nullTags = unionMemberType.Cases
+                                      .Where(c => c.IsNullCase)
+                                      .Select(c => c.TagLiteral)
+                                      .ToArray();
+        if (nullTags.Length == 1) {
+          sw.WriteLine($"null => {nullTags[0]},");
+        } else {
+          sw.WriteLine(
+              $"null when {tagAccessor} is {string.Join(" or ", nullTags)} => {tagAccessor},");
+          sw.WriteLine($"null => {nullTags[0]},");
+        }
+      }
+
+      sw.WriteLine(
+          $"_ => throw new InvalidOperationException(\"Unsupported union value '\" + this.{memberName} + \"' for member '{member.Name}'.\"),");
+      sw.WriteLine("};");
+
+      if (needsNullGuard) {
+        sw.ExitBlock();
+      }
+    }
+  }
+
+  private static void WriteUnion_(
+      ISourceWriter sw,
+      IUnionMemberType unionMemberType,
+      ISchemaValueMember member) {
+    var memberName = member.Name.EscapeKeyword();
+    var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
+
+    HandleMemberTracking_(
+        sw,
+        member,
+        () => {
+          sw.EnterBlock($"switch (this.{memberName})");
+          foreach (var unionCase in unionMemberType.Cases
+                                                 .Where(c => !c.IsNullCase)
+                                                 .GroupBy(
+                                                     c => c.NonNullableTargetQualifiedName)
+                                                 .Select(g => g.First())) {
+            sw.EnterBlock(
+                $"case {unionCase.NonNullableTargetQualifiedName} value:");
+            if (unionCase.IsTargetChild) {
+              sw.WriteLine("value.Parent = this;");
+            }
+            sw.WriteLine($"value.Write({WRITER});");
+            sw.WriteLine("break;");
+            sw.ExitBlock();
+          }
+
+          if (hasNullCase || unionMemberType.IsNullable) {
+            sw.EnterBlock("case null:");
+            sw.WriteLine("break;");
+            sw.ExitBlock();
+          }
+
+          sw.ExitBlock();
+        });
+  }
+
+  private static string FormatEscapedMemberPath_(string path)
+    => string.Join(".", path.Split('.').Select(p => p.EscapeKeyword()));
 
   private static void WriteKnownStruct_(
       ISourceWriter sw,

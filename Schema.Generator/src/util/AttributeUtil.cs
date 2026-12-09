@@ -109,13 +109,12 @@ public static class AttributeUtil {
             ? constructorArgSyntaxes[index]
             : null);
 
-    var exprText = matchingArgSyntax?.Expression.ToString().Trim();
-    if (exprText != null &&
-        exprText.StartsWith("nameof(", StringComparison.Ordinal) &&
-        exprText.EndsWith(")")) {
+    if (matchingArgSyntax?.Expression is InvocationExpressionSyntax {
+            Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
+        } invocation) {
       return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
           parentType,
-          exprText);
+          invocation.ToString());
     }
 
     return stringValue;

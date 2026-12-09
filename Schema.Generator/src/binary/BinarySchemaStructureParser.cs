@@ -109,6 +109,21 @@ public enum KnownStruct {
   QUATERNION,
 }
 
+public sealed record UnionCaseModel(
+    string TagLiteral,
+    bool IsNullCase,
+    string NonNullableTargetQualifiedName,
+    bool IsTargetChild,
+    bool IsTargetStruct,
+    bool IsTargetValid);
+
+public interface IUnionMemberType : IMemberType {
+  IChain<IAccessChainNode> AccessChainToTag { get; }
+  bool IsTagReadOnly { get; }
+  bool IsTagNullable { get; }
+  EquatableArray<UnionCaseModel> Cases { get; }
+}
+
 public interface IKnownStructMemberType : IMemberType {
   KnownStruct KnownStruct { get; }
   string NonNullableQualifiedName { get; }
@@ -254,6 +269,14 @@ public sealed record ContainerMemberType(
     bool IsIndexed,
     string NonNullableQualifiedName,
     int? StaticSizeInBytes) : IContainerMemberType;
+
+public sealed record UnionMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    IChain<IAccessChainNode> AccessChainToTag,
+    bool IsTagReadOnly,
+    bool IsTagNullable,
+    EquatableArray<UnionCaseModel> Cases) : IUnionMemberType;
 
 public sealed record KnownStructMemberType(
     bool IsReadOnly,
@@ -535,8 +558,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       return null;
     }
 
+    var hasSwitchOn = memberBetterSymbol.HasAttribute<SwitchOnAttribute>();
+
     // Makes sure the member is serializable
-    if (memberTypeInfo is IContainerTypeInfo containerTypeInfo &&
+    if (!hasSwitchOn &&
+        memberTypeInfo is IContainerTypeInfo containerTypeInfo &&
         !MemberReferenceUtil.IsKnownStruct(containerTypeInfo.TypeSymbol,
                                            out _)) {
       if (!memberTypeInfo.TypeSymbol.IsAtLeastAsBinaryConvertibleAs(
@@ -551,11 +577,24 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         new EndiannessParser().GetEndianness(memberBetterSymbol);
 
     // Gets the type of the current member
-    var memberType =
-        MemberReferenceUtil.WrapTypeInfoWithMemberType(
+    IMemberType memberType;
+    if (hasSwitchOn &&
+        UnionParser.TryParseUnionMember(
+            memberBetterSymbol,
+            containerBetterSymbol,
             memberTypeInfo!,
-            containerTypeSymbol,
-            containerBetterSymbol.SymbolCache);
+            memberTypeInfo!.IsReadOnly,
+            memberTypeInfo.IsNullable,
+            out var unionMemberType) &&
+        unionMemberType != null) {
+      memberType = unionMemberType;
+    } else {
+      memberType =
+          MemberReferenceUtil.WrapTypeInfoWithMemberType(
+              memberTypeInfo!,
+              containerTypeSymbol,
+              containerBetterSymbol.SymbolCache);
+    }
 
     var attributeParsers = new IAttributeParser[] {
         new FixedPointParser(),
