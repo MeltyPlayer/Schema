@@ -98,6 +98,10 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"{WRITER}.Align({valueName});");
         break;
       }
+      case SkipBytesBinaryStep skipBytesStep: {
+        sw.WriteLine($"{WRITER}.WriteZeros({skipBytesStep.Count});");
+        break;
+      }
       case AtPositionBinarySteps atPositionBinarySteps: {
         // (We ignore the at position logic at write time.)
         HandleSteps_(
@@ -154,6 +158,11 @@ public class BinarySchemaWriterGenerator {
       case MemberBinaryStep memberBinaryStep: {
         if (memberBinaryStep.Member is ISchemaValueMember valueMmeber) {
           WriteValueMember_(sw, valueMmeber);
+        } else if (memberBinaryStep.Member is ISchemaMethodMember {
+                       IsWriteLogic: true
+                   }) {
+          sw.WriteLine(
+              $"this.{memberBinaryStep.Member.Name.EscapeKeyword()}({WRITER});");
         }
         break;
       }

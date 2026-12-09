@@ -9,6 +9,11 @@ public class RAtPositionAttribute : Attribute, IAtPositionAttribute {
     this.OffsetName = offsetName;
   }
 
-  public string OffsetName { get; }
+  public RAtPositionAttribute(long offset) {
+    this.ConstOffset = offset;
+  }
+
+  public string? OffsetName { get; }
+  public long? ConstOffset { get; }
   public long? NullValue => null;
 }

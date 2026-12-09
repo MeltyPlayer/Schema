@@ -19,6 +19,10 @@ public static partial class BinaryStepExtensions {
         memberSteps.Add(new AlignStartBinaryStep { Attribute = alignStart });
       }
 
+      if (member is ISchemaValueMember { SkipBytes: > 0 and var skipBytes }) {
+        memberSteps.Add(new SkipBytesBinaryStep { Count = skipBytes });
+      }
+
       memberSteps.Add(new MemberBinaryStep { Member = member });
 
       if (member is ISchemaValueMember valueMember) {

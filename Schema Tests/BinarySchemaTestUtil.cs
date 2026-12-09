@@ -226,9 +226,12 @@ internal static class BinarySchemaTestUtil {
     var actualReader = new BinarySchemaReaderGenerator().Generate(structure);
     var actualWriter = new BinarySchemaWriterGenerator().Generate(structure);
 
-    AssertStringsEqual_(expectedOffsets, actualOffsets.ReplaceLineEndings());
-    AssertStringsEqual_(expectedReader, actualReader.ReplaceLineEndings());
-    AssertStringsEqual_(expectedWriter, actualWriter.ReplaceLineEndings());
+    AssertStringsEqual_(expectedOffsets.ReplaceLineEndings(),
+                        actualOffsets.ReplaceLineEndings());
+    AssertStringsEqual_(expectedReader.ReplaceLineEndings(),
+                        actualReader.ReplaceLineEndings());
+    AssertStringsEqual_(expectedWriter.ReplaceLineEndings(),
+                        actualWriter.ReplaceLineEndings());
   }
 
   private static void AssertStringsEqual_(string expected, string actual) {

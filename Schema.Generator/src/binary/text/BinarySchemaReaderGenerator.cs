@@ -98,13 +98,20 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
       }
+      case SkipBytesBinaryStep skipBytesStep: {
+        sw.WriteLine($"{READER}.Position += {skipBytesStep.Count};");
+        break;
+      }
       case AtPositionBinarySteps atPositionBinarySteps: {
         var offset = atPositionBinarySteps.Offset;
         var nullValue = offset.NullValue;
+        var targetPositionExpr = offset.OffsetMemberName is { } offsetMemberName
+            ? $"this.{offsetMemberName.EscapeKeyword()}"
+            : $"{offset.ConstOffset}";
 
         var conditions = new List<string>();
-        if (nullValue != null) {
-          conditions.Add($"this.{offset.OffsetMemberName.EscapeKeyword()} != {nullValue}");
+        if (nullValue != null && offset.OffsetMemberName != null) {
+          conditions.Add($"{targetPositionExpr} != {nullValue}");
         }
 
         HandleMaybeIfBlock_(
@@ -117,7 +124,7 @@ public class BinarySchemaReaderGenerator {
 
               sw.WriteLine($"var tempLocation = {READER}.Position;")
                 .WriteLine(
-                    $"{READER}.Position = this.{offset.OffsetMemberName.EscapeKeyword()};");
+                    $"{READER}.Position = {targetPositionExpr};");
 
               HandleSteps_(sw,
                            atPositionBinarySteps.ValidOffsetChildren,
@@ -243,7 +250,7 @@ public class BinarySchemaReaderGenerator {
           sw,
           valueMember,
           inBlock);
-    } else if (member is ISchemaMethodMember) {
+    } else if (member is ISchemaMethodMember { IsReadLogic: true }) {
       sw.WriteLine($"this.{member.Name.EscapeKeyword()}({READER});");
     }
   }

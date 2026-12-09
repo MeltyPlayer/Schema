@@ -12,6 +12,22 @@ public sealed partial class SchemaBinaryWriter {
   public void WriteBytes(ReadOnlySpan<byte> values)
     => this.impl_.WriteBytes(values);
 
+  public void WriteZeros(uint count) {
+    if (count == 0) {
+      return;
+    }
+
+    Span<byte> zeros = stackalloc byte[(int) Math.Min(count, 256)];
+    zeros.Clear();
+
+    var remaining = count;
+    while (remaining > 0) {
+      var chunk = (int) Math.Min(remaining, (uint) zeros.Length);
+      this.impl_.WriteBytes(zeros.Slice(0, chunk));
+      remaining -= (uint) chunk;
+    }
+  }
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSByte(sbyte value) => this.impl_.WriteAndFlip(value);

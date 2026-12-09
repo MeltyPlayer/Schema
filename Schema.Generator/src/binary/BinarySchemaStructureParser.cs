@@ -51,12 +51,16 @@ public interface ISchemaMember {
   string Name { get; }
 }
 
-public interface ISchemaMethodMember : ISchemaMember { }
+public interface ISchemaMethodMember : ISchemaMember {
+  bool IsReadLogic { get; }
+  bool IsWriteLogic { get; }
+}
 
 public interface ISchemaValueMember : ISchemaMember {
   IMemberType MemberType { get; }
   bool IsSkipped { get; }
   BoundAlignStart? AlignStart { get; }
+  uint? SkipBytes { get; }
   IIfBooleanAttribute? IfBoolean { get; }
   IOffset? Offset { get; }
   bool IsPosition { get; }
@@ -116,7 +120,8 @@ public interface IGenericMemberType : IMemberType {
 }
 
 public interface IOffset {
-  string OffsetMemberName { get; }
+  string? OffsetMemberName { get; }
+  long? ConstOffset { get; }
   long? NullValue { get; }
 }
 
@@ -197,13 +202,17 @@ public interface ISequenceMemberType : IMemberType {
   IMemberType ElementType { get; }
 }
 
-public sealed record SchemaMethodMember(string Name) : ISchemaMethodMember;
+public sealed record SchemaMethodMember(
+    string Name,
+    bool IsReadLogic = true,
+    bool IsWriteLogic = false) : ISchemaMethodMember;
 
 public sealed record SchemaValueMember(
     string Name,
     IMemberType MemberType,
     bool IsSkipped,
     BoundAlignStart? AlignStart,
+    uint? SkipBytes,
     IIfBooleanAttribute? IfBoolean,
     IOffset? Offset,
     bool IsPosition,
@@ -211,7 +220,8 @@ public sealed record SchemaValueMember(
     bool TrackStartAndEnd) : ISchemaValueMember;
 
 public sealed record OffsetModel(
-    string OffsetMemberName,
+    string? OffsetMemberName,
+    long? ConstOffset,
     long? NullValue) : IOffset;
 
 public sealed record IntegerMemberType(
@@ -384,15 +394,19 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         var isMethod = methodSymbol != null;
         var hasRunAtReadTimeAttribute =
             memberBetterSymbol.HasAttribute<ReadLogicAttribute>();
-        if (hasRunAtReadTimeAttribute &&
-            isMethod &&
-            methodSymbol!.Parameters.Length == 1 &&
-            ComparisonExtensions.IsType((ISymbol) methodSymbol
-                                            .Parameters[0]
-                                            .Type,
-                                        typeof(IBinaryReader))) {
+        var hasRunAtWriteTimeAttribute =
+            memberBetterSymbol.HasAttribute<WriteLogicAttribute>();
+        if (isMethod &&
+            (hasRunAtReadTimeAttribute || hasRunAtWriteTimeAttribute)) {
           membersWithSymbols.Add((
-              new SchemaMethodMember(methodSymbol.Name),
+              new SchemaMethodMember(
+                  methodSymbol!.Name,
+                  IsReadLogic: hasRunAtReadTimeAttribute &&
+                               methodSymbol.Parameters.Length == 1 &&
+                               methodSymbol.Parameters[0].Type.IsType<IBinaryReader>(),
+                  IsWriteLogic: hasRunAtWriteTimeAttribute &&
+                                methodSymbol.Parameters.Length == 1 &&
+                                methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>()),
               memberBetterSymbol,
               null));
         }
@@ -563,6 +577,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var alignStart =
         memberBetterSymbol
             .GetBoundAttribute<AlignStartAttribute, BoundAlignStart>();
+    var skipBytes = memberBetterSymbol.GetAttribute<SkipBytesAttribute>()?.Count;
 
     {
       var sizeOfStreamAttribute =
@@ -603,18 +618,25 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           memberBetterSymbol.GetAttribute<RAtPositionOrNullAttribute>();
 
       if (atPositionAttribute != null) {
-        var offsetName = atPositionAttribute.OffsetName;
-        SymbolTypeUtil.GetMemberRelativeToAnother(
-            memberBetterSymbol,
-            containerBetterSymbol,
-            offsetName,
-            memberSymbol.Name,
-            true,
-            out _,
-            out _,
-            out _);
+        if (atPositionAttribute.OffsetName is { } offsetName) {
+          SymbolTypeUtil.GetMemberRelativeToAnother(
+              memberBetterSymbol,
+              containerBetterSymbol,
+              offsetName,
+              memberSymbol.Name,
+              true,
+              out _,
+              out _,
+              out _);
 
-        offset = new OffsetModel(offsetName, atPositionAttribute.NullValue);
+          offset = new OffsetModel(offsetName,
+                                   null,
+                                   atPositionAttribute.NullValue);
+        } else if (atPositionAttribute.ConstOffset is { } constOffset) {
+          offset = new OffsetModel(null,
+                                   constOffset,
+                                   atPositionAttribute.NullValue);
+        }
       }
     }
 
@@ -760,6 +782,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         MemberType: memberType,
         IsSkipped: false,
         AlignStart: alignStart,
+        SkipBytes: skipBytes,
         IfBoolean: ifBooleanAttribute,
         Offset: offset,
         IsPosition: isPosition,
@@ -789,6 +812,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         MemberType: memberType,
         IsSkipped: true,
         AlignStart: null,
+        SkipBytes: null,
         IfBoolean: null,
         Offset: null,
         IsPosition: false,

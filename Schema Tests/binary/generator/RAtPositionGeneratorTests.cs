@@ -495,4 +495,71 @@ internal class RAtPositionGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestPrimitiveAtConstantOffset() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ConstantOffsetWrapper : IBinaryDeserializable {
+          public uint Header { get; set; }
+
+          [RAtPosition(0x18)]
+          public int Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x4<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Header: 0x0<br/>
+        /// </remarks>
+        public partial class ConstantOffsetWrapper {
+          public const int SCHEMA_SIZE = 0x4;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class ConstantOffsetWrapper {
+          public void Read(IBinaryReader br) {
+            this.Header = br.ReadUInt32();
+            {
+              var tempLocation = br.Position;
+              br.Position = 24;
+              this.Value = br.ReadInt32();
+              br.Position = tempLocation;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class ConstantOffsetWrapper {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteUInt32(this.Header);
+            bw.WriteInt32(this.Value);
+          }
+        }
+
+        """);
+  }
 }
