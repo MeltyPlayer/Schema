@@ -38,6 +38,10 @@ public class BinarySchemaWriterGenerator {
         dependencies.Add("schema.util.asserts");
       }
 
+      if (container.DependsOnWriterCollectionsImports()) {
+        dependencies.Add("System.Collections.Generic");
+      }
+
       if (container.DependsOnSystemThreadingTasks()) {
         dependencies.Add("System.Threading.Tasks");
       }
@@ -56,8 +60,10 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock(type.DeclarationHeader);
 
           sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
+          var steps = container.ToBinarySteps();
+          var sectionVarMap = InitSectionQueues_(sw, steps);
           WriteUnionTagSyncs_(sw, container);
-          HandleSteps_(sw, container.ToBinarySteps(), WRITER);
+          HandleSteps_(sw, steps, WRITER, sectionVarMap);
           sw.ExitBlock();
 
           // TODO: Handle fancier cases here
@@ -70,19 +76,76 @@ public class BinarySchemaWriterGenerator {
     return generatedCode;
   }
 
+    private static Dictionary<string, string> InitSectionQueues_(
+      ISourceWriter sw,
+      IEnumerable<IBinaryStep> steps) {
+    var sectionVarMap = new Dictionary<string, string>(StringComparer.Ordinal);
+    var usedVarNames = new HashSet<string>(StringComparer.Ordinal);
+
+    foreach (var sectionName in CollectSectionNames_(steps)) {
+      if (sectionVarMap.ContainsKey(sectionName)) {
+        continue;
+      }
+
+      var sanitized = new string(
+          sectionName.Select(c => char.IsLetterOrDigit(c) || c == '_' ? c : '_')
+                     .ToArray());
+      var baseVar = string.IsNullOrEmpty(sanitized)
+          ? "_section"
+          : $"_section_{sanitized}";
+      var candidate = baseVar;
+      var suffix = 1;
+      while (!usedVarNames.Add(candidate)) {
+        candidate = $"{baseVar}_{suffix++}";
+      }
+
+      sectionVarMap[sectionName] = candidate;
+      sw.WriteLine($"var {candidate} = new List<Action>();");
+    }
+
+    return sectionVarMap;
+  }
+
+  private static IEnumerable<string> CollectSectionNames_(
+      IEnumerable<IBinaryStep> steps) {
+    foreach (var step in steps) {
+      if (step is EmitSectionBinaryStep emitSectionStep) {
+        yield return emitSectionStep.Section.Name;
+      }
+    }
+
+    foreach (var step in steps) {
+      switch (step) {
+        case SectionBinaryStep sectionStep:
+          yield return sectionStep.Section.Name;
+          foreach (var child in CollectSectionNames_(sectionStep.Children)) {
+            yield return child;
+          }
+          break;
+        case IGroupBinaryStep groupStep:
+          foreach (var child in CollectSectionNames_(groupStep.Children)) {
+            yield return child;
+          }
+          break;
+      }
+    }
+  }
+
     private static void HandleSteps_(
       ISourceWriter sw,
       IEnumerable<IBinaryStep> steps,
-      string writerName) {
+      string writerName,
+      IReadOnlyDictionary<string, string> sectionVarMap) {
     foreach (var step in steps) {
-      HandleStep_(sw, step, writerName);
+      HandleStep_(sw, step, writerName, sectionVarMap);
     }
   }
 
   private static void HandleStep_(
       ISourceWriter sw,
       IBinaryStep step,
-      string writerName) {
+      string writerName,
+      IReadOnlyDictionary<string, string> sectionVarMap) {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
@@ -110,7 +173,8 @@ public class BinarySchemaWriterGenerator {
         HandleSteps_(
             sw,
             atPositionBinarySteps.ValidOffsetChildren,
-            writerName);
+            writerName,
+            sectionVarMap);
         break;
       }
       case IfBooleanBinarySteps ifBooleanBinarySteps: {
@@ -127,7 +191,7 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock($"if (this.{memberName} != null)");
         }
 
-        HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, writerName);
+        HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, writerName, sectionVarMap);
 
         if (shouldSkipWhenNull) {
           sw.ExitBlock();
@@ -137,7 +201,7 @@ public class BinarySchemaWriterGenerator {
       }
       case LocalSpaceBinaryStep localSpaceBinaryStep: {
         sw.WriteLine($"{writerName}.PushLocalSpace();");
-        HandleSteps_(sw, localSpaceBinaryStep.Children, writerName);
+        HandleSteps_(sw, localSpaceBinaryStep.Children, writerName, sectionVarMap);
         sw.WriteLine($"{writerName}.PopLocalSpace();");
         break;
       }
@@ -147,7 +211,8 @@ public class BinarySchemaWriterGenerator {
             $"{writerName}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
         HandleSteps_(sw,
                      containerEndiannessBinaryStep.Children,
-                     writerName);
+                     writerName,
+                     sectionVarMap);
         sw.WriteLine($"{writerName}.PopEndianness();");
         break;
       }
@@ -157,8 +222,48 @@ public class BinarySchemaWriterGenerator {
             $"{writerName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
         HandleSteps_(sw,
                      memberEndiannessBinaryStep.Children,
-                     writerName);
+                     writerName,
+                     sectionVarMap);
         sw.WriteLine($"{writerName}.PopEndianness();");
+        break;
+      }
+      case SectionBinaryStep sectionBinaryStep: {
+        var section = sectionBinaryStep.Section;
+        var sectionVar = sectionVarMap[section.Name];
+        var member = sectionBinaryStep.Member;
+        var needsNullGuard = member.MemberType.IsNullable &&
+                             member.IfBoolean == null;
+        if (needsNullGuard) {
+          sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
+        }
+
+        sw.EnterBlock($"{sectionVar}.Add(() =>");
+        if (section.Align > 1) {
+          sw.WriteLine($"{writerName}.Align({section.Align});");
+        }
+        HandleSteps_(sw, sectionBinaryStep.Children, writerName, sectionVarMap);
+        sw.WriteLine("});");
+
+        if (needsNullGuard) {
+          sw.ExitBlock();
+        }
+        break;
+      }
+      case EmitSectionBinaryStep emitSectionBinaryStep: {
+        var section = emitSectionBinaryStep.Section;
+        var sectionVar = sectionVarMap[section.Name];
+        if (section.Align > 1) {
+          sw.EnterBlock($"if ({sectionVar}.Count > 0)");
+          sw.WriteLine($"{writerName}.Align({section.Align});");
+          sw.EnterBlock($"foreach (var write in {sectionVar})");
+          sw.WriteLine("write();");
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else {
+          sw.EnterBlock($"foreach (var write in {sectionVar})");
+          sw.WriteLine("write();");
+          sw.ExitBlock();
+        }
         break;
       }
       case SubreadSizeBinaryStep subreadSizeBinaryStep: {
@@ -194,10 +299,10 @@ public class BinarySchemaWriterGenerator {
               $"var {subWriterVar} = {writerName}.EnterBlock(out var {subSizeVar});");
           sw.WriteLine(
               $"{subSizeVar}.ContinueWith(t => {sizeSourceVar}.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);");
-          HandleSteps_(sw, subreadSizeBinaryStep.Children, subWriterVar);
+          HandleSteps_(sw, subreadSizeBinaryStep.Children, subWriterVar, sectionVarMap);
           sw.ExitBlock();
         } else {
-          HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName);
+          HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName, sectionVarMap);
         }
         break;
       }
@@ -239,7 +344,8 @@ public class BinarySchemaWriterGenerator {
 
     var shouldSkipWhenNull = member.MemberType.IsNullable &&
                              member.MemberType is not IContainerMemberType &&
-                             member.IfBoolean == null;
+                             member.IfBoolean == null &&
+                             member.Section == null;
     if (shouldSkipWhenNull) {
       sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
     }
@@ -505,7 +611,7 @@ public class BinarySchemaWriterGenerator {
     var isNullable = containerMemberType.IsNullable;
     var isStruct = containerMemberType.IsStruct;
 
-    if (isNullable && member.IfBoolean == null) {
+    if (isNullable && member.IfBoolean == null && member.Section == null) {
       HandleMemberTracking_(
           sw,
           member,

@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 
 using schema.util.generators;
 
@@ -57,6 +59,16 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
+        if (valueMember.Section is { } section) {
+          memberSteps = [
+              new SectionBinaryStep {
+                  Member = valueMember,
+                  Section = section,
+                  Children = memberSteps.ToEquatableArray()
+              }
+          ];
+        }
+
         if (valueMember.IfBoolean is { } ifBoolean) {
           memberSteps = [
               new IfBooleanBinarySteps {
@@ -73,6 +85,8 @@ public static partial class BinaryStepExtensions {
 
       steps.AddRange(memberSteps);
     }
+
+    AddEmitSectionSteps_(container, steps);
 
     var containerEndianness = container.Endianness;
     if (containerEndianness != null) {
@@ -93,5 +107,36 @@ public static partial class BinaryStepExtensions {
     }
 
     return steps.ToEquatableArray();
+  }
+
+  private static void AddEmitSectionSteps_(
+      IBinarySchemaContainer container,
+      List<IBinaryStep> steps) {
+    var emittedNames = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var emitSection in container.EmitSections) {
+      if (string.IsNullOrWhiteSpace(emitSection.Name)) {
+        continue;
+      }
+
+      if (emittedNames.Add(emitSection.Name)) {
+        steps.Add(new EmitSectionBinaryStep { Section = emitSection });
+      }
+    }
+
+    foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
+      if (member.IsSkipped || member.Section is not { } memberSection) {
+        continue;
+      }
+
+      if (string.IsNullOrWhiteSpace(memberSection.Name)) {
+        continue;
+      }
+
+      if (emittedNames.Add(memberSection.Name)) {
+        steps.Add(new EmitSectionBinaryStep {
+            Section = new SectionModel(memberSection.Name, 1)
+        });
+      }
+    }
   }
 }

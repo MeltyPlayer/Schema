@@ -81,8 +81,16 @@ public static partial class BinaryStepExtensions {
           containerSize += (int) skipBytesStep.Count;
           break;
         }
-        case ClearMemberBinaryStep or AtPositionBinarySteps: {
+        case ClearMemberBinaryStep or AtPositionBinarySteps or EmitSectionBinaryStep: {
           // (Doesn't impact sequential stream size, skip.)
+          break;
+        }
+        case SectionBinaryStep sectionStep: {
+          TryToGetStepOffsetsAndContainerSizeImpl_(
+              sectionStep.Children,
+              stepOffsets,
+              ref containerSize,
+              onlyFirstIsDeterminate);
           break;
         }
         case LocalSpaceBinaryStep localSpaceBinaryStep: {

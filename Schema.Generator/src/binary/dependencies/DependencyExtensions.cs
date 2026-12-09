@@ -63,6 +63,14 @@ public static class DependencyExtensions {
                     PointerToAttribute: { NullValue: { } }
                 });
 
+  public static bool DependsOnWriterCollectionsImports(
+      this IBinarySchemaContainer container)
+    => container.EmitSections.Count > 0 ||
+       container
+           .Members
+           .OfType<ISchemaValueMember>()
+           .Any(member => !member.IsSkipped && member.Section != null);
+
   public static bool DependsOnCollectionsImports(
       this IBinarySchemaContainer container)
     => container

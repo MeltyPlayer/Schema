@@ -242,6 +242,13 @@ public class BinarySchemaReaderGenerator {
         }
         break;
       }
+      case SectionBinaryStep sectionBinaryStep: {
+        HandleSteps_(sw, sectionBinaryStep.Children, inBlock);
+        break;
+      }
+      case EmitSectionBinaryStep: {
+        break;
+      }
       case MemberBinaryStep memberBinaryStep: {
         ReadMember_(sw, memberBinaryStep.Member, inBlock);
         break;

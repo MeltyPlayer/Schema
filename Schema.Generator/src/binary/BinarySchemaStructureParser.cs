@@ -32,10 +32,15 @@ public interface IBinarySchemaContainer {
   bool LocalPositions { get; }
   Endianness? Endianness { get; }
   AlignEndModel? AlignEnd { get; }
+  EquatableArray<SectionModel> EmitSections { get; }
 
   IBinarySchemaContainer WithTrackedMembers(
       IReadOnlyCollection<string> trackedMemberNames);
 }
+
+public readonly record struct SectionModel(
+    string Name,
+    uint Align);
 
 public readonly record struct AlignEndModel(
     AlignSourceType Method,
@@ -64,6 +69,7 @@ public interface ISchemaValueMember : ISchemaMember {
   IIfBooleanAttribute? IfBoolean { get; }
   IOffset? Offset { get; }
   ISubreadSizeSourceAttribute? SubreadSize { get; }
+  SectionModel? Section { get; }
   bool IsPosition { get; }
   Endianness? Endianness { get; }
   bool TrackStartAndEnd { get; }
@@ -232,6 +238,7 @@ public sealed record SchemaValueMember(
     IIfBooleanAttribute? IfBoolean,
     IOffset? Offset,
     ISubreadSizeSourceAttribute? SubreadSize,
+    SectionModel? Section,
     bool IsPosition,
     Endianness? Endianness,
     bool TrackStartAndEnd) : ISchemaValueMember;
@@ -325,7 +332,8 @@ public sealed record BinarySchemaContainer(
     EquatableArray<ISchemaMember> Members,
     bool LocalPositions,
     Endianness? Endianness,
-    AlignEndModel? AlignEnd) : IBinarySchemaContainer {
+    AlignEndModel? AlignEnd,
+    EquatableArray<SectionModel> EmitSections) : IBinarySchemaContainer {
   public IReadOnlyList<Diagnostic> Diagnostics
     => this.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray();
 
@@ -370,7 +378,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Members: EquatableArray<ISchemaMember>.Empty,
         LocalPositions: false,
         Endianness: null,
-        AlignEnd: null);
+        AlignEnd: null,
+        EmitSections: EquatableArray<SectionModel>.Empty);
   }
 
   public IBinarySchemaContainer ParseContainer(
@@ -393,6 +402,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     AlignEndModel? alignEnd = alignEndAttribute != null
         ? new AlignEndModel(alignEndAttribute.Method, alignEndAttribute.ConstAlign)
         : null;
+    var emitSections = containerBetterSymbol
+                       .GetAttributes<EmitSectionAttribute>()
+                       .Select(a => new SectionModel(a.Name, a.Align))
+                       .ToEquatableArray();
 
     var typeInfoParser = new TypeInfoParser();
     var parsedMembers =
@@ -525,7 +538,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Members: members,
         LocalPositions: localPositions,
         Endianness: containerEndianness,
-        AlignEnd: alignEnd);
+        AlignEnd: alignEnd,
+        EmitSections: emitSections);
 
     if (trackedMembersByContainerKey.TryGetValue(
             typeModel.FullTypeKey,
@@ -688,6 +702,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberBetterSymbol
             .GetBoundAttribute<RSubreadSizeSourceAttribute,
                 ISubreadSizeSourceAttribute>();
+    var sectionAttr = memberBetterSymbol.GetAttribute<SectionAttribute>();
+    SectionModel? section = sectionAttr != null
+        ? new SectionModel(sectionAttr.Name, sectionAttr.Align)
+        : null;
 
     new SupportedElementTypeAsserter()
         .AssertElementTypesAreSupported(memberBetterSymbol,
@@ -835,6 +853,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IfBoolean: ifBooleanAttribute,
         Offset: offset,
         SubreadSize: subreadSizeAttribute,
+        Section: section,
         IsPosition: isPosition,
         Endianness: memberEndianness,
         TrackStartAndEnd: false);
@@ -866,6 +885,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IfBoolean: null,
         Offset: null,
         SubreadSize: null,
+        Section: null,
         IsPosition: false,
         Endianness: null,
         TrackStartAndEnd: false);
