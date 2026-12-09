@@ -803,6 +803,15 @@ public class BinarySchemaReaderGenerator {
       return;
     }
 
+    if (sequenceMemberType.PointerToElements is { } pointerToElements) {
+      ReadPointerToElementsArray_(
+          sw,
+          sequenceMemberType,
+          member,
+          pointerToElements);
+      return;
+    }
+
     var elementType = sequenceMemberType.ElementType;
     if (elementType is IGenericMemberType
         genericElementType) {
@@ -880,6 +889,106 @@ public class BinarySchemaReaderGenerator {
 
     // Anything that makes it down here probably isn't meant to be read.
     throw new NotImplementedException();
+  }
+
+  private static void ReadPointerToElementsArray_(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ISchemaValueMember member,
+      PointerToElementsModel pointerToElements) {
+    var memberName = member.Name.EscapeKeyword();
+    var arrayLengthName = sequenceMemberType.LengthName;
+    var ptrReadMethod =
+        SchemaGeneratorUtil.GetIntLabel(pointerToElements.PointerType);
+
+    var elementType = sequenceMemberType.ElementType;
+    if (elementType is IGenericMemberType genericElementType) {
+      elementType = genericElementType.ConstraintType;
+    }
+
+    sw.EnterBlock(
+        $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+    sw.WriteLine($"var ptr = {READER}.Read{ptrReadMethod}();");
+    if (pointerToElements.NullValue is { } nullValue) {
+      var isUnsigned = pointerToElements.PointerType is SchemaIntegerType.BYTE
+          or SchemaIntegerType.UINT16
+          or SchemaIntegerType.UINT24
+          or SchemaIntegerType.UINT32
+          or SchemaIntegerType.UINT64;
+      var nullValueExpr = nullValue < 0 && isUnsigned
+          ? $"unchecked(({SchemaGeneratorUtil.GetTypeName(pointerToElements.PointerType.AsNumberType())}) ({nullValue}L))"
+          : $"{nullValue}";
+      sw.EnterBlock($"if (ptr == {nullValueExpr})");
+      sw.WriteLine($"this.{memberName}[i] = null;");
+      sw.WriteLine("continue;");
+      sw.ExitBlock();
+    }
+
+    sw.EnterBlock($"{READER}.SubreadAt(ptr, () =>");
+    switch (elementType) {
+      case IPrimitiveMemberType primitiveElementType: {
+        sw.WriteLine(
+            $"this.{memberName}[i] = {GetReadOneViaMethodText_(primitiveElementType)};");
+        break;
+      }
+      case IKnownStructMemberType knownStructElementType: {
+        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
+            knownStructElementType.KnownStruct);
+        sw.WriteLine(
+            $"this.{memberName}[i] = {READER}.Read{knownStructName}();");
+        break;
+      }
+      case IStringType stringElementType: {
+        var encodingType = stringElementType.EncodingType != StringEncodingType.ASCII
+            ? $"StringEncodingType.{stringElementType.EncodingType}"
+            : "";
+        var encodingTypeWithComma =
+            encodingType.Length > 0 ? $"{encodingType}, " : "";
+        var readMethod = stringElementType.IsNullTerminated
+            ? "ReadStringNT"
+            : "ReadString";
+        if (stringElementType.LengthSourceType ==
+            StringLengthSourceType.NULL_TERMINATED) {
+          sw.WriteLine(
+              $"this.{memberName}[i] = {READER}.ReadStringNT({encodingType});");
+        } else if (stringElementType.LengthSourceType ==
+                   StringLengthSourceType.CONST) {
+          var readValue = stringElementType.ConstLength == 0
+              ? "\"\""
+              : $"{READER}.{readMethod}({encodingTypeWithComma}{stringElementType.ConstLength})";
+          sw.WriteLine($"this.{memberName}[i] = {readValue};");
+        } else if (stringElementType.LengthSourceType ==
+                   StringLengthSourceType.IMMEDIATE_VALUE) {
+          var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
+              stringElementType.ImmediateLengthType);
+          sw.WriteLine($"var l = {READER}.Read{lenReadMethod}();");
+          sw.WriteLine(
+              $"this.{memberName}[i] = {READER}.{readMethod}({encodingTypeWithComma}l);");
+        } else {
+          sw.WriteLine(
+              $"this.{memberName}[i] = {READER}.ReadStringNT({encodingType});");
+        }
+        break;
+      }
+      case IContainerMemberType containerElementType: {
+        sw.WriteLine(
+            $"var e = new {sequenceMemberType.ElementNonNullableQualifiedName}();");
+        if (containerElementType.IsChild) {
+          sw.WriteLine("e.Parent = this;");
+        }
+        if (containerElementType.IsIndexed) {
+          sw.WriteLine("e.Index = i;");
+        }
+        sw.WriteLine($"e.Read({READER});");
+        sw.WriteLine($"this.{memberName}[i] = e;");
+        break;
+      }
+      default: {
+        throw new NotImplementedException();
+      }
+    }
+    sw.WriteLine("});");
+    sw.ExitBlock();
   }
 
   private static bool TryToReadManyIntoArrayViaMethod_(

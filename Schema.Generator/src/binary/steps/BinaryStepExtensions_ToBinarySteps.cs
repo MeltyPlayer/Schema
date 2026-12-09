@@ -59,7 +59,10 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (valueMember.Section is { } section) {
+        if (valueMember.Section is { } section &&
+            valueMember.MemberType is not ISequenceMemberType {
+                PointerToElements: not null
+            }) {
           memberSteps = [
               new SectionBinaryStep {
                   Member = valueMember,

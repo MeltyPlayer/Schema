@@ -1,0 +1,388 @@
+using NUnit.Framework;
+
+using schema.binary.validators;
+
+
+namespace schema.binary.attributes;
+
+internal class PointerToElementsTests {
+  [Test]
+  public void TestInlinePointerToElementsCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BListChunk : IBinaryConvertible {
+          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [PointerToElements(SchemaIntegerType.UINT32)]
+          public Item[] Items { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible, IChildOf<BListChunk>, IIndexed {
+          public BListChunk Parent { get; set; } = null!;
+          [Skip] public int Index { get; set; }
+          public ushort Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Items.Length: 0x0<br/>
+        ///     - Items: 0x4<br/>
+        /// </remarks>
+        public partial class BListChunk;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class BListChunk {
+          public void Read(IBinaryReader br) {
+            {
+              var c = br.ReadUInt32();
+              this.Items = SequencesUtil.CloneAndResizeSequence(this.Items, (int) c);
+            }
+            for (var i = 0; i < this.Items.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              br.SubreadAt(ptr, () => {
+                var e = new Item();
+                e.Parent = this;
+                e.Index = i;
+                e.Read(br);
+                this.Items[i] = e;
+              });
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using System.Threading.Tasks;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class BListChunk {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteUInt32((uint) this.Items.Length);
+            {
+              var _ptrs_Items = new TaskCompletionSource<long>[this.Items.Length];
+              for (var i = 0; i < this.Items.Length; ++i) {
+                var _tcs = new TaskCompletionSource<long>();
+                _ptrs_Items[i] = _tcs;
+                bw.WriteUInt32Delayed(_tcs.Task.ContinueWith(t => (uint) t.Result));
+              }
+              for (var i = 0; i < this.Items.Length; ++i) {
+                var e = this.Items[i];
+                var _tcs = _ptrs_Items[i];
+                bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
+                e.Parent = this;
+                e.Index = i;
+                e.Write(bw);
+              }
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestNullableSectionedStringPointerTableCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [EmitSection("Strings", 4)]
+        public sealed partial class StringTable : IBinaryConvertible {
+          [SequenceLengthSource(SchemaIntegerType.BYTE)]
+          [PointerToElements(SchemaIntegerType.UINT32, 0)]
+          [NullTerminatedString]
+          [Section("Strings")]
+          public string?[] Names { get; set; } = [];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Names.Length: 0x0<br/>
+        ///     - Names: 0x1<br/>
+        /// </remarks>
+        public partial class StringTable;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class StringTable {
+          public void Read(IBinaryReader br) {
+            {
+              var c = br.ReadByte();
+              this.Names = SequencesUtil.CloneAndResizeSequence(this.Names, c);
+            }
+            for (var i = 0; i < this.Names.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              if (ptr == 0) {
+                this.Names[i] = null;
+                continue;
+              }
+              br.SubreadAt(ptr, () => {
+                this.Names[i] = br.ReadStringNT();
+              });
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using System.Threading.Tasks;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class StringTable {
+          public void Write(IBinaryWriter bw) {
+            var _section_Strings = new List<Action>();
+            bw.WriteByte((byte) this.Names.Length);
+            {
+              var _ptrs_Names = new TaskCompletionSource<long>[this.Names.Length];
+              for (var i = 0; i < this.Names.Length; ++i) {
+                if (this.Names[i] == null) {
+                  bw.WriteUInt32Delayed(Task.FromResult((uint) (0L)));
+                }
+                else {
+                  var _tcs = new TaskCompletionSource<long>();
+                  _ptrs_Names[i] = _tcs;
+                  bw.WriteUInt32Delayed(_tcs.Task.ContinueWith(t => (uint) t.Result));
+                }
+              }
+              for (var i = 0; i < this.Names.Length; ++i) {
+                var e = this.Names[i];
+                if (e == null) {
+                  continue;
+                }
+                var _tcs = _ptrs_Names[i];
+                _section_Strings.Add(() => {
+                  bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
+                  bw.WriteStringNT(e);
+                });
+              }
+            }
+            if (_section_Strings.Count > 0) {
+              bw.Align(4);
+              foreach (var write in _section_Strings) {
+                write();
+              }
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestConstLengthPointerTableHasStaticSize() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class FixedSlotTable : IBinaryConvertible {
+          [SequenceLengthSource(3)]
+          [PointerToElements(SchemaIntegerType.UINT32, 0)]
+          public Entry?[] Slots { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class Entry : IBinaryConvertible {
+          public byte Id { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0xC<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Slots: 0x0<br/>
+        /// </remarks>
+        public partial class FixedSlotTable {
+          public const int SCHEMA_SIZE = 0xC;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class FixedSlotTable {
+          public void Read(IBinaryReader br) {
+            this.Slots = SequencesUtil.CloneAndResizeSequence(this.Slots, 3);
+            for (var i = 0; i < this.Slots.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              if (ptr == 0) {
+                this.Slots[i] = null;
+                continue;
+              }
+              br.SubreadAt(ptr, () => {
+                var e = new Entry();
+                e.Read(br);
+                this.Slots[i] = e;
+              });
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using System.Threading.Tasks;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class FixedSlotTable {
+          public void Write(IBinaryWriter bw) {
+            {
+              var _ptrs_Slots = new TaskCompletionSource<long>[this.Slots.Length];
+              for (var i = 0; i < this.Slots.Length; ++i) {
+                if (this.Slots[i] == null) {
+                  bw.WriteUInt32Delayed(Task.FromResult((uint) (0L)));
+                }
+                else {
+                  var _tcs = new TaskCompletionSource<long>();
+                  _ptrs_Slots[i] = _tcs;
+                  bw.WriteUInt32Delayed(_tcs.Task.ContinueWith(t => (uint) t.Result));
+                }
+              }
+              for (var i = 0; i < this.Slots.Length; ++i) {
+                var e = this.Slots[i];
+                if (e == null) {
+                  continue;
+                }
+                var _tcs = _ptrs_Slots[i];
+                bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
+                e.Write(bw);
+              }
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestValidatorDiagnostics() {
+    var nonNullableNullValue = BinarySchemaTestUtil.ParseFirst(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class NonNullableNullPtr : IBinaryConvertible {
+          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [PointerToElements(SchemaIntegerType.UINT32, 0)]
+          public Item[] Items { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible {
+          public byte X { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        nonNullableNullPtrOrCheck(nonNullableNullValue),
+        PointerToElementsValidator
+            .POINTER_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE
+            .DiagnosticDescriptor);
+
+    var bothAttrs = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BothAttrs : IBinaryConvertible {
+          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [PointerToElements(SchemaIntegerType.UINT32)]
+          [RPointerToElements(SchemaIntegerType.UINT32)]
+          public int[] Values { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        bothAttrs.Diagnostics,
+        PointerToElementsValidator
+            .CANNOT_HAVE_BOTH_POINTER_TO_ELEMENTS_ATTRIBUTES_RULE
+            .DiagnosticDescriptor);
+
+    var untilEof = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class UntilEof : IBinaryDeserializable {
+          [RSequenceUntilEndOfStream]
+          [RPointerToElements(SchemaIntegerType.UINT32)]
+          public int[] Values { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        untilEof.Diagnostics,
+        PointerToElementsValidator
+            .POINTER_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
+            .DiagnosticDescriptor);
+
+    static System.Collections.Generic.IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> nonNullableNullPtrOrCheck(
+        IBinarySchemaContainer c) => c.Diagnostics;
+  }
+}
+

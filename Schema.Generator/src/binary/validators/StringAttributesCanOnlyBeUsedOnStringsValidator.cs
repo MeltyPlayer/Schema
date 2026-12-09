@@ -28,7 +28,12 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember) {
-    if (typeInfo?.Kind == SchemaTypeKind.STRING) {
+    if (typeInfo?.Kind == SchemaTypeKind.STRING ||
+        (typeInfo is ISequenceTypeInfo {
+             ElementTypeInfo.Kind: SchemaTypeKind.STRING
+         } &&
+         (memberSymbol.HasAttribute<PointerToElementsAttribute>() ||
+          memberSymbol.HasAttribute<RPointerToElementsAttribute>()))) {
       return;
     }
 

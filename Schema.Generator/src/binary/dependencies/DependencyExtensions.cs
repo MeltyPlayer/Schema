@@ -26,6 +26,11 @@ public static class DependencyExtensions {
                 member.MemberType is IStringType {
                     EncodingType: not StringEncodingType.ASCII,
                 } ||
+                member.MemberType is ISequenceMemberType {
+                    ElementType: IStringType {
+                        EncodingType: not StringEncodingType.ASCII,
+                    },
+                } ||
                 (member.MemberType is IIntegerMemberType {
                      LengthOfStringMembers: var strMembers
                  } &&
@@ -61,6 +66,9 @@ public static class DependencyExtensions {
                 SubreadSizeSourceType.IMMEDIATE_VALUE ||
                 member.MemberType is IIntegerMemberType {
                     PointerToAttribute: { NullValue: { } }
+                } ||
+                member.MemberType is ISequenceMemberType {
+                    PointerToElements: { IsReadOnly: false }
                 });
 
   public static bool DependsOnWriterCollectionsImports(

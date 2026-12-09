@@ -208,6 +208,11 @@ public static class SequenceTypeExtensions {
                        or SequenceType.READ_ONLY_SEQUENCE;
 }
 
+public sealed record PointerToElementsModel(
+    SchemaIntegerType PointerType,
+    long? NullValue,
+    bool IsReadOnly);
+
 public interface ISequenceMemberType : IMemberType {
   SequenceType SequenceType { get; }
   bool IsLengthConst { get; }
@@ -222,6 +227,7 @@ public interface ISequenceMemberType : IMemberType {
   uint ConstLength { get; }
 
   IMemberType ElementType { get; }
+  PointerToElementsModel? PointerToElements { get; }
 }
 
 public sealed record SchemaMethodMember(
@@ -322,7 +328,8 @@ public sealed record SequenceMemberType(
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     uint ConstLength,
-    IMemberType ElementType) : ISequenceMemberType;
+    IMemberType ElementType,
+    PointerToElementsModel? PointerToElements) : ISequenceMemberType;
 
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,
@@ -817,12 +824,35 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       var encodingTypeAttribute =
           memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
 
+      var pointerToElementsAttr =
+          (IPointerToElementsAttribute?) memberBetterSymbol
+              .GetAttribute<PointerToElementsAttribute>() ??
+          memberBetterSymbol.GetAttribute<RPointerToElementsAttribute>();
+      if (pointerToElementsAttr != null &&
+          memberType is SequenceMemberType sequenceForPtr) {
+        memberType = sequenceForPtr with {
+            PointerToElements = new PointerToElementsModel(
+                pointerToElementsAttr.PointerType,
+                pointerToElementsAttr.NullValue,
+                IsReadOnly: memberBetterSymbol
+                    .HasAttribute<RPointerToElementsAttribute>())
+        };
+      }
+
       if (hasStringLengthAttribute || encodingTypeAttribute != null) {
-        if (memberType is StringType stringType) {
+        StringType? updatedStringType = memberType switch {
+            StringType s => s,
+            SequenceMemberType {
+                PointerToElements: not null,
+                ElementType: StringType es,
+            } => es,
+            _ => null,
+        };
+        if (updatedStringType != null) {
           var lengthSourceType =
               stringLengthSourceAttribute?.Method ??
               StringLengthSourceType.NULL_TERMINATED;
-          memberType = stringType with {
+          updatedStringType = updatedStringType with {
               EncodingType = encodingTypeAttribute?.EncodingType ??
                              StringEncodingType.ASCII,
               IsNullTerminated = isNullTerminatedString,
@@ -830,16 +860,22 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               ConstLength =
               lengthSourceType == StringLengthSourceType.CONST
                   ? stringLengthSourceAttribute!.ConstLength
-                  : stringType.ConstLength,
+                  : updatedStringType.ConstLength,
               ImmediateLengthType =
               lengthSourceType == StringLengthSourceType.IMMEDIATE_VALUE
                   ? stringLengthSourceAttribute!.ImmediateLengthType
-                  : stringType.ImmediateLengthType,
+                  : updatedStringType.ImmediateLengthType,
               LengthMember =
               lengthSourceType == StringLengthSourceType.OTHER_MEMBER
                   ? stringLengthSourceAttribute!.OtherMember
-                  : stringType.LengthMember,
+                  : updatedStringType.LengthMember,
           };
+
+          if (memberType is StringType) {
+            memberType = updatedStringType;
+          } else if (memberType is SequenceMemberType seqForStr) {
+            memberType = seqForStr with { ElementType = updatedStringType };
+          }
         }
       }
     }

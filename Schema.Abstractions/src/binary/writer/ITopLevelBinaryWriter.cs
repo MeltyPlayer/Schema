@@ -85,6 +85,7 @@ public interface IBinaryWriter
 
   IBinaryWriter EnterBlock(out Task<long> delayedLength);
 
+  Task<long> GetLocalPosition();
   Task<long> GetAbsolutePosition();
   Task<long> GetAbsoluteLength();
 
