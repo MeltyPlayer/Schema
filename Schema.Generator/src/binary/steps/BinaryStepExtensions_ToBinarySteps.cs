@@ -13,7 +13,25 @@ public static partial class BinaryStepExtensions {
     AddPushSectionScopeSteps_(container, steps);
 
     foreach (var member in container.Members) {
-      if (member is ISchemaValueMember { IsSkipped: true }) {
+      if (member is ISchemaProvideMember provideOnlyMember) {
+        if (provideOnlyMember.Provides.Count > 0) {
+          steps.Add(new ProvideBinaryStep {
+              MemberName = provideOnlyMember.Name,
+              Provides = provideOnlyMember.Provides,
+              RequiresNullCheck = provideOnlyMember.ProvideRequiresNullCheck,
+          });
+        }
+        continue;
+      }
+
+      if (member is ISchemaValueMember { IsSkipped: true } skippedMember) {
+        if (skippedMember.Provides.Count > 0) {
+          steps.Add(new ProvideBinaryStep {
+              MemberName = skippedMember.Name,
+              Provides = skippedMember.Provides,
+              RequiresNullCheck = skippedMember.ProvideRequiresNullCheck,
+          });
+        }
         continue;
       }
 
@@ -85,6 +103,14 @@ public static partial class BinaryStepExtensions {
                   }.ToEquatableArray()
               }
           ];
+        }
+
+        if (valueMember.Provides.Count > 0) {
+          memberSteps.Add(new ProvideBinaryStep {
+              MemberName = valueMember.Name,
+              Provides = valueMember.Provides,
+              RequiresNullCheck = valueMember.ProvideRequiresNullCheck,
+          });
         }
       }
 

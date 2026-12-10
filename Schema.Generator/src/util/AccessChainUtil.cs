@@ -195,7 +195,8 @@ internal static class AccessChainUtil {
           rootSymbol.Name,
           true,
           containerHasBinarySchema,
-          rootSymbol.Symbol.HasAttribute<IgnoreAttribute>(),
+          rootSymbol.Symbol.HasAttribute<IgnoreAttribute>() ||
+          rootSymbol.Symbol.HasAttribute<InjectAttribute>(),
           LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault())));
 
       prevMemberName = thisMemberName;
@@ -247,7 +248,8 @@ internal static class AccessChainUtil {
         memberSymbol.Name,
         comesAfter,
         containerHasBinarySchema,
-        memberSymbol.Symbol.HasAttribute<IgnoreAttribute>(),
+        memberSymbol.Symbol.HasAttribute<IgnoreAttribute>() ||
+        memberSymbol.Symbol.HasAttribute<InjectAttribute>(),
         LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault())));
 
     if (currentMemberName == nameof(IChildOf<IBinaryConvertible>.Parent) &&

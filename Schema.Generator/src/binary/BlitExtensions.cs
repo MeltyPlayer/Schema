@@ -19,6 +19,7 @@ public static class BlitExtensions {
         valueMember.TrackStartAndEnd ||
         valueMember.If != null ||
         valueMember.Offset != null ||
+        valueMember.Provides.Count > 0 ||
         (valueMember.MemberType is IStringType
                                    or IGenericMemberType
                                    or ISequenceMemberType)) {

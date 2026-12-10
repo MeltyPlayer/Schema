@@ -55,7 +55,10 @@ public class BinarySchemaReaderGenerator {
           sw.EnterBlock(type.DeclarationHeader);
 
           sw.EnterBlock($"public void Read(IBinaryReader {READER})");
+          ProvideCodegenHelper.WriteInjectAssignments(sw, container, READER);
+          ProvideCodegenHelper.WriteProvideContainerBegin(sw, container, READER);
           HandleSteps_(sw, container.ToBinarySteps(), false);
+          ProvideCodegenHelper.WriteProvideContainerEnd(sw, container, READER);
           sw.ExitBlock();
 
           // TODO: Handle fancier cases here
@@ -251,6 +254,10 @@ public class BinarySchemaReaderGenerator {
       }
       case MemberBinaryStep memberBinaryStep: {
         ReadMember_(sw, memberBinaryStep.Member, inBlock);
+        break;
+      }
+      case ProvideBinaryStep provideBinaryStep: {
+        ProvideCodegenHelper.WriteProvideStep(sw, provideBinaryStep, READER);
         break;
       }
       case ClearMemberBinaryStep clearMemberBinaryStep: {

@@ -33,6 +33,10 @@ public interface IBinarySchemaContainer {
   Endianness? Endianness { get; }
   AlignEndModel? AlignEnd { get; }
   EquatableArray<string> EmitSections { get; }
+  EquatableArray<ProvideModel> ContainerProvides { get; }
+  EquatableArray<InjectMemberModel> InjectedMembers { get; }
+
+  bool HasAnyProvides { get; }
 
   IBinarySchemaContainer WithTrackedMembers(
       IReadOnlyCollection<string> trackedMemberNames);
@@ -49,6 +53,14 @@ public readonly record struct AlignEndModel(
     AlignSourceType Method,
     uint ConstAlign);
 
+public readonly record struct ProvideModel(string? ExportedTypeQualifiedName);
+
+public readonly record struct InjectMemberModel(
+    string Name,
+    string QualifiedTypeName,
+    bool IsNullable,
+    bool IsReadOnly);
+
 public readonly record struct FixedPointModel(
     int SignBits,
     int IntegerBits,
@@ -64,6 +76,11 @@ public interface ISchemaMethodMember : ISchemaMember {
   bool IsWriteLogic { get; }
 }
 
+public interface ISchemaProvideMember : ISchemaMember {
+  EquatableArray<ProvideModel> Provides { get; }
+  bool ProvideRequiresNullCheck { get; }
+}
+
 public interface ISchemaValueMember : ISchemaMember {
   IMemberType MemberType { get; }
   bool IsSkipped { get; }
@@ -76,6 +93,8 @@ public interface ISchemaValueMember : ISchemaMember {
   bool IsPosition { get; }
   Endianness? Endianness { get; }
   bool TrackStartAndEnd { get; }
+  EquatableArray<ProvideModel> Provides { get; }
+  bool ProvideRequiresNullCheck { get; }
 }
 
 public interface IMemberType {
@@ -239,6 +258,11 @@ public sealed record SchemaMethodMember(
     bool IsReadLogic = true,
     bool IsWriteLogic = false) : ISchemaMethodMember;
 
+public sealed record SchemaProvideMember(
+    string Name,
+    EquatableArray<ProvideModel> Provides,
+    bool ProvideRequiresNullCheck) : ISchemaProvideMember;
+
 public sealed record SchemaValueMember(
     string Name,
     IMemberType MemberType,
@@ -251,7 +275,9 @@ public sealed record SchemaValueMember(
     string? SectionName,
     bool IsPosition,
     Endianness? Endianness,
-    bool TrackStartAndEnd) : ISchemaValueMember;
+    bool TrackStartAndEnd,
+    EquatableArray<ProvideModel> Provides,
+    bool ProvideRequiresNullCheck) : ISchemaValueMember;
 
 public sealed record OffsetModel(
     string? OffsetMemberName,
@@ -345,7 +371,14 @@ public sealed record BinarySchemaContainer(
     bool LocalPositions,
     Endianness? Endianness,
     AlignEndModel? AlignEnd,
-    EquatableArray<string> EmitSections) : IBinarySchemaContainer {
+    EquatableArray<string> EmitSections,
+    EquatableArray<ProvideModel> ContainerProvides,
+    EquatableArray<InjectMemberModel> InjectedMembers) : IBinarySchemaContainer {
+  public bool HasAnyProvides
+    => this.ContainerProvides.Count > 0 ||
+       this.Members.Any(
+           m => m is ISchemaValueMember { Provides.Count: > 0 } or
+                ISchemaProvideMember { Provides.Count: > 0 });
   public IReadOnlyList<Diagnostic> Diagnostics
     => this.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray();
 
@@ -404,7 +437,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         LocalPositions: false,
         Endianness: null,
         AlignEnd: null,
-        EmitSections: EquatableArray<string>.Empty);
+        EmitSections: EquatableArray<string>.Empty,
+        ContainerProvides: EquatableArray<ProvideModel>.Empty,
+        InjectedMembers: EquatableArray<InjectMemberModel>.Empty);
   }
 
   public IBinarySchemaContainer ParseContainer(
@@ -434,12 +469,14 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                        .Select(a => a.Name)
                        .ToEquatableArray();
 
+    var containerProvides = ParseProvideModels_(containerSymbol);
     var typeInfoParser = new TypeInfoParser();
     var parsedMembers =
         typeInfoParser.ParseMembers(containerSymbol).ToArray();
 
     var membersWithSymbols =
         new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo)>();
+    var injectedMembers = new List<InjectMemberModel>();
     foreach (var parsedMember in parsedMembers) {
       var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
       if (parseStatus ==
@@ -481,6 +518,17 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         }
       }
 
+      var hasInject = memberBetterSymbol.HasAttribute<InjectAttribute>();
+      if (hasInject) {
+        injectedMembers.Add(
+            ParseInjectMember_(containerSymbol, memberSymbol, parsedMember.Item3));
+        continue;
+      }
+
+      var memberProvides = ParseProvideModels_(memberSymbol);
+      var provideRequiresNullCheck =
+          CanTypeSymbolBeNull_(parsedMember.Item3);
+
       var isSkipped =
           memberBetterSymbol.HasAttribute<IgnoreAttribute>() ||
           (memberSymbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
@@ -494,11 +542,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                   containerBetterSymbol,
                   containerSymbol,
                   memberBetterSymbol,
-                  parsedMember)
+                  parsedMember,
+                  memberProvides,
+                  provideRequiresNullCheck)
               : this.ParseSkippedField_(
                   containerSymbol,
                   memberBetterSymbol,
-                  parsedMember);
+                  parsedMember,
+                  memberProvides,
+                  provideRequiresNullCheck);
 
       if (field != null) {
         membersWithSymbols.Add((field, memberBetterSymbol, memberTypeInfo));
@@ -566,7 +618,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         LocalPositions: localPositions,
         Endianness: containerEndianness,
         AlignEnd: alignEnd,
-        EmitSections: emitSections);
+        EmitSections: emitSections,
+        ContainerProvides: containerProvides,
+        InjectedMembers: injectedMembers.ToEquatableArray());
 
     if (trackedMembersByContainerKey.TryGetValue(
             typeModel.FullTypeKey,
@@ -587,12 +641,65 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                  containerSymbol.MemberNames.All(member => member != "Write");
   }
 
+  private static EquatableArray<ProvideModel> ParseProvideModels_(ISymbol symbol) {
+    var list = new List<ProvideModel>();
+    foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(symbol)) {
+      list.Add(new ProvideModel(
+          exportedType?.WithNullableAnnotation(NullableAnnotation.None)
+                      .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
+    }
+    return list.ToEquatableArray();
+  }
+
+  private static bool CanTypeSymbolBeNull_(ITypeSymbol typeSymbol)
+    => typeSymbol.IsReferenceType ||
+       typeSymbol.NullableAnnotation == NullableAnnotation.Annotated ||
+       typeSymbol is INamedTypeSymbol {
+           OriginalDefinition.SpecialType: SpecialType.System_Nullable_T
+       };
+
+  private static InjectMemberModel ParseInjectMember_(
+      INamedTypeSymbol containerSymbol,
+      ISymbol memberSymbol,
+      ITypeSymbol memberTypeSymbol) {
+    var isReadOnly = memberSymbol switch {
+        IFieldSymbol field => field.IsReadOnly,
+        IPropertySymbol prop => prop.SetMethod is null or { IsInitOnly: true },
+        _ => true,
+    };
+
+    var isNullable = false;
+    var unwrapped = memberTypeSymbol.WithNullableAnnotation(NullableAnnotation.None);
+    if (memberTypeSymbol is INamedTypeSymbol {
+            OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
+            TypeArguments.Length: 1
+        } nullableValue) {
+      unwrapped = nullableValue.TypeArguments[0];
+      isNullable = true;
+    } else if (memberTypeSymbol.NullableAnnotation == NullableAnnotation.Annotated) {
+      isNullable = true;
+    }
+
+    var qualifiedTypeName =
+        unwrapped is INamedTypeSymbol namedTarget
+            ? containerSymbol.GetQualifiedNameFromCurrentSymbol(namedTarget)
+            : unwrapped.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+    return new InjectMemberModel(
+        Name: memberSymbol.Name,
+        QualifiedTypeName: qualifiedTypeName,
+        IsNullable: isNullable,
+        IsReadOnly: isReadOnly);
+  }
+
   private ISchemaValueMember? ParseNonSkippedField_(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       INamedTypeSymbol containerTypeSymbol,
       IBetterSymbol memberBetterSymbol,
       (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
-          parsedMember
+          parsedMember,
+      EquatableArray<ProvideModel> memberProvides,
+      bool provideRequiresNullCheck
   ) {
     var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
 
@@ -917,18 +1024,27 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         SectionName: sectionName,
         IsPosition: isPosition,
         Endianness: memberEndianness,
-        TrackStartAndEnd: false);
+        TrackStartAndEnd: false,
+        Provides: memberProvides,
+        ProvideRequiresNullCheck: provideRequiresNullCheck);
   }
 
-  private ISchemaValueMember? ParseSkippedField_(
+  private ISchemaMember? ParseSkippedField_(
       INamedTypeSymbol containerTypeSymbol,
       IBetterSymbol memberBetterSymbol,
       (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
-          parsedMember
+          parsedMember,
+      EquatableArray<ProvideModel> memberProvides,
+      bool provideRequiresNullCheck
   ) {
     var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
     if (parseStatus == TypeInfoParser.ParseStatus.NOT_IMPLEMENTED) {
-      return null;
+      return memberProvides.Count > 0
+          ? new SchemaProvideMember(
+                memberSymbol.Name,
+                memberProvides,
+                provideRequiresNullCheck)
+          : null;
     }
 
     var memberType =
@@ -949,6 +1065,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         SectionName: null,
         IsPosition: false,
         Endianness: null,
-        TrackStartAndEnd: false);
+        TrackStartAndEnd: false,
+        Provides: memberProvides,
+        ProvideRequiresNullCheck: provideRequiresNullCheck);
   }
 }

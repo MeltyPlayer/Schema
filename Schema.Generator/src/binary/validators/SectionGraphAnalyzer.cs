@@ -17,7 +17,17 @@ namespace schema.binary.validators;
 
 public readonly record struct SectionChildRef(
     string TargetTypeKey,
-    bool IsUnionCaseExplicit);
+    bool IsUnionCaseExplicit,
+    int MemberOrdinal = 0);
+
+public readonly record struct MemberProvideEntry(
+    int MemberOrdinal,
+    EquatableArray<string> ExportedKeys);
+
+public readonly record struct RequiredInjectEntry(
+    string RequiredTypeKey,
+    string MemberName,
+    string DisplayTypeName);
 
 public readonly record struct SectionGraphDiagnostic(
     string TargetTypeKey,
@@ -31,10 +41,14 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public bool IsGenericDefinition { get; init; }
   public bool IsAbstractOrInterface { get; init; }
   public bool HasBinarySchemaAttribute { get; init; }
+  public bool IsSerializable { get; init; }
   public bool HasLocalSpaceBoundary { get; init; }
   public bool HasOpenBinarySerializableMember { get; init; }
   public EquatableArray<string> EmitSections { get; init; }
   public EquatableArray<string> UsedSections { get; init; }
+  public EquatableArray<string> ContainerProvidedKeys { get; init; }
+  public EquatableArray<MemberProvideEntry> MemberProvides { get; init; }
+  public EquatableArray<RequiredInjectEntry> RequiredInjects { get; init; }
   public EquatableArray<SectionChildRef> DirectChildren { get; init; }
   public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
 
@@ -53,10 +67,14 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.IsGenericDefinition == other.IsGenericDefinition &&
            this.IsAbstractOrInterface == other.IsAbstractOrInterface &&
            this.HasBinarySchemaAttribute == other.HasBinarySchemaAttribute &&
+           this.IsSerializable == other.IsSerializable &&
            this.HasLocalSpaceBoundary == other.HasLocalSpaceBoundary &&
            this.HasOpenBinarySerializableMember == other.HasOpenBinarySerializableMember &&
            this.EmitSections.Equals(other.EmitSections) &&
            this.UsedSections.Equals(other.UsedSections) &&
+           this.ContainerProvidedKeys.Equals(other.ContainerProvidedKeys) &&
+           this.MemberProvides.Equals(other.MemberProvides) &&
+           this.RequiredInjects.Equals(other.RequiredInjects) &&
            this.DirectChildren.Equals(other.DirectChildren) &&
            this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys);
   }
@@ -71,10 +89,14 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       hash = hash * 31 + this.IsGenericDefinition.GetHashCode();
       hash = hash * 31 + this.IsAbstractOrInterface.GetHashCode();
       hash = hash * 31 + this.HasBinarySchemaAttribute.GetHashCode();
+      hash = hash * 31 + this.IsSerializable.GetHashCode();
       hash = hash * 31 + this.HasLocalSpaceBoundary.GetHashCode();
       hash = hash * 31 + this.HasOpenBinarySerializableMember.GetHashCode();
       hash = hash * 31 + this.EmitSections.GetHashCode();
       hash = hash * 31 + this.UsedSections.GetHashCode();
+      hash = hash * 31 + this.ContainerProvidedKeys.GetHashCode();
+      hash = hash * 31 + this.MemberProvides.GetHashCode();
+      hash = hash * 31 + this.RequiredInjects.GetHashCode();
       hash = hash * 31 + this.DirectChildren.GetHashCode();
       hash = hash * 31 + this.DomainBaseAndInterfaceKeys.GetHashCode();
       return hash;
@@ -83,6 +105,11 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
 }
 
 public static class SectionGraphAnalyzer {
+  private readonly record struct ResolvedParentEdge(
+      string ParentKey,
+      int MemberOrdinal,
+      HashSet<string> ProvidedKeys);
+
   static SectionGraphAnalyzer() {
     // Ensure Rule descriptors on ValidatorManager are initialized.
     _ = ValidatorManager.AllDiagnosticDescriptors;
@@ -164,11 +191,11 @@ public static class SectionGraphAnalyzer {
       }
     }
 
-    // Build concrete-only directed graph: parentKey -> childKeys & childKey -> parentKeys.
+    // Build concrete-only directed graph: parentKey -> childKeys & childKey -> parentEdges.
     var childrenByParent =
         new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-    var parentsByChild =
-        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    var parentEdgesByChild =
+        new Dictionary<string, List<ResolvedParentEdge>>(StringComparer.Ordinal);
 
     foreach (var node in nodesByKey.Values) {
       if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
@@ -181,80 +208,87 @@ public static class SectionGraphAnalyzer {
           continue;
         }
 
+        var edgeProvidedKeys = BuildEdgeProvidedKeys_(node, childRef.MemberOrdinal);
+        void AddResolvedChild(string childKey) {
+          resolvedChildren.Add(childKey);
+          if (!parentEdgesByChild.TryGetValue(childKey, out var edgeList)) {
+            edgeList = [];
+            parentEdgesByChild[childKey] = edgeList;
+          }
+
+          edgeList.Add(new ResolvedParentEdge(
+              node.TypeKey,
+              childRef.MemberOrdinal,
+              edgeProvidedKeys));
+        }
+
         if (!targetNode.IsAbstractOrInterface && !targetNode.IsGenericDefinition) {
-          resolvedChildren.Add(targetNode.TypeKey);
+          AddResolvedChild(targetNode.TypeKey);
         } else if (!childRef.IsUnionCaseExplicit &&
                    implementersByBaseKey.TryGetValue(targetNode.TypeKey, out var implKeys)) {
           foreach (var implKey in implKeys) {
-            resolvedChildren.Add(implKey);
+            AddResolvedChild(implKey);
           }
         }
       }
 
       childrenByParent[node.TypeKey] = resolvedChildren;
-      foreach (var childKey in resolvedChildren) {
-        if (!parentsByChild.TryGetValue(childKey, out var parentSet)) {
-          parentSet = new HashSet<string>(StringComparer.Ordinal);
-          parentsByChild[childKey] = parentSet;
-        }
-
-        parentSet.Add(node.TypeKey);
-      }
     }
 
     var diagnostics = ImmutableArray.CreateBuilder<SectionGraphDiagnostic>();
-    var reportedMissing = new HashSet<(string TargetKey, string Section)>();
+    var reportedMissingSections = new HashSet<(string TargetKey, string Section)>();
+    var reportedMissingProvides =
+        new HashSet<(string RootKey, string RequiredTypeKey, string SourceKey, string MemberName)>();
 
-    // Upward validation: every [WAddToSection("X")] / manual AddToSection must reach a matching
-    // [WEmitSectionAtEnd("X")] before hitting a root (0 parents), local-space leaf, or cycle.
     foreach (var node in nodesByKey.Values.OrderBy(n => n.TypeKey, StringComparer.Ordinal)) {
       if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
         continue;
       }
 
-      foreach (var sectionName in node.UsedSections) {
-        var failingTargets = new HashSet<string>(StringComparer.Ordinal);
-        var activePath = new HashSet<string>(StringComparer.Ordinal) { node.TypeKey };
-        var checkedParentBranches = new HashSet<string>(StringComparer.Ordinal);
+      // Upward section validation: stop at local space boundaries or roots.
+      if (node.IsSerializable) {
+        foreach (var sectionName in node.UsedSections) {
+          var failingTargets = FindFailingRootsUpward_(
+              node.TypeKey,
+              nodesByKey,
+              parentEdgesByChild,
+              stopAtLocalSpaceBoundary: true,
+              isSelfSatisfied: current => current.EmitSections.Contains(sectionName),
+              isEdgeSatisfied: _ => false);
 
-        void WalkUpward(string currentKey) {
-          var current = nodesByKey[currentKey];
-          if (current.EmitSections.Contains(sectionName)) {
-            return;
-          }
-
-          if (current.HasLocalSpaceBoundary) {
-            failingTargets.Add(currentKey);
-            return;
-          }
-
-          if (!parentsByChild.TryGetValue(currentKey, out var parents) ||
-              parents.Count == 0) {
-            failingTargets.Add(currentKey);
-            return;
-          }
-
-          foreach (var parentKey in parents) {
-            if (activePath.Contains(parentKey)) {
-              // Cycle detected without encountering an emitter on this cycle path.
-              failingTargets.Add(currentKey);
+          foreach (var failingKey in failingTargets.OrderBy(k => k, StringComparer.Ordinal)) {
+            if (!reportedMissingSections.Add((failingKey, sectionName))) {
               continue;
             }
 
-            if (!checkedParentBranches.Add($"{currentKey}->{parentKey}")) {
-              continue;
-            }
-
-            activePath.Add(parentKey);
-            WalkUpward(parentKey);
-            activePath.Remove(parentKey);
+            var failingNode = nodesByKey[failingKey];
+            diagnostics.Add(new SectionGraphDiagnostic(
+                TargetTypeKey: failingKey,
+                TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
+                Diagnostic: DiagnosticModel.Create(
+                    SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor,
+                    failingNode.Location.ToLocation(),
+                    failingNode.DisplayName,
+                    sectionName,
+                    node.DisplayName)));
           }
         }
+      }
 
-        WalkUpward(node.TypeKey);
+      // Upward [Inject] validation: cross local space boundaries until reaching a parent [Provide]
+      // (container-level or prior-sibling member-level) or failing at root / cycle.
+      foreach (var injectReq in node.RequiredInjects) {
+        var failingTargets = FindFailingRootsUpward_(
+            node.TypeKey,
+            nodesByKey,
+            parentEdgesByChild,
+            stopAtLocalSpaceBoundary: false,
+            isSelfSatisfied: _ => false,
+            isEdgeSatisfied: edge => edge.ProvidedKeys.Contains(injectReq.RequiredTypeKey));
 
         foreach (var failingKey in failingTargets.OrderBy(k => k, StringComparer.Ordinal)) {
-          if (!reportedMissing.Add((failingKey, sectionName))) {
+          if (!reportedMissingProvides.Add(
+                  (failingKey, injectReq.RequiredTypeKey, node.TypeKey, injectReq.MemberName))) {
             continue;
           }
 
@@ -263,19 +297,20 @@ public static class SectionGraphAnalyzer {
               TargetTypeKey: failingKey,
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
-                  SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor,
+                  ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor,
                   failingNode.Location.ToLocation(),
                   failingNode.DisplayName,
-                  sectionName,
+                  injectReq.DisplayTypeName,
+                  injectReq.MemberName,
                   node.DisplayName)));
         }
       }
     }
 
-    // Downward validation: every [WEmitSectionAtEnd("X")] must be used by itself or a reachable
+    // Downward section validation: every [WEmitSectionAtEnd("X")] must be used by itself or a reachable
     // descendant within the same local space (not shadowed by an inner WEmitSectionAtEnd("X")).
     foreach (var node in nodesByKey.Values.OrderBy(n => n.TypeKey, StringComparer.Ordinal)) {
-      if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
+      if (node.IsAbstractOrInterface || node.IsGenericDefinition || !node.IsSerializable) {
         continue;
       }
 
@@ -344,6 +379,76 @@ public static class SectionGraphAnalyzer {
     return diagnostics.ToImmutable();
   }
 
+  private static HashSet<string> BuildEdgeProvidedKeys_(
+      SectionGraphNode parentNode,
+      int childMemberOrdinal) {
+    var keys = new HashSet<string>(
+        parentNode.ContainerProvidedKeys,
+        StringComparer.Ordinal);
+    foreach (var memberProvide in parentNode.MemberProvides) {
+      if (memberProvide.MemberOrdinal < childMemberOrdinal) {
+        foreach (var k in memberProvide.ExportedKeys) {
+          keys.Add(k);
+        }
+      }
+    }
+
+    return keys;
+  }
+
+  private static HashSet<string> FindFailingRootsUpward_(
+      string startKey,
+      IReadOnlyDictionary<string, SectionGraphNode> nodesByKey,
+      IReadOnlyDictionary<string, List<ResolvedParentEdge>> parentEdgesByChild,
+      bool stopAtLocalSpaceBoundary,
+      Func<SectionGraphNode, bool> isSelfSatisfied,
+      Func<ResolvedParentEdge, bool> isEdgeSatisfied) {
+    var failingTargets = new HashSet<string>(StringComparer.Ordinal);
+    var activePath = new HashSet<string>(StringComparer.Ordinal) { startKey };
+    var checkedParentBranches = new HashSet<(string ChildKey, string ParentKey, int Ordinal)>();
+
+    void WalkUpward(string currentKey) {
+      var current = nodesByKey[currentKey];
+      if (isSelfSatisfied(current)) {
+        return;
+      }
+
+      if (stopAtLocalSpaceBoundary && current.HasLocalSpaceBoundary) {
+        failingTargets.Add(currentKey);
+        return;
+      }
+
+      if (!parentEdgesByChild.TryGetValue(currentKey, out var incomingEdges) ||
+          incomingEdges.Count == 0) {
+        failingTargets.Add(currentKey);
+        return;
+      }
+
+      foreach (var edge in incomingEdges) {
+        if (isEdgeSatisfied(edge)) {
+          continue;
+        }
+
+        if (activePath.Contains(edge.ParentKey)) {
+          // Cycle detected without encountering a satisfier on this cycle path.
+          failingTargets.Add(currentKey);
+          continue;
+        }
+
+        if (!checkedParentBranches.Add((currentKey, edge.ParentKey, edge.MemberOrdinal))) {
+          continue;
+        }
+
+        activePath.Add(edge.ParentKey);
+        WalkUpward(edge.ParentKey);
+        activePath.Remove(edge.ParentKey);
+      }
+    }
+
+    WalkUpward(startKey);
+    return failingTargets;
+  }
+
   private static bool IsCanonicalTypeDeclaration_(
       INamedTypeSymbol symbol,
       TypeDeclarationSyntax syntax) {
@@ -362,7 +467,8 @@ public static class SectionGraphAnalyzer {
 
   private static bool IsRelevantType_(INamedTypeSymbol symbol)
     => HasAttributeByType_(symbol, typeof(BinarySchemaAttribute)) ||
-       ImplementsBinarySerializable_(symbol);
+       ImplementsBinarySerializable_(symbol) ||
+       ImplementsBinaryDeserializable_(symbol);
 
   private static void ExtractRecursive_(
       INamedTypeSymbol symbol,
@@ -381,9 +487,14 @@ public static class SectionGraphAnalyzer {
         symbol.TypeKind == TypeKind.Interface || symbol.IsAbstract;
     var hasBinarySchemaAttr =
         HasAttributeByType_(symbol, typeof(BinarySchemaAttribute));
+    var isSerializable =
+        hasBinarySchemaAttr || ImplementsBinarySerializable_(symbol);
 
     var emitSections = new List<string>();
     var usedSections = new List<string>();
+    var containerProvidedKeys = new HashSet<string>(StringComparer.Ordinal);
+    var memberProvides = new List<MemberProvideEntry>();
+    var requiredInjects = new List<RequiredInjectEntry>();
     var hasLocalSpaceBoundary =
         HasAttributeByType_(symbol, typeof(LocalPositionsAttribute));
 
@@ -397,26 +508,68 @@ public static class SectionGraphAnalyzer {
       }
     }
 
+    foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(symbol)) {
+      CollectExportedKeys_(exportedType ?? symbol, containerProvidedKeys);
+    }
+
     var children = new List<SectionChildRef>();
     var childSet = new HashSet<SectionChildRef>();
     var hasOpenBinarySerializableMember = false;
     var extraTypesToExtract = new List<INamedTypeSymbol>();
 
     var isChild = IsChildType_(symbol);
-    foreach (var member in symbol.GetMembers()) {
+    var memberOrdinal = 0;
+    foreach (var member in symbol.GetInstanceMembers()) {
       if (member is IMethodSymbol methodSymbol) {
-        if (IsWriteOrWriteLogicMethod_(methodSymbol)) {
+        if (IsReadOrReadLogicMethod_(methodSymbol) ||
+            IsWriteOrWriteLogicMethod_(methodSymbol)) {
           ScanMethodInvocations_(
               methodSymbol,
               compilation,
               ref hasLocalSpaceBoundary,
               usedSections,
-              emitSections);
+              emitSections,
+              containerProvidedKeys,
+              requiredInjects);
         }
         continue;
       }
 
       if (member is not (IFieldSymbol or IPropertySymbol)) {
+        continue;
+      }
+
+      var currentOrdinal = memberOrdinal++;
+      var memberType = member switch {
+          IFieldSymbol field => field.Type,
+          IPropertySymbol prop => prop.Type,
+          _ => null,
+      };
+
+      // Check [Provide] before skipping [Ignore] so computed [Ignore] [Provide] members
+      // export to subsequent sibling members and their descendants.
+      var memberProvideKeys = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(member)) {
+        var targetProvideType = exportedType ?? memberType;
+        if (targetProvideType != null) {
+          CollectExportedKeys_(targetProvideType, memberProvideKeys);
+        }
+      }
+
+      if (memberProvideKeys.Count > 0) {
+        memberProvides.Add(new MemberProvideEntry(
+            currentOrdinal,
+            memberProvideKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray()));
+      }
+
+      if (HasAttributeByType_(member, typeof(InjectAttribute))) {
+        if (memberType != null &&
+            !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
+          requiredInjects.Add(new RequiredInjectEntry(
+              GetTypeKey_(unwrappedInjectType),
+              member.Name,
+              unwrappedInjectType.Name));
+        }
         continue;
       }
 
@@ -429,14 +582,12 @@ public static class SectionGraphAnalyzer {
         continue;
       }
 
-      var hasSectionAttr = false;
       var memberUnionCases = new List<ITypeSymbol>();
       foreach (var attrData in member.GetAttributes()) {
         if (attrData.AttributeClass?.IsType<WAddToSectionAttribute>() == true &&
             attrData.ConstructorArguments.Length >= 1 &&
             attrData.ConstructorArguments[0].Value is string secName &&
             !string.IsNullOrWhiteSpace(secName)) {
-          hasSectionAttr = true;
           if (!usedSections.Contains(secName)) {
             usedSections.Add(secName);
           }
@@ -447,53 +598,32 @@ public static class SectionGraphAnalyzer {
         }
       }
 
-      if (hasSectionAttr) {
-        // Check union cases & type dependencies of sectioned member too
-      }
-
       if (memberUnionCases.Count > 0) {
         foreach (var caseType in memberUnionCases) {
           CollectTypeReferences_(
               caseType,
               isUnionCaseExplicit: true,
+              currentOrdinal,
               childSet,
               children,
               ref hasOpenBinarySerializableMember,
               extraTypesToExtract);
         }
-      } else {
-        var memberType = member switch {
-            IFieldSymbol field => field.Type,
-            IPropertySymbol prop => prop.Type,
-            _ => null,
-        };
-        if (memberType != null) {
-          CollectTypeReferences_(
-              memberType,
-              isUnionCaseExplicit: false,
-              childSet,
-              children,
-              ref hasOpenBinarySerializableMember,
-              extraTypesToExtract);
-        }
+      } else if (memberType != null) {
+        CollectTypeReferences_(
+            memberType,
+            isUnionCaseExplicit: false,
+            currentOrdinal,
+            childSet,
+            children,
+            ref hasOpenBinarySerializableMember,
+            extraTypesToExtract);
       }
     }
 
     var domainBaseKeys = new List<string>();
     if (!isAbstractOrInterface && !isGenericDef) {
-      foreach (var iface in symbol.AllInterfaces) {
-        if (!IsMarkerInterfaceOrObject_(iface)) {
-          domainBaseKeys.Add(GetTypeKey_(iface));
-        }
-      }
-
-      var baseType = symbol.BaseType;
-      while (baseType != null && !IsMarkerInterfaceOrObject_(baseType)) {
-        if (IsRelevantType_(baseType) || baseType.IsAbstract) {
-          domainBaseKeys.Add(GetTypeKey_(baseType));
-        }
-        baseType = baseType.BaseType;
-      }
+      CollectExportedKeys_(symbol, domainBaseKeys, includeSelf: false);
     }
 
     results.Add(new SectionGraphNode {
@@ -503,10 +633,15 @@ public static class SectionGraphAnalyzer {
         IsGenericDefinition = isGenericDef,
         IsAbstractOrInterface = isAbstractOrInterface,
         HasBinarySchemaAttribute = hasBinarySchemaAttr,
+        IsSerializable = isSerializable,
         HasLocalSpaceBoundary = hasLocalSpaceBoundary,
         HasOpenBinarySerializableMember = hasOpenBinarySerializableMember,
         EmitSections = emitSections.ToEquatableArray(),
         UsedSections = usedSections.ToEquatableArray(),
+        ContainerProvidedKeys =
+            containerProvidedKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray(),
+        MemberProvides = memberProvides.ToEquatableArray(),
+        RequiredInjects = requiredInjects.ToEquatableArray(),
         DirectChildren = children.ToEquatableArray(),
         DomainBaseAndInterfaceKeys =
             domainBaseKeys.Distinct(StringComparer.Ordinal).ToEquatableArray(),
@@ -517,9 +652,59 @@ public static class SectionGraphAnalyzer {
     }
   }
 
+  private static bool IsInjectOptionalNullable_(
+      ITypeSymbol typeSymbol,
+      out ITypeSymbol unwrappedType) {
+    if (typeSymbol is INamedTypeSymbol {
+            OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
+            TypeArguments.Length: 1
+        } nullableValue) {
+      unwrappedType = nullableValue.TypeArguments[0];
+      return true;
+    }
+
+    if (typeSymbol.NullableAnnotation == NullableAnnotation.Annotated) {
+      unwrappedType = typeSymbol.WithNullableAnnotation(NullableAnnotation.None);
+      return true;
+    }
+
+    unwrappedType = typeSymbol.WithNullableAnnotation(NullableAnnotation.None);
+    return false;
+  }
+
+  private static void CollectExportedKeys_(
+      ITypeSymbol typeSymbol,
+      ICollection<string> target,
+      bool includeSelf = true) {
+    var unwrapped = typeSymbol.WithNullableAnnotation(NullableAnnotation.None);
+    if (unwrapped is INamedTypeSymbol {
+            OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
+            TypeArguments.Length: 1
+        } nullableValue) {
+      unwrapped = nullableValue.TypeArguments[0];
+    }
+
+    if (includeSelf && !IsMarkerInterfaceOrObjectSymbol_(unwrapped)) {
+      target.Add(GetTypeKey_(unwrapped));
+    }
+
+    foreach (var iface in unwrapped.AllInterfaces) {
+      if (!IsMarkerInterfaceOrObject_(iface)) {
+        target.Add(GetTypeKey_(iface));
+      }
+    }
+
+    var baseType = unwrapped.BaseType;
+    while (baseType != null && !IsMarkerInterfaceOrObject_(baseType)) {
+      target.Add(GetTypeKey_(baseType));
+      baseType = baseType.BaseType;
+    }
+  }
+
   private static void CollectTypeReferences_(
       ITypeSymbol typeSymbol,
       bool isUnionCaseExplicit,
+      int memberOrdinal,
       HashSet<SectionChildRef> childSet,
       List<SectionChildRef> children,
       ref bool hasOpenBinarySerializableMember,
@@ -532,6 +717,7 @@ public static class SectionGraphAnalyzer {
       CollectTypeReferences_(
           arrayType.ElementType,
           isUnionCaseExplicit,
+          memberOrdinal,
           childSet,
           children,
           ref hasOpenBinarySerializableMember,
@@ -548,6 +734,7 @@ public static class SectionGraphAnalyzer {
       CollectTypeReferences_(
           namedType.TypeArguments[0],
           isUnionCaseExplicit,
+          memberOrdinal,
           childSet,
           children,
           ref hasOpenBinarySerializableMember,
@@ -567,12 +754,15 @@ public static class SectionGraphAnalyzer {
           unwrapped.IsGenericType &&
           unwrapped.TypeArguments.Any(a => a.TypeKind == TypeKind.TypeParameter);
       if (!isOpenGeneric) {
-        var childRef = new SectionChildRef(GetTypeKey_(unwrapped), isUnionCaseExplicit);
+        var childRef = new SectionChildRef(
+            GetTypeKey_(unwrapped),
+            isUnionCaseExplicit,
+            memberOrdinal);
         if (childSet.Add(childRef)) {
           children.Add(childRef);
         }
 
-        // Expand constructed generic or referenced IBinarySerializable/BinarySchema types.
+        // Expand constructed generic or referenced IBinary/BinarySchema types.
         if (unwrapped.IsGenericType || unwrapped.DeclaringSyntaxReferences.Length == 0) {
           extraTypesToExtract.Add(unwrapped);
         }
@@ -583,6 +773,7 @@ public static class SectionGraphAnalyzer {
       CollectTypeReferences_(
           typeArg,
           isUnionCaseExplicit: false,
+          memberOrdinal,
           childSet,
           children,
           ref hasOpenBinarySerializableMember,
@@ -595,7 +786,9 @@ public static class SectionGraphAnalyzer {
       Compilation compilation,
       ref bool hasLocalSpaceBoundary,
       List<string> usedSections,
-      List<string> emitSections) {
+      List<string> emitSections,
+      HashSet<string> containerProvidedKeys,
+      List<RequiredInjectEntry> requiredInjects) {
     foreach (var syntaxRef in methodSymbol.DeclaringSyntaxReferences) {
       var syntax = syntaxRef.GetSyntax();
       if (!compilation.SyntaxTrees.Contains(syntax.SyntaxTree)) {
@@ -606,7 +799,7 @@ public static class SectionGraphAnalyzer {
       foreach (var invocation in syntax.DescendantNodes().OfType<InvocationExpressionSyntax>()) {
         var invokedMethod = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
         if (invokedMethod == null ||
-            !IsWriterOrLocalSpaceType_(invokedMethod.ContainingType)) {
+            !IsReaderWriterOrProvidedType_(invokedMethod.ContainingType)) {
           continue;
         }
 
@@ -635,9 +828,45 @@ public static class SectionGraphAnalyzer {
             }
             break;
           }
+          case nameof(IProvidedStack.PushProvided): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 1) {
+              ITypeSymbol? provideType = null;
+              if (args.Count >= 2 &&
+                  args[1].Expression is TypeOfExpressionSyntax typeOfExpr) {
+                provideType = semanticModel.GetTypeInfo(typeOfExpr.Type).Type;
+              }
+              provideType ??= semanticModel.GetTypeInfo(args[0].Expression).Type;
+              if (provideType != null) {
+                CollectExportedKeys_(provideType, containerProvidedKeys);
+              }
+            }
+            break;
+          }
+          case nameof(IProvidedStack.GetProvided): {
+            if (invokedMethod.TypeArguments.Length == 1) {
+              var reqType = invokedMethod.TypeArguments[0].WithNullableAnnotation(
+                  NullableAnnotation.None);
+              requiredInjects.Add(new RequiredInjectEntry(
+                  GetTypeKey_(reqType),
+                  methodSymbol.Name,
+                  reqType.Name));
+            }
+            break;
+          }
         }
       }
     }
+  }
+
+  private static bool IsReadOrReadLogicMethod_(IMethodSymbol methodSymbol) {
+    if (HasAttributeByType_(methodSymbol, typeof(ReadLogicAttribute))) {
+      return true;
+    }
+
+    return methodSymbol.Name == nameof(IBinaryDeserializable.Read) &&
+           methodSymbol.Parameters.Length == 1 &&
+           methodSymbol.Parameters[0].Type.IsType<IBinaryReader>();
   }
 
   private static bool IsWriteOrWriteLogicMethod_(IMethodSymbol methodSymbol) {
@@ -650,20 +879,29 @@ public static class SectionGraphAnalyzer {
            methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>();
   }
 
-  private static bool IsWriterOrLocalSpaceType_(INamedTypeSymbol? type)
+  private static bool IsReaderWriterOrProvidedType_(INamedTypeSymbol? type)
     => type != null &&
-       (type.IsType<IBinaryWriter>() ||
+       (type.IsType<IBinaryReader>() ||
+        type.IsType<IBinaryWriter>() ||
         type.IsType<ITopLevelBinaryWriter>() ||
         type.IsType<ILocalSpaceStack>() ||
-        type.Name == "SchemaBinaryWriter");
+        type.IsType<IProvidedStack>() ||
+        type.Name is "SchemaBinaryReader" or "SchemaBinaryWriter");
 
   private static bool ImplementsBinarySerializable_(ITypeSymbol symbol)
     => symbol.IsType<IBinarySerializable>() ||
        symbol.AllInterfaces.Any(i => i.IsType<IBinarySerializable>());
 
+  private static bool ImplementsBinaryDeserializable_(ITypeSymbol symbol)
+    => symbol.IsType<IBinaryDeserializable>() ||
+       symbol.AllInterfaces.Any(i => i.IsType<IBinaryDeserializable>());
+
   private static bool IsChildType_(ITypeSymbol symbol)
     => symbol.AllInterfaces.Any(
         i => i.IsGenericType && i.OriginalDefinition.IsType(typeof(IChildOf<>)));
+
+  private static bool IsMarkerInterfaceOrObjectSymbol_(ITypeSymbol symbol)
+    => symbol is INamedTypeSymbol named && IsMarkerInterfaceOrObject_(named);
 
   private static bool IsMarkerInterfaceOrObject_(INamedTypeSymbol symbol)
     => symbol.SpecialType == SpecialType.System_Object ||

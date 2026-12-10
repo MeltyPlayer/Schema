@@ -82,7 +82,8 @@ public static partial class BinaryStepExtensions {
           break;
         }
         case ClearMemberBinaryStep or AtPositionBinarySteps
-            or PushSectionScopeBinaryStep or EmitSectionBinaryStep: {
+            or PushSectionScopeBinaryStep or EmitSectionBinaryStep
+            or ProvideBinaryStep: {
           // (Doesn't impact sequential stream size, skip.)
           break;
         }

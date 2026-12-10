@@ -101,9 +101,10 @@ internal static class SchemaAttributeTypes {
       return false;
     }
 
-    // UnionCaseAttribute takes a Type constructor argument which Roslyn represents as ITypeSymbol;
-    // it is bound directly from AttributeData in UnionParser instead of runtime reflection.
-    if (attributeClass.IsType<UnionCaseAttribute>()) {
+    // UnionCaseAttribute and ProvideAttribute take a Type constructor argument which Roslyn
+    // represents as ITypeSymbol; they are bound directly from AttributeData instead of runtime reflection.
+    if (attributeClass.IsType<UnionCaseAttribute>() ||
+        attributeClass.IsType<ProvideAttribute>()) {
       return false;
     }
 

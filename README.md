@@ -185,7 +185,7 @@ public partial class CustomChunk : IBinaryConvertible {
 
 ##### IChildOf&lt;TParent&gt;
 
-Marks a type as a child of `TParent` and automatically passes `this` to `Parent` before reading or writing (both for direct members and sequence/union elements).
+Marks a type as a child of `TParent` (class, abstract base class, or interface) and automatically passes `this` to `Parent` before reading or writing (both for direct members and sequence/union elements).
 
 ```cs
 [BinarySchema]
@@ -206,6 +206,38 @@ public partial class ChildType : IBinaryConvertible, IChildOf<ParentType> {
 
   [RIf(nameof(HasSomeField))]
   public int? SomeField { get; set; }
+}
+```
+
+##### Provide / Inject
+
+Zero-hop ancestor dependency injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[LocalPositions]` boundaries and preserves deferred `[WAddToSection]` writes):
+
+- `[Provide]` (or `[Provide(typeof(IExported))]`): on a container class, exposes `this` for the duration of `Read`/`Write`; on a member (including `[Ignore]` computed properties), exposes that member's value to subsequent sibling members and their descendants.
+- `[Inject]`: injects the nearest matching provided instance (or `null` when nullable `T?`, allowing optional or caller-provided values via `br.PushProvided(...)`). Checked at compile time against ancestor providers.
+
+```cs
+public interface IVersionHeader {
+  byte Version { get; }
+}
+
+[BinarySchema]
+[Provide]
+public partial class FileRoot : IBinaryConvertible, IVersionHeader {
+  public byte Version { get; set; }
+  public NestedGroup Group { get; } = new();
+}
+
+[BinarySchema]
+public partial class LeafBlock : IBinaryConvertible {
+  [Inject]
+  private IVersionHeader header_ = null!;
+
+  [Ignore]
+  private bool HasExtra => this.header_.Version >= 2;
+
+  [RIf(nameof(HasExtra))]
+  public uint? Extra { get; set; }
 }
 ```
 

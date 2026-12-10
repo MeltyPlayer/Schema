@@ -57,8 +57,11 @@ public class BinarySchemaWriterGenerator {
 
           sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
           var steps = container.ToBinarySteps();
+          ProvideCodegenHelper.WriteInjectAssignments(sw, container, WRITER);
           WriteUnionTagSyncs_(sw, container);
+          ProvideCodegenHelper.WriteProvideContainerBegin(sw, container, WRITER);
           HandleSteps_(sw, steps, WRITER);
+          ProvideCodegenHelper.WriteProvideContainerEnd(sw, container, WRITER);
           sw.ExitBlock();
 
           // TODO: Handle fancier cases here
@@ -240,6 +243,10 @@ public class BinarySchemaWriterGenerator {
           sw.WriteLine(
               $"this.{memberBinaryStep.Member.Name.EscapeKeyword()}({writerName});");
         }
+        break;
+      }
+      case ProvideBinaryStep provideBinaryStep: {
+        ProvideCodegenHelper.WriteProvideStep(sw, provideBinaryStep, writerName);
         break;
       }
       case ClearMemberBinaryStep: {
