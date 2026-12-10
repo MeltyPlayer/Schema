@@ -367,7 +367,7 @@ Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements 
 
 ```cs
 [BinarySchema]
-[WEmitSectionAtEnd("Strings", 4)]
+[WEmitSectionAtEnd("Strings")]
 public partial class StringTable : IBinaryConvertible {
   [SequenceLengthSource(SchemaIntegerType.UINT32)]
   [PointersToElements(SchemaIntegerType.UINT32, nullValue: 0)]
@@ -404,13 +404,16 @@ public partial class OffsetPacket : IBinaryConvertible {
 
 ##### WAddToSection / WEmitSectionAtEnd
 
-Defers write-time serialization of out-of-line members (or `[PointersToElements]` payloads) into named section queues flushed at the end of `Write` in `[WEmitSectionAtEnd]` order (or first-seen `[WAddToSection]` order), before `[AlignEnd]`, preserving `[LocalPositions]`, endianness, and `MarkStartOfMember`.
+Defers write-time serialization of out-of-line members (or `[PointersToElements]` payloads) into named section queues managed by `IBinaryWriter`'s write context, flushed at the end of `Write` in explicit `[WEmitSectionAtEnd]` order (inside `[LocalPositions]` and container `[Endianness]`, before `[AlignEnd]`), preserving `MarkStartOfMember` and endianness precedence.
+
+- Child/element/`[UnionCase]` containers can use `[WAddToSection]` to feed an enclosing parent's `[WEmitSectionAtEnd]` within the same local space.
+- Both compile-time graph validation and a runtime check in `CompleteAndCopyTo` enforce that every `[WAddToSection]` has a matching `[WEmitSectionAtEnd]` before reaching a root or local-space boundary (`[LocalPositions]` / manual `PushLocalSpace()`).
 
 ```cs
 [BinarySchema]
 [LocalPositions]
-[WEmitSectionAtEnd("Data", align: 16)]
-[WEmitSectionAtEnd("Strings", align: 4)]
+[WEmitSectionAtEnd("Data")]
+[WEmitSectionAtEnd("Strings")]
 public partial class SectionedArchive : IBinaryConvertible {
   [WPointerTo(nameof(Name))]
   public uint NameOffset { get; private set; }
@@ -424,7 +427,7 @@ public partial class SectionedArchive : IBinaryConvertible {
   public string Name { get; set; } = "";
 
   [RAtPosition(nameof(PayloadOffset))]
-  [WAddToSection("Data", align: 4)]
+  [WAddToSection("Data")]
   public byte[] Payload { get; set; } = [];
 }
 ```

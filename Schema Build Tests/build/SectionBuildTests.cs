@@ -173,5 +173,126 @@ internal partial class SectionBuildTests {
     Assert.IsInstanceOf<TextPayload>(dst.Payload);
     Assert.AreEqual("abc", ((TextPayload) dst.Payload).Text);
   }
+
+  [BinarySchema]
+  public sealed partial class EntryWithSectionedName : IBinaryConvertible {
+    [WPointerTo(nameof(Name))]
+    public uint NameOffset { get; private set; }
+
+    public byte Tag { get; set; }
+
+    [RAtPosition(nameof(NameOffset))]
+    [NullTerminatedString]
+    [WAddToSection("Strings")]
+    public string Name { get; set; } = "";
+  }
+
+  [BinarySchema]
+  [LocalPositions]
+  [WEmitSectionAtEnd("Strings")]
+  public sealed partial class PooledStringEntriesContainer : IBinaryConvertible {
+    public ushort Header { get; set; }
+
+    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    public EntryWithSectionedName[] Entries { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestSequenceOfChildContainersFeedsParentSectionWithoutKeyCollision() {
+    var src = new PooledStringEntriesContainer {
+        Header = 0x1234,
+        Entries = [
+            new EntryWithSectionedName { Tag = 10, Name = "First" },
+            new EntryWithSectionedName { Tag = 20, Name = "Second" },
+        ],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    bw.WriteUInt32(0xCAFEBABE); // outer offset 4 to test [LocalPositions]
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Local space starts at 4:
+    // Header(2) + Count(1) + Entry0(ptr 4 + tag 1) + Entry1(ptr 4 + tag 1) = 13 local bytes
+    // Strings at end: "First\0"(6) at local 13, "Second\0"(7) at local 19 -> total 4 + 13 + 13 = 30
+    Assert.AreEqual(30, bytes.Length);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    Assert.AreEqual(0xCAFEBABEu, br.ReadUInt32());
+    var dst = br.ReadNew<PooledStringEntriesContainer>();
+
+    Assert.AreEqual(0x1234, dst.Header);
+    Assert.AreEqual(2, dst.Entries.Length);
+    Assert.AreEqual(10, dst.Entries[0].Tag);
+    Assert.AreEqual("First", dst.Entries[0].Name);
+    Assert.AreEqual(13u, dst.Entries[0].NameOffset);
+    Assert.AreEqual(20, dst.Entries[1].Tag);
+    Assert.AreEqual("Second", dst.Entries[1].Name);
+    Assert.AreEqual(19u, dst.Entries[1].NameOffset);
+  }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  public sealed partial class BigEndianGrandChild : IBinaryConvertible {
+    [WPointerTo(nameof(Data))]
+    public uint DataOffset { get; private set; }
+
+    [RAtPosition(nameof(DataOffset))]
+    [WAddToSection("Data")]
+    public ushort Data { get; set; }
+  }
+
+  [BinarySchema]
+  [WEmitSectionAtEnd("Payloads")]
+  [WEmitSectionAtEnd("Data")]
+  [WEmitSectionAtEnd("Strings")]
+  public sealed partial class MultiLevelEndianArchive : IBinaryConvertible {
+    public byte Kind { get; set; }
+
+    [SubreadSizeSource(SchemaIntegerType.UINT32)]
+    public EntryWithSectionedName Middle { get; set; } = new();
+
+    [WAddToSection("Payloads")]
+    public BigEndianGrandChild Inner { get; set; } = new();
+  }
+
+  [Test]
+  public async Task TestGrandchildSectionPreservesContainerEndiannessAndExcludesSubreadSize() {
+    var src = new MultiLevelEndianArchive {
+        Kind = 7,
+        Middle = new EntryWithSectionedName { Tag = 99, Name = "Mid" },
+        Inner = new BigEndianGrandChild { Data = 0x1122 },
+    };
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // 1 (Kind) + 4 (Subwrite size of Middle inline = 5) + 5 (Middle: ptr 4 + tag 1)
+    // + Payloads (Inner: 4 BE offset) + Data (2 BE: 0x11, 0x22) + Strings ("Mid\0" = 4)
+    // = 1 + 4 + 5 + 4 + 2 + 4 = 20 bytes
+    Assert.AreEqual(20, bytes.Length);
+    // Middle's SubreadSize stored at bytes[1..5] should be 5 (excludes deferred "Mid\0")
+    Assert.AreEqual(5u, System.BitConverter.ToUInt32(bytes, 1));
+    // Data written BE: 0x11, 0x22 at offsets 14..16
+    Assert.AreEqual(0x11, bytes[14]);
+    Assert.AreEqual(0x22, bytes[15]);
+  }
+
+  [Test]
+  public void TestRuntimeUnemittedSectionInsideManualLocalSpaceThrowsInCompleteAndCopyTo() {
+    var standalone = new EntryWithSectionedName { Tag = 1, Name = "Orphan" };
+    var bw = new SchemaBinaryWriter();
+    bw.PushSectionScope("Strings");
+    bw.PushLocalSpace();
+    standalone.Write(bw);
+    bw.PopLocalSpace();
+    bw.PopAndEmitSectionScope("Strings");
+
+    using var ms = new System.IO.MemoryStream();
+    var ex = Assert.Throws<System.InvalidOperationException>(
+        () => bw.CompleteAndCopyTo(ms));
+    StringAssert.Contains("Strings", ex!.Message);
+  }
 }
 
