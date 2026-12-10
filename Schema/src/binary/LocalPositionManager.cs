@@ -10,6 +10,7 @@ namespace schema.binary;
 
 public interface IPositionManager : ILocalSpaceStack {
   long Position { get; set; }
+  long AbsolutePosition { get; }
   long Length { get; }
 }
 
@@ -24,6 +25,11 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
     get => impl.Position - this.BaseOffset;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => impl.Position = this.BaseOffset + value;
+  }
+
+  public long AbsolutePosition {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => impl.Position;
   }
 
   public long Length {

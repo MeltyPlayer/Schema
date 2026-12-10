@@ -50,22 +50,35 @@ public class BinarySchemaGenerator
       IBinarySchemaContainer container) {
     var selfTypeKey = container.Type.FullTypeKey;
     foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
-      if (member.MemberType is not IIntegerMemberType integerMemberType) {
-        continue;
-      }
-
-      if (integerMemberType.AccessChainToSizeOf is { } accessChainToSizeOf) {
-        foreach (var dep in CollectExternalNodes_(
-                     selfTypeKey,
-                     accessChainToSizeOf)) {
-          yield return dep;
+      if (member.MemberType is IIntegerMemberType integerMemberType) {
+        if (integerMemberType.AccessChainToSizeOf is { } accessChainToSizeOf) {
+          foreach (var dep in CollectExternalNodes_(
+                       selfTypeKey,
+                       accessChainToSizeOf)) {
+            yield return dep;
+          }
         }
-      }
 
-      if (integerMemberType.PointerToAttribute is { } pointerToAttribute) {
-        foreach (var dep in CollectExternalNodes_(
-                     selfTypeKey,
-                     pointerToAttribute.AccessChainToOtherMember)) {
+        if (integerMemberType.PointerToAttribute is { } pointerToAttribute) {
+          foreach (var dep in CollectExternalNodes_(
+                       selfTypeKey,
+                       pointerToAttribute.AccessChainToOtherMember)) {
+            yield return dep;
+          }
+
+          if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
+            foreach (var dep in CollectExternalNodes_(selfTypeKey, baseChain)) {
+              yield return dep;
+            }
+          }
+        }
+      } else if (member.MemberType is ISequenceMemberType {
+                     PointersToElements: {
+                         IsReadOnly: false,
+                         BaseChain: { } ptrsBaseChain
+                     }
+                 }) {
+        foreach (var dep in CollectExternalNodes_(selfTypeKey, ptrsBaseChain)) {
           yield return dep;
         }
       }

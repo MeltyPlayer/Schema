@@ -591,6 +591,18 @@ public static class SectionGraphAnalyzer {
           if (!usedSections.Contains(secName)) {
             usedSections.Add(secName);
           }
+        } else if (attrData.AttributeClass?.IsType<WPointerToAttribute>() == true ||
+                   attrData.AttributeClass?.IsType<WPointerToOrNullAttribute>() == true ||
+                   attrData.AttributeClass?.IsType<PointersToElementsAttribute>() == true ||
+                   attrData.AttributeClass?.IsType<PointersToElementsOrNullAttribute>() == true) {
+          foreach (var namedArg in attrData.NamedArguments) {
+            if (namedArg.Key == nameof(IWPointerToAttribute.BaseSection) &&
+                namedArg.Value.Value is string baseSecName &&
+                !string.IsNullOrWhiteSpace(baseSecName) &&
+                !usedSections.Contains(baseSecName)) {
+              usedSections.Add(baseSecName);
+            }
+          }
         } else if (attrData.AttributeClass?.IsType<UnionCaseAttribute>() == true &&
                    attrData.ConstructorArguments.Length == 2 &&
                    attrData.ConstructorArguments[1].Value is ITypeSymbol unionTarget) {

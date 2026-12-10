@@ -1,0 +1,440 @@
+using NUnit.Framework;
+
+using schema.binary.validators;
+
+namespace schema.binary.attributes;
+
+internal class PointerBaseAndSharedTests {
+  [Test]
+  public void TestRPositionBaseCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BasePacket : IBinaryConvertible {
+          [WPointerTo(nameof(Payload), Base = nameof(DataBase))]
+          public uint PayloadOffset { get; private set; }
+
+          [RPosition]
+          public long DataBase { get; private set; }
+
+          public byte Prefix { get; set; }
+
+          [RAtPosition(nameof(PayloadOffset), Base = nameof(DataBase))]
+          public byte Payload { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x5<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - PayloadOffset: 0x0<br/>
+        ///     - DataBase: 0x4<br/>
+        ///     - Prefix: 0x4<br/>
+        /// </remarks>
+        public partial class BasePacket {
+          public const int SCHEMA_SIZE = 0x5;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class BasePacket {
+          public void Read(IBinaryReader br) {
+            this.PayloadOffset = br.ReadUInt32();
+            this.DataBase = br.Position;
+            this.Prefix = br.ReadByte();
+            {
+              var tempLocation = br.Position;
+              br.Position = (this.DataBase + this.PayloadOffset);
+              this.Payload = br.ReadByte();
+              br.Position = tempLocation;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class BasePacket {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteUInt32Delayed(bw.GetPointerRelativeToMember("Payload", "DataBase").ContinueWith(task => (uint) task.Result));
+            bw.MarkStartOfMember("DataBase");
+            bw.MarkEndOfMember();
+            bw.WriteByte(this.Prefix);
+            bw.MarkStartOfMember("Payload");
+            bw.WriteByte(this.Payload);
+            bw.MarkEndOfMember();
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestSelfRelativeCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class SelfRelPacket : IBinaryConvertible {
+          [WPointerTo(nameof(Payload), SelfRelative = true)]
+          public int Offset { get; private set; }
+
+          public byte Padding { get; set; }
+
+          [RAtPosition(nameof(Offset), SelfRelative = true)]
+          public byte Payload { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x5<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Offset: 0x0<br/>
+        ///     - Padding: 0x4<br/>
+        /// </remarks>
+        public partial class SelfRelPacket {
+          public const int SCHEMA_SIZE = 0x5;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class SelfRelPacket {
+          public void Read(IBinaryReader br) {
+            long _pos_Offset = 0;
+            _pos_Offset = br.Position;
+            this.Offset = br.ReadInt32();
+            this.Padding = br.ReadByte();
+            {
+              var tempLocation = br.Position;
+              br.Position = (_pos_Offset + this.Offset);
+              this.Payload = br.ReadByte();
+              br.Position = tempLocation;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class SelfRelPacket {
+          public void Write(IBinaryWriter bw) {
+            var _selfPos_Offset = bw.GetLocalPosition();
+            bw.WriteInt32Delayed(bw.GetRelativePointer(bw.GetPointerToMemberRelativeToScope("Payload"), _selfPos_Offset).ContinueWith(task => (int) task.Result));
+            bw.WriteByte(this.Padding);
+            bw.MarkStartOfMember("Payload");
+            bw.WriteByte(this.Payload);
+            bw.MarkEndOfMember();
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestSharedContainerCodegen() {
+    BinarySchemaTestUtil.AssertGeneratedForAll(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class SharedItem : IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+
+        [BinarySchema]
+        [WEmitSectionAtEnd("Pool")]
+        public sealed partial class SharedOwner : IBinaryConvertible {
+          [WPointerTo(nameof(Node))]
+          public uint NodeOffset { get; private set; }
+
+          [RAtPosition(nameof(NodeOffset))]
+          [Shared]
+          [WAddToSection("Pool")]
+          public SharedItem Node { get; set; } = new();
+        }
+        """,
+        // SharedItem read / write
+        ("""
+         using System;
+         using schema.binary;
+
+         namespace foo.bar;
+
+         public partial class SharedItem {
+           public void Read(IBinaryReader br) {
+             this.Value = br.ReadByte();
+           }
+         }
+
+         """,
+         """
+         using System;
+         using schema.binary;
+
+         namespace foo.bar;
+
+         public partial class SharedItem {
+           public void Write(IBinaryWriter bw) {
+             bw.WriteByte(this.Value);
+           }
+         }
+
+         """),
+        // SharedOwner read / write
+        ("""
+         using System;
+         using schema.binary;
+
+         namespace foo.bar;
+
+         public partial class SharedOwner {
+           public void Read(IBinaryReader br) {
+             this.NodeOffset = br.ReadUInt32();
+             {
+               var tempLocation = br.Position;
+               br.Position = this.NodeOffset;
+               {
+                 var _absPos = br.GetAbsolutePosition();
+                 if (br.TryGetShared<SharedItem>(_absPos, out var _shared)) {
+                   this.Node = _shared;
+                 }
+                 else {
+                   var value = new SharedItem();
+                   br.SetShared(_absPos, value);
+                   value.Read(br);
+                   this.Node = value;
+                 }
+               }
+               br.Position = tempLocation;
+             }
+           }
+         }
+
+         """,
+         """
+         using System;
+         using schema.binary;
+
+         namespace foo.bar;
+
+         public partial class SharedOwner {
+           public void Write(IBinaryWriter bw) {
+             bw.PushSectionScope("Pool");
+             bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Node").ContinueWith(task => (uint) task.Result));
+             if (bw.TryBeginSharedWrite(this.Node, out var _sharedStart, out var _sharedEnd)) {
+               bw.AddToSection("Pool", _bw => {
+                 var _startAbs = _bw.GetAbsolutePosition();
+                 _bw.MarkStartOfMember("Node");
+                 this.Node.Write(_bw);
+                 _bw.MarkEndOfMember();
+                 var _endAbs = _bw.GetAbsolutePosition();
+                 _bw.CompleteSharedWrite(this.Node, _startAbs, _endAbs);
+               });
+             }
+             else {
+               bw.MarkSharedMember("Node", _sharedStart, _sharedEnd);
+             }
+             bw.PopAndEmitSectionScope("Pool");
+           }
+         }
+
+         """));
+  }
+
+  [Test]
+  public void TestCannotCombineBaseAndSelfRelative() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InvalidBaseCombo : IBinaryConvertible {
+          [WPointerTo(nameof(Data), Base = nameof(Anchor), SelfRelative = true)]
+          public int Offset { get; private set; }
+
+          public byte Anchor { get; set; }
+          public byte Data { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed.Diagnostics,
+        PointerBaseAndSharedValidator
+            .CANNOT_COMBINE_POINTER_BASE_MODES_RULE
+            .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestMissingBaseSectionProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MissingSectionBase : IBinaryConvertible {
+          [WPointerTo(nameof(Data), BaseSection = "MissingSec")]
+          public uint Offset { get; private set; }
+
+          public byte Data { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed[0].Diagnostics,
+        SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestSelfRelativeCrossContainerRAtPositionProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class Header : IBinaryDeserializable {
+          public int Offset { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class CrossContainerSelfRel : IBinaryDeserializable {
+          public Header Head { get; } = new();
+
+          [RAtPosition(nameof(Head) + "." + nameof(Header.Offset), SelfRelative = true)]
+          public byte Data { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed[1].Diagnostics,
+        PointerBaseAndSharedValidator
+            .SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE
+            .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestAtPositionBaseMustBeIntegerProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class AnchorBox : IBinaryDeserializable {
+          public byte ByteVal { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class InvalidBaseType : IBinaryDeserializable {
+          public AnchorBox Anchor { get; } = new();
+          public uint Offset { get; set; }
+
+          [RAtPosition(nameof(Offset), Base = nameof(Anchor))]
+          public byte Data { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed[1].Diagnostics,
+        PointerBaseAndSharedValidator
+            .AT_POSITION_BASE_MUST_BE_INTEGER_RULE
+            .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestSharedRequiresPointerOrPositionProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class Box : IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class InvalidSharedInline : IBinaryConvertible {
+          [Shared]
+          public Box Item { get; set; } = new();
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed[1].Diagnostics,
+        PointerBaseAndSharedValidator
+            .SHARED_REQUIRES_POINTER_OR_POSITION_RULE
+            .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestSharedRequiresReferenceTypeProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InvalidSharedPrimitive : IBinaryConvertible {
+          [WPointerTo(nameof(Val))]
+          public uint Offset { get; private set; }
+
+          [RAtPosition(nameof(Offset))]
+          [Shared]
+          public int Val { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed.Diagnostics,
+        PointerBaseAndSharedValidator
+            .SHARED_REQUIRES_REFERENCE_TYPE_RULE
+            .DiagnosticDescriptor);
+  }
+}

@@ -16,6 +16,8 @@ public static class BlitExtensions {
     if (valueMember.AlignStart != null ||
         valueMember.Endianness != null ||
         valueMember.IsPosition ||
+        valueMember.CaptureReadPosition ||
+        valueMember.IsShared ||
         valueMember.TrackStartAndEnd ||
         valueMember.If != null ||
         valueMember.Offset != null ||

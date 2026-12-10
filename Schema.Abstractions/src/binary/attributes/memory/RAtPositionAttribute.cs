@@ -16,4 +16,6 @@ public class RAtPositionAttribute : Attribute, IAtPositionAttribute {
   public string? OffsetName { get; }
   public long? ConstOffset { get; }
   public long? NullValue => null;
+  public string? Base { get; set; }
+  public bool SelfRelative { get; set; }
 }

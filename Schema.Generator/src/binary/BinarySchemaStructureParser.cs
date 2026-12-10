@@ -91,6 +91,8 @@ public interface ISchemaValueMember : ISchemaMember {
   IScopedSizeAttribute? ScopedSize { get; }
   string? SectionName { get; }
   bool IsPosition { get; }
+  bool CaptureReadPosition { get; }
+  bool IsShared { get; }
   Endianness? Endianness { get; }
   bool TrackStartAndEnd { get; }
   EquatableArray<ProvideModel> Provides { get; }
@@ -168,6 +170,8 @@ public interface IOffset {
   string? OffsetMemberName { get; }
   long? ConstOffset { get; }
   long? NullValue { get; }
+  IChain<IAccessChainNode>? BaseChain { get; }
+  bool SelfRelative { get; }
 }
 
 public interface IStringType : IMemberType {
@@ -234,7 +238,10 @@ public static class SequenceTypeExtensions {
 public sealed record PointersToElementsModel(
     SchemaIntegerType PointerType,
     long? NullValue,
-    bool IsReadOnly);
+    bool IsReadOnly,
+    IChain<IAccessChainNode>? BaseChain,
+    string? BaseSection,
+    bool SelfRelative);
 
 public interface ISequenceMemberType : IMemberType {
   SequenceType SequenceType { get; }
@@ -274,6 +281,8 @@ public sealed record SchemaValueMember(
     IScopedSizeAttribute? ScopedSize,
     string? SectionName,
     bool IsPosition,
+    bool CaptureReadPosition,
+    bool IsShared,
     Endianness? Endianness,
     bool TrackStartAndEnd,
     EquatableArray<ProvideModel> Provides,
@@ -282,7 +291,9 @@ public sealed record SchemaValueMember(
 public sealed record OffsetModel(
     string? OffsetMemberName,
     long? ConstOffset,
-    long? NullValue) : IOffset;
+    long? NullValue,
+    IChain<IAccessChainNode>? BaseChain,
+    bool SelfRelative) : IOffset;
 
 public sealed record IntegerMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -558,24 +569,57 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
+    var selfRelativeOffsetMemberNames = new HashSet<string>(System.StringComparer.Ordinal);
     {
       var sizeOfMemberDependencyFixer =
           new WSizeOfMemberDependencyFixer();
       foreach (var (member, _, _) in membersWithSymbols) {
-        if (member is ISchemaValueMember {
-                MemberType: IIntegerMemberType integerMemberType
-            }) {
-          if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberDependencyFixer.CollectDependencies(
-                trackedMembersByContainerKey,
-                integerMemberType.AccessChainToSizeOf);
+        if (member is ISchemaValueMember valueMember) {
+          if (valueMember.Offset is {
+                  SelfRelative: true,
+                  OffsetMemberName: { } selfOffsetName
+              } &&
+              !selfOffsetName.Contains('.')) {
+            selfRelativeOffsetMemberNames.Add(selfOffsetName);
           }
 
-          if (integerMemberType.PointerToAttribute != null) {
+          if (valueMember.MemberType is IIntegerMemberType integerMemberType) {
+            if (integerMemberType.AccessChainToSizeOf != null) {
+              sizeOfMemberDependencyFixer.CollectDependencies(
+                  trackedMembersByContainerKey,
+                  integerMemberType.AccessChainToSizeOf);
+            }
+
+            if (integerMemberType.PointerToAttribute != null) {
+              sizeOfMemberDependencyFixer.CollectDependencies(
+                  trackedMembersByContainerKey,
+                  integerMemberType.PointerToAttribute.AccessChainToOtherMember);
+              if (integerMemberType.PointerToAttribute.AccessChainToBaseMember != null) {
+                sizeOfMemberDependencyFixer.CollectDependencies(
+                    trackedMembersByContainerKey,
+                    integerMemberType.PointerToAttribute.AccessChainToBaseMember);
+              }
+            }
+          } else if (valueMember.MemberType is ISequenceMemberType {
+                         PointersToElements: { BaseChain: { } ptrsBaseChain }
+                     }) {
             sizeOfMemberDependencyFixer.CollectDependencies(
                 trackedMembersByContainerKey,
-                integerMemberType.PointerToAttribute.AccessChainToOtherMember);
+                ptrsBaseChain);
           }
+        }
+      }
+    }
+
+    if (selfRelativeOffsetMemberNames.Count > 0) {
+      for (var i = 0; i < membersWithSymbols.Count; ++i) {
+        var entry = membersWithSymbols[i];
+        if (entry.Member is SchemaValueMember valueMember &&
+            selfRelativeOffsetMemberNames.Contains(valueMember.Name)) {
+          membersWithSymbols[i] = (
+              valueMember with { CaptureReadPosition = true },
+              entry.BetterSymbol,
+              entry.TypeInfo);
         }
       }
     }
@@ -807,6 +851,17 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           memberBetterSymbol.GetAttribute<RAtPositionOrNullAttribute>();
 
       if (atPositionAttribute != null) {
+        IChain<IAccessChainNode>? baseChain = null;
+        if (!string.IsNullOrWhiteSpace(atPositionAttribute.Base)) {
+          baseChain = AccessChainUtil.GetAccessChainForRelativeMember(
+              memberBetterSymbol,
+              containerBetterSymbol,
+              atPositionAttribute.Base!,
+              memberSymbol.Name,
+              assertOrder: true,
+              assertAllUseSchema: false);
+        }
+
         if (atPositionAttribute.OffsetName is { } offsetName) {
           SymbolTypeUtil.GetMemberRelativeToAnother(
               memberBetterSymbol,
@@ -820,11 +875,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
           offset = new OffsetModel(offsetName,
                                    null,
-                                   atPositionAttribute.NullValue);
+                                   atPositionAttribute.NullValue,
+                                   baseChain,
+                                   atPositionAttribute.SelfRelative);
         } else if (atPositionAttribute.ConstOffset is { } constOffset) {
           offset = new OffsetModel(null,
                                    constOffset,
-                                   atPositionAttribute.NullValue);
+                                   atPositionAttribute.NullValue,
+                                   baseChain,
+                                   atPositionAttribute.SelfRelative);
         }
       }
     }
@@ -959,15 +1018,36 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           memberBetterSymbol.GetAttribute<RPointersToElementsOrNullAttribute>();
       if (pointersToElementsAttr != null &&
           memberType is SequenceMemberType sequenceForPtr) {
+        var isReadOnlyPtrs =
+            memberBetterSymbol
+                .HasAttribute<RPointersToElementsAttribute>() ||
+            memberBetterSymbol
+                .HasAttribute<RPointersToElementsOrNullAttribute>();
+
+        IChain<IAccessChainNode>? baseChain = null;
+        if (!string.IsNullOrWhiteSpace(pointersToElementsAttr.Base)) {
+          baseChain = AccessChainUtil.GetAccessChainForRelativeMember(
+              memberBetterSymbol,
+              containerBetterSymbol,
+              pointersToElementsAttr.Base!,
+              memberSymbol.Name,
+              assertOrder: true,
+              assertAllUseSchema: !isReadOnlyPtrs &&
+                                  containerTypeSymbol.Implements<IBinarySerializable>());
+        }
+
+        var baseSection = string.IsNullOrWhiteSpace(pointersToElementsAttr.BaseSection)
+            ? null
+            : pointersToElementsAttr.BaseSection;
+
         memberType = sequenceForPtr with {
             PointersToElements = new PointersToElementsModel(
                 pointersToElementsAttr.PointerType,
                 pointersToElementsAttr.NullValue,
-                IsReadOnly:
-                    memberBetterSymbol
-                        .HasAttribute<RPointersToElementsAttribute>() ||
-                    memberBetterSymbol
-                        .HasAttribute<RPointersToElementsOrNullAttribute>())
+                IsReadOnly: isReadOnlyPtrs,
+                BaseChain: baseChain,
+                BaseSection: baseSection,
+                SelfRelative: pointersToElementsAttr.SelfRelative)
         };
       }
 
@@ -1012,6 +1092,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
+    var isShared = memberBetterSymbol.HasAttribute<SharedAttribute>();
+
     return new SchemaValueMember(
         Name: memberSymbol.Name,
         MemberType: memberType,
@@ -1023,6 +1105,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ScopedSize: scopedSizeAttribute,
         SectionName: sectionName,
         IsPosition: isPosition,
+        CaptureReadPosition: false,
+        IsShared: isShared,
         Endianness: memberEndianness,
         TrackStartAndEnd: false,
         Provides: memberProvides,
@@ -1064,6 +1148,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ScopedSize: null,
         SectionName: null,
         IsPosition: false,
+        CaptureReadPosition: false,
+        IsShared: false,
         Endianness: null,
         TrackStartAndEnd: false,
         Provides: memberProvides,

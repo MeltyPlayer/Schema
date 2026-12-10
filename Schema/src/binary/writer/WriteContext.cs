@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 using schema.util.asserts;
@@ -9,10 +10,29 @@ using schema.util.asserts;
 namespace schema.binary;
 
 internal sealed class WriteContext {
+  private sealed class ObjectReferenceEqualityComparer : IEqualityComparer<object> {
+    public static ObjectReferenceEqualityComparer Instance { get; } = new();
+
+    public new bool Equals(object? x, object? y) => object.ReferenceEquals(x, y);
+
+    public int GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);
+  }
+
+  private sealed class SharedWriteEntry {
+    public TaskCompletionSource<long> StartTcs { get; } = new();
+    public TaskCompletionSource<long> EndTcs { get; } = new();
+  }
+
+  private sealed class SectionScope {
+    public TaskCompletionSource<long> StartTcs { get; } = new();
+    public List<SectionEntry> Entries { get; } = [];
+    public bool IsEmitting { get; set; }
+  }
+
   private sealed class LocalSpaceFrame(Task<long> localBaseTask) {
     public Task<long> LocalBaseTask { get; } = localBaseTask;
 
-    public Dictionary<string, Stack<List<SectionEntry>>> SectionScopes { get; } =
+    public Dictionary<string, Stack<SectionScope>> SectionScopes { get; } =
       new(StringComparer.Ordinal);
 
     public Dictionary<string, List<SectionEntry>> UnemittedSections { get; } =
@@ -56,6 +76,8 @@ internal sealed class WriteContext {
   private readonly Stack<LocalSpaceFrame> localSpaceFrames_ = new();
   private readonly HashSet<string> unemittedLocalSpaceSectionNames_ =
       new(StringComparer.Ordinal);
+  private readonly Dictionary<object, SharedWriteEntry> sharedObjects_ =
+      new(ObjectReferenceEqualityComparer.Instance);
 
   private MemberScopeNode currentMemberScope_ = new(null);
 
@@ -88,8 +110,8 @@ internal sealed class WriteContext {
     }
 
     foreach (var pair in closing.SectionScopes) {
-      foreach (var queue in pair.Value) {
-        if (queue.Count > 0) {
+      foreach (var scope in pair.Value) {
+        if (!scope.IsEmitting && scope.Entries.Count > 0) {
           this.unemittedLocalSpaceSectionNames_.Add(pair.Key);
         }
       }
@@ -129,6 +151,86 @@ internal sealed class WriteContext {
     return targetNode.GetOrCreateStartPosition().Task;
   }
 
+  public Task<long> GetPointerRelativeToMember(
+      string targetMemberPath,
+      string baseMemberPath,
+      int parentScopeHops) {
+    var targetTask =
+        this.GetPointerToMemberRelativeToScope(targetMemberPath, parentScopeHops);
+    var baseTask =
+        this.GetPointerToMemberRelativeToScope(baseMemberPath, parentScopeHops);
+    return GetRelativePointer(targetTask, baseTask);
+  }
+
+  public Task<long> GetPointerToMemberRelativeToSection(
+      string targetMemberPath,
+      string sectionName,
+      int parentScopeHops) {
+    var targetTask =
+        this.GetPointerToMemberRelativeToScope(targetMemberPath, parentScopeHops);
+    var sectionStartTask = this.GetSectionStartPosition(sectionName);
+    return GetRelativePointer(targetTask, sectionStartTask);
+  }
+
+  public static Task<long> GetRelativePointer(
+      Task<long> targetPositionTask,
+      Task<long> basePositionTask)
+    => Task.WhenAll(targetPositionTask, basePositionTask)
+           .ContinueWith(task => {
+             var result = task.Result;
+             return result[0] - result[1];
+           });
+
+  public Task<long> GetSectionStartPosition(string sectionName) {
+    var frame = this.localSpaceFrames_.Peek();
+    if (frame.SectionScopes.TryGetValue(sectionName, out var stack) &&
+        stack.Count > 0) {
+      return stack.Peek().StartTcs.Task;
+    }
+
+    throw new InvalidOperationException(
+        $"Section '{sectionName}' has no active scope in the current local space.");
+  }
+
+  public bool TryBeginSharedWrite(
+      object instance,
+      out Task<long> absoluteStartPosition,
+      out Task<long> absoluteEndPosition) {
+    if (this.sharedObjects_.TryGetValue(instance, out var existing)) {
+      absoluteStartPosition = existing.StartTcs.Task;
+      absoluteEndPosition = existing.EndTcs.Task;
+      return false;
+    }
+
+    var created = new SharedWriteEntry();
+    this.sharedObjects_[instance] = created;
+    absoluteStartPosition = created.StartTcs.Task;
+    absoluteEndPosition = created.EndTcs.Task;
+    return true;
+  }
+
+  public void CompleteSharedWrite(
+      object instance,
+      Task<long> absoluteStartPosition,
+      Task<long> absoluteEndPosition) {
+    if (!this.sharedObjects_.TryGetValue(instance, out var entry)) {
+      throw new InvalidOperationException(
+          "CompleteSharedWrite called for an instance that was not started via TryBeginSharedWrite.");
+    }
+
+    CompleteWhenReady_(entry.StartTcs, absoluteStartPosition);
+    CompleteWhenReady_(entry.EndTcs, absoluteEndPosition);
+  }
+
+  public void MarkSharedMember(
+      string memberName,
+      Task<long> localStartPosition,
+      Task<long> localEndPosition) {
+    var child = this.currentMemberScope_.GetOrCreateChild(memberName);
+    CompleteWhenReady_(child.GetOrCreateStartPosition(), localStartPosition);
+    CompleteWhenReady_(child.GetOrCreateEndPosition(), localEndPosition);
+  }
+
   public Task<long> GetSizeOfMemberRelativeToScope(
       string memberPath,
       int parentScopeHops) {
@@ -142,11 +244,11 @@ internal sealed class WriteContext {
   public void PushSectionScope(string sectionName) {
     var frame = this.localSpaceFrames_.Peek();
     if (!frame.SectionScopes.TryGetValue(sectionName, out var stack)) {
-      stack = new Stack<List<SectionEntry>>();
+      stack = new Stack<SectionScope>();
       frame.SectionScopes[sectionName] = stack;
     }
 
-    stack.Push([]);
+    stack.Push(new SectionScope());
   }
 
   public void AddToSection(
@@ -154,11 +256,17 @@ internal sealed class WriteContext {
       Action<IBinaryWriter> write,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame) {
     var frame = this.localSpaceFrames_.Peek();
-    List<SectionEntry> targetQueue;
-    if (frame.SectionScopes.TryGetValue(sectionName, out var stack) &&
-        stack.Count > 0) {
-      targetQueue = stack.Peek();
-    } else {
+    List<SectionEntry>? targetQueue = null;
+    if (frame.SectionScopes.TryGetValue(sectionName, out var stack)) {
+      foreach (var scope in stack) {
+        if (!scope.IsEmitting) {
+          targetQueue = scope.Entries;
+          break;
+        }
+      }
+    }
+
+    if (targetQueue == null) {
       if (!frame.UnemittedSections.TryGetValue(sectionName,
                                                out targetQueue!)) {
         targetQueue = [];
@@ -185,19 +293,26 @@ internal sealed class WriteContext {
         stack.Count > 0,
         $"Expected an active section scope for '{sectionName}'.");
 
-    var entries = stack.Pop();
-    foreach (var entry in entries) {
-      var prevScope = this.currentMemberScope_;
-      var prevProvided = this.Provided.SwapHead(entry.CapturedProvidedHead);
-      this.currentMemberScope_ = entry.CapturedMemberScope;
-      pushEndiannessFrame(entry.CapturedEndiannessFrame);
-      try {
-        entry.Write(writer);
-      } finally {
-        popEndianness();
-        this.currentMemberScope_ = prevScope;
-        this.Provided.SwapHead(prevProvided);
+    var scope = stack.Peek();
+    scope.IsEmitting = true;
+    CompleteWhenReady_(scope.StartTcs, writer.GetLocalPosition());
+
+    try {
+      foreach (var entry in scope.Entries) {
+        var prevScope = this.currentMemberScope_;
+        var prevProvided = this.Provided.SwapHead(entry.CapturedProvidedHead);
+        this.currentMemberScope_ = entry.CapturedMemberScope;
+        pushEndiannessFrame(entry.CapturedEndiannessFrame);
+        try {
+          entry.Write(writer);
+        } finally {
+          popEndianness();
+          this.currentMemberScope_ = prevScope;
+          this.Provided.SwapHead(prevProvided);
+        }
       }
+    } finally {
+      stack.Pop();
     }
   }
 
@@ -214,8 +329,8 @@ internal sealed class WriteContext {
       }
 
       foreach (var pair in frame.SectionScopes) {
-        foreach (var queue in pair.Value) {
-          if (queue.Count > 0) {
+        foreach (var scope in pair.Value) {
+          if (!scope.IsEmitting && scope.Entries.Count > 0) {
             unemitted.Add(pair.Key);
           }
         }

@@ -20,6 +20,9 @@ public sealed partial class SchemaBinaryWriter {
   public Task<long> GetLocalPosition()
     => this.context_.GetLocalPosition(this.impl_.GetAbsolutePosition());
 
+  public Task<long> GetLocalPosition(Task<long> absolutePositionTask)
+    => this.context_.GetLocalPosition(absolutePositionTask);
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public Task<long> GetAbsolutePosition() => this.impl_.GetAbsolutePosition();
 

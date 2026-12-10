@@ -9,5 +9,8 @@ public sealed class PointersToElementsOrNullAttribute(
     : Attribute, IPointersToElementsAttribute {
   public SchemaIntegerType PointerType { get; } = pointerType;
   public long? NullValue { get; } = nullValue;
+  public string? Base { get; set; }
+  public string? BaseSection { get; set; }
+  public bool SelfRelative { get; set; }
 }
 

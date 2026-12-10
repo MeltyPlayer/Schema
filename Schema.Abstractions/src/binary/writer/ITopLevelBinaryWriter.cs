@@ -87,6 +87,7 @@ public interface IBinaryWriter
   Task<long> ScopedWrite(Action scopedWrite);
 
   Task<long> GetLocalPosition();
+  Task<long> GetLocalPosition(Task<long> absolutePositionTask);
   Task<long> GetAbsolutePosition();
   Task<long> GetAbsoluteLength();
 
@@ -108,6 +109,11 @@ public interface IBinaryWriter
 
   Task<long> GetPointerToMemberRelativeToScope(string memberPath);
   Task<long> GetPointerToMemberRelativeToScope(string memberPath, int parentScopeHops);
+  Task<long> GetPointerRelativeToMember(string targetMemberPath, string baseMemberPath);
+  Task<long> GetPointerRelativeToMember(string targetMemberPath, string baseMemberPath, int parentScopeHops);
+  Task<long> GetPointerToMemberRelativeToSection(string targetMemberPath, string sectionName);
+  Task<long> GetPointerToMemberRelativeToSection(string targetMemberPath, string sectionName, int parentScopeHops);
+  Task<long> GetRelativePointer(Task<long> targetPositionTask, Task<long> basePositionTask);
   Task<long> GetSizeOfMemberRelativeToScope(string memberPath);
   Task<long> GetSizeOfMemberRelativeToScope(string memberPath, int parentScopeHops);
   void MarkStartOfMember(string memberName);
@@ -115,10 +121,24 @@ public interface IBinaryWriter
   void PushMemberScope();
   void PopMemberScope();
 
+  bool TryBeginSharedWrite(
+      object instance,
+      out Task<long> absoluteStartPosition,
+      out Task<long> absoluteEndPosition);
+  void CompleteSharedWrite(
+      object instance,
+      Task<long> absoluteStartPosition,
+      Task<long> absoluteEndPosition);
+  void MarkSharedMember(
+      string memberName,
+      Task<long> absoluteStartPosition,
+      Task<long> absoluteEndPosition);
+
 
   // Sections
 
   void PushSectionScope(string sectionName);
+  Task<long> GetSectionStartPosition(string sectionName);
   void AddToSection(string sectionName, Action<IBinaryWriter> write);
   void AddToSection(string sectionName, Action write);
   void PopAndEmitSectionScope(string sectionName);

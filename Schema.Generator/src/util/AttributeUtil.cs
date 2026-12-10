@@ -81,13 +81,62 @@ public static class AttributeUtil {
                                                .Length)))
             .ToArray();
 
-   return Asserts.AsA<Attribute>(constructor.Invoke(
+   var instance = Asserts.AsA<Attribute>(constructor.Invoke(
         BindingFlags.OptionalParamBinding |
         BindingFlags.InvokeMethod |
         BindingFlags.CreateInstance,
         null,
         arguments,
         CultureInfo.InvariantCulture));
+
+   var namedArgSyntaxes =
+       attributeSyntax?.ArgumentList?.Arguments
+                       .Where(arg => arg.NameEquals != null)
+                       .ToArray();
+   foreach (var namedArg in attributeData.NamedArguments) {
+     var value = GetNamedArgumentValue_(
+         namedArg.Key,
+         namedArg.Value,
+         namedArgSyntaxes,
+         parentType);
+
+     var property = attributeType.GetProperty(
+         namedArg.Key,
+         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+     if (property != null && property.CanWrite) {
+       property.SetValue(instance, value);
+       continue;
+     }
+
+     var field = attributeType.GetField(
+         namedArg.Key,
+         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+     field?.SetValue(instance, value);
+   }
+
+   return instance;
+  }
+
+  private static object? GetNamedArgumentValue_(
+      string propertyName,
+      TypedConstant argument,
+      AttributeArgumentSyntax[]? namedArgSyntaxes,
+      ISymbol parentType) {
+    if (argument.Value is not string stringValue) {
+      return argument.Value;
+    }
+
+    var matchingArgSyntax = namedArgSyntaxes?.FirstOrDefault(
+        arg => arg.NameEquals?.Name.Identifier.ValueText == propertyName);
+    if (matchingArgSyntax?.Expression is InvocationExpressionSyntax {
+            Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
+        } invocation) {
+      return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
+          parentType,
+          invocation.ToString());
+    }
+
+    return stringValue;
   }
 
   private static object? GetConstructorArgumentValue_(

@@ -17,6 +17,10 @@ public interface IBinaryReader
 
   void AssertPosition(long expectedPosition);
   void AssertNotEof();
+  long GetAbsolutePosition();
+
+  bool TryGetShared<T>(long absolutePosition, out T? value) where T : class;
+  void SetShared<T>(long absolutePosition, T value) where T : class;
 
   void Align(uint amt);
 

@@ -8,7 +8,7 @@ namespace schema.binary.attributes;
 ///   the start of the containing stream. Null values
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class WPointerToOrNullAttribute : Attribute {
+public class WPointerToOrNullAttribute : Attribute, IWPointerToAttribute {
   public WPointerToOrNullAttribute(string otherMemberName,
                                    long nullValue = 0) {
     this.OtherMemberName = otherMemberName;
@@ -17,4 +17,8 @@ public class WPointerToOrNullAttribute : Attribute {
 
   public string OtherMemberName { get; }
   public long NullValue { get; }
+  long? IWPointerToAttribute.NullValue => this.NullValue;
+  public string? Base { get; set; }
+  public string? BaseSection { get; set; }
+  public bool SelfRelative { get; set; }
 }

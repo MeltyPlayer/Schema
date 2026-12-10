@@ -57,6 +57,11 @@ public class BinarySchemaReaderGenerator {
           sw.EnterBlock($"public void Read(IBinaryReader {READER})");
           ProvideCodegenHelper.WriteInjectAssignments(sw, container, READER);
           ProvideCodegenHelper.WriteProvideContainerBegin(sw, container, READER);
+          foreach (var member in container.Members) {
+            if (member is ISchemaValueMember { CaptureReadPosition: true } capMember) {
+              sw.WriteLine($"long _pos_{capMember.Name} = 0;");
+            }
+          }
           HandleSteps_(sw, container.ToBinarySteps(), false);
           ProvideCodegenHelper.WriteProvideContainerEnd(sw, container, READER);
           sw.ExitBlock();
@@ -109,13 +114,25 @@ public class BinarySchemaReaderGenerator {
       case AtPositionBinarySteps atPositionBinarySteps: {
         var offset = atPositionBinarySteps.Offset;
         var nullValue = offset.NullValue;
-        var targetPositionExpr = offset.OffsetMemberName is { } offsetMemberName
+        var offsetExpr = offset.OffsetMemberName is { } offsetMemberName
             ? $"this.{offsetMemberName.EscapeKeyword()}"
             : $"{offset.ConstOffset}";
 
         var conditions = new List<string>();
         if (nullValue != null && offset.OffsetMemberName != null) {
-          conditions.Add($"{targetPositionExpr} != {nullValue}");
+          conditions.Add($"{offsetExpr} != {nullValue}");
+        }
+
+        string targetPositionExpr;
+        if (offset.SelfRelative) {
+          targetPositionExpr = offset.OffsetMemberName is { } selfOffsetName
+              ? $"(_pos_{selfOffsetName} + {offsetExpr})"
+              : $"(tempLocation + {offsetExpr})";
+        } else if (offset.BaseChain is { } baseChain) {
+          var escapedBasePath = FormatEscapedMemberPath_(baseChain.RawPath);
+          targetPositionExpr = $"(this.{escapedBasePath} + {offsetExpr})";
+        } else {
+          targetPositionExpr = offsetExpr;
         }
 
         HandleMaybeIfBlock_(
@@ -402,6 +419,10 @@ public class BinarySchemaReaderGenerator {
         Asserts.CastNonnull(member.MemberType as IPrimitiveMemberType);
     var memberName = member.Name.EscapeKeyword();
 
+    if (member.CaptureReadPosition) {
+      sw.WriteLine($"_pos_{member.Name} = {READER}.Position;");
+    }
+
     if (!primitiveType.IsReadOnly) {
       sw.WriteLine(
           $"this.{memberName} = {GetReadOneViaMethodText_(primitiveType)};");
@@ -441,63 +462,66 @@ public class BinarySchemaReaderGenerator {
       return;
     }
 
-    if (stringType.LengthSourceType ==
-        StringLengthType.NULL_TERMINATED) {
-      sw.WriteLine(
-          $"this.{memberName} = {READER}.ReadStringNT({encodingType});");
-      return;
-    }
-
     var readMethod = stringType.IsNullTerminated
         ? "ReadStringNT"
         : "ReadString";
 
-    if (stringType.LengthSourceType == StringLengthType.CONST) {
-      var constLength = stringType.ConstLength;
-
-      string readValue; 
-      if (constLength == 0) {
-        readValue = "\"\"";
-      } else {
-        readValue
-            = $"{READER}.{readMethod}({encodingTypeWithComma}{constLength})";
+    void WriteAssignString(string valueExpr) {
+      if (member.IsShared) {
+        sw.WriteLine($"{READER}.SetShared(_absPos, {valueExpr});");
       }
-
-      sw.WriteLine(
-          $"this.{memberName} = {readValue};");
-      return;
+      sw.WriteLine($"this.{memberName} = {valueExpr};");
     }
 
-    if (stringType.LengthSourceType ==
-        StringLengthType.IMMEDIATE_VALUE) {
-      var readType =
-          SchemaGeneratorUtil.GetIntLabel(
-              stringType.ImmediateLengthType);
+    if (member.IsShared) {
       if (!inBlock) {
         sw.EnterBlock();
       }
-
-      sw.WriteLine($"var l = {READER}.Read{readType}();")
-        .WriteLine(
-            $"this.{memberName} = {READER}.{readMethod}({encodingTypeWithComma}l);");
-
-      if (!inBlock) {
-        sw.ExitBlock();
-      }
-
-      return;
+      sw.WriteLine($"var _absPos = {READER}.GetAbsolutePosition();");
+      sw.EnterBlock($"if ({READER}.TryGetShared<string>(_absPos, out var _shared))");
+      sw.WriteLine($"this.{memberName} = _shared;");
+      sw.ExitBlock();
+      sw.EnterBlock("else");
     }
 
     if (stringType.LengthSourceType ==
-        StringLengthType.OTHER_MEMBER) {
+        StringLengthType.NULL_TERMINATED) {
+      WriteAssignString($"{READER}.ReadStringNT({encodingType})");
+    } else if (stringType.LengthSourceType == StringLengthType.CONST) {
+      var constLength = stringType.ConstLength;
+      var readValue = constLength == 0
+          ? "\"\""
+          : $"{READER}.{readMethod}({encodingTypeWithComma}{constLength})";
+      WriteAssignString(readValue);
+    } else if (stringType.LengthSourceType ==
+               StringLengthType.IMMEDIATE_VALUE) {
+      var readType =
+          SchemaGeneratorUtil.GetIntLabel(
+              stringType.ImmediateLengthType);
+      if (!inBlock && !member.IsShared) {
+        sw.EnterBlock();
+      }
+
+      sw.WriteLine($"var l = {READER}.Read{readType}();");
+      WriteAssignString($"{READER}.{readMethod}({encodingTypeWithComma}l)");
+
+      if (!inBlock && !member.IsShared) {
+        sw.ExitBlock();
+      }
+    } else if (stringType.LengthSourceType ==
+               StringLengthType.OTHER_MEMBER) {
       var lengthName = stringType.LengthMember.Name.EscapeKeyword();
-      sw.WriteLine(
-          $"this.{memberName} = {READER}.{readMethod}({encodingTypeWithComma}{lengthName});");
-      return;
+      WriteAssignString($"{READER}.{readMethod}({encodingTypeWithComma}{lengthName})");
+    } else {
+      throw new NotImplementedException();
     }
 
-    // TODO: Handle more cases
-    throw new NotImplementedException();
+    if (member.IsShared) {
+      sw.ExitBlock();
+      if (!inBlock) {
+        sw.ExitBlock();
+      }
+    }
   }
 
   private static void ReadContainer_(
@@ -510,6 +534,25 @@ public class BinarySchemaReaderGenerator {
     var isStruct = containerMemberType.IsStruct;
 
     var qualifiedTypeName = containerMemberType.NonNullableQualifiedName;
+
+    if (member.IsShared) {
+      sw.EnterBlock()
+        .WriteLine($"var _absPos = {READER}.GetAbsolutePosition();")
+        .EnterBlock($"if ({READER}.TryGetShared<{qualifiedTypeName}>(_absPos, out var _shared))")
+        .WriteLine($"this.{memberName} = _shared;")
+        .ExitBlock()
+        .EnterBlock("else")
+        .WriteLine($"var value = new {qualifiedTypeName}();")
+        .WriteLine($"{READER}.SetShared(_absPos, value);");
+      if (isChild) {
+        sw.WriteLine("value.Parent = this;");
+      }
+      sw.WriteLine($"value.Read({READER});")
+        .WriteLine($"this.{memberName} = value;")
+        .ExitBlock()
+        .ExitBlock();
+      return;
+    }
 
     if (isNullable) {
       if (isChild) {
@@ -915,6 +958,9 @@ public class BinarySchemaReaderGenerator {
 
     sw.EnterBlock(
         $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+    if (pointersToElements.SelfRelative) {
+      sw.WriteLine($"var _ptrPos = {READER}.Position;");
+    }
     sw.WriteLine($"var ptr = {READER}.Read{ptrReadMethod}();");
     if (pointersToElements.NullValue is { } nullValue) {
       var isUnsigned = pointersToElements.PointerType is SchemaIntegerType.BYTE
@@ -931,7 +977,17 @@ public class BinarySchemaReaderGenerator {
       sw.ExitBlock();
     }
 
-    sw.EnterBlock($"{READER}.ScopedReadAt(ptr, () =>");
+    string targetPosExpr;
+    if (pointersToElements.SelfRelative) {
+      targetPosExpr = "_ptrPos + ptr";
+    } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
+      targetPosExpr =
+          $"this.{FormatEscapedMemberPath_(ptrsBaseChain.RawPath)} + ptr";
+    } else {
+      targetPosExpr = "ptr";
+    }
+
+    sw.EnterBlock($"{READER}.ScopedReadAt({targetPosExpr}, () =>");
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
         sw.WriteLine(
@@ -954,40 +1010,70 @@ public class BinarySchemaReaderGenerator {
         var readMethod = stringElementType.IsNullTerminated
             ? "ReadStringNT"
             : "ReadString";
+        string readExpr;
         if (stringElementType.LengthSourceType ==
             StringLengthType.NULL_TERMINATED) {
-          sw.WriteLine(
-              $"this.{memberName}[i] = {READER}.ReadStringNT({encodingType});");
+          readExpr = $"{READER}.ReadStringNT({encodingType})";
         } else if (stringElementType.LengthSourceType ==
                    StringLengthType.CONST) {
-          var readValue = stringElementType.ConstLength == 0
+          readExpr = stringElementType.ConstLength == 0
               ? "\"\""
               : $"{READER}.{readMethod}({encodingTypeWithComma}{stringElementType.ConstLength})";
-          sw.WriteLine($"this.{memberName}[i] = {readValue};");
         } else if (stringElementType.LengthSourceType ==
                    StringLengthType.IMMEDIATE_VALUE) {
           var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
               stringElementType.ImmediateLengthType);
           sw.WriteLine($"var l = {READER}.Read{lenReadMethod}();");
-          sw.WriteLine(
-              $"this.{memberName}[i] = {READER}.{readMethod}({encodingTypeWithComma}l);");
+          readExpr = $"{READER}.{readMethod}({encodingTypeWithComma}l)";
         } else {
-          sw.WriteLine(
-              $"this.{memberName}[i] = {READER}.ReadStringNT({encodingType});");
+          readExpr = $"{READER}.ReadStringNT({encodingType})";
+        }
+
+        if (member.IsShared) {
+          sw.WriteLine($"var _absPos = {READER}.GetAbsolutePosition();");
+          sw.EnterBlock($"if ({READER}.TryGetShared<string>(_absPos, out var _shared))");
+          sw.WriteLine($"this.{memberName}[i] = _shared;");
+          sw.ExitBlock();
+          sw.EnterBlock("else");
+          sw.WriteLine($"var _str = {readExpr};");
+          sw.WriteLine($"{READER}.SetShared(_absPos, _str);");
+          sw.WriteLine($"this.{memberName}[i] = _str;");
+          sw.ExitBlock();
+        } else {
+          sw.WriteLine($"this.{memberName}[i] = {readExpr};");
         }
         break;
       }
       case IContainerMemberType containerElementType: {
-        sw.WriteLine(
-            $"var e = new {sequenceMemberType.ElementNonNullableQualifiedName}();");
-        if (containerElementType.IsChild) {
-          sw.WriteLine("e.Parent = this;");
+        var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
+        if (member.IsShared) {
+          sw.WriteLine($"var _absPos = {READER}.GetAbsolutePosition();");
+          sw.EnterBlock($"if ({READER}.TryGetShared<{elemTypeName}>(_absPos, out var _shared))");
+          sw.WriteLine($"this.{memberName}[i] = _shared;");
+          sw.ExitBlock();
+          sw.EnterBlock("else");
+          sw.WriteLine($"var e = new {elemTypeName}();");
+          sw.WriteLine($"{READER}.SetShared(_absPos, e);");
+          if (containerElementType.IsChild) {
+            sw.WriteLine("e.Parent = this;");
+          }
+          if (containerElementType.IsIndexed) {
+            sw.WriteLine("e.Index = i;");
+          }
+          sw.WriteLine($"e.Read({READER});");
+          sw.WriteLine($"this.{memberName}[i] = e;");
+          sw.ExitBlock();
+        } else {
+          sw.WriteLine($"var e = new {elemTypeName}();");
+          if (containerElementType.IsChild) {
+            sw.WriteLine("e.Parent = this;");
+          }
+          if (containerElementType.IsIndexed) {
+            sw.WriteLine("e.Index = i;");
+          }
+          sw.WriteLine($"e.Read({READER});");
+          sw.WriteLine($"this.{memberName}[i] = e;");
         }
-        if (containerElementType.IsIndexed) {
-          sw.WriteLine("e.Index = i;");
-        }
-        sw.WriteLine($"e.Read({READER});");
-        sw.WriteLine($"this.{memberName}[i] = e;");
         break;
       }
       default: {

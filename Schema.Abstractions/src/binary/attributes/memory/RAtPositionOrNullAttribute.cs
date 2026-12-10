@@ -9,4 +9,6 @@ public class RAtPositionOrNullAttribute(string offsetName, long nullValue = 0)
   public string? OffsetName { get; } = offsetName;
   public long? ConstOffset => null;
   public long? NullValue { get; } = nullValue;
+  public string? Base { get; set; }
+  public bool SelfRelative { get; set; }
 }

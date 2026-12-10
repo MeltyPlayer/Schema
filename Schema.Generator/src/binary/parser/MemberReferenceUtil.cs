@@ -254,8 +254,24 @@ internal static class MemberReferenceUtil {
                           ?.OtherMemberName) ||
           HasInternalTargetAttr_(
               containerSymbol,
+              memberBetter.GetAttribute<WPointerToAttribute>()
+                          ?.Base) ||
+          HasInternalTargetAttr_(
+              containerSymbol,
               memberBetter.GetAttribute<WPointerToOrNullAttribute>()
                           ?.OtherMemberName) ||
+          HasInternalTargetAttr_(
+              containerSymbol,
+              memberBetter.GetAttribute<WPointerToOrNullAttribute>()
+                          ?.Base) ||
+          HasInternalTargetAttr_(
+              containerSymbol,
+              memberBetter.GetAttribute<PointersToElementsAttribute>()
+                          ?.Base) ||
+          HasInternalTargetAttr_(
+              containerSymbol,
+              memberBetter.GetAttribute<PointersToElementsOrNullAttribute>()
+                          ?.Base) ||
           HasInternalTargetAttr_(
               containerSymbol,
               memberBetter.GetAttribute<WSizeOfMemberAttribute>()

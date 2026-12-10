@@ -396,6 +396,7 @@ Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements 
 
 - **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. With `[PointersToElementsOrNull]` / `[RPointersToElementsOrNull]` (default `nullValue = 0`), matching pointers yield `null`.
 - **On `Write`:** `[PointersToElements]` / `[PointersToElementsOrNull]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WAddToSection]` block (`[RPointersToElements]` / `[RPointersToElementsOrNull]` skips writing the pointer table itself).
+- **Relative bases:** Supports optional `Base = ...`, `BaseSection = "..."` (write-side section start origin), and `SelfRelative = true` (relative to each pointer slot's own position).
 
 ```cs
 [BinarySchema]
@@ -413,11 +414,20 @@ public partial class StringTable : IBinaryConvertible {
 
 ##### WPointerTo / WPointerToOrNull
 
-Marks an integer field/property as a delayed write-time pointer holding the offset of another member (relative to stream start or enclosing `[LocalPositions]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when the target member is `null`.
+Marks an integer field/property as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[LocalPositions]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when the target member is `null`.
+
+Optional relative-base modes (mutually exclusive):
+- `Base = nameof(Member)` (or a member path such as `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
+- `BaseSection = "Data"`: writes `targetPos - sectionStartPos` (where `"Data"` is emitted via `[WEmitSectionAtEnd("Data")]` in scope).
+- `SelfRelative = true`: writes `targetPos - pointerFieldPos`.
 
 ##### RAtPosition / RAtPositionOrNull
 
-Jumps temporarily (`var tmp = br.Position; ... br.Position = tmp;`) to read a member at a given member offset (`[RAtPosition(nameof(DataOffset))]`) or fixed constant offset (`[RAtPosition(0x20)]`) during `Read`, without affecting `Write`. `[RAtPositionOrNull(nameof(DataOffset), nullValue: 0)]` assigns `null` instead of seeking when the offset equals `nullValue`.
+Jumps temporarily (`var tmp = br.Position; ... br.Position = tmp;`) to read a member at a given member offset (`[RAtPosition(nameof(DataOffset))]`) or fixed constant offset (`[RAtPosition(0x20)]`) during `Read`, without affecting `Write`. `[RAtPositionOrNull(nameof(DataOffset), nullValue: 0)]` checks the raw offset against `nullValue` and assigns `null` instead of seeking when matched.
+
+Optional relative-base modes (mutually exclusive):
+- `Base = nameof(DataStart)` (or a path through `[Provide]`/`[Inject]`, e.g., `nameof(offsets_) + "." + nameof(IWorldOffsets.MainDataOffset)` paired with `[RPosition]`): seeks to `baseOffset + rawOffset`.
+- `SelfRelative = true`: seeks relative to the offset field's own read position (`offsetFieldPos + rawOffset`), or relative to the current read position for constant offsets.
 
 ```cs
 [BinarySchema]
@@ -433,6 +443,13 @@ public partial class OffsetPacket : IBinaryConvertible {
   public string? Label { get; set; }
 }
 ```
+
+##### Shared
+
+Marks an out-of-line reference member (`[RAtPosition]`, `[RAtPositionOrNull]`, `[WAddToSection]`) or pointer-table sequence (`[PointersToElements*]`, `[RPointersToElements*]`) holding class containers or strings so shared references are deduplicated by physical stream address on `Read` and by reference identity on `Write`:
+
+- **On `Read`:** looks up `(br.GetAbsolutePosition(), typeof(T))` in `ReadContext`; hits reuse the existing instance instead of allocating and reading again (safe across `[LocalPositions]` boundaries).
+- **On `Write`:** tracks written object references by reference equality in `WriteContext`; repeated references emit their payload once and alias all `[WPointerTo*]` / `[PointersToElements*]` offsets to the first instance's position.
 
 ##### WAddToSection / WEmitSectionAtEnd
 

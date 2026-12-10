@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 using schema.binary.io;
 
@@ -10,6 +11,10 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushSectionScope(string sectionName)
     => this.context_.PushSectionScope(sectionName);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public Task<long> GetSectionStartPosition(string sectionName)
+    => this.context_.GetSectionStartPosition(sectionName);
 
   public void AddToSection(string sectionName, Action<IBinaryWriter> write) {
     var frame = ((DelayedContentOutputStream) this.impl_).PeekEndiannessFrame();

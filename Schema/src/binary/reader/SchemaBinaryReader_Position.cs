@@ -23,6 +23,9 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public long GetAbsolutePosition() => this.positionManagerImpl_.AbsolutePosition;
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushLocalSpace() => this.positionManagerImpl_.PushLocalSpace();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

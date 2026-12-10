@@ -17,5 +17,14 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryGetProvided<T>(out T? value)
     => this.context_.Provided.TryGet(out value);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryGetShared<T>(long absolutePosition, out T? value)
+      where T : class
+    => this.context_.TryGetShared(absolutePosition, out value);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void SetShared<T>(long absolutePosition, T value) where T : class
+    => this.context_.SetShared(absolutePosition, value);
 }
 
