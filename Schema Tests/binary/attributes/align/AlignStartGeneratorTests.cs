@@ -55,8 +55,16 @@ internal class AlignStartGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.Align(2);
-            bw.WriteByte(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.Align(2);
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -118,9 +126,19 @@ internal class AlignStartGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Value);
-            bw.Align(Value);
-            bw.WriteByte(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Value");
+              bw.WriteUInt32(this.Value);
+              bw.MarkEndOfMember();
+              bw.Align(Value);
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -186,9 +204,19 @@ internal class AlignStartGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            this.Wrapper.Write(bw);
-            bw.Align(Wrapper.Value);
-            bw.WriteByte(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Wrapper");
+              this.Wrapper.Write(bw);
+              bw.MarkEndOfMember();
+              bw.Align(Wrapper.Value);
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -250,12 +278,20 @@ internal class AlignStartGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.Align(2);
-            bw.WriteUInt32((uint) this.Field.Length);
-            bw.WriteInt32s(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.Align(2);
+              bw.WriteUInt32((uint) this.Field.Length);
+              bw.MarkStartOfMember("Field");
+              bw.WriteInt32s(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

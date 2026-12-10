@@ -95,16 +95,26 @@ internal class SwitchOnUnionTests {
               SoundSection => "SOND",
               _ => throw new InvalidOperationException("Unsupported union value '" + this.Section + "' for member 'Section'."),
             };
-            bw.WriteStringWithExactLength(this.Magic, 4);
-            switch (this.Section) {
-              case ImageSection value: {
-                value.Write(bw);
-                break;
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Magic");
+              bw.WriteStringWithExactLength(this.Magic, 4);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Section");
+              switch (this.Section) {
+                case ImageSection value: {
+                  value.Write(bw);
+                  break;
+                }
+                case SoundSection value: {
+                  value.Write(bw);
+                  break;
+                }
               }
-              case SoundSection value: {
-                value.Write(bw);
-                break;
-              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }

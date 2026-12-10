@@ -51,6 +51,12 @@ internal class VarianceGeneratorTests {
           
           public partial class Wrapper<{{variance}} T> {
             public void Write(IBinaryWriter bw) {
+              bw.PushContainerScope();
+              try {
+              }
+              finally {
+                bw.PopContainerScope();
+              }
             }
           }
 

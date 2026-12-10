@@ -57,12 +57,20 @@ internal class StringGeneratorTests {
           using System;
           using schema.binary;
           using schema.binary.attributes;
-          
+
           namespace foo.bar;
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.WriteStringWithExactLength(StringEncodingType.{{encodingType}}, this.Field, 10);
+              bw.PushContainerScope();
+              try {
+                bw.MarkStartOfMember("Field");
+                bw.WriteStringWithExactLength(StringEncodingType.{{encodingType}}, this.Field, 10);
+                bw.MarkEndOfMember();
+              }
+              finally {
+                bw.PopContainerScope();
+              }
             }
           }
 

@@ -25,10 +25,22 @@ public class OutOfOrderDictionary<TKey, TValue>
 
   public void Set(TKey key, Task<TValue> valueTask) {
     var taskCompletionSource = this.GetOrCreateTaskCompletionSource_(key);
-    Task.Run(async () => {
-               var value = await valueTask;
-               taskCompletionSource.SetResult(value);
-             });
+    if (valueTask.Status == TaskStatus.RanToCompletion) {
+      taskCompletionSource.SetResult(valueTask.Result);
+      return;
+    }
+
+    valueTask.ContinueWith(
+        t => {
+          if (t.IsFaulted && t.Exception != null) {
+            taskCompletionSource.SetException(t.Exception.InnerExceptions);
+          } else if (t.IsCanceled) {
+            taskCompletionSource.SetCanceled();
+          } else {
+            taskCompletionSource.SetResult(t.Result);
+          }
+        },
+        TaskContinuationOptions.ExecuteSynchronously);
   }
 
   private TaskCompletionSource<TValue> GetOrCreateTaskCompletionSource_(

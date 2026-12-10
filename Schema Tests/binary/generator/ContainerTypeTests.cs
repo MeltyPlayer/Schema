@@ -58,7 +58,15 @@ internal class ContainerTypeTests {
 
           public partial {{containerType}} Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.WriteInt32(this.Field);
+              bw.PushContainerScope();
+              try {
+                bw.MarkStartOfMember("Field");
+                bw.WriteInt32(this.Field);
+                bw.MarkEndOfMember();
+              }
+              finally {
+                bw.PopContainerScope();
+              }
             }
           }
 

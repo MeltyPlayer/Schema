@@ -73,13 +73,23 @@ internal class PointerBaseAndSharedTests {
 
         public partial class BasePacket {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32Delayed(bw.GetPointerRelativeToMember("Payload", "DataBase").ContinueWith(task => (uint) task.Result));
-            bw.MarkStartOfMember("DataBase");
-            bw.MarkEndOfMember();
-            bw.WriteByte(this.Prefix);
-            bw.MarkStartOfMember("Payload");
-            bw.WriteByte(this.Payload);
-            bw.MarkEndOfMember();
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("PayloadOffset");
+              bw.WritePointerToMemberRelativeToMember(SchemaIntegerType.UINT32, "Payload", 0, "DataBase", 0);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("DataBase");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Prefix");
+              bw.WriteByte(this.Prefix);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Payload");
+              bw.WriteByte(this.Payload);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -151,12 +161,21 @@ internal class PointerBaseAndSharedTests {
 
         public partial class SelfRelPacket {
           public void Write(IBinaryWriter bw) {
-            var _selfPos_Offset = bw.GetLocalPosition();
-            bw.WriteInt32Delayed(bw.GetRelativePointer(bw.GetPointerToMemberRelativeToScope("Payload"), _selfPos_Offset).ContinueWith(task => (int) task.Result));
-            bw.WriteByte(this.Padding);
-            bw.MarkStartOfMember("Payload");
-            bw.WriteByte(this.Payload);
-            bw.MarkEndOfMember();
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WritePointerToMemberRelativeToSelf(SchemaIntegerType.INT32, "Payload");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Padding");
+              bw.WriteByte(this.Padding);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Payload");
+              bw.WriteByte(this.Payload);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -213,7 +232,15 @@ internal class PointerBaseAndSharedTests {
 
          public partial class SharedItem {
            public void Write(IBinaryWriter bw) {
-             bw.WriteByte(this.Value);
+             bw.PushContainerScope();
+             try {
+               bw.MarkStartOfMember("Value");
+               bw.WriteByte(this.Value);
+               bw.MarkEndOfMember();
+             }
+             finally {
+               bw.PopContainerScope();
+             }
            }
          }
 
@@ -257,22 +284,29 @@ internal class PointerBaseAndSharedTests {
 
          public partial class SharedOwner {
            public void Write(IBinaryWriter bw) {
-             bw.PushQueueScope("Pool");
-             bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Node").ContinueWith(task => (uint) task.Result));
-             if (bw.TryBeginSharedWrite(this.Node, out var _sharedStart, out var _sharedEnd)) {
-               bw.DeferToQueue("Pool", _bw => {
-                 var _startAbs = _bw.GetAbsolutePosition();
-                 _bw.MarkStartOfMember("Node");
-                 this.Node.Write(_bw);
-                 _bw.MarkEndOfMember();
-                 var _endAbs = _bw.GetAbsolutePosition();
-                 _bw.CompleteSharedWrite(this.Node, _startAbs, _endAbs);
-               });
+             bw.PushContainerScope();
+             try {
+               bw.PushQueueScope("Pool");
+               bw.MarkStartOfMember("NodeOffset");
+               bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Node");
+               bw.MarkEndOfMember();
+               if (bw.TryBeginSharedWrite(this.Node, out var _shared_Node)) {
+                 bw.DeferToQueue("Pool", _bw => {
+                   _bw.BeginSharedWrite(_shared_Node);
+                   _bw.MarkStartOfMember("Node");
+                   this.Node.Write(_bw);
+                   _bw.MarkEndOfMember();
+                   _bw.EndSharedWrite(_shared_Node);
+                 });
+               }
+               else {
+                 bw.MarkSharedMember("Node", _shared_Node);
+               }
+               bw.PopAndEmitQueueScope("Pool");
              }
-             else {
-               bw.MarkSharedMember("Node", _sharedStart, _sharedEnd);
+             finally {
+               bw.PopContainerScope();
              }
-             bw.PopAndEmitQueueScope("Pool");
            }
          }
 

@@ -60,9 +60,19 @@ internal class PadStartGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt16(this.Field1);
-            bw.WriteZeros(4);
-            bw.WriteUInt32(this.Field2);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field1");
+              bw.WriteUInt16(this.Field1);
+              bw.MarkEndOfMember();
+              bw.WriteZeros(4);
+              bw.MarkStartOfMember("Field2");
+              bw.WriteUInt32(this.Field2);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

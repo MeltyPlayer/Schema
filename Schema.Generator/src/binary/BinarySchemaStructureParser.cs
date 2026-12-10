@@ -38,9 +38,6 @@ public interface IBinarySchemaContainer {
 
   bool HasAnyProvides { get; }
 
-  IBinarySchemaContainer WithTrackedMembers(
-      IReadOnlyCollection<string> trackedMemberNames);
-
   IBinarySchemaContainer WithExtraDiagnostics(
       IEnumerable<DiagnosticModel> diagnostics);
 }
@@ -94,7 +91,6 @@ public interface ISchemaValueMember : ISchemaMember {
   bool CaptureReadPosition { get; }
   bool IsShared { get; }
   Endianness? Endianness { get; }
-  bool TrackStartAndEnd { get; }
   EquatableArray<ProvideModel> Provides { get; }
   bool ProvideRequiresNullCheck { get; }
 }
@@ -129,7 +125,6 @@ public interface IContainerMemberType : IMemberType {
   bool IsIndexed { get; }
   string NonNullableQualifiedName { get; }
   int? StaticSizeInBytes { get; }
-  bool UsesInternalMemberPositions { get; }
 }
 
 public enum KnownStruct {
@@ -284,7 +279,6 @@ public sealed record SchemaValueMember(
     bool CaptureReadPosition,
     bool IsShared,
     Endianness? Endianness,
-    bool TrackStartAndEnd,
     EquatableArray<ProvideModel> Provides,
     bool ProvideRequiresNullCheck) : ISchemaValueMember;
 
@@ -324,8 +318,7 @@ public sealed record ContainerMemberType(
     bool IsStruct,
     bool IsIndexed,
     string NonNullableQualifiedName,
-    int? StaticSizeInBytes,
-    bool UsesInternalMemberPositions) : IContainerMemberType;
+    int? StaticSizeInBytes) : IContainerMemberType;
 
 public sealed record UnionMemberType(
     bool IsReadOnly,
@@ -392,30 +385,6 @@ public sealed record BinarySchemaContainer(
                 ISchemaProvideMember { Provides.Count: > 0 });
   public IReadOnlyList<Diagnostic> Diagnostics
     => this.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray();
-
-  public IBinarySchemaContainer WithTrackedMembers(
-      IReadOnlyCollection<string> trackedMemberNames) {
-    if (trackedMemberNames.Count == 0) {
-      return this;
-    }
-
-    var changed = false;
-    var updatedMembers = new List<ISchemaMember>(this.Members.Count);
-    foreach (var member in this.Members) {
-      if (member is SchemaValueMember valueMember &&
-          !valueMember.TrackStartAndEnd &&
-          trackedMemberNames.Contains(valueMember.Name)) {
-        updatedMembers.Add(valueMember with { TrackStartAndEnd = true });
-        changed = true;
-      } else {
-        updatedMembers.Add(member);
-      }
-    }
-
-    return changed
-        ? this with { Members = updatedMembers.ToEquatableArray() }
-        : this;
-  }
 
   public IBinarySchemaContainer WithExtraDiagnostics(
       IEnumerable<DiagnosticModel> diagnostics) {
@@ -568,46 +537,16 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
     var selfRelativeOffsetMemberNames = new HashSet<string>(System.StringComparer.Ordinal);
-    {
-      var sizeOfMemberDependencyFixer =
-          new WSizeOfMemberDependencyFixer();
-      foreach (var (member, _, _) in membersWithSymbols) {
-        if (member is ISchemaValueMember valueMember) {
-          if (valueMember.Offset is {
+    foreach (var (member, _, _) in membersWithSymbols) {
+      if (member is ISchemaValueMember {
+              Offset: {
                   SelfRelative: true,
                   OffsetMemberName: { } selfOffsetName
-              } &&
-              !selfOffsetName.Contains('.')) {
-            selfRelativeOffsetMemberNames.Add(selfOffsetName);
-          }
-
-          if (valueMember.MemberType is IIntegerMemberType integerMemberType) {
-            if (integerMemberType.AccessChainToSizeOf != null) {
-              sizeOfMemberDependencyFixer.CollectDependencies(
-                  trackedMembersByContainerKey,
-                  integerMemberType.AccessChainToSizeOf);
-            }
-
-            if (integerMemberType.PointerToAttribute != null) {
-              sizeOfMemberDependencyFixer.CollectDependencies(
-                  trackedMembersByContainerKey,
-                  integerMemberType.PointerToAttribute.AccessChainToOtherMember);
-              if (integerMemberType.PointerToAttribute.AccessChainToBaseMember != null) {
-                sizeOfMemberDependencyFixer.CollectDependencies(
-                    trackedMembersByContainerKey,
-                    integerMemberType.PointerToAttribute.AccessChainToBaseMember);
               }
-            }
-          } else if (valueMember.MemberType is ISequenceMemberType {
-                         PointersToElements: { BaseChain: { } ptrsBaseChain }
-                     }) {
-            sizeOfMemberDependencyFixer.CollectDependencies(
-                trackedMembersByContainerKey,
-                ptrsBaseChain);
-          }
-        }
+          } &&
+          !selfOffsetName.Contains('.')) {
+        selfRelativeOffsetMemberNames.Add(selfOffsetName);
       }
     }
 
@@ -652,7 +591,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var typeModel = TypeDeclarationModel.FromSymbol(containerSymbol);
     var members = membersWithSymbols.Select(pair => pair.Member).ToEquatableArray();
 
-    var schemaContainer = new BinarySchemaContainer(
+    return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
                                                .ToEquatableArray(),
         Type: typeModel,
@@ -665,14 +604,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         EmitSections: emitSections,
         ContainerProvides: containerProvides,
         InjectedMembers: injectedMembers.ToEquatableArray());
-
-    if (trackedMembersByContainerKey.TryGetValue(
-            typeModel.FullTypeKey,
-            out var localTrackedMembers)) {
-      return schemaContainer.WithTrackedMembers(localTrackedMembers);
-    }
-
-    return schemaContainer;
   }
 
   private static void GetReadWriteNeeds_(
@@ -1108,7 +1039,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         CaptureReadPosition: false,
         IsShared: isShared,
         Endianness: memberEndianness,
-        TrackStartAndEnd: false,
         Provides: memberProvides,
         ProvideRequiresNullCheck: provideRequiresNullCheck);
   }
@@ -1151,7 +1081,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         CaptureReadPosition: false,
         IsShared: false,
         Endianness: null,
-        TrackStartAndEnd: false,
         Provides: memberProvides,
         ProvideRequiresNullCheck: provideRequiresNullCheck);
   }

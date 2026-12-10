@@ -58,11 +58,21 @@ internal class RSequenceLengthAttributeTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32((uint) Values.Count);
-            bw.WriteInt32s(this.Values.AsSpan());
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("count_");
+              bw.WriteUInt32((uint) Values.Count);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Values");
+              bw.WriteInt32s(this.Values.AsSpan());
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -130,9 +140,19 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32((uint) Values.Count);
-            foreach (var e in this.Values) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("count_");
+              bw.WriteUInt32((uint) Values.Count);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Values");
+              foreach (var e in this.Values) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -203,9 +223,19 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32((uint) Values.Count);
-            foreach (var e in this.Values) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("count_");
+              bw.WriteUInt32((uint) Values.Count);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Values");
+              foreach (var e in this.Values) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }

@@ -51,7 +51,15 @@ internal partial class StringLengthAttributeTests {
 
         public partial class StringWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteString(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteString(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -109,7 +117,15 @@ internal partial class StringLengthAttributeTests {
 
         public partial class StringWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteStringWithExactLength(this.Field, 3);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteStringWithExactLength(this.Field, 3);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -164,10 +180,18 @@ internal partial class StringLengthAttributeTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class StringWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteStringWithExactLength(this.Field, 0);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteStringWithExactLength(this.Field, 0);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

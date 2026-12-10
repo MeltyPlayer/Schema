@@ -69,23 +69,33 @@ internal class ScopedSizeTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Header);
-            {
-              var sizeSource_bw = new TaskCompletionSource<long>();
-              bw.WriteUInt32Delayed(sizeSource_bw.Task.ContinueWith(t => (uint) t.Result));
-              var subSize_bw = bw.ScopedWrite(() => {
-                this.Payload.Write(bw);
-              });
-              subSize_bw.ContinueWith(t => sizeSource_bw.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Header");
+              bw.WriteUInt32(this.Header);
+              bw.MarkEndOfMember();
+              {
+                var _sizePatch_bw = bw.ReservePatch(SchemaIntegerType.UINT32);
+                var _subSize_bw = bw.ScopedWrite(() => {
+                  bw.MarkStartOfMember("Payload");
+                  this.Payload.Write(bw);
+                  bw.MarkEndOfMember();
+                });
+                bw.ResolvePatch(_sizePatch_bw, _subSize_bw);
+              }
+              bw.MarkStartOfMember("Trailer");
+              bw.WriteByte(this.Trailer);
+              bw.MarkEndOfMember();
             }
-            bw.WriteByte(this.Trailer);
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -165,12 +175,24 @@ internal class ScopedSizeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32Delayed(bw.GetSizeOfMemberRelativeToScope("Payload").ContinueWith(task => (uint) task.Result));
-            bw.MarkStartOfMember("Payload");
-            this.Payload.Write(bw);
-            bw.MarkEndOfMember();
-            this.Fixed.Write(bw);
-            bw.WriteByte(this.Trailer);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("PayloadSize");
+              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Payload");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Payload");
+              this.Payload.Write(bw);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Fixed");
+              this.Fixed.Write(bw);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Trailer");
+              bw.WriteByte(this.Trailer);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -240,8 +262,18 @@ internal class ScopedSizeTests {
 
         public partial class FixedEnvelope {
           public void Write(IBinaryWriter bw) {
-            this.Inner.Write(bw);
-            bw.WriteUInt16(this.Trailer);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Inner");
+              this.Inner.Write(bw);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Trailer");
+              bw.WriteUInt16(this.Trailer);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

@@ -12,10 +12,6 @@ using schema.util.symbols;
 
 namespace schema.util.generators;
 
-public readonly record struct ExternalTargetDependency(
-    string ContainerTypeKey,
-    string MemberName);
-
 public readonly record struct ExternalTargetDiagnostic(
     string TargetTypeKey,
     DiagnosticModel Diagnostic);
@@ -27,7 +23,6 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
     where TMapped : class {
   private readonly record struct ParseOutcome(
       TMapped? Model,
-      EquatableArray<ExternalTargetDependency> ExternalTargets,
       DiagnosticModel? ExceptionDiagnostic) {
     public bool HasValue => this.Model is not null ||
                             this.ExceptionDiagnostic is not null;
@@ -38,14 +33,7 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
       INamedTypeSymbol typeSymbol,
       BetterSymbolCache symbolCache);
 
-  public virtual IEnumerable<ExternalTargetDependency> GetExternalDependencies(
-      TMapped mapped) => [];
-
   public virtual string GetContainerTypeKey(TMapped mapped) => "";
-
-  public virtual TMapped ApplyExternalDependencies(
-      TMapped mapped,
-      IReadOnlyCollection<string> trackedMemberNames) => mapped;
 
   public virtual TMapped ApplyExtraDiagnostics(
       TMapped mapped,
@@ -86,67 +74,16 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
                 var symbolCache =
                     new BetterSymbolCache(attrContext.SemanticModel.Compilation);
                 var mapped = this.Map(syntax, symbol, symbolCache);
-                var externalTargets =
-                    this.GetExternalDependencies(mapped)
-                        .Distinct()
-                        .OrderBy(t => t.ContainerTypeKey, StringComparer.Ordinal)
-                        .ThenBy(t => t.MemberName, StringComparer.Ordinal)
-                        .ToEquatableArray();
-                return new ParseOutcome(mapped, externalTargets, null);
+                return new ParseOutcome(mapped, null);
               } catch (Exception ex) {
                 return new ParseOutcome(
                     null,
-                    EquatableArray<ExternalTargetDependency>.Empty,
                     DiagnosticModel.ForException(symbol, ex));
               }
             })
         .Where(outcome => outcome.HasValue);
 
-    var allExternalTargets =
-        mappedProvider
-            .SelectMany((outcome, _) => outcome.ExternalTargets.AsImmutableArray())
-            .Collect()
-            .Select((items, _) =>
-                        items.Distinct()
-                             .OrderBy(x => x.ContainerTypeKey,
-                                      StringComparer.Ordinal)
-                             .ThenBy(x => x.MemberName,
-                                     StringComparer.Ordinal)
-                             .ToEquatableArray());
-
-    var resolvedModels =
-        mappedProvider
-            .Combine(allExternalTargets)
-            .Select((pair, _) => {
-              var (outcome, targets) = pair;
-              if (outcome.Model is not { } model) {
-                return outcome;
-              }
-
-              if (targets.IsEmpty) {
-                return outcome with {
-                    ExternalTargets =
-                    EquatableArray<ExternalTargetDependency>.Empty,
-                };
-              }
-
-              var containerKey = this.GetContainerTypeKey(model);
-              List<string>? matchingMemberNames = null;
-              foreach (var target in targets) {
-                if (target.ContainerTypeKey == containerKey) {
-                  matchingMemberNames ??= [];
-                  matchingMemberNames.Add(target.MemberName);
-                }
-              }
-
-              var updatedModel = matchingMemberNames != null
-                  ? this.ApplyExternalDependencies(model, matchingMemberNames)
-                  : model;
-              return new ParseOutcome(
-                  updatedModel,
-                  EquatableArray<ExternalTargetDependency>.Empty,
-                  outcome.ExceptionDiagnostic);
-            });
+    var resolvedModels = mappedProvider;
 
     var graphDiagnosticsProvider = this.CreateGraphDiagnosticsProvider(context);
     if (graphDiagnosticsProvider != null) {

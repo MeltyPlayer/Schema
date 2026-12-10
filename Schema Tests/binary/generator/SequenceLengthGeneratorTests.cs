@@ -91,15 +91,29 @@ internal class SequenceLengthGeneratorTests {
 
         public partial class ConstLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteInt32s(this.Field);
-            if (this.NullableField != null) {
-              bw.WriteInt32s(this.NullableField);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteInt32s(this.Field);
+              bw.MarkEndOfMember();
+              if (this.NullableField != null) {
+                bw.MarkStartOfMember("NullableField");
+                bw.WriteInt32s(this.NullableField);
+                bw.MarkEndOfMember();
+              }
+              if (this.IfArray != null) {
+                bw.MarkStartOfMember("IfArray");
+                bw.WriteInt32s(this.IfArray);
+                bw.MarkEndOfMember();
+              }
+              if (this.IfList != null) {
+                bw.MarkStartOfMember("IfList");
+                bw.WriteInt32s(this.IfList.AsSpan());
+                bw.MarkEndOfMember();
+              }
             }
-            if (this.IfArray != null) {
-              bw.WriteInt32s(this.IfArray);
-            }
-            if (this.IfList != null) {
-              bw.WriteInt32s(this.IfList.AsSpan());
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -190,15 +204,29 @@ internal class SequenceLengthGeneratorTests {
 
         public partial class ConstLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteInt32s(this.Field);
-            if (this.NullableField != null) {
-              bw.WriteInt32s(this.NullableField);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteInt32s(this.Field);
+              bw.MarkEndOfMember();
+              if (this.NullableField != null) {
+                bw.MarkStartOfMember("NullableField");
+                bw.WriteInt32s(this.NullableField);
+                bw.MarkEndOfMember();
+              }
+              if (this.IfArray != null) {
+                bw.MarkStartOfMember("IfArray");
+                bw.WriteInt32s(this.IfArray);
+                bw.MarkEndOfMember();
+              }
+              if (this.IfList != null) {
+                bw.MarkStartOfMember("IfList");
+                bw.WriteInt32s(this.IfList.AsSpan());
+                bw.MarkEndOfMember();
+              }
             }
-            if (this.IfArray != null) {
-              bw.WriteInt32s(this.IfArray);
-            }
-            if (this.IfList != null) {
-              bw.WriteInt32s(this.IfList.AsSpan());
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -261,7 +289,15 @@ internal class SequenceLengthGeneratorTests {
 
         public partial class ConstLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            this.Field.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              this.Field.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

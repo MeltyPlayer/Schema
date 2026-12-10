@@ -72,29 +72,36 @@ internal class PointersToElementsTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class BListChunk {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32((uint) this.Items.Length);
-            {
-              var _ptrs_Items = new TaskCompletionSource<long>[this.Items.Length];
-              for (var i = 0; i < this.Items.Length; ++i) {
-                var _tcs = new TaskCompletionSource<long>();
-                _ptrs_Items[i] = _tcs;
-                bw.WriteUInt32Delayed(_tcs.Task.ContinueWith(t => (uint) t.Result));
+            bw.PushContainerScope();
+            try {
+              bw.WriteUInt32((uint) this.Items.Length);
+              bw.MarkStartOfMember("Items");
+              {
+                var _ptrs_Items = new WriterLabel[this.Items.Length];
+                for (var i = 0; i < this.Items.Length; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Items[i] = _label;
+                  bw.WritePointerToLabel(SchemaIntegerType.UINT32, _label);
+                }
+                for (var i = 0; i < this.Items.Length; ++i) {
+                  var e = this.Items[i];
+                  var _label = _ptrs_Items[i];
+                  bw.MarkLabel(_label);
+                  e.Parent = this;
+                  e.Index = i;
+                  e.Write(bw);
+                }
               }
-              for (var i = 0; i < this.Items.Length; ++i) {
-                var e = this.Items[i];
-                var _tcs = _ptrs_Items[i];
-                bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
-                e.Parent = this;
-                e.Index = i;
-                e.Write(bw);
-              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -165,40 +172,47 @@ internal class PointersToElementsTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class StringTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushQueueScope("Strings");
-            bw.WriteByte((byte) this.Names.Length);
-            {
-              var _ptrs_Names = new TaskCompletionSource<long>[this.Names.Length];
-              for (var i = 0; i < this.Names.Length; ++i) {
-                if (this.Names[i] == null) {
-                  bw.WriteUInt32Delayed(Task.FromResult((uint) (0L)));
+            bw.PushContainerScope();
+            try {
+              bw.PushQueueScope("Strings");
+              bw.WriteByte((byte) this.Names.Length);
+              bw.MarkStartOfMember("Names");
+              {
+                var _ptrs_Names = new WriterLabel[this.Names.Length];
+                for (var i = 0; i < this.Names.Length; ++i) {
+                  if (this.Names[i] == null) {
+                    bw.WriteUInt32((uint) (0L));
+                  }
+                  else {
+                    var _label = bw.CreateLabel();
+                    _ptrs_Names[i] = _label;
+                    bw.WritePointerToLabel(SchemaIntegerType.UINT32, _label);
+                  }
                 }
-                else {
-                  var _tcs = new TaskCompletionSource<long>();
-                  _ptrs_Names[i] = _tcs;
-                  bw.WriteUInt32Delayed(_tcs.Task.ContinueWith(t => (uint) t.Result));
+                for (var i = 0; i < this.Names.Length; ++i) {
+                  var e = this.Names[i];
+                  if (e == null) {
+                    continue;
+                  }
+                  var _label = _ptrs_Names[i];
+                  bw.DeferToQueue("Strings", _bw => {
+                    _bw.MarkLabel(_label);
+                    _bw.WriteStringNT(e);
+                  });
                 }
               }
-              for (var i = 0; i < this.Names.Length; ++i) {
-                var e = this.Names[i];
-                if (e == null) {
-                  continue;
-                }
-                var _tcs = _ptrs_Names[i];
-                bw.DeferToQueue("Strings", _bw => {
-                  _bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
-                  _bw.WriteStringNT(e);
-                });
-              }
+              bw.MarkEndOfMember();
+              bw.PopAndEmitQueueScope("Strings");
             }
-            bw.PopAndEmitQueueScope("Strings");
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -270,34 +284,41 @@ internal class PointersToElementsTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class FixedSlotTable {
           public void Write(IBinaryWriter bw) {
-            {
-              var _ptrs_Slots = new TaskCompletionSource<long>[this.Slots.Length];
-              for (var i = 0; i < this.Slots.Length; ++i) {
-                if (this.Slots[i] == null) {
-                  bw.WriteUInt32Delayed(Task.FromResult((uint) (0L)));
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Slots");
+              {
+                var _ptrs_Slots = new WriterLabel[this.Slots.Length];
+                for (var i = 0; i < this.Slots.Length; ++i) {
+                  if (this.Slots[i] == null) {
+                    bw.WriteUInt32((uint) (0L));
+                  }
+                  else {
+                    var _label = bw.CreateLabel();
+                    _ptrs_Slots[i] = _label;
+                    bw.WritePointerToLabel(SchemaIntegerType.UINT32, _label);
+                  }
                 }
-                else {
-                  var _tcs = new TaskCompletionSource<long>();
-                  _ptrs_Slots[i] = _tcs;
-                  bw.WriteUInt32Delayed(_tcs.Task.ContinueWith(t => (uint) t.Result));
+                for (var i = 0; i < this.Slots.Length; ++i) {
+                  var e = this.Slots[i];
+                  if (e == null) {
+                    continue;
+                  }
+                  var _label = _ptrs_Slots[i];
+                  bw.MarkLabel(_label);
+                  e.Write(bw);
                 }
               }
-              for (var i = 0; i < this.Slots.Length; ++i) {
-                var e = this.Slots[i];
-                if (e == null) {
-                  continue;
-                }
-                var _tcs = _ptrs_Slots[i];
-                bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
-                e.Write(bw);
-              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }

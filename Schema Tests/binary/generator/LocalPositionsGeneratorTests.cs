@@ -57,9 +57,17 @@ internal class PositionScopeGeneratorTests {
 
         public partial class PositionScopeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushPositionScope();
-            bw.WriteByte(this.Value);
-            bw.PopPositionScope();
+            bw.PushContainerScope();
+            try {
+              bw.PushPositionScope();
+              bw.MarkStartOfMember("Value");
+              bw.WriteByte(this.Value);
+              bw.MarkEndOfMember();
+              bw.PopPositionScope();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

@@ -54,7 +54,15 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteBytes(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteBytes(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -118,7 +126,15 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteBytes(this.Field.AsSpan());
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteBytes(this.Field.AsSpan());
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -179,8 +195,16 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            for (var i = 0; i < this.Field.Length; ++i) {
-              bw.WriteInt24(this.Field[i]);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              for (var i = 0; i < this.Field.Length; ++i) {
+                bw.WriteInt24(this.Field[i]);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -238,7 +262,15 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteInt32s(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteInt32s(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -302,7 +334,15 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteInt32s(this.Field.AsSpan());
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteInt32s(this.Field.AsSpan());
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -371,8 +411,16 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              foreach (var e in this.Field) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -443,8 +491,16 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              foreach (var e in this.Field) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -511,11 +567,19 @@ internal class RUntilEofAttributeTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              foreach (var e in this.Field) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -586,8 +650,16 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              foreach (var e in this.Field) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -655,8 +727,16 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
-              e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              foreach (var e in this.Field) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }

@@ -58,8 +58,18 @@ internal class CharGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteChar(this.Field);
-            bw.WriteChar(this.ReadonlyField);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteChar(this.Field);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("ReadonlyField");
+              bw.WriteChar(this.ReadonlyField);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -117,10 +127,18 @@ internal class CharGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteChars(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteChars(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

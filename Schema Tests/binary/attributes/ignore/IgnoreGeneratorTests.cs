@@ -50,9 +50,15 @@ internal class IgnoreGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class IgnoreWrapper {
           public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -108,6 +114,12 @@ internal class IgnoreGeneratorTests {
 
         public partial class IgnoreWrapper {
           public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -167,6 +179,12 @@ internal class IgnoreGeneratorTests {
 
         public partial class IgnoreWrapper {
           public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

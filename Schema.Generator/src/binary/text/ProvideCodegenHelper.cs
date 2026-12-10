@@ -29,7 +29,8 @@ internal static class ProvideCodegenHelper {
   public static void WriteProvideContainerBegin(
       ISourceWriter sw,
       IBinarySchemaContainer container,
-      string readerOrWriterName) {
+      string readerOrWriterName,
+      bool alreadyInTry = false) {
     if (!container.HasAnyProvides) {
       return;
     }
@@ -39,23 +40,30 @@ internal static class ProvideCodegenHelper {
       WritePushCall_(sw, "this", provide.ExportedTypeQualifiedName, readerOrWriterName);
     }
 
-    sw.EnterBlock("try");
+    if (!alreadyInTry) {
+      sw.EnterBlock("try");
+    }
   }
 
   public static void WriteProvideContainerEnd(
       ISourceWriter sw,
       IBinarySchemaContainer container,
-      string readerOrWriterName) {
+      string readerOrWriterName,
+      bool keepTryOpen = false) {
     if (!container.HasAnyProvides) {
       return;
     }
 
-    sw.ExitBlock();
-    sw.EnterBlock("finally");
+    if (!keepTryOpen) {
+      sw.ExitBlock();
+      sw.EnterBlock("finally");
+    }
     sw.EnterBlock("for (var _i = 0; _i < _providedCount; ++_i)");
     sw.WriteLine($"{readerOrWriterName}.PopProvided();");
     sw.ExitBlock();
-    sw.ExitBlock();
+    if (!keepTryOpen) {
+      sw.ExitBlock();
+    }
   }
 
   public static void WriteProvideStep(

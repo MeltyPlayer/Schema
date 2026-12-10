@@ -56,7 +56,15 @@ internal class NamespaceGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -117,7 +125,15 @@ internal class NamespaceGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -175,10 +191,18 @@ internal class NamespaceGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -241,7 +265,15 @@ internal class NamespaceGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -291,7 +323,15 @@ internal class NamespaceGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -343,7 +383,15 @@ internal class NamespaceGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -398,10 +446,18 @@ internal class NamespaceGeneratorTests {
         using schema.binary;
 
         namespace foo;
-        
+
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

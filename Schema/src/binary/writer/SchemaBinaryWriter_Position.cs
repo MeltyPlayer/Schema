@@ -1,125 +1,122 @@
 ﻿using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 
 
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerToMemberRelativeToScope(string memberPath)
-    => this.context_.GetPointerToMemberRelativeToScope(memberPath, 0);
+  public void WriteSizeOfStream(SchemaIntegerType integerType) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddStreamLengthFixup(patch);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerToMemberRelativeToScope(
+  public void WriteSizeOfMemberRelativeToScope(
+      SchemaIntegerType integerType,
       string memberPath,
-      int parentScopeHops)
-    => this.context_.GetPointerToMemberRelativeToScope(
+      int parentScopeHops = 0) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddMemberSizeFixup(patch, memberPath, parentScopeHops);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToScope(
+      SchemaIntegerType integerType,
+      string memberPath,
+      int parentScopeHops = 0) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddMemberPointerFixup(patch, memberPath, parentScopeHops);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToSelf(
+      SchemaIntegerType integerType,
+      string memberPath,
+      int parentScopeHops = 0) {
+    var pointerAbsPos = this.impl_.Position;
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddMemberPointerRelativeToSelfFixup(
+        patch,
         memberPath,
-        parentScopeHops);
+        parentScopeHops,
+        pointerAbsPos);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerRelativeToMember(
+  public void WritePointerToMemberRelativeToMember(
+      SchemaIntegerType integerType,
       string targetMemberPath,
-      string baseMemberPath)
-    => this.context_.GetPointerRelativeToMember(
-        targetMemberPath,
-        baseMemberPath,
-        0);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerRelativeToMember(
-      string targetMemberPath,
+      int targetParentScopeHops,
       string baseMemberPath,
-      int parentScopeHops)
-    => this.context_.GetPointerRelativeToMember(
+      int baseParentScopeHops) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddMemberPointerRelativeToMemberFixup(
+        patch,
         targetMemberPath,
+        targetParentScopeHops,
         baseMemberPath,
-        parentScopeHops);
+        baseParentScopeHops);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerToMemberRelativeToQueue(
+  public void WritePointerToMemberRelativeToQueue(
+      SchemaIntegerType integerType,
       string targetMemberPath,
-      string queueName)
-    => this.context_.GetPointerToMemberRelativeToQueue(
+      int targetParentScopeHops,
+      string queueName) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddMemberPointerRelativeToQueueFixup(
+        patch,
         targetMemberPath,
-        queueName,
-        0);
+        targetParentScopeHops,
+        queueName);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerToMemberRelativeToQueue(
-      string targetMemberPath,
-      string queueName,
-      int parentScopeHops)
-    => this.context_.GetPointerToMemberRelativeToQueue(
-        targetMemberPath,
-        queueName,
-        parentScopeHops);
+  public void PushContainerScope() => this.context_.PushContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetRelativePointer(
-      Task<long> targetPositionTask,
-      Task<long> basePositionTask)
-    => WriteContext.GetRelativePointer(targetPositionTask, basePositionTask);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetSizeOfMemberRelativeToScope(string memberPath)
-    => this.context_.GetSizeOfMemberRelativeToScope(memberPath, 0);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetSizeOfMemberRelativeToScope(
-      string memberPath,
-      int parentScopeHops)
-    => this.context_.GetSizeOfMemberRelativeToScope(
-        memberPath,
-        parentScopeHops);
+  public void PopContainerScope() => this.context_.PopContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkStartOfMember(string memberName)
-    => this.context_.MarkStartOfMember(memberName, this.GetLocalPosition());
+    => this.context_.MarkStartOfMember(memberName, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkEndOfMember()
-    => this.context_.MarkEndOfMember(this.GetLocalPosition());
+    => this.context_.MarkEndOfMember(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushMemberScope() => this.context_.PushMemberScope();
+  public void PushMemberScope() => this.context_.PushContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopMemberScope() => this.context_.PopMemberScope();
+  public void PopMemberScope() => this.context_.PopContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool TryBeginSharedWrite(
-      object instance,
-      out Task<long> absoluteStartPosition,
-      out Task<long> absoluteEndPosition)
-    => this.context_.TryBeginSharedWrite(
-        instance,
-        out absoluteStartPosition,
-        out absoluteEndPosition);
+  public bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle)
+    => this.context_.TryBeginSharedWrite(instance, out handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void CompleteSharedWrite(
-      object instance,
-      Task<long> absoluteStartPosition,
-      Task<long> absoluteEndPosition)
-    => this.context_.CompleteSharedWrite(
-        instance,
-        absoluteStartPosition,
-        absoluteEndPosition);
+  public void BeginSharedWrite(SharedWriteHandle handle)
+    => this.context_.BeginSharedWrite(handle, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void MarkSharedMember(
-      string memberName,
-      Task<long> absoluteStartPosition,
-      Task<long> absoluteEndPosition)
-    => this.context_.MarkSharedMember(
-        memberName,
-        this.context_.GetLocalPosition(absoluteStartPosition),
-        this.context_.GetLocalPosition(absoluteEndPosition));
+  public void EndSharedWrite(SharedWriteHandle handle)
+    => this.context_.EndSharedWrite(handle, this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkSharedMember(string memberName, SharedWriteHandle handle)
+    => this.context_.MarkSharedMember(memberName, handle);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AliasLabelToSharedStart(
+      WriterLabel label,
+      SharedWriteHandle handle)
+    => this.context_.AliasLabelToSharedStart(label, handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushPositionScope()
-    => this.context_.PushPositionScope(this.impl_.GetAbsolutePosition());
+    => this.context_.PushPositionScope(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopPositionScope() => this.context_.PopPositionScope();

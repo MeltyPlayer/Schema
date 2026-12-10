@@ -48,6 +48,12 @@ internal class PrimaryConstructorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
+              bw.PushContainerScope();
+              try {
+              }
+              finally {
+                bw.PopContainerScope();
+              }
             }
           }
 

@@ -63,8 +63,18 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteByte(this.Primitive);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Primitive");
+              bw.WriteByte(this.Primitive);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -129,11 +139,21 @@ internal class RAtPositionGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-      
+
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            this.Class.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Class");
+              this.Class.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -205,8 +225,18 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            this.Struct.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Struct");
+              this.Struct.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -272,11 +302,21 @@ internal class RAtPositionGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteBytes(this.Array);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Array");
+              bw.WriteBytes(this.Array);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -348,9 +388,19 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteUInt32((uint) this.ImmediateArray.Length);
-            bw.WriteBytes(this.ImmediateArray);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.WriteUInt32((uint) this.ImmediateArray.Length);
+              bw.MarkStartOfMember("ImmediateArray");
+              bw.WriteBytes(this.ImmediateArray);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -418,8 +468,18 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteBytes(this.EndOfStreamArray);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("EndOfStreamArray");
+              bw.WriteBytes(this.EndOfStreamArray);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -489,7 +549,15 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte(this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte(this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -555,8 +623,18 @@ internal class RAtPositionGeneratorTests {
 
         public partial class ConstantOffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Header);
-            bw.WriteInt32(this.Value);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Header");
+              bw.WriteUInt32(this.Header);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Value");
+              bw.WriteInt32(this.Value);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

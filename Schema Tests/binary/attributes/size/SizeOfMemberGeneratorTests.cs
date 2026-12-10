@@ -59,10 +59,18 @@ internal class SizeOfMemberGeneratorTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32Delayed(bw.GetSizeOfMemberRelativeToScope("Foo").ContinueWith(task => (uint) task.Result));
-            bw.MarkStartOfMember("Foo");
-            bw.WriteByte(this.Foo);
-            bw.MarkEndOfMember();
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("FooSize");
+              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Foo");
+              bw.WriteByte(this.Foo);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -129,10 +137,18 @@ internal class SizeOfMemberGeneratorTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32Delayed(bw.GetSizeOfMemberRelativeToScope("Foo.Bar").ContinueWith(task => (uint) task.Result));
-            bw.MarkStartOfMember("Foo");
-            this.Foo.Write(bw);
-            bw.MarkEndOfMember();
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("FooBarSize");
+              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo.Bar");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Foo");
+              this.Foo.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -183,10 +199,18 @@ internal class SizeOfMemberGeneratorTests {
          using schema.binary;
 
          namespace foo.bar;
-         
+
          public partial class SizeWrapper {
            public void Write(IBinaryWriter bw) {
-             bw.WriteUInt32Delayed(bw.GetSizeOfMemberRelativeToScope("Foo").ContinueWith(task => (uint) task.Result));
+             bw.PushContainerScope();
+             try {
+               bw.MarkStartOfMember("FooSize");
+               bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo", 1);
+               bw.MarkEndOfMember();
+             }
+             finally {
+               bw.PopContainerScope();
+             }
            }
          }
 
@@ -215,11 +239,19 @@ internal class SizeOfMemberGeneratorTests {
          
          public partial class ParentImpl {
            public void Write(IBinaryWriter bw) {
-             this.Child.Parent = this;
-             this.Child.Write(bw);
-             bw.MarkStartOfMember("Foo");
-             bw.WriteByte(this.Foo);
-             bw.MarkEndOfMember();
+             bw.PushContainerScope();
+             try {
+               this.Child.Parent = this;
+               bw.MarkStartOfMember("Child");
+               this.Child.Write(bw);
+               bw.MarkEndOfMember();
+               bw.MarkStartOfMember("Foo");
+               bw.WriteByte(this.Foo);
+               bw.MarkEndOfMember();
+             }
+             finally {
+               bw.PopContainerScope();
+             }
            }
          }
 

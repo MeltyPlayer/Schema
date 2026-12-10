@@ -56,21 +56,6 @@ public static class DependencyExtensions {
                 or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 });
 
 
-  public static bool DependsOnSystemThreadingTasks(
-      this IBinarySchemaContainer container)
-    => container
-       .Members
-       .OfType<ISchemaValueMember>()
-       .Any(member =>
-                member.ScopedSize?.Method ==
-                ScopedSizeType.IMMEDIATE_VALUE ||
-                member.MemberType is IIntegerMemberType {
-                    PointerToAttribute: { NullValue: { } }
-                } ||
-                member.MemberType is ISequenceMemberType {
-                    PointersToElements: { IsReadOnly: false }
-                });
-
   public static bool DependsOnCollectionsImports(
       this IBinarySchemaContainer container)
     => container

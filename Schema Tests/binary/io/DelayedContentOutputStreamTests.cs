@@ -1,13 +1,13 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
 
-using System.Linq;
-using System.Text;
-
+using schema.binary;
 using schema.binary.io;
 using schema.util.asserts;
 using schema.util.streams;
@@ -17,260 +17,139 @@ namespace schema.util.data;
 
 public class DelayedContentOutputStreamTests {
   [Test]
-  public async Task TestEmptyStream() {
+  public void TestEmptyStream() {
     var impl = new DelayedContentOutputStream(null);
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     Assert.AreEqual(0, actualBytes.Length);
   }
 
   [Test]
-  public async Task TestEmptySynchronousStream() {
+  public void TestEmptySynchronousStream() {
     var impl = new DelayedContentOutputStream(null);
 
     impl.WriteBytes(Array.Empty<byte>());
 
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     Assert.AreEqual(0, actualBytes.Length);
   }
 
   [Test]
-  public async Task TestEmptyDelayedStream() {
-    var impl = new DelayedContentOutputStream(null);
-
-    impl.WriteDelayed(Task.FromResult(Array.Empty<byte>()));
-
-    var actualBytes = await ToBytes_(impl);
-    Assert.AreEqual(0, actualBytes.Length);
-  }
-
-
-  [Test]
-  public async Task TestWriteIndividual() {
+  public void TestWriteIndividual() {
     var impl = new DelayedContentOutputStream(null);
 
     impl.WriteByte(1);
     impl.WriteByte(2);
     impl.WriteByte(3);
 
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     AssertSequence_([1, 2, 3], actualBytes);
   }
 
   [Test]
-  public async Task TestWriteArrays() {
+  public void TestWriteArrays() {
     var impl = new DelayedContentOutputStream(null);
 
     impl.WriteBytes([1, 2]);
     impl.WriteBytes([3, 4]);
     impl.WriteBytes([5, 6]);
 
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     AssertSequence_([1, 2, 3, 4, 5, 6], actualBytes);
   }
 
   [Test]
-  public async Task TestWriteDelayed() {
+  public void TestPosition() {
     var impl = new DelayedContentOutputStream(null);
 
-    impl.WriteDelayed(Task.FromResult(new byte[] { 1, 2 }));
-    impl.WriteDelayed(Task.FromResult(new byte[] { 3, 4 }));
-    impl.WriteDelayed(Task.FromResult(new byte[] { 5, 6 }));
-
-    var actualBytes = await ToBytes_(impl);
-    AssertSequence_([1, 2, 3, 4, 5, 6], actualBytes);
-  }
-
-  [Test]
-  public async Task TestWriteEverything() {
-    var impl = new DelayedContentOutputStream(null);
-
-    impl.WriteByte(1);
-    impl.WriteBytes([2, 3]);
-    impl.WriteDelayed(Task.FromResult(new byte[] { 4, 5 }));
-    impl.WriteBytes([6, 7]);
-    impl.WriteByte(8);
-    impl.WriteDelayed(Task.FromResult(new byte[] { 9, 10 }));
-
-    var actualBytes = await ToBytes_(impl);
-    AssertSequence_([1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-                    actualBytes);
-  }
-
-
-  [Test]
-  public async Task TestPosition() {
-    var impl = new DelayedContentOutputStream(null);
-
-    var positionTask1 = impl.GetAbsolutePosition();
-    impl.WriteDelayed(
-        positionTask1.ContinueWith(pos => new[] { (byte) pos.Result }),
-        Task.FromResult(1L));
+    var pos1 = impl.Position;
+    var patch1 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    impl.PatchIntegerSlot(patch1, pos1);
 
     impl.WriteByte(1);
     impl.WriteBytes([2, 3]);
 
-    var positionTask2 = impl.GetAbsolutePosition();
-    impl.WriteDelayed(
-        positionTask2.ContinueWith(pos => new[] { (byte) pos.Result }),
-        Task.FromResult(1L));
+    var pos2 = impl.Position;
+    var patch2 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    impl.PatchIntegerSlot(patch2, pos2);
 
-    impl.WriteDelayed(Task.FromResult(new byte[] { 4, 5 }));
-    impl.WriteBytes([6, 7]);
+    impl.WriteBytes([4, 5, 6, 7]);
 
-    var positionTask3 = impl.GetAbsolutePosition();
-    impl.WriteDelayed(
-        positionTask3.ContinueWith(pos => new[] { (byte) pos.Result }),
-        Task.FromResult(1L));
+    var pos3 = impl.Position;
+    var patch3 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    impl.PatchIntegerSlot(patch3, pos3);
 
     impl.WriteByte(8);
-    impl.WriteDelayed(Task.FromResult(new byte[] { 9, 10 }));
+    impl.WriteBytes([9, 10]);
 
-    var positionTask4 = impl.GetAbsolutePosition();
-    impl.WriteDelayed(
-        positionTask4.ContinueWith(pos => new[] { (byte) pos.Result }),
-        Task.FromResult(1L));
+    var pos4 = impl.Position;
+    var patch4 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    impl.PatchIntegerSlot(patch4, pos4);
 
-
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     AssertSequence_([0, 1, 2, 3, 4, 4, 5, 6, 7, 9, 8, 9, 10, 13],
                     actualBytes);
   }
 
   [Test]
-  public async Task TestLength() {
+  public void TestForwardPatchAtTotalLength() {
     var impl = new DelayedContentOutputStream(null);
 
-    var lengthTask = impl.GetAbsoluteLength();
-    impl.WriteDelayed(
-        lengthTask.ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
+    var lengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
 
     impl.WriteByte(1);
     impl.WriteBytes([2, 3]);
-    impl.WriteDelayed(Task.FromResult(new byte[] { 4, 5 }));
+    impl.WriteBytes([4, 5]);
     impl.WriteBytes([6, 7]);
     impl.WriteByte(8);
-    impl.WriteDelayed(Task.FromResult(new byte[] { 9, 10 }));
+    impl.WriteBytes([9, 10]);
 
-    var actualBytes = await ToBytes_(impl);
+    impl.PatchIntegerSlot(lengthPatch, impl.Position);
+
+    var actualBytes = ToBytes_(impl);
     AssertSequence_([11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
                     actualBytes);
   }
 
   [Test]
-  public async Task TestBlockLength() {
-    var impl = new DelayedContentOutputStream(null);
+  public void TestPatchEndiannessAndInt24AcrossChunks() {
+    var impl = new DelayedContentOutputStream(Endianness.BigEndian);
+    var bigUInt32Patch = impl.ReserveIntegerSlot(
+        SchemaIntegerType.UINT32,
+        impl.IsOppositeEndiannessOfSystem);
+    var bigUInt24Patch = impl.ReserveIntegerSlot(
+        SchemaIntegerType.UINT24,
+        impl.IsOppositeEndiannessOfSystem);
 
-    impl.WriteDelayed(
-        impl.GetAbsoluteLength()
-            .ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
+    var payload = new byte[5000];
+    impl.WriteBytes(payload);
 
-    {
-      var s = impl.EnterBlock(out var lTask);
-      s.WriteDelayed(
-          lTask.ContinueWith(length => new[] { (byte) length.Result }),
-          Task.FromResult(1L));
-    }
+    impl.PatchIntegerSlot(bigUInt32Patch, 0x01020304);
+    impl.PatchIntegerSlot(bigUInt24Patch, 0xABCDEF);
 
-    impl.WriteByte(29);
-    impl.WriteDelayed(
-        impl.GetAbsolutePosition()
-            .ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
-
-    {
-      var s1 = impl.EnterBlock(out _);
-
-      var s2 = s1.EnterBlock(out _);
-      s1.WriteByte(1);
-
-      s2.WriteByte(2);
-    }
-
-    impl.WriteByte(29);
-    impl.WriteDelayed(
-        impl.GetAbsolutePosition()
-            .ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
-
-    {
-      var s = impl.EnterBlock(out var lTask);
-      s.WriteDelayed(
-          lTask.ContinueWith(length => new[] { (byte) length.Result }),
-          Task.FromResult(1L));
-      s.Align(6);
-    }
-
-    impl.WriteByte(29);
-    impl.WriteDelayed(
-        impl.GetAbsolutePosition()
-            .ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
-
-    {
-      var s = impl.EnterBlock(out var lengthTask);
-      s.WriteByte(0);
-      s.WriteByte(1);
-      s.WriteByte(2);
-
-      impl.WriteDelayed(
-          lengthTask.ContinueWith(length => new[] { (byte) length.Result }),
-          Task.FromResult(1L));
-    }
-
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
+    Assert.AreEqual(4 + 3 + 5000, actualBytes.Length);
     AssertSequence_(
-        new[] {
-            new byte[] { 18 }, // Total length
-            new byte[] { 1 }, // Length of block printing out its own length
-            new byte[] { 29, 3 }, // First position
-            new byte[] { 2, 1 }, // Nested blocks
-            new byte[] { 29, 7 }, // Second position
-            new byte[] { 4, 0, 0, 0 }, // Align, not looking right
-            new byte[] { 29, 13 }, // Third position
-            new byte[] { 0, 1, 2, 3 }, // Final block
-        }.SelectMany(x => x),
-        actualBytes);
+        new byte[] { 0x01, 0x02, 0x03, 0x04, 0xAB, 0xCD, 0xEF },
+        actualBytes.Take(7));
   }
 
   [Test]
-  public async Task TestAbsoluteDelayedLength() {
+  public async Task TestAlignWithNonZeroInitialStreamPositionAndAsyncCopy() {
     var impl = new DelayedContentOutputStream(null);
-
-    var lengthTask = impl.GetAbsoluteLength();
-    impl.WriteDelayed(
-        lengthTask.ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
-    impl.WriteDelayed(
-        Task.FromResult(new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }),
-        Task.FromResult(3L));
-
-    var actualBytes = await ToBytes_(impl);
-    AssertSequence_([4, 0, 1, 2], actualBytes);
-  }
-
-  [Test]
-  public async Task TestAlignWithNonZeroInitialStreamPosition() {
-    var impl = new DelayedContentOutputStream(null);
-    var totalLengthTask = impl.GetAbsoluteLength();
-    impl.WriteDelayed(
-        totalLengthTask.ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
+    var totalLengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
 
     impl.WriteByte(0x11);
     impl.Align(4);
 
-    var alignedPosTask = impl.GetAbsolutePosition();
-    impl.WriteDelayed(
-        alignedPosTask.ContinueWith(pos => new[] { (byte) pos.Result }),
-        Task.FromResult(1L));
+    impl.WriteByte((byte) impl.Position);
     impl.WriteByte(0x22);
     impl.WriteByte(0x33);
 
+    impl.PatchIntegerSlot(totalLengthPatch, impl.Position);
+
     using var memoryStream = new MemoryStream();
     memoryStream.Write([0xAA, 0xBB, 0xCC]);
-    await impl.CompleteAndCopyToDelayed(new WritableStream(memoryStream));
+    await impl.CompleteAndCopyToAsync(memoryStream);
 
     var bytes = memoryStream.ToArray();
     // 3 prefix bytes + 1 totalLength (7) + 1 byte (0x11) + 2 align bytes (to rel offset 4)
@@ -284,79 +163,51 @@ public class DelayedContentOutputStreamTests {
   }
 
   [Test]
-  public async Task TestWriteLargeAndMixedBufferGrowth() {
+  public void TestWriteLargeAndMixedBufferGrowth() {
     var impl = new DelayedContentOutputStream(null);
-    var expected = new byte[1200];
+    var expected = new byte[12000];
     for (var i = 0; i < expected.Length; ++i) {
       expected[i] = (byte) (i * 31 + 7);
     }
 
-    // Mix single-byte writes and span writes across multiple 256 -> 512 -> 1024+ growths.
+    // Mix single-byte writes and span writes across multiple 4096+ chunks.
     for (var i = 0; i < 300; ++i) {
       impl.WriteByte(expected[i]);
     }
-    impl.WriteBytes(expected.AsSpan(300, 400));
-    impl.WriteBytes(expected.AsSpan(700, 500));
+    impl.WriteBytes(expected.AsSpan(300, 4500));
+    impl.WriteBytes(expected.AsSpan(4800, 7200));
 
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     AssertSequence_(expected, actualBytes);
   }
 
   [Test]
-  public async Task TestScopedWriteMeasuresNestedAndAlignedLengths() {
+  public void TestScopedWriteMeasuresNestedAndAlignedLengths() {
     var impl = new DelayedContentOutputStream(null);
-    impl.WriteDelayed(
-        impl.GetAbsoluteLength()
-            .ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
+    var totalLengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
 
     var outerLen = impl.ScopedWrite(() => {
-      impl.WriteDelayed(
-          impl.GetLengthOfSubStream()
-              .ContinueWith(length => new[] { (byte) length.Result }),
-          Task.FromResult(1L));
-      impl.WriteDelayed(
-          impl.GetStartPositionOfSubStream()
-              .ContinueWith(pos => new[] { (byte) pos.Result }),
-          Task.FromResult(1L));
+      var outerLenPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+      var outerStart = impl.Position - 1; // offset 1
+      impl.WriteByte((byte) outerStart);
 
+      var innerStart = impl.Position;
       var innerLen = impl.ScopedWrite(() => {
-        impl.WriteDelayed(
-            impl.GetLengthOfSubStream()
-                .ContinueWith(length => new[] { (byte) length.Result }),
-            Task.FromResult(1L));
-        impl.WriteDelayed(
-            impl.GetPositionInSubStream()
-                .ContinueWith(pos => new[] { (byte) pos.Result }),
-            Task.FromResult(1L));
+        var innerLenPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+        impl.WriteByte((byte) (impl.Position - innerStart));
         impl.WriteByte(0xAB);
+        impl.PatchIntegerSlot(innerLenPatch, impl.Position - innerStart);
       });
 
       impl.Align(4);
-      impl.WriteDelayed(
-          innerLen.ContinueWith(length => new[] { (byte) length.Result }),
-          Task.FromResult(1L));
+      impl.WriteByte((byte) innerLen);
+      impl.PatchIntegerSlot(outerLenPatch, impl.Position - outerStart);
     });
 
-    impl.WriteDelayed(
-        outerLen.ContinueWith(length => new[] { (byte) length.Result }),
-        Task.FromResult(1L));
+    impl.WriteByte((byte) outerLen);
+    impl.PatchIntegerSlot(totalLengthPatch, impl.Position);
 
-    // Layout (10 bytes total):
-    // [0]: totalLen = 10
-    // Outer ScopedWrite starts at 1:
-    //   [1]: outerLen = 8
-    //   [2]: outerStart = 1
-    //   Inner ScopedWrite starts at 3:
-    //     [3]: innerLen = 3
-    //     [4]: posInInner = 1 (byte 4 - start 3)
-    //     [5]: 0xAB
-    //   Inner ScopedWrite ends at 6 (innerLen = 6 - 3 = 3)
-    //   Align(4) pads 6 -> 8: [6]=0, [7]=0
-    //   [8]: innerLen = 3 (returned Task<long> from inner ScopedWrite)
-    // Outer ScopedWrite ends at 9 (outerLen = 9 - 1 = 8)
-    // [9]: outerLen = 8 (returned Task<long> from outer ScopedWrite)
-    var actualBytes = await ToBytes_(impl);
+    var actualBytes = ToBytes_(impl);
     AssertSequence_(
         new byte[] {
             10,          // total length
@@ -370,29 +221,25 @@ public class DelayedContentOutputStreamTests {
   }
 
   [Test]
-  public async Task TestScopedWriteClosesBlockEvenOnException() {
+  public void TestScopedWriteExceptionAndCompleteSucceeds() {
     var impl = new DelayedContentOutputStream(null);
     Assert.Throws<InvalidOperationException>(() => impl.ScopedWrite(() => {
       impl.WriteByte(1);
       throw new InvalidOperationException("boom");
     }));
 
-    // Outer stream remains usable and closes cleanly on CompleteAndCopyToDelayed.
     impl.WriteByte(2);
-    var bytes = await ToBytes_(impl);
+    var bytes = ToBytes_(impl);
     AssertSequence_(new byte[] { 1, 2 }, bytes);
   }
 
-
-  private async Task<byte[]> ToBytes_(
-      DelayedContentOutputStream subDelayedContentOutputStream) {
+  private static byte[] ToBytes_(DelayedContentOutputStream stream) {
     using var memoryStream = new MemoryStream();
-    await subDelayedContentOutputStream
-        .CompleteAndCopyToDelayed(new WritableStream(memoryStream));
+    stream.CompleteAndCopyTo(new WritableStream(memoryStream));
     return memoryStream.ToArray();
   }
 
-  private void AssertSequence_<TEnumerable>(
+  private static void AssertSequence_<TEnumerable>(
       TEnumerable enumerableA,
       TEnumerable enumerableB) where TEnumerable : IEnumerable {
     var enumeratorA = enumerableA.GetEnumerator();
@@ -423,7 +270,7 @@ public class DelayedContentOutputStreamTests {
                  $"  B: {ConvertSequenceToString_(enumerableB)}");
   }
 
-  private string ConvertSequenceToString_(IEnumerable enumerable) {
+  private static string ConvertSequenceToString_(IEnumerable enumerable) {
     var str = new StringBuilder();
     foreach (var value in enumerable) {
       if (str.Length > 0) {

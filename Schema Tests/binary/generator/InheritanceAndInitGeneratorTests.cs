@@ -56,8 +56,18 @@ internal class InheritanceAndInitGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Magic);
-            bw.WriteByte(this.Value);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Magic");
+              bw.WriteUInt32(this.Magic);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Value");
+              bw.WriteByte(this.Value);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -126,9 +136,21 @@ internal class InheritanceAndInitGeneratorTests {
 
         public partial class Derived {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte(this.Header);
-            bw.WriteByte(this.Count);
-            bw.WriteBytes(this.Items);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Header");
+              bw.WriteByte(this.Header);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Count");
+              bw.WriteByte(this.Count);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Items");
+              bw.WriteBytes(this.Items);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -201,10 +223,24 @@ internal class InheritanceAndInitGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte(this.Count1);
-            bw.WriteByte(this.Count2);
-            bw.WriteBytes(this.First);
-            bw.WriteBytes(this.Second);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Count1");
+              bw.WriteByte(this.Count1);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Count2");
+              bw.WriteByte(this.Count2);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("First");
+              bw.WriteBytes(this.First);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Second");
+              bw.WriteBytes(this.Second);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

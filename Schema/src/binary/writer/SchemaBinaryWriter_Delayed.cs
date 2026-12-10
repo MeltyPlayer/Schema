@@ -9,138 +9,101 @@ using schema.util.streams;
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
-  public IBinaryWriter EnterBlock(out Task<long> delayedLength)
-    => new SchemaBinaryWriter(this.impl_.EnterBlock(out delayedLength),
-                              this.context_);
-
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> ScopedWrite(Action scopedWrite)
+  public long ScopedWrite(Action scopedWrite)
     => this.impl_.ScopedWrite(scopedWrite);
 
-  public Task<long> GetLocalPosition()
-    => this.context_.GetLocalPosition(this.impl_.GetAbsolutePosition());
-
-  public Task<long> GetLocalPosition(Task<long> absolutePositionTask)
-    => this.context_.GetLocalPosition(absolutePositionTask);
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public long GetLocalPosition()
+    => this.context_.GetLocalPosition(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetAbsolutePosition() => this.impl_.GetAbsolutePosition();
+  public long GetLocalPosition(long absolutePosition)
+    => this.context_.GetLocalPosition(absolutePosition);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetAbsoluteLength() => this.impl_.GetAbsoluteLength();
+  public long GetAbsolutePosition() => this.impl_.Position;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetStartPositionOfSubStream()
-    => this.impl_.GetStartPositionOfSubStream();
+  public WriterPatch ReservePatch(SchemaIntegerType integerType)
+    => this.impl_.ReserveIntegerSlot(
+        integerType,
+        this.IsOppositeEndiannessOfSystem);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPositionInSubStream()
-    => this.impl_.GetPositionInSubStream();
+  public void ResolvePatch(WriterPatch patch, long value)
+    => this.impl_.PatchIntegerSlot(patch, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetLengthOfSubStream()
-    => this.impl_.GetLengthOfSubStream();
+  public WriterLabel CreateLabel() => this.context_.CreateLabel();
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkLabel(WriterLabel label)
+    => this.context_.MarkLabel(label, this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabel(
+      SchemaIntegerType integerType,
+      WriterLabel label) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddLabelPointerFixup(patch, label);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToSelf(
+      SchemaIntegerType integerType,
+      WriterLabel label) {
+    var pointerAbsPos = this.impl_.Position;
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddLabelPointerRelativeToSelfFixup(
+        patch,
+        label,
+        pointerAbsPos);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToMember(
+      SchemaIntegerType integerType,
+      WriterLabel label,
+      string baseMemberPath,
+      int baseParentScopeHops = 0) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddLabelPointerRelativeToMemberFixup(
+        patch,
+        label,
+        baseMemberPath,
+        baseParentScopeHops);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToQueue(
+      SchemaIntegerType integerType,
+      WriterLabel label,
+      string queueName) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddLabelPointerRelativeToQueueFixup(
+        patch,
+        label,
+        queueName);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void CompleteAndCopyTo(Stream stream)
-    => this.CompleteAndCopyToAsync(stream).Wait();
+    => this.CompleteAndCopyTo(new WritableStream(stream));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void CompleteAndCopyTo(ISizedWritableStream stream)
-    => this.CompleteAndCopyToAsync(stream).Wait();
+  public void CompleteAndCopyTo(ISizedWritableStream stream) {
+    this.context_.ResolveAll(this.impl_);
+    this.impl_.CompleteAndCopyTo(stream);
+  }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task CompleteAndCopyToAsync(Stream stream)
-    => this.CompleteAndCopyToAsync(new WritableStream(stream));
+  public Task CompleteAndCopyToAsync(Stream stream) {
+    this.context_.ResolveAll(this.impl_);
+    return this.impl_.CompleteAndCopyToAsync(stream);
+  }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public Task CompleteAndCopyToAsync(ISizedWritableStream stream) {
-    this.context_.AssertAllSectionsEmitted();
-    return this.impl_.CompleteAndCopyToDelayed(stream);
+    this.CompleteAndCopyTo(stream);
+    return Task.CompletedTask;
   }
-
-  private void WriteBufferDelayed_(Task<byte[]> delayedBytes) {
-    var isReversed = this.IsOppositeEndiannessOfSystem;
-    this.impl_.WriteDelayed(
-        delayedBytes.ContinueWith(bytesTask => {
-                                    var bytes = bytesTask.Result;
-                                    if (isReversed) {
-                                      Array.Reverse(bytes, 0, bytes.Length);
-                                    }
-
-                                    return bytes;
-                                  }));
-  }
-
-  private void WriteBufferDelayed_(Task<byte[]> delayedBytes,
-                                   Task<long> delayedBytesLength) {
-    var isReversed = this.IsOppositeEndiannessOfSystem;
-    this.impl_.WriteDelayed(
-        delayedBytes.ContinueWith(bytesTask => {
-                                    var bytes = bytesTask.Result;
-                                    if (isReversed) {
-                                      Array.Reverse(bytes, 0, bytes.Length);
-                                    }
-
-                                    return bytes;
-                                  }),
-        delayedBytesLength);
-  }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteByteDelayed(Task<byte> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => new[] { valueTask.Result }),
-        Task.FromResult((long) sizeof(byte)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteSByteDelayed(Task<sbyte> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => new[] { (byte) valueTask.Result }),
-        Task.FromResult((long) sizeof(sbyte)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteInt16Delayed(Task<short> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => BitConverter.GetBytes(valueTask.Result)),
-        Task.FromResult((long) sizeof(short)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteUInt16Delayed(Task<ushort> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => BitConverter.GetBytes(valueTask.Result)),
-        Task.FromResult((long) sizeof(ushort)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteInt32Delayed(Task<int> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => BitConverter.GetBytes(valueTask.Result)),
-        Task.FromResult((long) sizeof(int)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteUInt32Delayed(Task<uint> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => BitConverter.GetBytes(valueTask.Result)),
-        Task.FromResult((long) sizeof(uint)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteInt64Delayed(Task<long> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => BitConverter.GetBytes(valueTask.Result)),
-        Task.FromResult((long) sizeof(long)));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteUInt64Delayed(Task<ulong> delayedValue)
-    => this.WriteBufferDelayed_(
-        delayedValue.ContinueWith(
-            valueTask => BitConverter.GetBytes(valueTask.Result)),
-        Task.FromResult((long) sizeof(ulong)));
 }

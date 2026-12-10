@@ -430,10 +430,12 @@ internal class BinarySchemaGeneratorPipelineTests {
                    .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
                    .SourceText
                    .ToString();
-    StringAssert.DoesNotContain("MarkStartOfMember(\"Data\")", childWriterV1);
+    StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV1);
+    StringAssert.Contains("MarkEndOfMember()", childWriterV1);
 
-    // Add [WPointerTo("Child.Data")] on ParentContainer. Both ParentContainer and ChildContainer
-    // must regenerate (2 Modified outputs), while UnrelatedContainer stays Cached / Unchanged (1).
+    // Add [WPointerTo("Child.Data")] on ParentContainer. Because ChildContainer already tracks its
+    // members automatically for cross-container and cross-assembly callers, only ParentContainer
+    // regenerates (1 Modified output), while ChildContainer and UnrelatedContainer stay Cached / Unchanged (2).
     var sourceV2 = """
                    using schema.binary;
                    using schema.binary.attributes;
@@ -483,15 +485,15 @@ internal class BinarySchemaGeneratorPipelineTests {
                                       .Select(o => o.Reason)
                                       .ToArray();
     Assert.AreEqual(
-        2,
+        1,
         outputReasonsV2.Count(r => r == IncrementalStepRunReason.Modified));
     Assert.AreEqual(
-        1,
+        2,
         outputReasonsV2.Count(r => r is IncrementalStepRunReason.Cached
                                      or IncrementalStepRunReason.Unchanged));
 
-    // Removing the cross-container pointer removes MarkStartOfMember on ChildContainer
-    // while again leaving UnrelatedContainer untouched.
+    // Removing the cross-container pointer only modifies ParentContainer and leaves ChildContainer
+    // and UnrelatedContainer cached/unchanged.
     var (_, _, thirdResult) = UpdateSourceAndRunIncremental_(
         driver2,
         compilation2,
@@ -503,7 +505,7 @@ internal class BinarySchemaGeneratorPipelineTests {
                    .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
                    .SourceText
                    .ToString();
-    StringAssert.DoesNotContain("MarkStartOfMember(\"Data\")", childWriterV3);
+    StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV3);
   }
 
   [Test]

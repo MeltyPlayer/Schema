@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 
 using schema.binary.io;
 
@@ -11,10 +10,6 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushQueueScope(string queueName)
     => this.context_.PushQueueScope(queueName);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetQueueStartPosition(string queueName)
-    => this.context_.GetQueueStartPosition(queueName);
 
   public void DeferToQueue(string queueName, Action<IBinaryWriter> write) {
     var frame = ((DelayedContentOutputStream) this.impl_).PeekEndiannessFrame();
@@ -30,8 +25,8 @@ public sealed partial class SchemaBinaryWriter {
     this.context_.PopAndEmitQueueScope(
         queueName,
         this,
+        this.impl_.Position,
         delayedStream.PushEndiannessFrame,
         delayedStream.PopEndianness);
   }
 }
-

@@ -22,18 +22,18 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
     this.context_ = new WriteContext();
   }
 
-  private SchemaBinaryWriter(
-      ISubDelayedContentOutputStream impl,
-      WriteContext context) {
-    this.impl_ = (impl as IDelayedContentOutputStream)!;
-    this.context_ = context;
-  }
-
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt) => this.impl_.Align(amt);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Close() => this.Dispose();
 
-  public void Dispose() => this.disposed_ = true;
+  public void Dispose() {
+    if (this.disposed_) {
+      return;
+    }
+
+    this.disposed_ = true;
+    this.impl_.Dispose();
+  }
 }

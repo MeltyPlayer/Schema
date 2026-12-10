@@ -57,8 +57,18 @@ internal class PrimitiveGeneratorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.Write{{primitiveLabel}}(this.Field);
-              bw.Write{{primitiveLabel}}(this.ReadonlyField);
+              bw.PushContainerScope();
+              try {
+                bw.MarkStartOfMember("Field");
+                bw.Write{{primitiveLabel}}(this.Field);
+                bw.MarkEndOfMember();
+                bw.MarkStartOfMember("ReadonlyField");
+                bw.Write{{primitiveLabel}}(this.ReadonlyField);
+                bw.MarkEndOfMember();
+              }
+              finally {
+                bw.PopContainerScope();
+              }
             }
           }
 
@@ -133,10 +143,22 @@ internal class PrimitiveGeneratorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.Write{{primitiveLabel}}({{castText}}this.Field);
-              bw.Write{{primitiveLabel}}({{castText}}this.ReadonlyField);
-              for (var i = 0; i < this.ArrayField.Length; ++i) {
-                bw.Write{{primitiveLabel}}({{castText}}this.ArrayField[i]);
+              bw.PushContainerScope();
+              try {
+                bw.MarkStartOfMember("Field");
+                bw.Write{{primitiveLabel}}({{castText}}this.Field);
+                bw.MarkEndOfMember();
+                bw.MarkStartOfMember("ReadonlyField");
+                bw.Write{{primitiveLabel}}({{castText}}this.ReadonlyField);
+                bw.MarkEndOfMember();
+                bw.MarkStartOfMember("ArrayField");
+                for (var i = 0; i < this.ArrayField.Length; ++i) {
+                  bw.Write{{primitiveLabel}}({{castText}}this.ArrayField[i]);
+                }
+                bw.MarkEndOfMember();
+              }
+              finally {
+                bw.PopContainerScope();
               }
             }
           }

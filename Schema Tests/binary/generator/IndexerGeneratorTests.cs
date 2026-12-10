@@ -49,9 +49,15 @@ internal class IndexerGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

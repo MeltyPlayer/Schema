@@ -81,64 +81,86 @@ public interface IBinaryWriter
   void Close();
 
 
-  // Delayed
+  // Synchronous Positions, Labels & Patches
 
-  IBinaryWriter EnterBlock(out Task<long> delayedLength);
-  Task<long> ScopedWrite(Action scopedWrite);
+  long ScopedWrite(Action scopedWrite);
 
-  Task<long> GetLocalPosition();
-  Task<long> GetLocalPosition(Task<long> absolutePositionTask);
-  Task<long> GetAbsolutePosition();
-  Task<long> GetAbsoluteLength();
+  long GetLocalPosition();
+  long GetLocalPosition(long absolutePosition);
+  long GetAbsolutePosition();
 
-  Task<long> GetStartPositionOfSubStream();
-  Task<long> GetPositionInSubStream();
-  Task<long> GetLengthOfSubStream();
+  WriterPatch ReservePatch(SchemaIntegerType integerType);
+  void ResolvePatch(WriterPatch patch, long value);
 
-  void WriteByteDelayed(Task<byte> delayedValue);
-  void WriteSByteDelayed(Task<sbyte> delayedValue);
-  void WriteInt16Delayed(Task<short> delayedValue);
-  void WriteUInt16Delayed(Task<ushort> delayedValue);
-  void WriteInt32Delayed(Task<int> delayedValue);
-  void WriteUInt32Delayed(Task<uint> delayedValue);
-  void WriteInt64Delayed(Task<long> delayedValue);
-  void WriteUInt64Delayed(Task<ulong> delayedValue);
+  WriterLabel CreateLabel();
+  void MarkLabel(WriterLabel label);
+  void WritePointerToLabel(SchemaIntegerType integerType, WriterLabel label);
+  void WritePointerToLabelRelativeToSelf(
+      SchemaIntegerType integerType,
+      WriterLabel label);
+  void WritePointerToLabelRelativeToMember(
+      SchemaIntegerType integerType,
+      WriterLabel label,
+      string baseMemberPath,
+      int baseParentScopeHops = 0);
+  void WritePointerToLabelRelativeToQueue(
+      SchemaIntegerType integerType,
+      WriterLabel label,
+      string queueName);
 
 
-  // Position & Scopes
+  // Container & Member Scopes
 
-  Task<long> GetPointerToMemberRelativeToScope(string memberPath);
-  Task<long> GetPointerToMemberRelativeToScope(string memberPath, int parentScopeHops);
-  Task<long> GetPointerRelativeToMember(string targetMemberPath, string baseMemberPath);
-  Task<long> GetPointerRelativeToMember(string targetMemberPath, string baseMemberPath, int parentScopeHops);
-  Task<long> GetPointerToMemberRelativeToQueue(string targetMemberPath, string queueName);
-  Task<long> GetPointerToMemberRelativeToQueue(string targetMemberPath, string queueName, int parentScopeHops);
-  Task<long> GetRelativePointer(Task<long> targetPositionTask, Task<long> basePositionTask);
-  Task<long> GetSizeOfMemberRelativeToScope(string memberPath);
-  Task<long> GetSizeOfMemberRelativeToScope(string memberPath, int parentScopeHops);
+  void PushContainerScope();
+  void PopContainerScope();
+
   void MarkStartOfMember(string memberName);
   void MarkEndOfMember();
   void PushMemberScope();
   void PopMemberScope();
 
-  bool TryBeginSharedWrite(
-      object instance,
-      out Task<long> absoluteStartPosition,
-      out Task<long> absoluteEndPosition);
-  void CompleteSharedWrite(
-      object instance,
-      Task<long> absoluteStartPosition,
-      Task<long> absoluteEndPosition);
-  void MarkSharedMember(
-      string memberName,
-      Task<long> absoluteStartPosition,
-      Task<long> absoluteEndPosition);
+
+  // Member & Stream Size / Pointer Fixups
+
+  void WriteSizeOfStream(SchemaIntegerType integerType);
+  void WriteSizeOfMemberRelativeToScope(
+      SchemaIntegerType integerType,
+      string memberPath,
+      int parentScopeHops = 0);
+
+  void WritePointerToMemberRelativeToScope(
+      SchemaIntegerType integerType,
+      string memberPath,
+      int parentScopeHops = 0);
+  void WritePointerToMemberRelativeToSelf(
+      SchemaIntegerType integerType,
+      string memberPath,
+      int parentScopeHops = 0);
+  void WritePointerToMemberRelativeToMember(
+      SchemaIntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      string baseMemberPath,
+      int baseParentScopeHops);
+  void WritePointerToMemberRelativeToQueue(
+      SchemaIntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      string queueName);
+
+
+  // Shared Writes
+
+  bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle);
+  void BeginSharedWrite(SharedWriteHandle handle);
+  void EndSharedWrite(SharedWriteHandle handle);
+  void MarkSharedMember(string memberName, SharedWriteHandle handle);
+  void AliasLabelToSharedStart(WriterLabel label, SharedWriteHandle handle);
 
 
   // Queues
 
   void PushQueueScope(string queueName);
-  Task<long> GetQueueStartPosition(string queueName);
   void DeferToQueue(string queueName, Action<IBinaryWriter> write);
   void DeferToQueue(string queueName, Action write);
   void PopAndEmitQueueScope(string queueName);

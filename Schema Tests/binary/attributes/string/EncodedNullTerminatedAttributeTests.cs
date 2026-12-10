@@ -53,10 +53,18 @@ internal class EncodedNullTerminatedAttributeTests {
         using schema.binary.attributes;
 
         namespace foo.bar;
-        
+
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteStringNT(StringEncodingType.UTF8, this.Field);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteStringNT(StringEncodingType.UTF8, this.Field);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

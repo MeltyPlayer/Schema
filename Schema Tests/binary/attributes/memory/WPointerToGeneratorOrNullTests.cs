@@ -53,18 +53,30 @@ internal class WPointerToGeneratorOrNullTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32Delayed((this.Foo == null ? Task.FromResult(123L) : bw.GetPointerToMemberRelativeToScope("Foo")).ContinueWith(task => (uint) task.Result));
-            if (this.Foo != null) {
-              bw.MarkStartOfMember("Foo");
-              bw.WriteByte(this.Foo.Value);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("FooOffset");
+              if (this.Foo == null) {
+                bw.WriteUInt32((uint) (123L));
+              }
+              else {
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo");
+              }
               bw.MarkEndOfMember();
+              if (this.Foo != null) {
+                bw.MarkStartOfMember("Foo");
+                bw.WriteByte(this.Foo.Value);
+                bw.MarkEndOfMember();
+              }
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -126,17 +138,29 @@ internal class WPointerToGeneratorOrNullTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32Delayed((this.Foo.Bar == null ? Task.FromResult(0L) : bw.GetPointerToMemberRelativeToScope("Foo.Bar")).ContinueWith(task => (uint) task.Result));
-            bw.MarkStartOfMember("Foo");
-            this.Foo.Write(bw);
-            bw.MarkEndOfMember();
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("FooBarOffset");
+              if (this.Foo.Bar == null) {
+                bw.WriteUInt32((uint) (0L));
+              }
+              else {
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo.Bar");
+              }
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Foo");
+              this.Foo.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -184,14 +208,26 @@ internal class WPointerToGeneratorOrNullTests {
          """,
          """
          using System;
-         using System.Threading.Tasks;
          using schema.binary;
 
          namespace foo.bar;
-         
+
          public partial class SizeWrapper {
            public void Write(IBinaryWriter bw) {
-             bw.WriteUInt32Delayed((this.Parent.Foo == null ? Task.FromResult(0L) : bw.GetPointerToMemberRelativeToScope("Foo")).ContinueWith(task => (uint) task.Result));
+             bw.PushContainerScope();
+             try {
+               bw.MarkStartOfMember("FooOffset");
+               if (this.Parent.Foo == null) {
+                 bw.WriteUInt32((uint) (0L));
+               }
+               else {
+                 bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo", 1);
+               }
+               bw.MarkEndOfMember();
+             }
+             finally {
+               bw.PopContainerScope();
+             }
            }
          }
 
@@ -220,12 +256,20 @@ internal class WPointerToGeneratorOrNullTests {
          
          public partial class ParentImpl {
            public void Write(IBinaryWriter bw) {
-             this.Child.Parent = this;
-             this.Child.Write(bw);
-             if (this.Foo != null) {
-               bw.MarkStartOfMember("Foo");
-               bw.WriteByte(this.Foo.Value);
+             bw.PushContainerScope();
+             try {
+               this.Child.Parent = this;
+               bw.MarkStartOfMember("Child");
+               this.Child.Write(bw);
                bw.MarkEndOfMember();
+               if (this.Foo != null) {
+                 bw.MarkStartOfMember("Foo");
+                 bw.WriteByte(this.Foo.Value);
+                 bw.MarkEndOfMember();
+               }
+             }
+             finally {
+               bw.PopContainerScope();
              }
            }
          }

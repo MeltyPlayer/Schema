@@ -61,10 +61,22 @@ internal class PositionGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class PositionWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte(this.Value);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Position");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Value");
+              bw.WriteByte(this.Value);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("ExpectedPosition");
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

@@ -66,8 +66,18 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteByte(this.Primitive);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Primitive");
+              bw.WriteByte(this.Primitive);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -135,11 +145,21 @@ internal class RAtPositionOrNullGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            this.Class.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Class");
+              this.Class.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -214,8 +234,18 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            this.Struct.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Struct");
+              this.Struct.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -287,8 +317,18 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteBytes(this.Array);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Array");
+              bw.WriteBytes(this.Array);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -363,9 +403,19 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32(this.Offset);
-            bw.WriteUInt32((uint) this.ImmediateArray.Length);
-            bw.WriteBytes(this.ImmediateArray);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              bw.WriteUInt32(this.Offset);
+              bw.MarkEndOfMember();
+              bw.WriteUInt32((uint) this.ImmediateArray.Length);
+              bw.MarkStartOfMember("ImmediateArray");
+              bw.WriteBytes(this.ImmediateArray);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -438,8 +488,16 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            if (this.Field != null) {
-              bw.WriteByte(this.Field.Value);
+            bw.PushContainerScope();
+            try {
+              if (this.Field != null) {
+                bw.MarkStartOfMember("Field");
+                bw.WriteByte(this.Field.Value);
+                bw.MarkEndOfMember();
+              }
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }

@@ -1,32 +1,23 @@
 ﻿using System;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 using CommunityToolkit.HighPerformance;
 
 using schema.util.asserts;
-using schema.util.data;
 using schema.util.streams;
 
 
 namespace schema.binary.io;
 
-public interface IDelayedContentOutputStream : ISubDelayedContentOutputStream {
-  Task CompleteAndCopyToDelayed(ISizedWritableStream stream);
-}
+public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
+  long Position { get; }
 
-public interface ISubDelayedContentOutputStream : IEndiannessStack {
-  Task<long> GetAbsolutePosition();
-  Task<long> GetAbsoluteLength();
-
-  Task<long> GetStartPositionOfSubStream();
-  Task<long> GetPositionInSubStream();
-  Task<long> GetLengthOfSubStream();
-
-  ISubDelayedContentOutputStream EnterBlock(out Task<long> delayedLength);
-  Task<long> ScopedWrite(Action scopedWrite);
+  long ScopedWrite(Action scopedWrite);
 
   void Align(uint amount);
 
@@ -38,49 +29,50 @@ public interface ISubDelayedContentOutputStream : IEndiannessStack {
   void WriteAndFlip<T>(T value) where T : unmanaged;
   void WriteAndFlip<T>(ReadOnlySpan<T> values) where T : unmanaged;
 
+  WriterPatch ReserveIntegerSlot(SchemaIntegerType integerType,
+                                 bool isOppositeEndianness);
 
-  void WriteDelayed(Task<byte[]> delayedBytes, Task<long> delayedBytesLength);
-  void WriteDelayed(Task<byte[]> delayedBytes);
+  void PatchIntegerSlot(WriterPatch patch, long value);
+
+  void CompleteAndCopyTo(ISizedWritableStream stream);
+  Task CompleteAndCopyToAsync(Stream stream);
 }
 
-public class DelayedContentOutputStream : IDelayedContentOutputStream {
-  private readonly DelayedContentOutputStream? parent_;
-  private readonly INestedList<Task<IDataChunk>> dataChunks_;
-  private readonly INestedList<Task<ISizeChunk>> sizeChunks_;
+public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
+  private const int INITIAL_CHUNK_SIZE_ = 4096;
+  private const int MAX_POOLED_CHUNK_SIZE_ = 65536;
+  private const int MAX_STACKALLOC_SIZE_ = 256;
 
-  private List<DelayedContentOutputStream> children_ = [];
-  private readonly Stack<(Task<long> StartPosition, Task<long> Length, TaskCompletionSource<long> LengthSource)> blockStack_ = new();
-
-  private byte[]? currentBuffer_ = null;
-  private int currentCount_ = 0;
-  private readonly Task<long> startPositionTask_;
-  private readonly TaskCompletionSource<long>? lengthTaskCompletionSource_;
-  private readonly Task<long> lengthTask_;
-  private bool isCompleted_ = false;
-
-  public DelayedContentOutputStream(Endianness? endianness) {
-    this.endiannessImpl_ = new EndiannessStackImpl(endianness);
-    this.dataChunks_ = new NestedList<Task<IDataChunk>>();
-    this.sizeChunks_ = new NestedList<Task<ISizeChunk>>();
-    this.startPositionTask_ = Task.FromResult(0L);
-    this.lengthTaskCompletionSource_ = new();
-    this.lengthTask_ = this.lengthTaskCompletionSource_.Task;
+  private readonly struct ReservedSlot(
+      int chunkIndex,
+      int offsetInChunk,
+      SchemaIntegerType integerType,
+      bool isOppositeEndianness) {
+    public int ChunkIndex { get; } = chunkIndex;
+    public int OffsetInChunk { get; } = offsetInChunk;
+    public SchemaIntegerType IntegerType { get; } = integerType;
+    public bool IsOppositeEndianness { get; } = isOppositeEndianness;
   }
 
-  private DelayedContentOutputStream(
-      DelayedContentOutputStream parent,
-      Task<long> startPositionTask,
-      Task<long> lengthTask
-  ) {
-    this.endiannessImpl_ = new EndiannessStackImpl(parent.Endianness);
-    this.parent_ = parent;
-    this.dataChunks_ = parent.dataChunks_.Enter();
-    this.sizeChunks_ = parent.sizeChunks_.Enter();
-    this.startPositionTask_ = startPositionTask;
-    this.lengthTask_ = lengthTask;
+  private struct ByteChunk(byte[] bytes) {
+    public byte[] Bytes = bytes;
+    public int Count = 0;
   }
 
   private readonly EndiannessStackImpl endiannessImpl_;
+  private readonly List<ByteChunk> chunks_ = [];
+  private readonly List<ReservedSlot> reservedSlots_ = [];
+
+  private int nextChunkSize_ = INITIAL_CHUNK_SIZE_;
+  private long totalBytesWritten_ = 0;
+  private bool isCompleted_ = false;
+  private bool isDisposed_ = false;
+
+  public DelayedContentOutputStream(Endianness? endianness) {
+    this.endiannessImpl_ = new EndiannessStackImpl(endianness);
+  }
+
+  public long Position => this.totalBytesWritten_;
 
   public Endianness Endianness => this.endiannessImpl_.Endianness;
 
@@ -102,112 +94,45 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
       (EndiannessSource Source, Endianness Endianness)? frame)
     => this.endiannessImpl_.PushFrame(frame);
 
-
-  public Task<long> GetAbsolutePosition() {
+  public long ScopedWrite(Action scopedWrite) {
     this.AssertNotCompleted_();
-
-    this.PushCurrentBytes_();
-    var task = new TaskCompletionSource<long>();
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(new PositionSizeChunk(task)));
-    return task.Task;
+    var start = this.totalBytesWritten_;
+    scopedWrite();
+    return this.totalBytesWritten_ - start;
   }
-
-  public Task<long> GetAbsoluteLength() {
-    this.AssertNotCompleted_();
-    return this.parent_?.GetAbsoluteLength() ?? this.lengthTask_;
-  }
-
-
-  public Task<long> GetStartPositionOfSubStream()
-    => this.blockStack_.Count > 0
-        ? this.blockStack_.Peek().StartPosition
-        : this.startPositionTask_;
-
-  public Task<long> GetPositionInSubStream()
-    => Task.WhenAll(this.GetAbsolutePosition(),
-                    this.GetStartPositionOfSubStream())
-           .ContinueWith(positions =>
-                             positions.Result[0] - positions.Result[1]);
-
-  public Task<long> GetLengthOfSubStream()
-    => this.blockStack_.Count > 0
-        ? this.blockStack_.Peek().Length
-        : this.lengthTask_;
-
-
-  public Task<long> ScopedWrite(Action scopedWrite) {
-    this.PushBlock_(out var delayedLength);
-    try {
-      scopedWrite();
-    } finally {
-      this.PopBlock_();
-    }
-    return delayedLength;
-  }
-
-  private void PushBlock_(out Task<long> delayedLength) {
-    this.AssertNotCompleted_();
-
-    var startPosition = this.GetAbsolutePosition();
-    var task = new TaskCompletionSource<long>();
-    delayedLength = task.Task;
-
-    this.PushCurrentBytes_();
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(new SizeChunkBlockStart(task)));
-    this.blockStack_.Push((startPosition, delayedLength, task));
-  }
-
-  private void PopBlock_() {
-    this.AssertNotCompleted_();
-    Asserts.True(this.blockStack_.Count > 0);
-
-    this.PushCurrentBytes_();
-    var (_, _, task) = this.blockStack_.Pop();
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(new SizeChunkBlockEnd(task)));
-  }
-
-  public ISubDelayedContentOutputStream EnterBlock(
-      out Task<long> delayedLength) {
-    this.AssertNotCompleted_();
-
-    var startPosition = this.GetAbsolutePosition();
-    var task = new TaskCompletionSource<long>();
-    delayedLength = task.Task;
-
-    this.PushCurrentBytes_();
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(new SizeChunkBlockStart(task)));
-
-    var child =
-        new DelayedContentOutputStream(this, startPosition, delayedLength);
-    this.children_.Add(child);
-
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(new SizeChunkBlockEnd(task)));
-
-    return child;
-  }
-
 
   public void Align(uint amount) {
     this.AssertNotCompleted_();
+    if (amount <= 1) {
+      return;
+    }
 
-    this.PushCurrentBytes_();
-    this.dataChunks_.Add(
-        Task.FromResult<IDataChunk>(new AlignDataChunk(amount)));
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(new AlignSizeChunk(amount)));
+    var delta = GetAlign_(this.totalBytesWritten_, amount);
+    if (delta == 0) {
+      return;
+    }
+
+    var remaining = delta;
+    while (remaining > 0) {
+      var chunkIndex = this.EnsureWriteChunk_((int) Math.Min(remaining, this.nextChunkSize_));
+      var chunk = this.chunks_[chunkIndex];
+      var available = chunk.Bytes.Length - chunk.Count;
+      var toZero = (int) Math.Min(remaining, available);
+      chunk.Bytes.AsSpan(chunk.Count, toZero).Clear();
+      chunk.Count += toZero;
+      this.chunks_[chunkIndex] = chunk;
+      this.totalBytesWritten_ += toZero;
+      remaining -= toZero;
+    }
   }
-
 
   public void WriteByte(byte value) {
     this.AssertNotCompleted_();
-
-    this.EnsureCapacity_(1);
-    this.currentBuffer_![this.currentCount_++] = value;
+    var chunkIndex = this.EnsureWriteChunk_(1);
+    var chunk = this.chunks_[chunkIndex];
+    chunk.Bytes[chunk.Count++] = value;
+    this.chunks_[chunkIndex] = chunk;
+    this.totalBytesWritten_++;
   }
 
   public void WriteBytes(ReadOnlySpan<byte> bytes) {
@@ -216,25 +141,43 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
       return;
     }
 
-    this.EnsureCapacity_(bytes.Length);
-    bytes.CopyTo(this.currentBuffer_.AsSpan(this.currentCount_));
-    this.currentCount_ += bytes.Length;
+    var offset = 0;
+    while (offset < bytes.Length) {
+      var remaining = bytes.Length - offset;
+      var chunkIndex = this.EnsureWriteChunk_(remaining);
+      var chunk = this.chunks_[chunkIndex];
+      var available = chunk.Bytes.Length - chunk.Count;
+      var toCopy = Math.Min(remaining, available);
+      bytes.Slice(offset, toCopy).CopyTo(chunk.Bytes.AsSpan(chunk.Count, toCopy));
+      chunk.Count += toCopy;
+      this.chunks_[chunkIndex] = chunk;
+      this.totalBytesWritten_ += toCopy;
+      offset += toCopy;
+    }
   }
 
   public void WriteBytesAndFlip(ReadOnlySpan<byte> values, int size) {
     if (size == 1 || !this.IsOppositeEndiannessOfSystem) {
-      this.WriteBytes(MemoryMarshal.AsBytes(values));
+      this.WriteBytes(values);
       return;
     }
 
-    Span<byte> bytes = stackalloc byte[size];
-    for (var i = 0; i < values.Length / size; ++i) {
-      values.Slice(i * size, size).CopyTo(bytes);
-      bytes.Reverse();
-      this.WriteBytes(bytes);
+    byte[]? rented = null;
+    Span<byte> bytes = size <= MAX_STACKALLOC_SIZE_
+        ? stackalloc byte[size]
+        : (rented = ArrayPool<byte>.Shared.Rent(size)).AsSpan(0, size);
+    try {
+      for (var i = 0; i < values.Length / size; ++i) {
+        values.Slice(i * size, size).CopyTo(bytes);
+        bytes.Reverse();
+        this.WriteBytes(bytes);
+      }
+    } finally {
+      if (rented != null) {
+        ArrayPool<byte>.Shared.Return(rented);
+      }
     }
   }
-
 
   public unsafe void WriteAndFlip<T>(T value) where T : unmanaged {
     T* ptr = &value;
@@ -246,255 +189,232 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
       where T : unmanaged
     => this.WriteBytesAndFlip(values.AsBytes(), sizeof(T));
 
-
-  public void WriteDelayed(Task<byte[]> delayedBytes)
-    => WriteDelayed(
-        delayedBytes,
-        delayedBytes.ContinueWith(bytesTask => bytesTask.Result.LongLength));
-
-  public void WriteDelayed(
-      Task<byte[]> delayedBytes,
-      Task<long> delayedBytesLength) {
+  public WriterPatch ReserveIntegerSlot(
+      SchemaIntegerType integerType,
+      bool isOppositeEndianness) {
     this.AssertNotCompleted_();
+    var byteCount = GetIntegerByteCount_(integerType);
+    var chunkIndex = this.EnsureContiguousChunkSpace_(byteCount);
+    var chunk = this.chunks_[chunkIndex];
+    var offsetInChunk = chunk.Count;
+    chunk.Bytes.AsSpan(offsetInChunk, byteCount).Clear();
+    chunk.Count += byteCount;
+    this.chunks_[chunkIndex] = chunk;
+    this.totalBytesWritten_ += byteCount;
 
-    this.PushCurrentBytes_();
-    this.dataChunks_.Add(
-        Task.WhenAll(delayedBytes, delayedBytesLength)
-            .ContinueWith(
-                _ => {
-                  var bytes = delayedBytes.Result;
-                  var length = delayedBytesLength.Result;
-                  return (IDataChunk) new BytesDataChunk(
-                      bytes,
-                      0,
-                      (int) length);
-                }));
-    this.sizeChunks_.Add(
-        delayedBytesLength.ContinueWith(
-            lengthTask =>
-                (ISizeChunk) new BytesSizeChunk(lengthTask.Result)));
+    var slotId = this.reservedSlots_.Count;
+    this.reservedSlots_.Add(
+        new ReservedSlot(
+            chunkIndex,
+            offsetInChunk,
+            integerType,
+            isOppositeEndianness));
+    return new WriterPatch(slotId);
   }
 
+  public void PatchIntegerSlot(WriterPatch patch, long value) {
+    Asserts.True(
+        patch.Id >= 0 && patch.Id < this.reservedSlots_.Count,
+        "Invalid writer patch handle.");
+    var slot = this.reservedSlots_[patch.Id];
+    var byteCount = GetIntegerByteCount_(slot.IntegerType);
+    var span = this.chunks_[slot.ChunkIndex]
+                   .Bytes.AsSpan(slot.OffsetInChunk, byteCount);
+    WriteIntegerToSpan_(span, slot.IntegerType, slot.IsOppositeEndianness, value);
+  }
 
-  public async Task CompleteAndCopyToDelayed(ISizedWritableStream stream) {
+  public void CompleteAndCopyTo(ISizedWritableStream stream) {
     this.AssertNotCompleted_();
-    this.AssertBlockStacksClosed_();
     this.isCompleted_ = true;
 
-    this.PushCurrentBytesInSelfAndChildren_();
-
-    // Updates position and length Tasks first.
-    var blockStack = new Stack<(SizeChunkBlockStart, long)>();
-    var position = 0L;
-    var sizeChunks = await Task.WhenAll(this.sizeChunks_);
-    foreach (var sizeChunk in sizeChunks) {
-      switch (sizeChunk) {
-        case PositionSizeChunk positionSizeChunk: {
-          positionSizeChunk.Task.SetResult(position);
-          break;
-        }
-        case AlignSizeChunk alignSizeChunk: {
-          var pos = position;
-          var amt = alignSizeChunk.Amount;
-          var align = this.GetAlign_(pos, amt);
-          position += align;
-          break;
-        }
-        case BytesSizeChunk bytesSizeChunk: {
-          position += bytesSizeChunk.Length;
-          break;
-        }
-        case SizeChunkBlockStart blockStart: {
-          blockStack.Push((blockStart, position));
-          break;
-        }
-        case SizeChunkBlockEnd blockEnd: {
-          var (blockStart, startPosition) = blockStack.Pop();
-          Asserts.Same(blockStart.Task, blockEnd.Task);
-          blockStart.Task.SetResult(position - startPosition);
-          break;
-        }
-      }
-    }
-
-    this.lengthTaskCompletionSource_.SetResult(position);
-
-    // Writes data.
-    var basePosition = stream.Position;
-    IDataChunk[]? dataChunks = null;
     try {
-      dataChunks = await Task.WhenAll(this.dataChunks_);
-      foreach (var dataChunk in dataChunks) {
-        switch (dataChunk) {
-          case AlignDataChunk alignDataChunk: {
-            var pos = stream.Position - basePosition;
-            var amt = alignDataChunk.Amount;
-            var align = this.GetAlign_(pos, amt);
-            for (var i = 0; i < align; ++i) {
-              stream.WriteByte(0);
-            }
-
-            break;
-          }
-          case BytesDataChunk bytesDataChunk: {
-            stream.Write(
-                bytesDataChunk.Bytes.AsSpan(bytesDataChunk.Offset,
-                                            bytesDataChunk.Count));
-            break;
-          }
+      foreach (var chunk in this.chunks_) {
+        if (chunk.Count > 0) {
+          stream.Write(chunk.Bytes.AsSpan(0, chunk.Count));
         }
       }
     } finally {
-      if (dataChunks != null) {
-        foreach (var dataChunk in dataChunks) {
-          if (dataChunk is BytesDataChunk { IsPooled: true } pooledChunk) {
-            ArrayPool<byte>.Shared.Return(pooledChunk.Bytes);
-          }
-        }
-      } else {
-        foreach (var chunkTask in this.dataChunks_) {
-          if (chunkTask.Status == TaskStatus.RanToCompletion &&
-              chunkTask.Result is BytesDataChunk { IsPooled: true } pooledChunk) {
-            ArrayPool<byte>.Shared.Return(pooledChunk.Bytes);
-          }
+      this.ReturnPooledChunks_();
+    }
+  }
+
+  public async Task CompleteAndCopyToAsync(Stream stream) {
+    this.AssertNotCompleted_();
+    this.isCompleted_ = true;
+
+    try {
+      foreach (var chunk in this.chunks_) {
+        if (chunk.Count > 0) {
+#if NETSTANDARD2_0
+          await stream.WriteAsync(chunk.Bytes, 0, chunk.Count)
+                      .ConfigureAwait(false);
+#else
+          await stream.WriteAsync(chunk.Bytes.AsMemory(0, chunk.Count))
+                      .ConfigureAwait(false);
+#endif
         }
       }
+    } finally {
+      this.ReturnPooledChunks_();
     }
+  }
+
+  public void Dispose() {
+    if (this.isDisposed_) {
+      return;
+    }
+
+    this.isDisposed_ = true;
+    this.isCompleted_ = true;
+    this.ReturnPooledChunks_();
   }
 
   private void AssertNotCompleted_()
-    => Asserts.False(this.parent_?.isCompleted_ ?? this.isCompleted_);
+    => Asserts.False(this.isCompleted_ || this.isDisposed_);
 
-  private void EnsureCapacity_(int additionalBytes) {
-    if (this.currentBuffer_ == null) {
-      this.currentBuffer_ =
-          ArrayPool<byte>.Shared.Rent(Math.Max(256, additionalBytes));
-      return;
+  private int EnsureWriteChunk_(int minRequired) {
+    if (this.chunks_.Count > 0) {
+      var lastIndex = this.chunks_.Count - 1;
+      var last = this.chunks_[lastIndex];
+      if (last.Count < last.Bytes.Length) {
+        return lastIndex;
+      }
     }
 
-    var required = this.currentCount_ + additionalBytes;
-    if (required <= this.currentBuffer_.Length) {
-      return;
-    }
-
-    var newCapacity = Math.Max(this.currentBuffer_.Length * 2, required);
-    var newBuffer = ArrayPool<byte>.Shared.Rent(newCapacity);
-    this.currentBuffer_.AsSpan(0, this.currentCount_).CopyTo(newBuffer);
-    ArrayPool<byte>.Shared.Return(this.currentBuffer_);
-    this.currentBuffer_ = newBuffer;
+    return this.AllocateChunk_(minRequired);
   }
 
-  private void PushCurrentBytes_() {
-    if (this.currentBuffer_ == null || this.currentCount_ == 0) {
-      return;
+  private int EnsureContiguousChunkSpace_(int requiredBytes) {
+    if (this.chunks_.Count > 0) {
+      var lastIndex = this.chunks_.Count - 1;
+      var last = this.chunks_[lastIndex];
+      if (last.Bytes.Length - last.Count >= requiredBytes) {
+        return lastIndex;
+      }
     }
 
-    this.dataChunks_.Add(
-        Task.FromResult<IDataChunk>(
-            new BytesDataChunk(this.currentBuffer_,
-                               0,
-                               this.currentCount_,
-                               isPooled: true)));
-    this.sizeChunks_.Add(
-        Task.FromResult<ISizeChunk>(
-            new BytesSizeChunk(this.currentCount_)));
-    this.currentBuffer_ = null;
-    this.currentCount_ = 0;
+    return this.AllocateChunk_(requiredBytes);
   }
 
-  private void PushCurrentBytesInSelfAndChildren_() {
-    this.PushCurrentBytes_();
-    foreach (var child in this.children_) {
-      child.PushCurrentBytesInSelfAndChildren_();
+  private int AllocateChunk_(int minRequired) {
+    var requested = Math.Max(this.nextChunkSize_, minRequired);
+    var buffer = ArrayPool<byte>.Shared.Rent(requested);
+    this.chunks_.Add(new ByteChunk(buffer));
+
+    if (this.nextChunkSize_ < MAX_POOLED_CHUNK_SIZE_) {
+      this.nextChunkSize_ = Math.Min(
+          this.nextChunkSize_ * 2,
+          MAX_POOLED_CHUNK_SIZE_);
     }
+
+    return this.chunks_.Count - 1;
   }
 
-  private void AssertBlockStacksClosed_() {
-    Asserts.Equal(0, this.blockStack_.Count);
-    foreach (var child in this.children_) {
-      child.AssertBlockStacksClosed_();
+  private void ReturnPooledChunks_() {
+    for (var i = 0; i < this.chunks_.Count; ++i) {
+      ArrayPool<byte>.Shared.Return(this.chunks_[i].Bytes);
     }
+
+    this.chunks_.Clear();
   }
 
-
-  private long GetAlign_(long pos, long amt) {
-    var delta = amt - (pos % amt);
-    if (delta == amt) {
-      return 0;
-    }
-
-    return delta;
+  private static long GetAlign_(long pos, long amt) {
+    var delta = pos % amt;
+    return delta == 0 ? 0 : amt - delta;
   }
 
+  private static int GetIntegerByteCount_(SchemaIntegerType integerType)
+    => integerType switch {
+        SchemaIntegerType.BYTE or SchemaIntegerType.SBYTE => 1,
+        SchemaIntegerType.INT16 or SchemaIntegerType.UINT16 => 2,
+        SchemaIntegerType.INT24 or SchemaIntegerType.UINT24 => 3,
+        SchemaIntegerType.INT32 or SchemaIntegerType.UINT32 => 4,
+        SchemaIntegerType.INT64 or SchemaIntegerType.UINT64 => 8,
+        _ => throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null),
+    };
 
-  private interface IDataChunk { }
-
-  private class AlignDataChunk : IDataChunk {
-    public AlignDataChunk(uint amount) {
-      this.Amount = amount;
+  private static void WriteIntegerToSpan_(
+      Span<byte> dst,
+      SchemaIntegerType integerType,
+      bool isOppositeEndianness,
+      long value) {
+    switch (integerType) {
+      case SchemaIntegerType.BYTE: {
+        dst[0] = (byte) value;
+        return;
+      }
+      case SchemaIntegerType.SBYTE: {
+        dst[0] = unchecked((byte) (sbyte) value);
+        return;
+      }
+      case SchemaIntegerType.INT16: {
+        if (BitConverter.IsLittleEndian) {
+          BinaryPrimitives.WriteInt16LittleEndian(dst, (short) value);
+        } else {
+          BinaryPrimitives.WriteInt16BigEndian(dst, (short) value);
+        }
+        break;
+      }
+      case SchemaIntegerType.UINT16: {
+        if (BitConverter.IsLittleEndian) {
+          BinaryPrimitives.WriteUInt16LittleEndian(dst, (ushort) value);
+        } else {
+          BinaryPrimitives.WriteUInt16BigEndian(dst, (ushort) value);
+        }
+        break;
+      }
+      case SchemaIntegerType.INT24:
+      case SchemaIntegerType.UINT24: {
+        var raw = unchecked((uint) value);
+        if (BitConverter.IsLittleEndian) {
+          dst[0] = (byte) raw;
+          dst[1] = (byte) (raw >> 8);
+          dst[2] = (byte) (raw >> 16);
+        } else {
+          dst[0] = (byte) (raw >> 16);
+          dst[1] = (byte) (raw >> 8);
+          dst[2] = (byte) raw;
+        }
+        break;
+      }
+      case SchemaIntegerType.INT32: {
+        if (BitConverter.IsLittleEndian) {
+          BinaryPrimitives.WriteInt32LittleEndian(dst, (int) value);
+        } else {
+          BinaryPrimitives.WriteInt32BigEndian(dst, (int) value);
+        }
+        break;
+      }
+      case SchemaIntegerType.UINT32: {
+        if (BitConverter.IsLittleEndian) {
+          BinaryPrimitives.WriteUInt32LittleEndian(dst, (uint) value);
+        } else {
+          BinaryPrimitives.WriteUInt32BigEndian(dst, (uint) value);
+        }
+        break;
+      }
+      case SchemaIntegerType.INT64: {
+        if (BitConverter.IsLittleEndian) {
+          BinaryPrimitives.WriteInt64LittleEndian(dst, value);
+        } else {
+          BinaryPrimitives.WriteInt64BigEndian(dst, value);
+        }
+        break;
+      }
+      case SchemaIntegerType.UINT64: {
+        if (BitConverter.IsLittleEndian) {
+          BinaryPrimitives.WriteUInt64LittleEndian(dst, unchecked((ulong) value));
+        } else {
+          BinaryPrimitives.WriteUInt64BigEndian(dst, unchecked((ulong) value));
+        }
+        break;
+      }
+      default:
+        throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null);
     }
 
-    public uint Amount { get; }
-  }
-
-  private class BytesDataChunk : IDataChunk {
-    public BytesDataChunk(
-        byte[] bytes,
-        int offset,
-        int count,
-        bool isPooled = false) {
-      this.Bytes = bytes;
-      this.Offset = offset;
-      this.Count = count;
-      this.IsPooled = isPooled;
+    if (isOppositeEndianness) {
+      dst.Reverse();
     }
-
-    public byte[] Bytes { get; }
-    public int Offset { get; }
-    public int Count { get; }
-    public bool IsPooled { get; }
-  }
-
-
-  private interface ISizeChunk { }
-
-  private class SizeChunkBlockStart : ISizeChunk {
-    public SizeChunkBlockStart(TaskCompletionSource<long> task) {
-      this.Task = task;
-    }
-
-    public TaskCompletionSource<long> Task { get; }
-  }
-
-  private class SizeChunkBlockEnd : ISizeChunk {
-    public SizeChunkBlockEnd(TaskCompletionSource<long> task) {
-      this.Task = task;
-    }
-
-    public TaskCompletionSource<long> Task { get; }
-  }
-
-  private class PositionSizeChunk : ISizeChunk {
-    public PositionSizeChunk(TaskCompletionSource<long> task) {
-      this.Task = task;
-    }
-
-    public TaskCompletionSource<long> Task { get; }
-  }
-
-  private class BytesSizeChunk : ISizeChunk {
-    public BytesSizeChunk(long length) {
-      this.Length = length;
-    }
-
-    public long Length { get; }
-  }
-
-  private class AlignSizeChunk : ISizeChunk {
-    public AlignSizeChunk(uint amount) {
-      this.Amount = amount;
-    }
-
-    public uint Amount { get; }
   }
 }

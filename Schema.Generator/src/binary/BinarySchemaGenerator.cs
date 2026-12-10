@@ -46,64 +46,8 @@ public class BinarySchemaGenerator
     return mapped;
   }
 
-  public override IEnumerable<ExternalTargetDependency> GetExternalDependencies(
-      IBinarySchemaContainer container) {
-    var selfTypeKey = container.Type.FullTypeKey;
-    foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
-      if (member.MemberType is IIntegerMemberType integerMemberType) {
-        if (integerMemberType.AccessChainToSizeOf is { } accessChainToSizeOf) {
-          foreach (var dep in CollectExternalNodes_(
-                       selfTypeKey,
-                       accessChainToSizeOf)) {
-            yield return dep;
-          }
-        }
-
-        if (integerMemberType.PointerToAttribute is { } pointerToAttribute) {
-          foreach (var dep in CollectExternalNodes_(
-                       selfTypeKey,
-                       pointerToAttribute.AccessChainToOtherMember)) {
-            yield return dep;
-          }
-
-          if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
-            foreach (var dep in CollectExternalNodes_(selfTypeKey, baseChain)) {
-              yield return dep;
-            }
-          }
-        }
-      } else if (member.MemberType is ISequenceMemberType {
-                     PointersToElements: {
-                         IsReadOnly: false,
-                         BaseChain: { } ptrsBaseChain
-                     }
-                 }) {
-        foreach (var dep in CollectExternalNodes_(selfTypeKey, ptrsBaseChain)) {
-          yield return dep;
-        }
-      }
-    }
-  }
-
-  private static IEnumerable<ExternalTargetDependency> CollectExternalNodes_(
-      string selfTypeKey,
-      IChain<IAccessChainNode> accessChain) {
-    foreach (var node in accessChain.RootToTarget.Skip(1)) {
-      if (node.ContainerTypeKey != selfTypeKey) {
-        yield return new ExternalTargetDependency(
-            node.ContainerTypeKey,
-            node.MemberName);
-      }
-    }
-  }
-
   public override string GetContainerTypeKey(IBinarySchemaContainer mapped)
     => mapped.Type.FullTypeKey;
-
-  public override IBinarySchemaContainer ApplyExternalDependencies(
-      IBinarySchemaContainer mapped,
-      IReadOnlyCollection<string> trackedMemberNames)
-    => mapped.WithTrackedMembers(trackedMemberNames);
 
   public override IBinarySchemaContainer ApplyExtraDiagnostics(
       IBinarySchemaContainer mapped,

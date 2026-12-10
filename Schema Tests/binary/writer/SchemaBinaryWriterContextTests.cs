@@ -18,9 +18,9 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PushQueueScope("Payloads");
 
     // Emit pointer at root to nested member "Child.Label"
-    bw.WriteUInt32Delayed(
-        bw.GetPointerToMemberRelativeToScope("Child.Label")
-          .ContinueWith(t => (uint) t.Result));
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UINT32,
+        "Child.Label");
 
     bw.MarkStartOfMember("Child");
     bw.PushContainerEndianness(Endianness.BigEndian);
@@ -67,20 +67,16 @@ public sealed class SchemaBinaryWriterContextTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     bw.PushQueueScope("Strings");
 
-    // Parent header value pointer at end
-    bw.WriteUInt16Delayed(
-        bw.GetPointerToMemberRelativeToScope("Shared")
-          .ContinueWith(t => (ushort) t.Result));
+    bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT16, "Shared");
 
     for (var i = 0; i < 2; ++i) {
       var val = (byte) (0xA0 + i);
       bw.PushMemberScope();
-      bw.WriteByteDelayed(
-          bw.GetPointerToMemberRelativeToScope("Item")
-            .ContinueWith(t => (byte) t.Result));
-      bw.WriteByteDelayed(
-          bw.GetPointerToMemberRelativeToScope("Shared", parentScopeHops: 1)
-            .ContinueWith(t => (byte) t.Result));
+      bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.BYTE, "Item");
+      bw.WritePointerToMemberRelativeToScope(
+          SchemaIntegerType.BYTE,
+          "Shared",
+          parentScopeHops: 1);
       bw.DeferToQueue("Strings", _bw => {
         _bw.MarkStartOfMember("Item");
         _bw.WriteByte(val);
@@ -96,11 +92,6 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PopAndEmitQueueScope("Strings");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-    // 0..2: Shared offset = 6
-    // 2..4: item0 -> Item=7, Shared=6
-    // 4..6: item1 -> Item=8, Shared=6
-    // 6: Shared = 0xFF
-    // 7..9: Strings -> 0xA0, 0xA1
     CollectionAssert.AreEqual(
         new byte[] {
             6, 0,
@@ -133,9 +124,9 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public void TestUnemittedSectionThrowsInvalidOperationOnCompleteWithoutDeadlock() {
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32Delayed(
-        bw.GetPointerToMemberRelativeToScope("MissingTarget")
-          .ContinueWith(t => (uint) t.Result));
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UINT32,
+        "MissingTarget");
     bw.DeferToQueue("Unemitted", _bw => {
       _bw.MarkStartOfMember("MissingTarget");
       _bw.WriteByte(1);
@@ -146,6 +137,19 @@ public sealed class SchemaBinaryWriterContextTests {
     var ex = Assert.Throws<InvalidOperationException>(
         () => bw.CompleteAndCopyTo(ms));
     StringAssert.Contains("Unemitted", ex!.Message);
+  }
+
+  [Test]
+  public void TestMissingTargetMemberThrowsInvalidOperationWithoutDeadlock() {
+    var bw = new SchemaBinaryWriter();
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UINT32,
+        "NeverWrittenMember");
+
+    using var ms = new MemoryStream();
+    var ex = Assert.Throws<InvalidOperationException>(
+        () => bw.CompleteAndCopyTo(ms));
+    StringAssert.Contains("NeverWrittenMember", ex!.Message);
   }
 
   [Test]
@@ -167,22 +171,21 @@ public sealed class SchemaBinaryWriterContextTests {
   }
 
   [Test]
-  public async Task TestEnterBlockSharesWriteContextAndWritesToEmittingWriter() {
+  public async Task TestScopedWriteSharesWriteContextAndWritesToEmittingWriter() {
     var bw = new SchemaBinaryWriter();
     bw.PushQueueScope("Tail");
 
-    var subSizeTcs = new TaskCompletionSource<long>();
-    bw.WriteByteDelayed(subSizeTcs.Task.ContinueWith(t => (byte) t.Result));
-    var subBw = bw.EnterBlock(out var subSize);
-    subSize.ContinueWith(t => subSizeTcs.SetResult(t.Result),
-                         TaskContinuationOptions.ExecuteSynchronously);
-    subBw.WriteByte(0x11);
-    subBw.DeferToQueue("Tail", _bw => _bw.WriteByte(0x22));
+    var subSizePatch = bw.ReservePatch(SchemaIntegerType.BYTE);
+    var subSize = bw.ScopedWrite(() => {
+      bw.WriteByte(0x11);
+      bw.DeferToQueue("Tail", _bw => _bw.WriteByte(0x22));
+    });
+    bw.ResolvePatch(subSizePatch, subSize);
 
     bw.PopAndEmitQueueScope("Tail");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-    // subBw only measured 0x11 (length 1); 0x22 wrote to outer Tail!
+    // ScopedWrite only measured 0x11 (length 1); 0x22 wrote to outer Tail!
     CollectionAssert.AreEqual(new byte[] { 1, 0x11, 0x22 }, bytes);
   }
 }

@@ -85,22 +85,32 @@ internal class SectionAttributeTests {
 
         public partial class SectionedHeader {
           public void Write(IBinaryWriter bw) {
-            bw.PushQueueScope("Data");
-            bw.PushQueueScope("Strings");
-            bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Label").ContinueWith(task => (uint) task.Result));
-            bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Payload").ContinueWith(task => (uint) task.Result));
-            bw.DeferToQueue("Strings", _bw => {
-              _bw.MarkStartOfMember("Label");
-              _bw.WriteStringNT(this.Label);
-              _bw.MarkEndOfMember();
-            });
-            bw.DeferToQueue("Data", _bw => {
-              _bw.MarkStartOfMember("Payload");
-              _bw.WriteUInt32(this.Payload);
-              _bw.MarkEndOfMember();
-            });
-            bw.PopAndEmitQueueScope("Data");
-            bw.PopAndEmitQueueScope("Strings");
+            bw.PushContainerScope();
+            try {
+              bw.PushQueueScope("Data");
+              bw.PushQueueScope("Strings");
+              bw.MarkStartOfMember("LabelPtr");
+              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Label");
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("PayloadPtr");
+              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Payload");
+              bw.MarkEndOfMember();
+              bw.DeferToQueue("Strings", _bw => {
+                _bw.MarkStartOfMember("Label");
+                _bw.WriteStringNT(this.Label);
+                _bw.MarkEndOfMember();
+              });
+              bw.DeferToQueue("Data", _bw => {
+                _bw.MarkStartOfMember("Payload");
+                _bw.WriteUInt32(this.Payload);
+                _bw.MarkEndOfMember();
+              });
+              bw.PopAndEmitQueueScope("Data");
+              bw.PopAndEmitQueueScope("Strings");
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 
@@ -167,23 +177,35 @@ internal class SectionAttributeTests {
         """,
         """
         using System;
-        using System.Threading.Tasks;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class OptionalSectionContainer {
           public void Write(IBinaryWriter bw) {
-            bw.PushQueueScope("Strings");
-            bw.WriteUInt32Delayed((this.Name == null ? Task.FromResult(0L) : bw.GetPointerToMemberRelativeToScope("Name")).ContinueWith(task => (uint) task.Result));
-            if (this.Name != null) {
-              bw.DeferToQueue("Strings", _bw => {
-                _bw.MarkStartOfMember("Name");
-                _bw.WriteStringNT(this.Name);
-                _bw.MarkEndOfMember();
-              });
+            bw.PushContainerScope();
+            try {
+              bw.PushQueueScope("Strings");
+              bw.MarkStartOfMember("NamePtr");
+              if (this.Name == null) {
+                bw.WriteUInt32((uint) (0L));
+              }
+              else {
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Name");
+              }
+              bw.MarkEndOfMember();
+              if (this.Name != null) {
+                bw.DeferToQueue("Strings", _bw => {
+                  _bw.MarkStartOfMember("Name");
+                  _bw.WriteStringNT(this.Name);
+                  _bw.MarkEndOfMember();
+                });
+              }
+              bw.PopAndEmitQueueScope("Strings");
             }
-            bw.PopAndEmitQueueScope("Strings");
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

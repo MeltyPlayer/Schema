@@ -21,6 +21,7 @@ public interface IChain<out T> {
   T Target { get; }
 
   IReadOnlyList<T> RootToTarget { get; }
+  int ParentScopeHops { get; }
   string Path { get; }
   string RawPath { get; }
 }
@@ -88,12 +89,13 @@ internal static class AccessChainUtil {
                                 bool HasBinarySchema,
                                 bool IsSkipped,
                                 LocationModel Location)>();
+    var upDownStack = new UpDownStack<string>();
     var path = GetAccessChainForRelativeMemberImpl_(
         diagnosticReporter,
         containerSymbol,
         otherMemberPath,
         thisMemberName,
-        new UpDownStack<string>(),
+        upDownStack,
         nodes,
         nodeDetails,
         true,
@@ -102,6 +104,7 @@ internal static class AccessChainUtil {
         out targetMemberTypeSymbol,
         out targetMemberTypeInfo
     );
+    var parentScopeHops = upDownStack.Count(n => n is IUpStackNode<string>);
 
     if (assertOrder) {
       foreach (var detail in nodeDetails) {
@@ -129,6 +132,7 @@ internal static class AccessChainUtil {
 
     return new AccessChain(
         nodes.ToEquatableArray(),
+        parentScopeHops,
         path,
         otherMemberPath);
   }
@@ -307,6 +311,7 @@ internal static class AccessChainUtil {
 
   public sealed record AccessChain(
       EquatableArray<IAccessChainNode> RootToTargetNodes,
+      int ParentScopeHops,
       string Path,
       string RawPath) : IChain<IAccessChainNode> {
     public IAccessChainNode Root => this.RootToTargetNodes[0];

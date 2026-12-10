@@ -99,19 +99,33 @@ internal class IfGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
-            if (this.ImmediateValue != null) {
-              this.ImmediateValue.Write(bw);
-            }
-            bw.WriteByte((byte) (this.NullableArray != null ? 1 : 0));
-            if (this.NullableArray != null) {
-              foreach (var e in this.NullableArray) {
-                e.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
+              if (this.ImmediateValue != null) {
+                bw.MarkStartOfMember("ImmediateValue");
+                this.ImmediateValue.Write(bw);
+                bw.MarkEndOfMember();
+              }
+              bw.WriteByte((byte) (this.NullableArray != null ? 1 : 0));
+              if (this.NullableArray != null) {
+                bw.MarkStartOfMember("NullableArray");
+                foreach (var e in this.NullableArray) {
+                  e.Write(bw);
+                }
+                bw.MarkEndOfMember();
+              }
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) (this.Field ? 1 : 0));
+              bw.MarkEndOfMember();
+              if (this.OtherValue != null) {
+                bw.MarkStartOfMember("OtherValue");
+                bw.WriteInt32(this.OtherValue.Value);
+                bw.MarkEndOfMember();
               }
             }
-            bw.WriteByte((byte) (this.Field ? 1 : 0));
-            if (this.OtherValue != null) {
-              bw.WriteInt32(this.OtherValue.Value);
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -180,9 +194,19 @@ internal class IfGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) (this.Field ? 1 : 0));
-            if (this.OtherValue != null) {
-              bw.WriteInt32(this.OtherValue.Value);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte((byte) (this.Field ? 1 : 0));
+              bw.MarkEndOfMember();
+              if (this.OtherValue != null) {
+                bw.MarkStartOfMember("OtherValue");
+                bw.WriteInt32(this.OtherValue.Value);
+                bw.MarkEndOfMember();
+              }
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -249,12 +273,22 @@ internal class IfGeneratorTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            this.Field.Write(bw);
-            if (this.OtherValue != null) {
-              bw.WriteInt32(this.OtherValue.Value);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field");
+              this.Field.Write(bw);
+              bw.MarkEndOfMember();
+              if (this.OtherValue != null) {
+                bw.MarkStartOfMember("OtherValue");
+                bw.WriteInt32(this.OtherValue.Value);
+                bw.MarkEndOfMember();
+              }
+            }
+            finally {
+              bw.PopContainerScope();
             }
           }
         }
@@ -343,15 +377,27 @@ internal class IfGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
-            if (this.ImmediateValue != null) {
-              bw.Align(4);
-              this.ImmediateValue.Write(bw);
+            bw.PushContainerScope();
+            try {
+              bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
+              if (this.ImmediateValue != null) {
+                bw.Align(4);
+                bw.MarkStartOfMember("ImmediateValue");
+                this.ImmediateValue.Write(bw);
+                bw.MarkEndOfMember();
+              }
+              bw.MarkStartOfMember("Flag");
+              bw.WriteByte((byte) (this.Flag ? 1 : 0));
+              bw.MarkEndOfMember();
+              if (this.OtherContainer != null) {
+                bw.Align(4);
+                bw.MarkStartOfMember("OtherContainer");
+                this.OtherContainer.Write(bw);
+                bw.MarkEndOfMember();
+              }
             }
-            bw.WriteByte((byte) (this.Flag ? 1 : 0));
-            if (this.OtherContainer != null) {
-              bw.Align(4);
-              this.OtherContainer.Write(bw);
+            finally {
+              bw.PopContainerScope();
             }
           }
         }

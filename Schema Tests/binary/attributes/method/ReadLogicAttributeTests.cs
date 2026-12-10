@@ -58,11 +58,21 @@ internal class ReadLogicAttributeTests {
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte(this.Field1);
-            bw.WriteByte(this.Field2);
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Field1");
+              bw.WriteByte(this.Field1);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Field2");
+              bw.WriteByte(this.Field2);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
           }
         }
 

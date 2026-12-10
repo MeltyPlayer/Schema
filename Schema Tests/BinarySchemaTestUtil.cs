@@ -101,36 +101,6 @@ internal static class BinarySchemaTestUtil {
                              })
                      .ToArray();
 
-    var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
-    var sizeOfMemberDependencyFixer =
-        new WSizeOfMemberDependencyFixer();
-    foreach (var structure in structures) {
-      foreach (var member in structure.Members.OfType<ISchemaValueMember>()) {
-        if (member.MemberType is IIntegerMemberType integerMemberType) {
-          if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberDependencyFixer.CollectDependencies(
-                trackedMembersByContainerKey,
-                integerMemberType.AccessChainToSizeOf);
-          }
-
-          var pointerToAttribute = integerMemberType.PointerToAttribute;
-          if (pointerToAttribute != null) {
-            sizeOfMemberDependencyFixer.CollectDependencies(
-                trackedMembersByContainerKey,
-                pointerToAttribute.AccessChainToOtherMember);
-          }
-        }
-      }
-    }
-
-    for (var i = 0; i < structures.Length; ++i) {
-      if (trackedMembersByContainerKey.TryGetValue(
-              structures[i].Type.FullTypeKey,
-              out var memberNames)) {
-        structures[i] = structures[i].WithTrackedMembers(memberNames);
-      }
-    }
-
     var sectionNodes = SectionGraphAnalyzer.ExtractNodesFromCompilation(compilation);
     var sectionDiagnostics = SectionGraphAnalyzer.Validate(sectionNodes);
     if (!sectionDiagnostics.IsEmpty) {
