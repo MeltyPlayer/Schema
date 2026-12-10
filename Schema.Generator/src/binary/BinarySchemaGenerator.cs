@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
 using schema.binary.text;
+using schema.binary.validators;
 using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
@@ -90,6 +91,49 @@ public class BinarySchemaGenerator
       IBinarySchemaContainer mapped,
       IReadOnlyCollection<string> trackedMemberNames)
     => mapped.WithTrackedMembers(trackedMemberNames);
+
+  public override IBinarySchemaContainer ApplyExtraDiagnostics(
+      IBinarySchemaContainer mapped,
+      IReadOnlyCollection<DiagnosticModel> diagnostics)
+    => mapped.WithExtraDiagnostics(diagnostics);
+
+  protected override IncrementalValueProvider<EquatableArray<ExternalTargetDiagnostic>>?
+      CreateGraphDiagnosticsProvider(
+          IncrementalGeneratorInitializationContext context) {
+    var nodesPerDecl =
+        context.SyntaxProvider.CreateSyntaxProvider(
+                   static (node, _) => node is TypeDeclarationSyntax,
+                   static (ctx, _) => {
+                     if (ctx.Node is not TypeDeclarationSyntax typeDecl ||
+                         ctx.SemanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol symbol) {
+                       return default;
+                     }
+
+                     return SectionGraphAnalyzer
+                         .ExtractFromTypeDeclaration(
+                             typeDecl,
+                             symbol,
+                             ctx.SemanticModel)
+                         .ToEquatableArray();
+                   })
+               .Where(arr => !arr.IsEmpty);
+
+    var allNodes =
+        nodesPerDecl
+            .Collect()
+            .Select((batches, _) =>
+                        batches.SelectMany(b => b)
+                               .ToEquatableArray());
+
+    return allNodes.Select(
+        (nodes, _) =>
+            SectionGraphAnalyzer
+                .Validate(nodes)
+                .Select(d => new ExternalTargetDiagnostic(
+                            d.TargetTypeKey,
+                            d.Diagnostic))
+                .ToEquatableArray());
+  }
 
   public override IEnumerable<DiagnosticModel>
       GetDiagnosticsForMappedNamedType(IBinarySchemaContainer container)

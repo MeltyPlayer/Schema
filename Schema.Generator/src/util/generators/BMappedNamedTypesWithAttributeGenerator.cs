@@ -16,6 +16,10 @@ public readonly record struct ExternalTargetDependency(
     string ContainerTypeKey,
     string MemberName);
 
+public readonly record struct ExternalTargetDiagnostic(
+    string TargetTypeKey,
+    DiagnosticModel Diagnostic);
+
 public abstract class BMappedNamedTypesWithAttributeGenerator<
     TAttribute, TMapped>
     : IIncrementalGenerator
@@ -42,6 +46,14 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
   public virtual TMapped ApplyExternalDependencies(
       TMapped mapped,
       IReadOnlyCollection<string> trackedMemberNames) => mapped;
+
+  public virtual TMapped ApplyExtraDiagnostics(
+      TMapped mapped,
+      IReadOnlyCollection<DiagnosticModel> diagnostics) => mapped;
+
+  protected virtual IncrementalValueProvider<EquatableArray<ExternalTargetDiagnostic>>?
+      CreateGraphDiagnosticsProvider(
+          IncrementalGeneratorInitializationContext context) => null;
 
   public abstract IEnumerable<DiagnosticModel>
       GetDiagnosticsForMappedNamedType(TMapped mapped);
@@ -132,6 +144,55 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
                   EquatableArray<ExternalTargetDependency>.Empty,
                   outcome.ExceptionDiagnostic);
             });
+
+    var graphDiagnosticsProvider = this.CreateGraphDiagnosticsProvider(context);
+    if (graphDiagnosticsProvider != null) {
+      var allContainerKeys =
+          resolvedModels
+              .Select((outcome, _) => outcome.Model is { } m
+                          ? this.GetContainerTypeKey(m)
+                          : "")
+              .Where(k => !string.IsNullOrEmpty(k))
+              .Collect()
+              .Select((keys, _) =>
+                          keys.Distinct(StringComparer.Ordinal)
+                              .OrderBy(k => k, StringComparer.Ordinal)
+                              .ToEquatableArray());
+
+      resolvedModels =
+          resolvedModels
+              .Combine(graphDiagnosticsProvider.Value)
+              .Combine(allContainerKeys)
+              .Select((triple, _) => {
+                var ((outcome, graphDiags), containerKeys) = triple;
+                if (outcome.Model is not { } model || graphDiags.IsEmpty) {
+                  return outcome;
+                }
+
+                var containerKey = this.GetContainerTypeKey(model);
+                var keySet = new HashSet<string>(containerKeys, StringComparer.Ordinal);
+                var firstKey = containerKeys.Count > 0 ? containerKeys[0] : "";
+                List<DiagnosticModel>? matchingDiagnostics = null;
+                foreach (var diag in graphDiags) {
+                  var isDirectMatch = diag.TargetTypeKey == containerKey;
+                  var isManualFallback =
+                      !keySet.Contains(diag.TargetTypeKey) &&
+                      containerKey == firstKey;
+                  if (isDirectMatch || isManualFallback) {
+                    matchingDiagnostics ??= [];
+                    matchingDiagnostics.Add(diag.Diagnostic);
+                  }
+                }
+
+                if (matchingDiagnostics == null) {
+                  return outcome;
+                }
+
+                return outcome with {
+                    Model = this.ApplyExtraDiagnostics(model, matchingDiagnostics)
+                };
+              });
+    }
 
     context.RegisterSourceOutput(
         resolvedModels,

@@ -36,6 +36,9 @@ public interface IBinarySchemaContainer {
 
   IBinarySchemaContainer WithTrackedMembers(
       IReadOnlyCollection<string> trackedMemberNames);
+
+  IBinarySchemaContainer WithExtraDiagnostics(
+      IEnumerable<DiagnosticModel> diagnostics);
 }
 
 public readonly record struct SectionModel(
@@ -368,6 +371,19 @@ public sealed record BinarySchemaContainer(
     return changed
         ? this with { Members = updatedMembers.ToEquatableArray() }
         : this;
+  }
+
+  public IBinarySchemaContainer WithExtraDiagnostics(
+      IEnumerable<DiagnosticModel> diagnostics) {
+    var extras = diagnostics.ToArray();
+    if (extras.Length == 0) {
+      return this;
+    }
+
+    return this with {
+        DiagnosticModels =
+        this.DiagnosticModels.Concat(extras).ToEquatableArray()
+    };
   }
 }
 

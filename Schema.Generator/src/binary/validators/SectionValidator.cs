@@ -25,28 +25,16 @@ public sealed class SectionValidator
   public static readonly Rule EMIT_SECTION_NOT_USED_RULE
       = new(
           $"{nameof(WEmitSectionAtEndAttribute)} references an unused section",
-          $"Container has {nameof(WEmitSectionAtEndAttribute)} for an unused section.");
+          $"Container '{{0}}' has {nameof(WEmitSectionAtEndAttribute)}(\"{{1}}\"), which is not used by it or any reachable child within its local space.");
+
+  public static readonly Rule MISSING_EMIT_SECTION_RULE
+      = new(
+          $"Missing {nameof(WEmitSectionAtEndAttribute)} for section",
+          $"Container '{{0}}' can reach section '{{1}}' (from '{{2}}') without an enclosing {nameof(WEmitSectionAtEndAttribute)}.");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     var emitAttrs = containerSymbol.GetAttributes<WEmitSectionAtEndAttribute>()
                                    .ToArray();
-
-    var usedSections = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var member in containerSymbol.TypedSymbol.GetMembers()) {
-      if (member is not (IFieldSymbol or IPropertySymbol)) {
-        continue;
-      }
-
-      var memberSymbol = containerSymbol.GetMember(member);
-      if (memberSymbol.HasAttribute<SkipAttribute>()) {
-        continue;
-      }
-
-      if (memberSymbol.TryGetAttribute<WAddToSectionAttribute>(out var sectionAttr) &&
-          !string.IsNullOrWhiteSpace(sectionAttr.Name)) {
-        usedSections.Add(sectionAttr.Name);
-      }
-    }
 
     var seenEmitSections = new HashSet<string>(StringComparer.Ordinal);
     foreach (var emitAttr in emitAttrs) {
@@ -57,11 +45,6 @@ public sealed class SectionValidator
 
       if (!seenEmitSections.Add(emitAttr.Name)) {
         containerSymbol.Report(DUPLICATE_EMIT_SECTION_RULE);
-        continue;
-      }
-
-      if (!usedSections.Contains(emitAttr.Name)) {
-        containerSymbol.Report(EMIT_SECTION_NOT_USED_RULE);
       }
     }
   }

@@ -131,6 +131,40 @@ internal static class BinarySchemaTestUtil {
       }
     }
 
+    var sectionNodes = SectionGraphAnalyzer.ExtractNodesFromCompilation(compilation);
+    var sectionDiagnostics = SectionGraphAnalyzer.Validate(sectionNodes);
+    if (!sectionDiagnostics.IsEmpty) {
+      var diagsByKey = new Dictionary<string, List<schema.util.diagnostics.DiagnosticModel>>(
+          StringComparer.Ordinal);
+      foreach (var diag in sectionDiagnostics) {
+        if (!diagsByKey.TryGetValue(diag.TargetTypeKey, out var list)) {
+          list = [];
+          diagsByKey[diag.TargetTypeKey] = list;
+        }
+        list.Add(diag.Diagnostic);
+      }
+
+      var containerKeys = new HashSet<string>(
+          structures.Select(s => s.Type.FullTypeKey),
+          StringComparer.Ordinal);
+      for (var i = 0; i < structures.Length; ++i) {
+        var key = structures[i].Type.FullTypeKey;
+        if (diagsByKey.TryGetValue(key, out var matching)) {
+          structures[i] = structures[i].WithExtraDiagnostics(matching);
+        }
+      }
+
+      if (structures.Length > 0) {
+        var orphanDiags = diagsByKey
+                          .Where(kvp => !containerKeys.Contains(kvp.Key))
+                          .SelectMany(kvp => kvp.Value)
+                          .ToArray();
+        if (orphanDiags.Length > 0) {
+          structures[0] = structures[0].WithExtraDiagnostics(orphanDiags);
+        }
+      }
+    }
+
     return structures;
   }
 
