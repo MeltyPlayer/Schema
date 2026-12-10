@@ -16,6 +16,9 @@ public sealed partial class SchemaBinaryWriter {
                               this.startPositions_,
                               this.endPositions_);
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public Task<long> Subwrite(Action subwrite) => this.impl_.Subwrite(subwrite);
+
   public Task<long> GetLocalPosition()
     => Task.WhenAll(this.impl_.GetAbsolutePosition(),
                     this.localPositionStack_.Peek())

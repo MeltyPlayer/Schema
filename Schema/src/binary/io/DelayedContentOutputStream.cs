@@ -26,6 +26,7 @@ public interface ISubDelayedContentOutputStream : IEndiannessStack {
   Task<long> GetLengthOfSubStream();
 
   ISubDelayedContentOutputStream EnterBlock(out Task<long> delayedLength);
+  Task<long> Subwrite(Action subwrite);
 
   void Align(uint amount);
 
@@ -48,6 +49,7 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
   private readonly INestedList<Task<ISizeChunk>> sizeChunks_;
 
   private List<DelayedContentOutputStream> children_ = [];
+  private readonly Stack<(Task<long> StartPosition, Task<long> Length, TaskCompletionSource<long> LengthSource)> blockStack_ = new();
 
   private byte[]? currentBuffer_ = null;
   private int currentCount_ = 0;
@@ -111,7 +113,9 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
 
 
   public Task<long> GetStartPositionOfSubStream()
-    => this.startPositionTask_;
+    => this.blockStack_.Count > 0
+        ? this.blockStack_.Peek().StartPosition
+        : this.startPositionTask_;
 
   public Task<long> GetPositionInSubStream()
     => Task.WhenAll(this.GetAbsolutePosition(),
@@ -119,8 +123,44 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
            .ContinueWith(positions =>
                              positions.Result[0] - positions.Result[1]);
 
-  public Task<long> GetLengthOfSubStream() => this.lengthTask_;
+  public Task<long> GetLengthOfSubStream()
+    => this.blockStack_.Count > 0
+        ? this.blockStack_.Peek().Length
+        : this.lengthTask_;
 
+
+  public Task<long> Subwrite(Action subwrite) {
+    this.PushBlock_(out var delayedLength);
+    try {
+      subwrite();
+    } finally {
+      this.PopBlock_();
+    }
+    return delayedLength;
+  }
+
+  private void PushBlock_(out Task<long> delayedLength) {
+    this.AssertNotCompleted_();
+
+    var startPosition = this.GetAbsolutePosition();
+    var task = new TaskCompletionSource<long>();
+    delayedLength = task.Task;
+
+    this.PushCurrentBytes_();
+    this.sizeChunks_.Add(
+        Task.FromResult<ISizeChunk>(new SizeChunkBlockStart(task)));
+    this.blockStack_.Push((startPosition, delayedLength, task));
+  }
+
+  private void PopBlock_() {
+    this.AssertNotCompleted_();
+    Asserts.True(this.blockStack_.Count > 0);
+
+    this.PushCurrentBytes_();
+    var (_, _, task) = this.blockStack_.Pop();
+    this.sizeChunks_.Add(
+        Task.FromResult<ISizeChunk>(new SizeChunkBlockEnd(task)));
+  }
 
   public ISubDelayedContentOutputStream EnterBlock(
       out Task<long> delayedLength) {
@@ -231,6 +271,7 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   public async Task CompleteAndCopyToDelayed(ISizedWritableStream stream) {
     this.AssertNotCompleted_();
+    this.AssertBlockStacksClosed_();
     this.isCompleted_ = true;
 
     this.PushCurrentBytesInSelfAndChildren_();
@@ -358,6 +399,13 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
     this.PushCurrentBytes_();
     foreach (var child in this.children_) {
       child.PushCurrentBytesInSelfAndChildren_();
+    }
+  }
+
+  private void AssertBlockStacksClosed_() {
+    Asserts.Equal(0, this.blockStack_.Count);
+    foreach (var child in this.children_) {
+      child.AssertBlockStacksClosed_();
     }
   }
 

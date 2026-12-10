@@ -178,5 +178,59 @@ internal partial class SubreadSizeBuildTests {
     Assert.AreEqual(0x1234, dst.Header.Value);
     Assert.AreEqual(0x12345678u, dst.Trailer);
   }
+
+  [BinarySchema]
+  [LocalPositions]
+  [Endianness(Endianness.BigEndian)]
+  public sealed partial class NestedLocalBigEndianEnvelope : IBinaryConvertible {
+    [WPointerTo(nameof(OuterTrailer))]
+    public uint OuterTrailerOffset { get; private set; }
+
+    [SubreadSizeSource(SchemaIntegerType.UINT32)]
+    public ImmediateSizedPacket Nested { get; } = new();
+
+    public ushort OuterTrailer { get; set; }
+  }
+
+  [Test]
+  public async Task TestNestedSubreadSizePreservesLocalPositionsAndEndianness() {
+    var src = new NestedLocalBigEndianEnvelope {
+        Nested = {
+            Payload = {
+                Kind = 0x1122,
+                Tail = [7, 8],
+            },
+            Trailer = 0x33445566,
+        },
+        OuterTrailer = 0x7788,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [LocalPositions]
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // 4 (prefix) + [4 (OuterTrailerOffset) + 4 (Nested size=16) + 16 (Nested) + 2 (OuterTrailer)] = 30 bytes
+    Assert.AreEqual(30, bytes.Length);
+    // BigEndian OuterTrailerOffset relative to container start (offset 4) = 24
+    Assert.AreEqual(0, bytes[4]);
+    Assert.AreEqual(0, bytes[5]);
+    Assert.AreEqual(0, bytes[6]);
+    Assert.AreEqual(24, bytes[7]);
+    // BigEndian immediate size of Nested = 16
+    Assert.AreEqual(0, bytes[8]);
+    Assert.AreEqual(0, bytes[9]);
+    Assert.AreEqual(0, bytes[10]);
+    Assert.AreEqual(16, bytes[11]);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    Assert.AreEqual(0xAABBCCDDu, br.ReadUInt32());
+    var dst = br.ReadNew<NestedLocalBigEndianEnvelope>();
+    Assert.AreEqual(24u, dst.OuterTrailerOffset);
+    Assert.AreEqual(0x1122, dst.Nested.Payload.Kind);
+    CollectionAssert.AreEqual(new byte[] { 7, 8 }, dst.Nested.Payload.Tail);
+    Assert.AreEqual(0x33445566u, dst.Nested.Trailer);
+    Assert.AreEqual(0x7788, dst.OuterTrailer);
+  }
 }
 

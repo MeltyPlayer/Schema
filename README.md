@@ -431,7 +431,7 @@ public partial class SectionedArchive : IBinaryConvertible {
 
 ##### SubreadSizeSource / RSubreadSizeSource
 
-Clamps `IBinaryReader` reads to a subread window (`br.Subread(...)`, advancing cleanly past any unread trailing bytes and bounding `[RSequenceUntilEndOfStream]`), and on `Write` automatically measures `IMMEDIATE_VALUE` blocks via `bw.EnterBlock`:
+Clamps `IBinaryReader` reads to a subread window (`br.Subread(...)`, advancing cleanly past any unread trailing bytes and bounding `[RSequenceUntilEndOfStream]`), and on `Write` automatically measures `IMMEDIATE_VALUE` blocks via `bw.Subwrite(...)`:
 
 - `[SubreadSizeSource(SchemaIntegerType.UINT32, sizeOffset: 0)]`: reads/writes an immediate size prefix around the member payload (`sizeOffset` adjusts stored header sizes, e.g., `sizeOffset: -8` when the stored size includes an 8-byte header).
 - `[SubreadSizeSource(16)]`: reads a fixed-size `16`-byte subread window.

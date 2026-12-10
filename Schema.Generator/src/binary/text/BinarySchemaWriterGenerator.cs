@@ -273,7 +273,6 @@ public class BinarySchemaWriterGenerator {
           var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
               sizeType.AsNumberType().AsPrimitiveType());
           var sizeSourceVar = $"sizeSource_{writerName}";
-          var subWriterVar = $"{writerName}Sub";
           var subSizeVar = $"subSize_{writerName}";
 
           var delayedExpr = $"{sizeSourceVar}.Task";
@@ -295,11 +294,12 @@ public class BinarySchemaWriterGenerator {
               $"var {sizeSourceVar} = new TaskCompletionSource<long>();");
           sw.WriteLine(
               $"{writerName}.Write{sizeTypeLabel}Delayed({delayedExpr});");
-          sw.WriteLine(
-              $"var {subWriterVar} = {writerName}.EnterBlock(out var {subSizeVar});");
+          sw.EnterBlock(
+              $"var {subSizeVar} = {writerName}.Subwrite(() =>");
+          HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName, sectionVarMap);
+          sw.WriteLine("});");
           sw.WriteLine(
               $"{subSizeVar}.ContinueWith(t => {sizeSourceVar}.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);");
-          HandleSteps_(sw, subreadSizeBinaryStep.Children, subWriterVar, sectionVarMap);
           sw.ExitBlock();
         } else {
           HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName, sectionVarMap);

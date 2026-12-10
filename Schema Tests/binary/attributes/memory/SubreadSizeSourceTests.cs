@@ -80,9 +80,10 @@ internal class SubreadSizeSourceTests {
             {
               var sizeSource_bw = new TaskCompletionSource<long>();
               bw.WriteUInt32Delayed(sizeSource_bw.Task.ContinueWith(t => (uint) t.Result));
-              var bwSub = bw.EnterBlock(out var subSize_bw);
+              var subSize_bw = bw.Subwrite(() => {
+                this.Payload.Write(bw);
+              });
               subSize_bw.ContinueWith(t => sizeSource_bw.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
-              this.Payload.Write(bwSub);
             }
             bw.WriteByte(this.Trailer);
           }

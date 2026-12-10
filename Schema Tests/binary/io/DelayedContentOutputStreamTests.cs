@@ -302,6 +302,87 @@ public class DelayedContentOutputStreamTests {
     AssertSequence_(expected, actualBytes);
   }
 
+  [Test]
+  public async Task TestSubwriteMeasuresNestedAndAlignedLengths() {
+    var impl = new DelayedContentOutputStream(null);
+    impl.WriteDelayed(
+        impl.GetAbsoluteLength()
+            .ContinueWith(length => new[] { (byte) length.Result }),
+        Task.FromResult(1L));
+
+    var outerLen = impl.Subwrite(() => {
+      impl.WriteDelayed(
+          impl.GetLengthOfSubStream()
+              .ContinueWith(length => new[] { (byte) length.Result }),
+          Task.FromResult(1L));
+      impl.WriteDelayed(
+          impl.GetStartPositionOfSubStream()
+              .ContinueWith(pos => new[] { (byte) pos.Result }),
+          Task.FromResult(1L));
+
+      var innerLen = impl.Subwrite(() => {
+        impl.WriteDelayed(
+            impl.GetLengthOfSubStream()
+                .ContinueWith(length => new[] { (byte) length.Result }),
+            Task.FromResult(1L));
+        impl.WriteDelayed(
+            impl.GetPositionInSubStream()
+                .ContinueWith(pos => new[] { (byte) pos.Result }),
+            Task.FromResult(1L));
+        impl.WriteByte(0xAB);
+      });
+
+      impl.Align(4);
+      impl.WriteDelayed(
+          innerLen.ContinueWith(length => new[] { (byte) length.Result }),
+          Task.FromResult(1L));
+    });
+
+    impl.WriteDelayed(
+        outerLen.ContinueWith(length => new[] { (byte) length.Result }),
+        Task.FromResult(1L));
+
+    // Layout (10 bytes total):
+    // [0]: totalLen = 10
+    // Outer Subwrite starts at 1:
+    //   [1]: outerLen = 8
+    //   [2]: outerStart = 1
+    //   Inner Subwrite starts at 3:
+    //     [3]: innerLen = 3
+    //     [4]: posInInner = 1 (byte 4 - start 3)
+    //     [5]: 0xAB
+    //   Inner Subwrite ends at 6 (innerLen = 6 - 3 = 3)
+    //   Align(4) pads 6 -> 8: [6]=0, [7]=0
+    //   [8]: innerLen = 3 (returned Task<long> from inner Subwrite)
+    // Outer Subwrite ends at 9 (outerLen = 9 - 1 = 8)
+    // [9]: outerLen = 8 (returned Task<long> from outer Subwrite)
+    var actualBytes = await ToBytes_(impl);
+    AssertSequence_(
+        new byte[] {
+            10,          // total length
+            8, 1,        // outerLen=8, outerStart=1
+            3, 1, 0xAB,  // innerLen=3, posInInner=1, 0xAB
+            0, 0,        // Align(4) from abs pos 6 -> 8
+            3,           // returned innerLen=3
+            8,           // returned outerLen=8
+        },
+        actualBytes);
+  }
+
+  [Test]
+  public async Task TestSubwriteClosesBlockEvenOnException() {
+    var impl = new DelayedContentOutputStream(null);
+    Assert.Throws<InvalidOperationException>(() => impl.Subwrite(() => {
+      impl.WriteByte(1);
+      throw new InvalidOperationException("boom");
+    }));
+
+    // Outer stream remains usable and closes cleanly on CompleteAndCopyToDelayed.
+    impl.WriteByte(2);
+    var bytes = await ToBytes_(impl);
+    AssertSequence_(new byte[] { 1, 2 }, bytes);
+  }
+
 
   private async Task<byte[]> ToBytes_(
       DelayedContentOutputStream subDelayedContentOutputStream) {
