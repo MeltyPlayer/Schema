@@ -454,6 +454,16 @@ public class BinarySchemaReaderGenerator {
           StringLengthType.NULL_TERMINATED) {
         sw.WriteLine(
             $"{READER}.AssertStringNT({encodingTypeWithComma}this.{memberName});");
+      } else if (stringType.LengthSourceType ==
+                 StringLengthType.TERMINATED_BY) {
+        var charLiteral =
+            Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(
+                stringType.Terminator,
+                true);
+        sw.WriteLine(
+            $"{READER}.AssertString(StringEncodingType.{stringType.EncodingType}, this.{memberName});");
+        sw.WriteLine(
+            $"{READER}.AssertChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
       } else {
         sw.WriteLine(
             $"{READER}.AssertString({encodingTypeWithComma}this.{memberName});");
@@ -487,6 +497,13 @@ public class BinarySchemaReaderGenerator {
     if (stringType.LengthSourceType ==
         StringLengthType.NULL_TERMINATED) {
       WriteAssignString($"{READER}.ReadStringNT({encodingType})");
+    } else if (stringType.LengthSourceType ==
+               StringLengthType.TERMINATED_BY) {
+      var charLiteral =
+          Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(
+              stringType.Terminator,
+              true);
+      WriteAssignString($"{READER}.ReadUpTo({encodingTypeWithComma}{charLiteral})");
     } else if (stringType.LengthSourceType == StringLengthType.CONST) {
       var constLength = stringType.ConstLength;
       var readValue = constLength == 0
@@ -768,6 +785,105 @@ public class BinarySchemaReaderGenerator {
       return;
     }
 
+    if (arrayType.LengthSourceType == SequenceLengthType.UNTIL_SENTINEL &&
+        arrayType.Until is { } until) {
+      var qualifiedElementName = arrayType.ElementQualifiedName;
+      var memberAccessor = $"this.{memberName}";
+      var isArray = sequenceType == SequenceType.MUTABLE_ARRAY;
+
+      sw.EnterBlock();
+      if (!isArray) {
+        sw.WriteLine($"{memberAccessor}.Clear();");
+      }
+
+      var target = isArray ? "temp" : memberAccessor;
+      if (isArray) {
+        sw.WriteLine($"var {target} = new List<{qualifiedElementName}>();");
+      }
+
+      var elementType = arrayType.ElementType;
+      if (elementType is IGenericMemberType genericElementType) {
+        elementType = genericElementType.ConstraintType!;
+      }
+
+      var isIndexed = elementType is IContainerMemberType containerElem &&
+                      containerElem.IsIndexed;
+      if (isIndexed) {
+        sw.WriteLine("var i = 0;");
+      }
+
+      sw.EnterBlock("while (true)");
+      {
+        switch (elementType) {
+          case IPrimitiveMemberType primitiveElementType: {
+            sw.WriteLine(
+                $"var e = {GetReadOneViaMethodText_(primitiveElementType)};");
+            break;
+          }
+          case IKnownStructMemberType knownStructElementType: {
+            sw.WriteLine(
+                $"var e = {GetReadOneViaMethodText_(knownStructElementType)};");
+            break;
+          }
+          case IContainerMemberType containerElementType: {
+            sw.WriteLine(
+                $"var e = new {arrayType.ElementNonNullableQualifiedName}();");
+            if (containerElementType.IsChild) {
+              sw.WriteLine("e.Parent = this;");
+            }
+            if (isIndexed) {
+              sw.WriteLine("e.Index = i++;");
+            }
+            sw.WriteLine($"e.Read({READER});");
+            break;
+          }
+          default: {
+            throw new NotImplementedException();
+          }
+        }
+
+        string condExpr;
+        if (until.IsPredicate) {
+          var predTarget = until.IsPredicateStatic
+              ? until.PredicateName!
+              : $"this.{until.PredicateName}";
+          var argPrefix = until.IsPredicateByIn ? "in " : "";
+          condExpr = $"{predTarget}({argPrefix}e)";
+        } else {
+          var sentinel = until.SentinelLiteral!;
+          if (sentinel.EndsWith(".NaN", StringComparison.Ordinal)) {
+            var nanMethod =
+                sentinel.StartsWith("double.", StringComparison.Ordinal)
+                    ? "double.IsNaN"
+                    : "float.IsNaN";
+            condExpr = $"{nanMethod}(e)";
+          } else {
+            condExpr = $"e == {sentinel}";
+          }
+        }
+
+        if (until.IncludeTerminator) {
+          sw.WriteLine($"{target}.Add(e);");
+          sw.EnterBlock($"if ({condExpr})");
+          sw.WriteLine("break;");
+          sw.ExitBlock();
+        } else {
+          sw.EnterBlock($"if ({condExpr})");
+          sw.WriteLine("break;");
+          sw.ExitBlock();
+          sw.WriteLine($"{target}.Add(e);");
+        }
+      }
+      sw.ExitBlock();
+
+      if (isArray) {
+        sw.WriteLine($"this.{memberName} = {target}.ToArray();");
+      }
+
+      sw.ExitBlock();
+      return;
+    }
+
     var falseHandler = () => ResizeArray_(sw, member, "0");
 
     var hasConstLength = arrayType.LengthSourceType ==
@@ -1014,6 +1130,14 @@ public class BinarySchemaReaderGenerator {
         if (stringElementType.LengthSourceType ==
             StringLengthType.NULL_TERMINATED) {
           readExpr = $"{READER}.ReadStringNT({encodingType})";
+        } else if (stringElementType.LengthSourceType ==
+                   StringLengthType.TERMINATED_BY) {
+          var charLiteral =
+              Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(
+                  stringElementType.Terminator,
+                  true);
+          readExpr =
+              $"{READER}.ReadUpTo({encodingTypeWithComma}{charLiteral})";
         } else if (stringElementType.LengthSourceType ==
                    StringLengthType.CONST) {
           readExpr = stringElementType.ConstLength == 0

@@ -6,5 +6,6 @@ public enum StringLengthType {
   OTHER_MEMBER,
   CONST,
   NULL_TERMINATED,
+  TERMINATED_BY,
 }
 

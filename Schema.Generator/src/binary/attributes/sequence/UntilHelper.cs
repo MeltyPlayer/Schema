@@ -1,0 +1,524 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+using schema.binary.parser;
+using schema.binary.text;
+using schema.util.symbols;
+
+namespace schema.binary.attributes;
+
+public static class UntilHelper {
+  public enum SentinelParseStatus {
+    OK,
+    UNSUPPORTED_ELEMENT_TYPE,
+    INVALID_VALUE,
+    OUT_OF_RANGE,
+  }
+
+  public enum PredicateResolveStatus {
+    OK,
+    NOT_FOUND,
+    NOT_A_METHOD,
+    WRONG_SIGNATURE,
+    WRONG_RETURN_TYPE,
+  }
+
+  public enum TerminatorResolveStatus {
+    OK,
+    NOT_FOUND,
+    UNSUPPORTED_MEMBER_KIND,
+    METHOD_HAS_PARAMETERS,
+    WRONG_TYPE,
+  }
+
+  public static UntilModel ParseUntilModel(
+      UntilAttribute untilAttribute,
+      INamedTypeSymbol containerTypeSymbol,
+      ITypeSymbol elementTypeSymbol,
+      IMemberType elementMemberType) {
+    if (untilAttribute.HasPredicate) {
+      var predicateName = untilAttribute.PredicateName ?? "";
+      TryResolvePredicate(
+          containerTypeSymbol,
+          elementTypeSymbol,
+          predicateName,
+          out var isPredicateStatic,
+          out var isPredicateByIn,
+          out _);
+
+      var hasTerminator = !string.IsNullOrEmpty(untilAttribute.Terminator);
+      var terminatorName = hasTerminator ? untilAttribute.Terminator : null;
+      var isTerminatorStatic = false;
+      var isTerminatorMethod = false;
+      if (terminatorName != null) {
+        TryResolveTerminator(
+            containerTypeSymbol,
+            elementTypeSymbol,
+            terminatorName,
+            out isTerminatorStatic,
+            out isTerminatorMethod,
+            out _);
+      }
+
+      return new UntilModel(
+          IsPredicate: true,
+          PredicateName: predicateName,
+          IsPredicateStatic: isPredicateStatic,
+          IsPredicateByIn: isPredicateByIn,
+          SentinelLiteral: null,
+          IncludeTerminator: untilAttribute.IncludeTerminator,
+          TerminatorName: terminatorName,
+          IsTerminatorStatic: isTerminatorStatic,
+          IsTerminatorMethod: isTerminatorMethod);
+    }
+
+    TryFormatSentinelLiteral(
+        untilAttribute.SentinelValue,
+        elementMemberType,
+        out var sentinelLiteral,
+        out _);
+
+    return new UntilModel(
+        IsPredicate: false,
+        PredicateName: null,
+        IsPredicateStatic: false,
+        IsPredicateByIn: false,
+        SentinelLiteral: sentinelLiteral,
+        IncludeTerminator: untilAttribute.IncludeTerminator,
+        TerminatorName: null,
+        IsTerminatorStatic: false,
+        IsTerminatorMethod: false);
+  }
+
+  public static bool TryResolvePredicate(
+      INamedTypeSymbol containerTypeSymbol,
+      ITypeSymbol elementTypeSymbol,
+      string predicateName,
+      out bool isStatic,
+      out bool passByIn,
+      out PredicateResolveStatus status) {
+    isStatic = false;
+    passByIn = false;
+
+    if (string.IsNullOrEmpty(predicateName)) {
+      status = PredicateResolveStatus.NOT_FOUND;
+      return false;
+    }
+
+    var candidates =
+        GetAccessibleMembers_(containerTypeSymbol, predicateName).ToArray();
+    if (candidates.Length == 0) {
+      status = PredicateResolveStatus.NOT_FOUND;
+      return false;
+    }
+
+    var methods = candidates.OfType<IMethodSymbol>().ToArray();
+    if (methods.Length == 0) {
+      status = PredicateResolveStatus.NOT_A_METHOD;
+      return false;
+    }
+
+    var hasMatchingSignature = false;
+    foreach (var method in methods) {
+      if (method.Parameters.Length != 1) {
+        continue;
+      }
+
+      var param = method.Parameters[0];
+      if (param.RefKind is not (RefKind.None or RefKind.In)) {
+        continue;
+      }
+
+      if (!IsTypeAssignableTo_(elementTypeSymbol, param.Type)) {
+        continue;
+      }
+
+      hasMatchingSignature = true;
+      if (method.ReturnType.SpecialType == SpecialType.System_Boolean) {
+        isStatic = method.IsStatic;
+        passByIn = param.RefKind == RefKind.In;
+        status = PredicateResolveStatus.OK;
+        return true;
+      }
+    }
+
+    status = hasMatchingSignature
+        ? PredicateResolveStatus.WRONG_RETURN_TYPE
+        : PredicateResolveStatus.WRONG_SIGNATURE;
+    return false;
+  }
+
+  public static bool TryResolveTerminator(
+      INamedTypeSymbol containerTypeSymbol,
+      ITypeSymbol elementTypeSymbol,
+      string terminatorName,
+      out bool isStatic,
+      out bool isMethod,
+      out TerminatorResolveStatus status) {
+    isStatic = false;
+    isMethod = false;
+
+    if (string.IsNullOrEmpty(terminatorName)) {
+      status = TerminatorResolveStatus.NOT_FOUND;
+      return false;
+    }
+
+    var candidates =
+        GetAccessibleMembers_(containerTypeSymbol, terminatorName).ToArray();
+    if (candidates.Length == 0) {
+      status = TerminatorResolveStatus.NOT_FOUND;
+      return false;
+    }
+
+    foreach (var candidate in candidates) {
+      switch (candidate) {
+        case IFieldSymbol field: {
+          if (IsTypeAssignableTo_(field.Type, elementTypeSymbol)) {
+            isStatic = field.IsStatic;
+            isMethod = false;
+            status = TerminatorResolveStatus.OK;
+            return true;
+          }
+          status = TerminatorResolveStatus.WRONG_TYPE;
+          return false;
+        }
+        case IPropertySymbol prop when prop.GetMethod != null: {
+          if (IsTypeAssignableTo_(prop.Type, elementTypeSymbol)) {
+            isStatic = prop.IsStatic;
+            isMethod = false;
+            status = TerminatorResolveStatus.OK;
+            return true;
+          }
+          status = TerminatorResolveStatus.WRONG_TYPE;
+          return false;
+        }
+      }
+    }
+
+    var methods = candidates.OfType<IMethodSymbol>().ToArray();
+    if (methods.Length > 0) {
+      var hasZeroArg = false;
+      foreach (var method in methods) {
+        if (method.Parameters.Length != 0) {
+          continue;
+        }
+
+        hasZeroArg = true;
+        if (!method.ReturnsVoid &&
+            IsTypeAssignableTo_(method.ReturnType, elementTypeSymbol)) {
+          isStatic = method.IsStatic;
+          isMethod = true;
+          status = TerminatorResolveStatus.OK;
+          return true;
+        }
+      }
+
+      status = hasZeroArg
+          ? TerminatorResolveStatus.WRONG_TYPE
+          : TerminatorResolveStatus.METHOD_HAS_PARAMETERS;
+      return false;
+    }
+
+    status = TerminatorResolveStatus.UNSUPPORTED_MEMBER_KIND;
+    return false;
+  }
+
+  public static bool TryFormatSentinelLiteral(
+      object? sentinelValue,
+      IMemberType elementType,
+      out string? literal,
+      out SentinelParseStatus status) {
+    literal = null;
+    if (sentinelValue == null ||
+        elementType is not IPrimitiveMemberType primitive) {
+      status = elementType is IPrimitiveMemberType
+          ? SentinelParseStatus.INVALID_VALUE
+          : SentinelParseStatus.UNSUPPORTED_ELEMENT_TYPE;
+      return false;
+    }
+
+    if (primitive is IIntegerMemberType {
+            EnumQualifiedName: { Length: > 0 } enumQualifiedName
+        }) {
+      var underlyingType = primitive.UseAltFormat
+          ? primitive.AltFormat
+          : primitive.PrimitiveType.AsNumberType();
+      if (!TryValidateAndFormatInteger_(
+              sentinelValue,
+              underlyingType,
+              underlyingType,
+              out var rawLiteral,
+              out status)) {
+        return false;
+      }
+
+      literal = $"(({enumQualifiedName}){rawLiteral})";
+      return true;
+    }
+
+    switch (primitive.PrimitiveType) {
+      case SchemaPrimitiveType.BOOLEAN: {
+        if (sentinelValue is bool b) {
+          literal = b ? "true" : "false";
+          status = SentinelParseStatus.OK;
+          return true;
+        }
+        status = SentinelParseStatus.INVALID_VALUE;
+        return false;
+      }
+      case SchemaPrimitiveType.CHAR: {
+        if (sentinelValue is char ch) {
+          literal = SymbolDisplay.FormatLiteral(ch, true);
+          status = SentinelParseStatus.OK;
+          return true;
+        }
+        status = SentinelParseStatus.INVALID_VALUE;
+        return false;
+      }
+      case SchemaPrimitiveType.SINGLE:
+      case SchemaPrimitiveType.DOUBLE: {
+        return TryFormatFloat_(
+            sentinelValue,
+            primitive.PrimitiveType == SchemaPrimitiveType.DOUBLE,
+            out literal,
+            out status);
+      }
+    }
+
+    if (primitive is IIntegerMemberType) {
+      var csharpNumberType = primitive.PrimitiveType.AsNumberType();
+      var storageNumberType = primitive.UseAltFormat
+          ? primitive.AltFormat
+          : csharpNumberType;
+      if (!TryValidateAndFormatInteger_(
+              sentinelValue,
+              csharpNumberType,
+              storageNumberType,
+              out var rawLiteral,
+              out status)) {
+        return false;
+      }
+
+      var csharpTypeName = SchemaGeneratorUtil.GetTypeName(csharpNumberType);
+      literal = $"(({csharpTypeName}){rawLiteral})";
+      return true;
+    }
+
+    status = SentinelParseStatus.UNSUPPORTED_ELEMENT_TYPE;
+    return false;
+  }
+
+  private static bool TryFormatFloat_(
+      object value,
+      bool isDouble,
+      out string? literal,
+      out SentinelParseStatus status) {
+    literal = null;
+    if (value is not (sbyte or byte or short or ushort or int or uint or long
+        or ulong or float or double)) {
+      status = SentinelParseStatus.INVALID_VALUE;
+      return false;
+    }
+
+    if (isDouble) {
+      var d = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+      if (double.IsNaN(d)) {
+        literal = "double.NaN";
+      } else if (double.IsPositiveInfinity(d)) {
+        literal = "double.PositiveInfinity";
+      } else if (double.IsNegativeInfinity(d)) {
+        literal = "double.NegativeInfinity";
+      } else {
+        literal = $"{d.ToString("R", CultureInfo.InvariantCulture)}d";
+      }
+      status = SentinelParseStatus.OK;
+      return true;
+    }
+
+    var dForFloat = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+    var f = (float) dForFloat;
+    if (!double.IsNaN(dForFloat) &&
+        !double.IsInfinity(dForFloat) &&
+        float.IsInfinity(f)) {
+      status = SentinelParseStatus.OUT_OF_RANGE;
+      return false;
+    }
+
+    if (float.IsNaN(f)) {
+      literal = "float.NaN";
+    } else if (float.IsPositiveInfinity(f)) {
+      literal = "float.PositiveInfinity";
+    } else if (float.IsNegativeInfinity(f)) {
+      literal = "float.NegativeInfinity";
+    } else {
+      literal = $"{f.ToString("R", CultureInfo.InvariantCulture)}f";
+    }
+    status = SentinelParseStatus.OK;
+    return true;
+  }
+
+  private static bool TryValidateAndFormatInteger_(
+      object value,
+      SchemaNumberType csharpNumberType,
+      SchemaNumberType storageNumberType,
+      out string literal,
+      out SentinelParseStatus status) {
+    literal = "";
+    bool isUnsignedInput;
+    ulong uVal = 0;
+    long sVal = 0;
+
+    switch (value) {
+      case sbyte v:
+        isUnsignedInput = false;
+        sVal = v;
+        break;
+      case short v:
+        isUnsignedInput = false;
+        sVal = v;
+        break;
+      case int v:
+        isUnsignedInput = false;
+        sVal = v;
+        break;
+      case long v:
+        isUnsignedInput = false;
+        sVal = v;
+        break;
+      case byte v:
+        isUnsignedInput = true;
+        uVal = v;
+        break;
+      case ushort v:
+        isUnsignedInput = true;
+        uVal = v;
+        break;
+      case uint v:
+        isUnsignedInput = true;
+        uVal = v;
+        break;
+      case ulong v:
+        isUnsignedInput = true;
+        uVal = v;
+        break;
+      default:
+        status = SentinelParseStatus.INVALID_VALUE;
+        return false;
+    }
+
+    if (!IsInRange_(isUnsignedInput, sVal, uVal, csharpNumberType) ||
+        !IsInRange_(isUnsignedInput, sVal, uVal, storageNumberType)) {
+      status = SentinelParseStatus.OUT_OF_RANGE;
+      return false;
+    }
+
+    literal = FormatInteger_(isUnsignedInput, sVal, uVal, csharpNumberType);
+    status = SentinelParseStatus.OK;
+    return true;
+  }
+
+  private static bool IsInRange_(
+      bool isUnsignedInput,
+      long sVal,
+      ulong uVal,
+      SchemaNumberType numberType) {
+    if (isUnsignedInput) {
+      return numberType switch {
+          SchemaNumberType.SBYTE  => uVal <= (ulong) sbyte.MaxValue,
+          SchemaNumberType.BYTE   => uVal <= byte.MaxValue,
+          SchemaNumberType.INT16  => uVal <= (ulong) short.MaxValue,
+          SchemaNumberType.UINT16 => uVal <= ushort.MaxValue,
+          SchemaNumberType.INT24  => uVal <= 8388607UL,
+          SchemaNumberType.UINT24 => uVal <= 16777215UL,
+          SchemaNumberType.INT32  => uVal <= int.MaxValue,
+          SchemaNumberType.UINT32 => uVal <= uint.MaxValue,
+          SchemaNumberType.INT64  => uVal <= long.MaxValue,
+          SchemaNumberType.UINT64 => true,
+          _                       => false,
+      };
+    }
+
+    return numberType switch {
+        SchemaNumberType.SBYTE  => sVal is >= sbyte.MinValue and <= sbyte.MaxValue,
+        SchemaNumberType.BYTE   => sVal is >= byte.MinValue and <= byte.MaxValue,
+        SchemaNumberType.INT16  => sVal is >= short.MinValue and <= short.MaxValue,
+        SchemaNumberType.UINT16 => sVal is >= ushort.MinValue and <= ushort.MaxValue,
+        SchemaNumberType.INT24  => sVal is >= -8388608L and <= 8388607L,
+        SchemaNumberType.UINT24 => sVal is >= 0L and <= 16777215L,
+        SchemaNumberType.INT32  => sVal is >= int.MinValue and <= int.MaxValue,
+        SchemaNumberType.UINT32 => sVal is >= 0L and <= uint.MaxValue,
+        SchemaNumberType.INT64  => true,
+        SchemaNumberType.UINT64 => sVal >= 0,
+        _                       => false,
+    };
+  }
+
+  private static string FormatInteger_(
+      bool isUnsignedInput,
+      long sVal,
+      ulong uVal,
+      SchemaNumberType csharpNumberType) {
+    if (csharpNumberType == SchemaNumberType.UINT64) {
+      var v = isUnsignedInput ? uVal : (ulong) sVal;
+      return $"{v.ToString(CultureInfo.InvariantCulture)}UL";
+    }
+
+    if (csharpNumberType == SchemaNumberType.INT64) {
+      var v = isUnsignedInput ? (long) uVal : sVal;
+      return v == long.MinValue
+          ? "unchecked((long)0x8000000000000000UL)"
+          : $"{v.ToString(CultureInfo.InvariantCulture)}L";
+    }
+
+    if (csharpNumberType is SchemaNumberType.UINT32 or SchemaNumberType.UINT24) {
+      var v = isUnsignedInput ? (uint) uVal : (uint) sVal;
+      return $"{v.ToString(CultureInfo.InvariantCulture)}U";
+    }
+
+    var signed = isUnsignedInput ? (long) uVal : sVal;
+    if (csharpNumberType == SchemaNumberType.INT32 && signed == int.MinValue) {
+      return "int.MinValue";
+    }
+
+    return signed < 0
+        ? $"({signed.ToString(CultureInfo.InvariantCulture)})"
+        : signed.ToString(CultureInfo.InvariantCulture);
+  }
+
+  private static IEnumerable<ISymbol> GetAccessibleMembers_(
+      INamedTypeSymbol containerTypeSymbol,
+      string name) {
+    for (INamedTypeSymbol? cur = containerTypeSymbol;
+         cur != null;
+         cur = cur.BaseType) {
+      foreach (var member in cur.GetMembers(name)) {
+        if (SymbolEqualityComparer.Default.Equals(cur, containerTypeSymbol) ||
+            member.DeclaredAccessibility != Accessibility.Private) {
+          yield return member;
+        }
+      }
+    }
+  }
+
+  private static bool IsTypeAssignableTo_(
+      ITypeSymbol source,
+      ITypeSymbol target) {
+    var src = UnwrapTupleUnderlying_(source.AsNonNullable());
+    var dst = UnwrapTupleUnderlying_(target.AsNonNullable());
+    if (SymbolEqualityComparer.Default.Equals(src, dst)) {
+      return true;
+    }
+
+    return source.AsNonNullable().Implements(target.AsNonNullable());
+  }
+
+  private static ITypeSymbol UnwrapTupleUnderlying_(ITypeSymbol type)
+    => type is INamedTypeSymbol { TupleUnderlyingType: { } underlying }
+        ? underlying
+        : type;
+}

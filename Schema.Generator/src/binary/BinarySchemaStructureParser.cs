@@ -185,6 +185,7 @@ public interface IStringType : IMemberType {
   SchemaIntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
   int ConstLength { get; }
+  char Terminator { get; }
 }
 
 public enum SequenceType {
@@ -253,6 +254,7 @@ public interface ISequenceMemberType : IMemberType {
 
   IMemberType ElementType { get; }
   PointersToElementsModel? PointersToElements { get; }
+  UntilModel? Until { get; }
 }
 
 public sealed record SchemaMethodMember(
@@ -348,7 +350,8 @@ public sealed record StringType(
     StringLengthType LengthSourceType,
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
-    int ConstLength) : IStringType;
+    int ConstLength,
+    char Terminator) : IStringType;
 
 public sealed record SequenceMemberType(
     bool IsReadOnly,
@@ -364,7 +367,19 @@ public sealed record SequenceMemberType(
     IMemberReference? LengthMember,
     uint ConstLength,
     IMemberType ElementType,
-    PointersToElementsModel? PointersToElements) : ISequenceMemberType;
+    PointersToElementsModel? PointersToElements,
+    UntilModel? Until) : ISequenceMemberType;
+
+public sealed record UntilModel(
+    bool IsPredicate,
+    string? PredicateName,
+    bool IsPredicateStatic,
+    bool IsPredicateByIn,
+    string? SentinelLiteral,
+    bool IncludeTerminator,
+    string? TerminatorName,
+    bool IsTerminatorStatic,
+    bool IsTerminatorMethod);
 
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,
@@ -933,8 +948,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                   IStringLengthAttribute>();
       var isNullTerminated = memberBetterSymbol
           .HasAttribute<NullTerminatedAttribute>();
+      var terminatedByAttribute = memberBetterSymbol
+          .GetAttribute<TerminatedByAttribute>();
       var hasStringLengthAttribute =
-          stringLengthAttribute != null || isNullTerminated;
+          stringLengthAttribute != null ||
+          isNullTerminated ||
+          terminatedByAttribute != null;
 
       var encodingTypeAttribute =
           memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
@@ -994,7 +1013,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         if (updatedStringType != null) {
           var lengthSourceType =
               stringLengthAttribute?.Method ??
-              StringLengthType.NULL_TERMINATED;
+              (terminatedByAttribute != null
+                  ? StringLengthType.TERMINATED_BY
+                  : StringLengthType.NULL_TERMINATED);
           updatedStringType = updatedStringType with {
               EncodingType = encodingTypeAttribute?.EncodingType ??
                              StringEncodingType.ASCII,
@@ -1012,6 +1033,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               lengthSourceType == StringLengthType.OTHER_MEMBER
                   ? stringLengthAttribute!.OtherMember
                   : updatedStringType.LengthMember,
+              Terminator =
+              terminatedByAttribute?.EndToken ?? updatedStringType.Terminator,
           };
 
           if (memberType is StringType) {
@@ -1020,6 +1043,26 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             memberType = seqForStr with { ElementType = updatedStringType };
           }
         }
+      }
+    }
+
+    {
+      var untilAttribute = memberBetterSymbol.GetAttribute<UntilAttribute>();
+      if (untilAttribute != null &&
+          memberType is SequenceMemberType seqForUntil &&
+          memberTypeInfo is ISequenceTypeInfo seqTypeInfoForUntil) {
+        var untilModel = UntilHelper.ParseUntilModel(
+            untilAttribute,
+            containerTypeSymbol,
+            seqTypeInfoForUntil.ElementTypeInfo.TypeSymbol,
+            seqForUntil.ElementType);
+        memberType = seqForUntil with {
+            LengthSourceType =
+            seqForUntil.LengthSourceType == SequenceLengthType.UNSPECIFIED
+                ? SequenceLengthType.UNTIL_SENTINEL
+                : seqForUntil.LengthSourceType,
+            Until = untilModel,
+        };
       }
     }
 

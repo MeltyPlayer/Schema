@@ -1,0 +1,216 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using schema.binary;
+using schema.binary.attributes;
+using schema.binary.testing;
+using schema.util.asserts;
+
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
+
+namespace build;
+
+internal partial class UntilAndTerminatedByBuildTests {
+  public enum PacketTag : ushort {
+    DATA = 1,
+    EOF = 0xFFFF,
+  }
+
+  [BinarySchema]
+  public partial class QuotedRecord : IBinaryConvertible {
+    [TerminatedBy('"')]
+    public readonly string OpenQuote = "";
+
+    [TerminatedBy('"')]
+    public string Value { get; set; }
+
+    [TerminatedBy(';')]
+    [StringEncoding(StringEncodingType.UTF8)]
+    public string Utf8Tail { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class SentinelSequences : IBinaryConvertible {
+    [WSizeOfMember(nameof(Tags))]
+    public uint TagsByteCount { get; private set; }
+
+    [Until(PacketTag.EOF)]
+    public PacketTag[] Tags { get; set; }
+
+    [Until((byte)0xFF, IncludeTerminator = true)]
+    public List<byte> Bytes { get; } = new();
+  }
+
+  [BinarySchema]
+  public partial class ChildEntry : IBinaryConvertible, IChildOf<PredicateParent>, IIndexed {
+    public PredicateParent Parent { get; set; }
+    public int Index { get; set; }
+    public byte Tag { get; set; }
+    public ushort Value { get; set; }
+
+    [Ignore]
+    public bool IsEndTag => this.Tag == 0xFF;
+  }
+
+  [BinarySchema]
+  public partial class SimpleEntry : IBinaryConvertible {
+    public byte Tag { get; set; }
+    public ushort Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class PredicateParent : IBinaryConvertible {
+    private static bool IsChildEnd_(ChildEntry entry) => entry.IsEndTag;
+    private ChildEntry CreateEnd_() => new() { Tag = 0xFF, Value = 0 };
+
+    [Until(nameof(IsChildEnd_), Terminator = nameof(CreateEnd_))]
+    public List<ChildEntry> Entries { get; } = new();
+  }
+
+  [BinarySchema]
+  public partial class InclusiveContainer : IBinaryConvertible {
+    private bool IsEnd_(SimpleEntry entry) => entry.Tag == 0;
+
+    [Until(nameof(IsEnd_), IncludeTerminator = true)]
+    public SimpleEntry[] Entries { get; set; }
+  }
+
+  [Test]
+  public async Task TestTerminatedByRoundTrip() {
+    var src = new QuotedRecord {
+        Value = "hello world",
+        Utf8Tail = "alpha",
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    CollectionAssert.AreEqual(
+        System.Text.Encoding.ASCII.GetBytes("\"hello world\"")
+              .Concat(System.Text.Encoding.UTF8.GetBytes("alpha;"))
+              .ToArray(),
+        bytes);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<QuotedRecord>();
+    Assert.AreEqual("hello world", dst.Value);
+    Assert.AreEqual("alpha", dst.Utf8Tail);
+  }
+
+  [Test]
+  public async Task TestConstAndEnumSentinelRoundTrip() {
+    var src = new SentinelSequences {
+        Tags = [PacketTag.DATA, PacketTag.DATA],
+        Bytes = { 10, 20, 0xFF },
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<SentinelSequences>();
+    Assert.AreEqual(6u, dst.TagsByteCount);
+    CollectionAssert.AreEqual(new[] { PacketTag.DATA, PacketTag.DATA }, dst.Tags);
+    CollectionAssert.AreEqual(new byte[] { 10, 20, 0xFF }, dst.Bytes);
+  }
+
+  [Test]
+  public async Task TestEmptySentinelSequenceRoundTrip() {
+    var src = new SentinelSequences {
+        Tags = [],
+        Bytes = { 0xFF },
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<SentinelSequences>();
+    Assert.AreEqual(2u, dst.TagsByteCount);
+    CollectionAssert.IsEmpty(dst.Tags);
+    CollectionAssert.AreEqual(new byte[] { 0xFF }, dst.Bytes);
+  }
+
+  [Test]
+  public async Task TestPredicateTerminatorMethodWithChildAndIndexRoundTrip() {
+    var src = new PredicateParent {
+        Entries = {
+            new ChildEntry { Tag = 1, Value = 100 },
+            new ChildEntry { Tag = 2, Value = 200 },
+        },
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<PredicateParent>();
+    Assert.AreEqual(2, dst.Entries.Count);
+    Assert.AreSame(dst, dst.Entries[0].Parent);
+    Assert.AreEqual(0, dst.Entries[0].Index);
+    Assert.AreEqual(100, dst.Entries[0].Value);
+    Assert.AreSame(dst, dst.Entries[1].Parent);
+    Assert.AreEqual(1, dst.Entries[1].Index);
+    Assert.AreEqual(200, dst.Entries[1].Value);
+  }
+
+  [Test]
+  public void TestInclusiveUntilWriteAssertsTerminatorPresent() {
+    var missingEnd = new InclusiveContainer {
+        Entries = [new SimpleEntry { Tag = 1, Value = 5 }],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    Assert.Throws<Asserts.AssertionException>(() => missingEnd.Write(bw));
+
+    var empty = new InclusiveContainer {
+        Entries = [],
+    };
+    Assert.Throws<Asserts.AssertionException>(() => empty.Write(bw));
+  }
+
+  [BinarySchema]
+  public partial struct StructEntry : IBinaryConvertible {
+    public byte Kind { get; set; }
+    public ushort Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class StructPredicateContainer : IBinaryConvertible {
+    private static bool IsEnd_(in StructEntry entry) => entry.Kind == 0xFF;
+    private static StructEntry EndEntry_ => new() { Kind = 0xFF, Value = 0 };
+
+    [Until(nameof(IsEnd_), Terminator = nameof(EndEntry_))]
+    public StructEntry[] Items { get; set; }
+  }
+
+  [Test]
+  public async Task TestStructPredicateWithInParamAndPropertyTerminator() {
+    var src = new StructPredicateContainer {
+        Items = [
+            new StructEntry { Kind = 1, Value = 42 },
+            new StructEntry { Kind = 2, Value = 84 },
+        ],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<StructPredicateContainer>();
+    Assert.AreEqual(2, dst.Items.Length);
+    Assert.AreEqual(1, dst.Items[0].Kind);
+    Assert.AreEqual(42, dst.Items[0].Value);
+    Assert.AreEqual(2, dst.Items[1].Kind);
+    Assert.AreEqual(84, dst.Items[1].Value);
+  }
+}

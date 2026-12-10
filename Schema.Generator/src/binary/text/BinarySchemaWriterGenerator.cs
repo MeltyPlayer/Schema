@@ -550,6 +550,16 @@ public class BinarySchemaWriterGenerator {
             sw.WriteLine(
                 $"{writerName}.WriteStringNT({encodingTypeWithComma}this.{memberName});");
           } else if (stringType.LengthSourceType ==
+                     StringLengthType.TERMINATED_BY) {
+            var charLiteral =
+                Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(
+                    stringType.Terminator,
+                    true);
+            sw.WriteLine(
+                $"{writerName}.WriteString(StringEncodingType.{stringType.EncodingType}, this.{memberName});");
+            sw.WriteLine(
+                $"{writerName}.WriteChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
+          } else if (stringType.LengthSourceType ==
                      StringLengthType.CONST) {
             sw.WriteLine(
                 $"{writerName}.WriteStringWithExactLength({encodingTypeWithComma}this.{memberName}, {stringType.ConstLength});");
@@ -834,57 +844,152 @@ public class BinarySchemaWriterGenerator {
                 .ConstraintType;
           }
 
-          if (TryToWriteManyIntoArrayAtOnce_(sw, sequenceMemberType, member, writerName)) {
-            return;
-          }
-
-          if (elementType is IPrimitiveMemberType primitiveElementType) {
-            // Primitives that *do* need to be cast have to be written individually.
+          if (sequenceMemberType.Until is { IncludeTerminator: true } inclusiveUntil) {
             var arrayLengthName = sequenceMemberType.LengthName;
-            sw.EnterBlock(
-                  $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)")
-              .WriteLine(
-                  $"{GetWritePrimitiveText_(primitiveElementType, $"this.{memberName}[i]", writerName)};")
-              .ExitBlock();
-            return;
+            sw.EnterBlock();
+            sw.WriteLine(
+                $"Asserts.True(this.{memberName}.{arrayLengthName} > 0);");
+            sw.WriteLine(
+                $"var _last = this.{memberName}[this.{memberName}.{arrayLengthName} - 1];");
+            string lastCondExpr;
+            if (inclusiveUntil.IsPredicate) {
+              var predTarget = inclusiveUntil.IsPredicateStatic
+                  ? inclusiveUntil.PredicateName!
+                  : $"this.{inclusiveUntil.PredicateName}";
+              var argPrefix = inclusiveUntil.IsPredicateByIn ? "in " : "";
+              lastCondExpr = $"{predTarget}({argPrefix}_last)";
+            } else {
+              var sentinel = inclusiveUntil.SentinelLiteral!;
+              if (sentinel.EndsWith(".NaN", StringComparison.Ordinal)) {
+                var nanMethod =
+                    sentinel.StartsWith("double.", StringComparison.Ordinal)
+                        ? "double.IsNaN"
+                        : "float.IsNaN";
+                lastCondExpr = $"{nanMethod}(_last)";
+              } else {
+                lastCondExpr = $"_last == {sentinel}";
+              }
+            }
+            sw.WriteLine($"Asserts.True({lastCondExpr});");
+            sw.ExitBlock();
           }
 
-          if (elementType is IContainerMemberType containerElementType) {
-            var isStruct = containerElementType.IsStruct;
-            var isIndexed = containerElementType.IsIndexed;
-            var isChild = containerElementType.IsChild;
+          void WriteAllElements_() {
+            if (TryToWriteManyIntoArrayAtOnce_(
+                    sw,
+                    sequenceMemberType,
+                    member,
+                    writerName)) {
+              return;
+            }
 
-            if (!isIndexed && !(isStruct && isChild)) {
-              sw.EnterBlock($"foreach (var e in this.{memberName})");
-
-              if (isChild) {
-                sw.WriteLine("e.Parent = this;");
-              }
-
-              sw.WriteLine($"e.Write({writerName});");
-              sw.ExitBlock();
-            } else {
+            if (elementType is IPrimitiveMemberType primitiveElementType) {
+              // Primitives that *do* need to be cast have to be written individually.
               var arrayLengthName = sequenceMemberType.LengthName;
               sw.EnterBlock(
                     $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)")
-                .WriteLine($"var e = this.{memberName}[i];");
-
-              if (isChild) {
-                sw.WriteLine("e.Parent = this;");
-              }
-
-              if (isIndexed) {
-                sw.WriteLine("e.Index = i;");
-              }
-
-              sw.WriteLine($"e.Write({writerName});");
-              sw.ExitBlock();
+                .WriteLine(
+                    $"{GetWritePrimitiveText_(primitiveElementType, $"this.{memberName}[i]", writerName)};")
+                .ExitBlock();
+              return;
             }
-            return;
+
+            if (elementType is IKnownStructMemberType knownStructElementType) {
+              var knownStructName =
+                  SchemaGeneratorUtil.GetKnownStructName(
+                      knownStructElementType.KnownStruct);
+              sw.EnterBlock($"foreach (var e in this.{memberName})")
+                .WriteLine($"{writerName}.Write{knownStructName}(e);")
+                .ExitBlock();
+              return;
+            }
+
+            if (elementType is IContainerMemberType containerElementType) {
+              var isStruct = containerElementType.IsStruct;
+              var isIndexed = containerElementType.IsIndexed;
+              var isChild = containerElementType.IsChild;
+
+              if (!isIndexed && !(isStruct && isChild)) {
+                sw.EnterBlock($"foreach (var e in this.{memberName})");
+
+                if (isChild) {
+                  sw.WriteLine("e.Parent = this;");
+                }
+
+                sw.WriteLine($"e.Write({writerName});");
+                sw.ExitBlock();
+              } else {
+                var arrayLengthName = sequenceMemberType.LengthName;
+                sw.EnterBlock(
+                      $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)")
+                  .WriteLine($"var e = this.{memberName}[i];");
+
+                if (isChild) {
+                  sw.WriteLine("e.Parent = this;");
+                }
+
+                if (isIndexed) {
+                  sw.WriteLine("e.Index = i;");
+                }
+
+                sw.WriteLine($"e.Write({writerName});");
+                sw.ExitBlock();
+              }
+              return;
+            }
+
+            // Anything that makes it down here probably isn't meant to be written.
+            throw new NotImplementedException();
           }
 
-          // Anything that makes it down here probably isn't meant to be written.
-          throw new NotImplementedException();
+          WriteAllElements_();
+
+          if (sequenceMemberType.Until is { IncludeTerminator: false } exclusiveUntil) {
+            if (!exclusiveUntil.IsPredicate) {
+              var primitiveElementType =
+                  Asserts.CastNonnull(elementType as IPrimitiveMemberType);
+              sw.WriteLine(
+                  $"{GetWritePrimitiveText_(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+            } else {
+              sw.EnterBlock();
+              var termExpr = exclusiveUntil.IsTerminatorStatic
+                  ? exclusiveUntil.TerminatorName!
+                  : $"this.{exclusiveUntil.TerminatorName}";
+              if (exclusiveUntil.IsTerminatorMethod) {
+                termExpr += "()";
+              }
+              sw.WriteLine($"var _term = {termExpr};");
+              switch (elementType) {
+                case IPrimitiveMemberType primitiveElementType: {
+                  sw.WriteLine(
+                      $"{GetWritePrimitiveText_(primitiveElementType, "_term", writerName)};");
+                  break;
+                }
+                case IKnownStructMemberType knownStructElementType: {
+                  var knownStructName =
+                      SchemaGeneratorUtil.GetKnownStructName(
+                          knownStructElementType.KnownStruct);
+                  sw.WriteLine($"{writerName}.Write{knownStructName}(_term);");
+                  break;
+                }
+                case IContainerMemberType containerElementType: {
+                  if (containerElementType.IsChild) {
+                    sw.WriteLine("_term.Parent = this;");
+                  }
+                  if (containerElementType.IsIndexed) {
+                    sw.WriteLine(
+                        $"_term.Index = this.{memberName}.{sequenceMemberType.LengthName};");
+                  }
+                  sw.WriteLine($"_term.Write({writerName});");
+                  break;
+                }
+                default: {
+                  throw new NotImplementedException();
+                }
+              }
+              sw.ExitBlock();
+            }
+          }
         });
   }
 
@@ -1019,6 +1124,16 @@ public class BinarySchemaWriterGenerator {
         if (stringElementType.LengthSourceType ==
             StringLengthType.NULL_TERMINATED) {
           sw.WriteLine($"{elemWriterName}.WriteStringNT({encodingTypeWithComma}e);");
+        } else if (stringElementType.LengthSourceType ==
+                   StringLengthType.TERMINATED_BY) {
+          var charLiteral =
+              Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(
+                  stringElementType.Terminator,
+                  true);
+          sw.WriteLine(
+              $"{elemWriterName}.WriteString(StringEncodingType.{stringElementType.EncodingType}, e);");
+          sw.WriteLine(
+              $"{elemWriterName}.WriteChar(StringEncodingType.{stringElementType.EncodingType}, {charLiteral});");
         } else if (stringElementType.LengthSourceType ==
                    StringLengthType.CONST) {
           sw.WriteLine(

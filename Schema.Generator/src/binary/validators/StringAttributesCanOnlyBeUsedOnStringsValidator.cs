@@ -25,6 +25,11 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
           $"{nameof(NullTerminatedAttribute)} can only be used on strings",
           $"Member '{{0}}' is not a string, so it cannot have a {nameof(NullTerminatedAttribute)}.");
 
+  public static readonly Rule TERMINATED_BY_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+      = new(
+          $"{nameof(TerminatedByAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(TerminatedByAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember) {
@@ -50,6 +55,9 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
     }
     if (memberSymbol.HasAttribute<NullTerminatedAttribute>()) {
       memberSymbol.Report(NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
+    }
+    if (memberSymbol.HasAttribute<TerminatedByAttribute>()) {
+      memberSymbol.Report(TERMINATED_BY_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
   }
 }

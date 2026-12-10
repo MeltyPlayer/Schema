@@ -30,6 +30,12 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
               $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(RUntilEofAttribute)}.");
 
   public static readonly Rule
+      POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE
+          = new(
+              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(UntilAttribute)}",
+              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(UntilAttribute)}.");
+
+  public static readonly Rule
       POINTERS_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE
           = new(
               $"{nameof(PointersToElementsAttribute)} nullValue requires a nullable element type",
@@ -66,6 +72,12 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
         SequenceLengthType.UNTIL_END_OF_STREAM) {
       memberSymbol.Report(
           POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE);
+    }
+
+    if (sequenceMemberType.LengthSourceType ==
+        SequenceLengthType.UNTIL_SENTINEL ||
+        memberSymbol.HasAttribute<UntilAttribute>()) {
+      memberSymbol.Report(POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE);
     }
 
     if (sequenceMemberType.PointersToElements?.NullValue != null &&

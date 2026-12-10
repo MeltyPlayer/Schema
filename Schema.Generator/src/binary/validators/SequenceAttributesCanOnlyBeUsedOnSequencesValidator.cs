@@ -20,6 +20,11 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
           $"{nameof(RUntilEofAttribute)} can only be used on sequences",
           $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RUntilEofAttribute)}.");
 
+  public static readonly Rule UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
+      = new(
+          $"{nameof(UntilAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(UntilAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember) {
@@ -35,6 +40,9 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
     }
     if (memberSymbol.HasAttribute<RUntilEofAttribute>()) {
       memberSymbol.Report(RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
+    }
+    if (memberSymbol.HasAttribute<UntilAttribute>()) {
+      memberSymbol.Report(UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
   }
 }

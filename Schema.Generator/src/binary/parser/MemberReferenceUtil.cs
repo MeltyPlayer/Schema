@@ -64,7 +64,8 @@ internal static class MemberReferenceUtil {
             LengthSourceType: default,
             ImmediateLengthType: default,
             LengthMember: null,
-            ConstLength: 0);
+            ConstLength: 0,
+            Terminator: default);
       }
       case IContainerTypeInfo containerTypeInfo: {
         var nonNullableTypeSymbol = containerTypeInfo.TypeSymbol.AsNonNullable();
@@ -173,7 +174,8 @@ internal static class MemberReferenceUtil {
                 sequenceTypeInfo.ElementTypeInfo,
                 sourceTypeSymbol,
                 symbolCache),
-            PointersToElements: null);
+            PointersToElements: null,
+            Until: null);
       }
 
       default: throw new ArgumentOutOfRangeException(nameof(memberTypeInfo));
