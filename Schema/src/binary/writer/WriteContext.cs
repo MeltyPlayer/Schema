@@ -50,13 +50,16 @@ internal sealed class WriteContext {
   private readonly record struct SectionEntry(
       Action<IBinaryWriter> Write,
       MemberScopeNode CapturedMemberScope,
-      (EndiannessSource Source, Endianness Endianness)? CapturedEndiannessFrame);
+      (EndiannessSource Source, Endianness Endianness)? CapturedEndiannessFrame,
+      ProvidedNode? CapturedProvidedHead);
 
   private readonly Stack<LocalSpaceFrame> localSpaceFrames_ = new();
   private readonly HashSet<string> unemittedLocalSpaceSectionNames_ =
       new(StringComparer.Ordinal);
 
   private MemberScopeNode currentMemberScope_ = new(null);
+
+  public ProvidedStack Provided { get; } = new();
 
   public WriteContext() {
     this.localSpaceFrames_.Push(new LocalSpaceFrame(Task.FromResult(0L)));
@@ -164,7 +167,11 @@ internal sealed class WriteContext {
     }
 
     targetQueue.Add(
-        new SectionEntry(write, this.currentMemberScope_, endiannessFrame));
+        new SectionEntry(
+            write,
+            this.currentMemberScope_,
+            endiannessFrame,
+            this.Provided.Head));
   }
 
   public void PopAndEmitSectionScope(
@@ -181,6 +188,7 @@ internal sealed class WriteContext {
     var entries = stack.Pop();
     foreach (var entry in entries) {
       var prevScope = this.currentMemberScope_;
+      var prevProvided = this.Provided.SwapHead(entry.CapturedProvidedHead);
       this.currentMemberScope_ = entry.CapturedMemberScope;
       pushEndiannessFrame(entry.CapturedEndiannessFrame);
       try {
@@ -188,6 +196,7 @@ internal sealed class WriteContext {
       } finally {
         popEndianness();
         this.currentMemberScope_ = prevScope;
+        this.Provided.SwapHead(prevProvided);
       }
     }
   }

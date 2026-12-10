@@ -11,6 +11,7 @@ public interface IBinaryReader
     : IDataReader,
       IEndiannessStack,
       ILocalSpaceStack,
+      IProvidedStack,
       IReadableStream {
   void Close();
 

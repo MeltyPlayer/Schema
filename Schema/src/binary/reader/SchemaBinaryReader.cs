@@ -12,6 +12,7 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   private bool disposed_;
 
   private readonly EndianBinaryBufferedStream bufferedStream_;
+  private readonly ReadContext context_ = new();
   private StreamPositionManager positionManagerImpl_;
 
   private ISeekableReadableStream BaseStream_ {
