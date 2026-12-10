@@ -37,22 +37,22 @@ public sealed partial class SchemaBinaryWriter {
         parentScopeHops);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerToMemberRelativeToSection(
+  public Task<long> GetPointerToMemberRelativeToQueue(
       string targetMemberPath,
-      string sectionName)
-    => this.context_.GetPointerToMemberRelativeToSection(
+      string queueName)
+    => this.context_.GetPointerToMemberRelativeToQueue(
         targetMemberPath,
-        sectionName,
+        queueName,
         0);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetPointerToMemberRelativeToSection(
+  public Task<long> GetPointerToMemberRelativeToQueue(
       string targetMemberPath,
-      string sectionName,
+      string queueName,
       int parentScopeHops)
-    => this.context_.GetPointerToMemberRelativeToSection(
+    => this.context_.GetPointerToMemberRelativeToQueue(
         targetMemberPath,
-        sectionName,
+        queueName,
         parentScopeHops);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

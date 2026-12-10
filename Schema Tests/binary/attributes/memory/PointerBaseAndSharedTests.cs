@@ -257,10 +257,10 @@ internal class PointerBaseAndSharedTests {
 
          public partial class SharedOwner {
            public void Write(IBinaryWriter bw) {
-             bw.PushSectionScope("Pool");
+             bw.PushQueueScope("Pool");
              bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Node").ContinueWith(task => (uint) task.Result));
              if (bw.TryBeginSharedWrite(this.Node, out var _sharedStart, out var _sharedEnd)) {
-               bw.AddToSection("Pool", _bw => {
+               bw.DeferToQueue("Pool", _bw => {
                  var _startAbs = _bw.GetAbsolutePosition();
                  _bw.MarkStartOfMember("Node");
                  this.Node.Write(_bw);
@@ -272,7 +272,7 @@ internal class PointerBaseAndSharedTests {
              else {
                bw.MarkSharedMember("Node", _sharedStart, _sharedEnd);
              }
-             bw.PopAndEmitSectionScope("Pool");
+             bw.PopAndEmitQueueScope("Pool");
            }
          }
 
@@ -305,7 +305,7 @@ internal class PointerBaseAndSharedTests {
   }
 
   [Test]
-  public void TestMissingBaseSectionProducesDiagnostic() {
+  public void TestMissingBaseQueueProducesDiagnostic() {
     var parsed = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -315,7 +315,7 @@ internal class PointerBaseAndSharedTests {
 
         [BinarySchema]
         public sealed partial class MissingSectionBase : IBinaryConvertible {
-          [WPointerTo(nameof(Data), BaseSection = "MissingSec")]
+          [WPointerTo(nameof(Data), BaseQueue = "MissingSec")]
           public uint Offset { get; private set; }
 
           public byte Data { get; set; }

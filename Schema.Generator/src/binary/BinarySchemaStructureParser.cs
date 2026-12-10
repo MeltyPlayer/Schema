@@ -240,7 +240,7 @@ public sealed record PointersToElementsModel(
     long? NullValue,
     bool IsReadOnly,
     IChain<IAccessChainNode>? BaseChain,
-    string? BaseSection,
+    string? BaseQueue,
     bool SelfRelative);
 
 public interface ISequenceMemberType : IMemberType {
@@ -1036,9 +1036,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                                   containerTypeSymbol.Implements<IBinarySerializable>());
         }
 
-        var baseSection = string.IsNullOrWhiteSpace(pointersToElementsAttr.BaseSection)
+        var baseQueue = string.IsNullOrWhiteSpace(pointersToElementsAttr.BaseQueue)
             ? null
-            : pointersToElementsAttr.BaseSection;
+            : pointersToElementsAttr.BaseQueue;
 
         memberType = sequenceForPtr with {
             PointersToElements = new PointersToElementsModel(
@@ -1046,7 +1046,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                 pointersToElementsAttr.NullValue,
                 IsReadOnly: isReadOnlyPtrs,
                 BaseChain: baseChain,
-                BaseSection: baseSection,
+                BaseQueue: baseQueue,
                 SelfRelative: pointersToElementsAttr.SelfRelative)
         };
       }

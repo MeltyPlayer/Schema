@@ -283,11 +283,11 @@ internal partial class SectionBuildTests {
   public void TestRuntimeUnemittedSectionInsideManualLocalSpaceThrowsInCompleteAndCopyTo() {
     var standalone = new EntryWithSectionedName { Tag = 1, Name = "Orphan" };
     var bw = new SchemaBinaryWriter();
-    bw.PushSectionScope("Strings");
+    bw.PushQueueScope("Strings");
     bw.PushPositionScope();
     standalone.Write(bw);
     bw.PopPositionScope();
-    bw.PopAndEmitSectionScope("Strings");
+    bw.PopAndEmitQueueScope("Strings");
 
     using var ms = new System.IO.MemoryStream();
     var ex = Assert.Throws<System.InvalidOperationException>(

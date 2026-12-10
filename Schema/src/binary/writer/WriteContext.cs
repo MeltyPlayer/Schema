@@ -162,14 +162,14 @@ internal sealed class WriteContext {
     return GetRelativePointer(targetTask, baseTask);
   }
 
-  public Task<long> GetPointerToMemberRelativeToSection(
+  public Task<long> GetPointerToMemberRelativeToQueue(
       string targetMemberPath,
-      string sectionName,
+      string queueName,
       int parentScopeHops) {
     var targetTask =
         this.GetPointerToMemberRelativeToScope(targetMemberPath, parentScopeHops);
-    var sectionStartTask = this.GetSectionStartPosition(sectionName);
-    return GetRelativePointer(targetTask, sectionStartTask);
+    var queueStartTask = this.GetQueueStartPosition(queueName);
+    return GetRelativePointer(targetTask, queueStartTask);
   }
 
   public static Task<long> GetRelativePointer(
@@ -181,15 +181,15 @@ internal sealed class WriteContext {
              return result[0] - result[1];
            });
 
-  public Task<long> GetSectionStartPosition(string sectionName) {
+  public Task<long> GetQueueStartPosition(string queueName) {
     var frame = this.localSpaceFrames_.Peek();
-    if (frame.SectionScopes.TryGetValue(sectionName, out var stack) &&
+    if (frame.SectionScopes.TryGetValue(queueName, out var stack) &&
         stack.Count > 0) {
       return stack.Peek().StartTcs.Task;
     }
 
     throw new InvalidOperationException(
-        $"Section '{sectionName}' has no active scope in the current local space.");
+        $"Queue '{queueName}' has no active scope in the current position scope.");
   }
 
   public bool TryBeginSharedWrite(
@@ -241,23 +241,23 @@ internal sealed class WriteContext {
                .ContinueWith(_ => endTask.Result - startTask.Result);
   }
 
-  public void PushSectionScope(string sectionName) {
+  public void PushQueueScope(string queueName) {
     var frame = this.localSpaceFrames_.Peek();
-    if (!frame.SectionScopes.TryGetValue(sectionName, out var stack)) {
+    if (!frame.SectionScopes.TryGetValue(queueName, out var stack)) {
       stack = new Stack<SectionScope>();
-      frame.SectionScopes[sectionName] = stack;
+      frame.SectionScopes[queueName] = stack;
     }
 
     stack.Push(new SectionScope());
   }
 
-  public void AddToSection(
-      string sectionName,
+  public void DeferToQueue(
+      string queueName,
       Action<IBinaryWriter> write,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame) {
     var frame = this.localSpaceFrames_.Peek();
     List<SectionEntry>? targetQueue = null;
-    if (frame.SectionScopes.TryGetValue(sectionName, out var stack)) {
+    if (frame.SectionScopes.TryGetValue(queueName, out var stack)) {
       foreach (var scope in stack) {
         if (!scope.IsEmitting) {
           targetQueue = scope.Entries;
@@ -267,10 +267,10 @@ internal sealed class WriteContext {
     }
 
     if (targetQueue == null) {
-      if (!frame.UnemittedSections.TryGetValue(sectionName,
+      if (!frame.UnemittedSections.TryGetValue(queueName,
                                                out targetQueue!)) {
         targetQueue = [];
-        frame.UnemittedSections[sectionName] = targetQueue;
+        frame.UnemittedSections[queueName] = targetQueue;
       }
     }
 
@@ -282,16 +282,16 @@ internal sealed class WriteContext {
             this.Provided.Head));
   }
 
-  public void PopAndEmitSectionScope(
-      string sectionName,
+  public void PopAndEmitQueueScope(
+      string queueName,
       IBinaryWriter writer,
       Action<(EndiannessSource Source, Endianness Endianness)?> pushEndiannessFrame,
       Action popEndianness) {
     var frame = this.localSpaceFrames_.Peek();
     Asserts.True(
-        frame.SectionScopes.TryGetValue(sectionName, out var stack) &&
+        frame.SectionScopes.TryGetValue(queueName, out var stack) &&
         stack.Count > 0,
-        $"Expected an active section scope for '{sectionName}'.");
+        $"Expected an active queue scope for '{queueName}'.");
 
     var scope = stack.Peek();
     scope.IsEmitting = true;
@@ -340,7 +340,7 @@ internal sealed class WriteContext {
     if (unemitted.Count > 0) {
       var list = string.Join(", ", unemitted.Select(n => $"'{n}'"));
       throw new InvalidOperationException(
-          $"Section(s) {list} had items added via WDeferToQueue/AddToSection but were never emitted.");
+          $"Queue(s) {list} had items deferred via WDeferToQueue/DeferToQueue but were never emitted.");
     }
   }
 

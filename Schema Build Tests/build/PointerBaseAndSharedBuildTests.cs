@@ -123,17 +123,17 @@ internal partial class PointerBaseAndSharedBuildTests {
 
   [BinarySchema]
   [WEmitQueueAtEnd("Bodies")]
-  public sealed partial class BaseSectionRoot : IBinaryConvertible {
+  public sealed partial class BaseQueueRoot : IBinaryConvertible {
     public uint Magic { get; set; } = 0x53454354;
 
-    [WPointerTo(nameof(FirstBody), BaseSection = "Bodies")]
+    [WPointerTo(nameof(FirstBody), BaseQueue = "Bodies")]
     public uint FirstBodyInSectionOffset { get; private set; }
 
-    [WPointerTo(nameof(SecondBody), BaseSection = "Bodies")]
+    [WPointerTo(nameof(SecondBody), BaseQueue = "Bodies")]
     public uint SecondBodyInSectionOffset { get; private set; }
 
     [SequenceLength(SchemaIntegerType.BYTE)]
-    [PointersToElements(SchemaIntegerType.UINT32, BaseSection = "Bodies")]
+    [PointersToElements(SchemaIntegerType.UINT32, BaseQueue = "Bodies")]
     [WDeferToQueue("Bodies")]
     public byte[] ExtraValues { get; set; } = [];
 
@@ -149,7 +149,7 @@ internal partial class PointerBaseAndSharedBuildTests {
   [BinarySchema]
   [WEmitQueueAtEnd("Bodies")]
   public sealed partial class InnerShadowedSection : IBinaryConvertible {
-    [WPointerTo(nameof(InnerVal), BaseSection = "Bodies")]
+    [WPointerTo(nameof(InnerVal), BaseQueue = "Bodies")]
     public uint InnerRelOffset { get; private set; }
 
     public uint Padding { get; set; } = 0xCCCCCCCC;
@@ -159,8 +159,8 @@ internal partial class PointerBaseAndSharedBuildTests {
   }
 
   [Test]
-  public async Task TestBaseSectionAndNestedShadowedSection() {
-    var root = new BaseSectionRoot {
+  public async Task TestBaseQueueAndNestedShadowedSection() {
+    var root = new BaseQueueRoot {
         ExtraValues = [0x10, 0x20],
         FirstBody = 0x11223344,
         SecondBody = 0x55667788,

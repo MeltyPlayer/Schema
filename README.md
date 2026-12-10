@@ -396,7 +396,7 @@ Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements 
 
 - **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. With `[PointersToElementsOrNull]` / `[RPointersToElementsOrNull]` (default `nullValue = 0`), matching pointers yield `null`.
 - **On `Write`:** `[PointersToElements]` / `[PointersToElementsOrNull]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WDeferToQueue]` block (`[RPointersToElements]` / `[RPointersToElementsOrNull]` skips writing the pointer table itself).
-- **Relative bases:** Supports optional `Base = ...`, `BaseSection = "..."` (write-side section start origin), and `SelfRelative = true` (relative to each pointer slot's own position).
+- **Relative bases:** Supports optional `Base = ...`, `BaseQueue = "..."` (write-side queue start origin), and `SelfRelative = true` (relative to each pointer slot's own position).
 
 ```cs
 [BinarySchema]
@@ -418,7 +418,7 @@ Marks an integer field/property as a delayed write-time pointer holding the offs
 
 Optional relative-base modes (mutually exclusive):
 - `Base = nameof(Member)` (or a member path such as `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
-- `BaseSection = "Data"`: writes `targetPos - sectionStartPos` (where `"Data"` is emitted via `[WEmitQueueAtEnd("Data")]` in scope).
+- `BaseQueue = "Data"`: writes `targetPos - queueStartPos` (where `"Data"` is emitted via `[WEmitQueueAtEnd("Data")]` in scope).
 - `SelfRelative = true`: writes `targetPos - pointerFieldPos`.
 
 ##### RAtPosition / RAtPositionOrNull

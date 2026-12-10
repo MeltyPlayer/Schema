@@ -172,7 +172,7 @@ internal class PointersToElementsTests {
 
         public partial class StringTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushSectionScope("Strings");
+            bw.PushQueueScope("Strings");
             bw.WriteByte((byte) this.Names.Length);
             {
               var _ptrs_Names = new TaskCompletionSource<long>[this.Names.Length];
@@ -192,13 +192,13 @@ internal class PointersToElementsTests {
                   continue;
                 }
                 var _tcs = _ptrs_Names[i];
-                bw.AddToSection("Strings", _bw => {
+                bw.DeferToQueue("Strings", _bw => {
                   _bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
                   _bw.WriteStringNT(e);
                 });
               }
             }
-            bw.PopAndEmitSectionScope("Strings");
+            bw.PopAndEmitQueueScope("Strings");
           }
         }
 

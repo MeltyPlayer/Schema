@@ -9,26 +9,26 @@ namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushSectionScope(string sectionName)
-    => this.context_.PushSectionScope(sectionName);
+  public void PushQueueScope(string queueName)
+    => this.context_.PushQueueScope(queueName);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task<long> GetSectionStartPosition(string sectionName)
-    => this.context_.GetSectionStartPosition(sectionName);
+  public Task<long> GetQueueStartPosition(string queueName)
+    => this.context_.GetQueueStartPosition(queueName);
 
-  public void AddToSection(string sectionName, Action<IBinaryWriter> write) {
+  public void DeferToQueue(string queueName, Action<IBinaryWriter> write) {
     var frame = ((DelayedContentOutputStream) this.impl_).PeekEndiannessFrame();
-    this.context_.AddToSection(sectionName, write, frame);
+    this.context_.DeferToQueue(queueName, write, frame);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AddToSection(string sectionName, Action write)
-    => this.AddToSection(sectionName, _ => write());
+  public void DeferToQueue(string queueName, Action write)
+    => this.DeferToQueue(queueName, _ => write());
 
-  public void PopAndEmitSectionScope(string sectionName) {
+  public void PopAndEmitQueueScope(string queueName) {
     var delayedStream = (DelayedContentOutputStream) this.impl_;
-    this.context_.PopAndEmitSectionScope(
-        sectionName,
+    this.context_.PopAndEmitQueueScope(
+        queueName,
         this,
         delayedStream.PushEndiannessFrame,
         delayedStream.PopEndianness);

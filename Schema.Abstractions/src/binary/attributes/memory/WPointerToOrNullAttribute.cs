@@ -19,6 +19,6 @@ public class WPointerToOrNullAttribute : Attribute, IWPointerToAttribute {
   public long NullValue { get; }
   long? IWPointerToAttribute.NullValue => this.NullValue;
   public string? Base { get; set; }
-  public string? BaseSection { get; set; }
+  public string? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
 }

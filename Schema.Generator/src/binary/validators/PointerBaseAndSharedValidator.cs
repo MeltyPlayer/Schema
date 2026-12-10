@@ -11,7 +11,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule CANNOT_COMBINE_POINTER_BASE_MODES_RULE
       = new(
           "Pointer base modes cannot be combined",
-          "Member '{0}' specifies multiple base options (Base, BaseSection, SelfRelative) on the same attribute. At most one may be used.");
+          "Member '{0}' specifies multiple base options (Base, BaseQueue, SelfRelative) on the same attribute. At most one may be used.");
 
   public static readonly Rule SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE
       = new(
@@ -84,7 +84,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
     var modeCount =
         (!string.IsNullOrWhiteSpace(ptrAttr.Base) ? 1 : 0) +
-        (!string.IsNullOrWhiteSpace(ptrAttr.BaseSection) ? 1 : 0) +
+        (!string.IsNullOrWhiteSpace(ptrAttr.BaseQueue) ? 1 : 0) +
         (ptrAttr.SelfRelative ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
@@ -102,7 +102,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
     var modeCount =
         (ptrsModel.BaseChain != null ? 1 : 0) +
-        (ptrsModel.BaseSection != null ? 1 : 0) +
+        (ptrsModel.BaseQueue != null ? 1 : 0) +
         (ptrsModel.SelfRelative ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);

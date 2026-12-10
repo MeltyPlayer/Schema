@@ -85,22 +85,22 @@ internal class SectionAttributeTests {
 
         public partial class SectionedHeader {
           public void Write(IBinaryWriter bw) {
-            bw.PushSectionScope("Data");
-            bw.PushSectionScope("Strings");
+            bw.PushQueueScope("Data");
+            bw.PushQueueScope("Strings");
             bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Label").ContinueWith(task => (uint) task.Result));
             bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Payload").ContinueWith(task => (uint) task.Result));
-            bw.AddToSection("Strings", _bw => {
+            bw.DeferToQueue("Strings", _bw => {
               _bw.MarkStartOfMember("Label");
               _bw.WriteStringNT(this.Label);
               _bw.MarkEndOfMember();
             });
-            bw.AddToSection("Data", _bw => {
+            bw.DeferToQueue("Data", _bw => {
               _bw.MarkStartOfMember("Payload");
               _bw.WriteUInt32(this.Payload);
               _bw.MarkEndOfMember();
             });
-            bw.PopAndEmitSectionScope("Data");
-            bw.PopAndEmitSectionScope("Strings");
+            bw.PopAndEmitQueueScope("Data");
+            bw.PopAndEmitQueueScope("Strings");
           }
         }
 
@@ -174,16 +174,16 @@ internal class SectionAttributeTests {
 
         public partial class OptionalSectionContainer {
           public void Write(IBinaryWriter bw) {
-            bw.PushSectionScope("Strings");
+            bw.PushQueueScope("Strings");
             bw.WriteUInt32Delayed((this.Name == null ? Task.FromResult(0L) : bw.GetPointerToMemberRelativeToScope("Name")).ContinueWith(task => (uint) task.Result));
             if (this.Name != null) {
-              bw.AddToSection("Strings", _bw => {
+              bw.DeferToQueue("Strings", _bw => {
                 _bw.MarkStartOfMember("Name");
                 _bw.WriteStringNT(this.Name);
                 _bw.MarkEndOfMember();
               });
             }
-            bw.PopAndEmitSectionScope("Strings");
+            bw.PopAndEmitQueueScope("Strings");
           }
         }
 

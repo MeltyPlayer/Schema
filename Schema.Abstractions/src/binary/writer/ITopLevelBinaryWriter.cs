@@ -111,8 +111,8 @@ public interface IBinaryWriter
   Task<long> GetPointerToMemberRelativeToScope(string memberPath, int parentScopeHops);
   Task<long> GetPointerRelativeToMember(string targetMemberPath, string baseMemberPath);
   Task<long> GetPointerRelativeToMember(string targetMemberPath, string baseMemberPath, int parentScopeHops);
-  Task<long> GetPointerToMemberRelativeToSection(string targetMemberPath, string sectionName);
-  Task<long> GetPointerToMemberRelativeToSection(string targetMemberPath, string sectionName, int parentScopeHops);
+  Task<long> GetPointerToMemberRelativeToQueue(string targetMemberPath, string queueName);
+  Task<long> GetPointerToMemberRelativeToQueue(string targetMemberPath, string queueName, int parentScopeHops);
   Task<long> GetRelativePointer(Task<long> targetPositionTask, Task<long> basePositionTask);
   Task<long> GetSizeOfMemberRelativeToScope(string memberPath);
   Task<long> GetSizeOfMemberRelativeToScope(string memberPath, int parentScopeHops);
@@ -135,11 +135,11 @@ public interface IBinaryWriter
       Task<long> absoluteEndPosition);
 
 
-  // Sections
+  // Queues
 
-  void PushSectionScope(string sectionName);
-  Task<long> GetSectionStartPosition(string sectionName);
-  void AddToSection(string sectionName, Action<IBinaryWriter> write);
-  void AddToSection(string sectionName, Action write);
-  void PopAndEmitSectionScope(string sectionName);
+  void PushQueueScope(string queueName);
+  Task<long> GetQueueStartPosition(string queueName);
+  void DeferToQueue(string queueName, Action<IBinaryWriter> write);
+  void DeferToQueue(string queueName, Action write);
+  void PopAndEmitQueueScope(string queueName);
 }

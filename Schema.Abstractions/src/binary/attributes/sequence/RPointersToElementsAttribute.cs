@@ -9,6 +9,6 @@ public sealed class RPointersToElementsAttribute(
   public SchemaIntegerType PointerType { get; } = pointerType;
   public long? NullValue => null;
   public string? Base { get; set; }
-  string? IPointersToElementsAttribute.BaseSection => null;
+  string? IPointersToElementsAttribute.BaseQueue => null;
   public bool SelfRelative { get; set; }
 }

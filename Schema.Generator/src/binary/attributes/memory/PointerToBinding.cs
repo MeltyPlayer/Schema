@@ -4,7 +4,7 @@ public interface IPointerToAttribute {
   IChain<IAccessChainNode> AccessChainToOtherMember { get; }
   long? NullValue { get; }
   IChain<IAccessChainNode>? AccessChainToBaseMember { get; }
-  string? BaseSection { get; }
+  string? BaseQueue { get; }
   bool SelfRelative { get; }
 }
 
@@ -16,7 +16,7 @@ public sealed record BoundPointerTo(
     IChain<IAccessChainNode> AccessChainToOtherMember,
     long? NullValue,
     IChain<IAccessChainNode>? AccessChainToBaseMember,
-    string? BaseSection,
+    string? BaseQueue,
     bool SelfRelative) : IPointerToAttribute;
 
 internal sealed class WPointerToBinder
@@ -49,15 +49,15 @@ internal static class BoundPointerToFactory {
           true);
     }
 
-    var baseSection = string.IsNullOrWhiteSpace(attribute.BaseSection)
+    var baseQueue = string.IsNullOrWhiteSpace(attribute.BaseQueue)
         ? null
-        : attribute.BaseSection;
+        : attribute.BaseQueue;
 
     return new BoundPointerTo(
         accessChain,
         attribute.NullValue,
         baseChain,
-        baseSection,
+        baseQueue,
         attribute.SelfRelative);
   }
 }

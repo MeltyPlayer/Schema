@@ -81,11 +81,11 @@ internal class ProvidedStackTests {
     var p1 = new SampleProvider(10, "p1");
     var p2 = new SampleProvider(20, "p2");
 
-    bw.PushSectionScope("Data");
+    bw.PushQueueScope("Data");
     bw.PushProvided(p1);
     bw.PushProvided(p2, typeof(IVersion));
 
-    bw.AddToSection("Data", innerBw => {
+    bw.DeferToQueue("Data", innerBw => {
       Assert.AreSame(p2, innerBw.GetProvided<IVersion>());
       Assert.AreEqual(20, innerBw.GetProvided<IVersion>().Version);
       // p2 was exported only as IVersion, so ISecretTag falls through to p1!
@@ -98,7 +98,7 @@ internal class ProvidedStackTests {
     bw.PopProvided();
     Assert.IsFalse(bw.TryGetProvided<IVersion>(out _));
 
-    bw.PopAndEmitSectionScope("Data");
+    bw.PopAndEmitQueueScope("Data");
 
     // After section emit completes, the outer stack remains empty.
     Assert.IsFalse(bw.TryGetProvided<IVersion>(out _));

@@ -167,7 +167,7 @@ public class BinarySchemaWriterGenerator {
       }
       case PushSectionScopeBinaryStep pushSectionScopeBinaryStep: {
         sw.WriteLine(
-            $"{writerName}.PushSectionScope({FormatStringLiteral_(pushSectionScopeBinaryStep.SectionName)});");
+            $"{writerName}.PushQueueScope({FormatStringLiteral_(pushSectionScopeBinaryStep.SectionName)});");
         break;
       }
       case SectionBinaryStep sectionBinaryStep: {
@@ -186,7 +186,7 @@ public class BinarySchemaWriterGenerator {
         }
 
         var innerWriterName = GetInnerSectionWriterName_(writerName);
-        sw.EnterBlock($"{writerName}.AddToSection({sectionNameLit}, {innerWriterName} =>");
+        sw.EnterBlock($"{writerName}.DeferToQueue({sectionNameLit}, {innerWriterName} =>");
         if (member.IsShared) {
           sw.WriteLine($"var _startAbs = {innerWriterName}.GetAbsolutePosition();");
         }
@@ -214,7 +214,7 @@ public class BinarySchemaWriterGenerator {
       }
       case EmitSectionBinaryStep emitSectionBinaryStep: {
         sw.WriteLine(
-            $"{writerName}.PopAndEmitSectionScope({FormatStringLiteral_(emitSectionBinaryStep.SectionName)});");
+            $"{writerName}.PopAndEmitQueueScope({FormatStringLiteral_(emitSectionBinaryStep.SectionName)});");
         break;
       }
       case ScopedSizeBinaryStep scopedSizeBinaryStep: {
@@ -518,9 +518,9 @@ public class BinarySchemaWriterGenerator {
               } else if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
                 accessText =
                     $"{writerName}.GetPointerRelativeToMember(\"{accessChain.Path}\", \"{baseChain.Path}\")";
-              } else if (pointerToAttribute.BaseSection is { } baseSection) {
+              } else if (pointerToAttribute.BaseQueue is { } baseQueue) {
                 accessText =
-                    $"{writerName}.GetPointerToMemberRelativeToSection(\"{accessChain.Path}\", {FormatStringLiteral_(baseSection)})";
+                    $"{writerName}.GetPointerToMemberRelativeToQueue(\"{accessChain.Path}\", {FormatStringLiteral_(baseQueue)})";
               } else {
                 accessText =
                     $"{writerName}.GetPointerToMemberRelativeToScope(\"{accessChain.Path}\")";
@@ -985,13 +985,13 @@ public class BinarySchemaWriterGenerator {
 
     sw.EnterBlock();
     var hasBasePos = pointersToElements.BaseChain != null ||
-                     pointersToElements.BaseSection != null;
+                     pointersToElements.BaseQueue != null;
     if (pointersToElements.BaseChain is { } ptrsBaseChain) {
       sw.WriteLine(
           $"var _basePos = {writerName}.GetPointerToMemberRelativeToScope(\"{ptrsBaseChain.Path}\");");
-    } else if (pointersToElements.BaseSection is { } ptrsBaseSection) {
+    } else if (pointersToElements.BaseQueue is { } ptrsBaseQueue) {
       sw.WriteLine(
-          $"var _basePos = {writerName}.GetSectionStartPosition({FormatStringLiteral_(ptrsBaseSection)});");
+          $"var _basePos = {writerName}.GetQueueStartPosition({FormatStringLiteral_(ptrsBaseQueue)});");
     }
 
     sw.WriteLine(
@@ -1085,7 +1085,7 @@ public class BinarySchemaWriterGenerator {
 
     if (hasSection) {
       sw.EnterBlock(
-          $"{writerName}.AddToSection({FormatStringLiteral_(sectionName!)}, {elemWriterName} =>");
+          $"{writerName}.DeferToQueue({FormatStringLiteral_(sectionName!)}, {elemWriterName} =>");
       if (member.Endianness != null) {
         sw.WriteLine(
             $"{elemWriterName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(member.Endianness.Value)});");

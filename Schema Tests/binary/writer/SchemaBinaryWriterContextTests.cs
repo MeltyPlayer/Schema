@@ -14,8 +14,8 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public async Task TestPushAddAndPopSectionPreservesScopeEndiannessAndOrder() {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
-    bw.PushSectionScope("Strings");
-    bw.PushSectionScope("Payloads");
+    bw.PushQueueScope("Strings");
+    bw.PushQueueScope("Payloads");
 
     // Emit pointer at root to nested member "Child.Label"
     bw.WriteUInt32Delayed(
@@ -25,16 +25,16 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.MarkStartOfMember("Child");
     bw.PushContainerEndianness(Endianness.BigEndian);
     // Child adds to "Payloads"; inside Payloads, SubChild cascades into "Strings"
-    bw.AddToSection("Payloads", _bw => {
+    bw.DeferToQueue("Payloads", _bw => {
       _bw.PushContainerEndianness(Endianness.LittleEndian);
       // Should use LittleEndian (Child's CONTAINER overridden by SubChild's CONTAINER)
       _bw.WriteUInt16(0x1122);
-      _bw.AddToSection("Strings", __bw => {
+      _bw.DeferToQueue("Strings", __bw => {
         __bw.WriteUInt16(0x3344);
       });
       _bw.PopEndianness();
     });
-    bw.AddToSection("Strings", _bw => {
+    bw.DeferToQueue("Strings", _bw => {
       _bw.MarkStartOfMember("Label");
       // Uses Child's CONTAINER BigEndian (even though Payloads ran LittleEndian)
       _bw.WriteUInt16(0x5566);
@@ -43,8 +43,8 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PopEndianness();
     bw.MarkEndOfMember();
 
-    bw.PopAndEmitSectionScope("Payloads");
-    bw.PopAndEmitSectionScope("Strings");
+    bw.PopAndEmitQueueScope("Payloads");
+    bw.PopAndEmitQueueScope("Strings");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     // Layout:
@@ -65,7 +65,7 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public async Task TestPushAndPopMemberScopeIsolatesSequenceElementsAndSupportsParentHops() {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
-    bw.PushSectionScope("Strings");
+    bw.PushQueueScope("Strings");
 
     // Parent header value pointer at end
     bw.WriteUInt16Delayed(
@@ -81,7 +81,7 @@ public sealed class SchemaBinaryWriterContextTests {
       bw.WriteByteDelayed(
           bw.GetPointerToMemberRelativeToScope("Shared", parentScopeHops: 1)
             .ContinueWith(t => (byte) t.Result));
-      bw.AddToSection("Strings", _bw => {
+      bw.DeferToQueue("Strings", _bw => {
         _bw.MarkStartOfMember("Item");
         _bw.WriteByte(val);
         _bw.MarkEndOfMember();
@@ -93,7 +93,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.WriteByte(0xFF);
     bw.MarkEndOfMember();
 
-    bw.PopAndEmitSectionScope("Strings");
+    bw.PopAndEmitQueueScope("Strings");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     // 0..2: Shared offset = 6
@@ -115,16 +115,16 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public async Task TestNestedSameNameSectionShadowsParentAndRestores() {
     var bw = new SchemaBinaryWriter();
-    bw.PushSectionScope("Data");
-    bw.AddToSection("Data", _bw => _bw.WriteByte(1));
+    bw.PushQueueScope("Data");
+    bw.DeferToQueue("Data", _bw => _bw.WriteByte(1));
 
     // Inner scope shadows "Data"
-    bw.PushSectionScope("Data");
-    bw.AddToSection("Data", _bw => _bw.WriteByte(2));
-    bw.PopAndEmitSectionScope("Data");
+    bw.PushQueueScope("Data");
+    bw.DeferToQueue("Data", _bw => _bw.WriteByte(2));
+    bw.PopAndEmitQueueScope("Data");
 
-    bw.AddToSection("Data", _bw => _bw.WriteByte(3));
-    bw.PopAndEmitSectionScope("Data");
+    bw.DeferToQueue("Data", _bw => _bw.WriteByte(3));
+    bw.PopAndEmitQueueScope("Data");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 2, 1, 3 }, bytes);
@@ -136,7 +136,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.WriteUInt32Delayed(
         bw.GetPointerToMemberRelativeToScope("MissingTarget")
           .ContinueWith(t => (uint) t.Result));
-    bw.AddToSection("Unemitted", _bw => {
+    bw.DeferToQueue("Unemitted", _bw => {
       _bw.MarkStartOfMember("MissingTarget");
       _bw.WriteByte(1);
       _bw.MarkEndOfMember();
@@ -151,14 +151,14 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public void TestLocalSpaceActsAsSectionLeafBoundary() {
     var bw = new SchemaBinaryWriter();
-    bw.PushSectionScope("Strings");
+    bw.PushQueueScope("Strings");
 
     bw.PushPositionScope();
     // Adding inside a new local space cannot escape to outer "Strings"!
-    bw.AddToSection("Strings", _bw => _bw.WriteByte(0x42));
+    bw.DeferToQueue("Strings", _bw => _bw.WriteByte(0x42));
     bw.PopPositionScope();
 
-    bw.PopAndEmitSectionScope("Strings");
+    bw.PopAndEmitQueueScope("Strings");
 
     using var ms = new MemoryStream();
     var ex = Assert.Throws<InvalidOperationException>(
@@ -169,7 +169,7 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public async Task TestEnterBlockSharesWriteContextAndWritesToEmittingWriter() {
     var bw = new SchemaBinaryWriter();
-    bw.PushSectionScope("Tail");
+    bw.PushQueueScope("Tail");
 
     var subSizeTcs = new TaskCompletionSource<long>();
     bw.WriteByteDelayed(subSizeTcs.Task.ContinueWith(t => (byte) t.Result));
@@ -177,9 +177,9 @@ public sealed class SchemaBinaryWriterContextTests {
     subSize.ContinueWith(t => subSizeTcs.SetResult(t.Result),
                          TaskContinuationOptions.ExecuteSynchronously);
     subBw.WriteByte(0x11);
-    subBw.AddToSection("Tail", _bw => _bw.WriteByte(0x22));
+    subBw.DeferToQueue("Tail", _bw => _bw.WriteByte(0x22));
 
-    bw.PopAndEmitSectionScope("Tail");
+    bw.PopAndEmitQueueScope("Tail");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     // subBw only measured 0x11 (length 1); 0x22 wrote to outer Tail!

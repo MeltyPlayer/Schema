@@ -596,7 +596,7 @@ public static class SectionGraphAnalyzer {
                    attrData.AttributeClass?.IsType<PointersToElementsAttribute>() == true ||
                    attrData.AttributeClass?.IsType<PointersToElementsOrNullAttribute>() == true) {
           foreach (var namedArg in attrData.NamedArguments) {
-            if (namedArg.Key == nameof(IWPointerToAttribute.BaseSection) &&
+            if (namedArg.Key == nameof(IWPointerToAttribute.BaseQueue) &&
                 namedArg.Value.Value is string baseSecName &&
                 !string.IsNullOrWhiteSpace(baseSecName) &&
                 !usedSections.Contains(baseSecName)) {
@@ -820,7 +820,7 @@ public static class SectionGraphAnalyzer {
             hasLocalSpaceBoundary = true;
             break;
           }
-          case nameof(IBinaryWriter.AddToSection): {
+          case nameof(IBinaryWriter.DeferToQueue): {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
                 semanticModel.GetConstantValue(
                     invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
@@ -830,7 +830,7 @@ public static class SectionGraphAnalyzer {
             }
             break;
           }
-          case nameof(IBinaryWriter.PopAndEmitSectionScope): {
+          case nameof(IBinaryWriter.PopAndEmitQueueScope): {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
                 semanticModel.GetConstantValue(
                     invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
