@@ -25,11 +25,13 @@ public partial class RSequenceLengthAttributeTests {
   public partial class ConstAndNamedAttrWrapper : IBinaryConvertible {
     private const string COUNT_NAME = nameof(Count);
 
+    [WLengthOfSequence(nameof(Items))]
     public byte Count { get; private set; }
 
     [RSequenceLength(COUNT_NAME)]
     public byte[] Items { get; set; } = [];
 
+    [WLengthOfSequence(nameof(OtherItems))]
     public byte OtherCount { get; private set; }
 
     [RSequenceLength(otherMemberName: nameof(ConstAndNamedAttrWrapper.OtherCount))]

@@ -123,7 +123,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
   [BinarySchema]
   [WEmitQueueAtEnd("Bodies")]
-  public sealed partial class BaseQueueRoot : IBinaryConvertible {
+  public sealed partial class BaseQueueRoot : IBinarySerializable {
     public uint Magic { get; set; } = 0x53454354;
 
     [WPointerTo(nameof(FirstBody), BaseQueue = "Bodies")]
@@ -148,7 +148,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
   [BinarySchema]
   [WEmitQueueAtEnd("Bodies")]
-  public sealed partial class InnerShadowedSection : IBinaryConvertible {
+  public sealed partial class InnerShadowedSection : IBinarySerializable {
     [WPointerTo(nameof(InnerVal), BaseQueue = "Bodies")]
     public uint InnerRelOffset { get; private set; }
 

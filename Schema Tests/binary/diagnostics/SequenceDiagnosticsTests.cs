@@ -13,7 +13,7 @@ internal class SequenceDiagnosticsTests {
 
                                                     namespace foo.bar {
                                                       [BinarySchema]
-                                                      public partial class ByteWrapper : IBinaryConvertible {
+                                                      public partial class ByteWrapper : IBinaryDeserializable {
                                                         [RSequenceLength("Count")]
                                                         public int[] Field { get; set; }
                                                     

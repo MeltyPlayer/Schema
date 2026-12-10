@@ -14,7 +14,7 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class Wrapper : IBinaryConvertible {
+        public partial class Wrapper : IBinaryDeserializable {
           public uint Magic { get; init; } = 0x12345678;
           public byte Value { get; set; }
         }
@@ -75,7 +75,7 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class Derived : Base, IBinaryConvertible {
+        public partial class Derived : Base, IBinaryDeserializable {
           public override byte Header { get; protected set; }
 
           [RSequenceLength(nameof(Count))]
@@ -146,7 +146,7 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class Wrapper : IBinaryConvertible {
+        public partial class Wrapper : IBinaryDeserializable {
           private const string LEN_NAME = nameof(Count1);
 
           private byte Count1 { get; set; }

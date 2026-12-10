@@ -294,6 +294,8 @@ internal class PointerBaseAndSharedTests {
           public int Offset { get; private set; }
 
           public byte Anchor { get; set; }
+
+          [RAtPosition(nameof(Offset))]
           public byte Data { get; set; }
         }
         """);
@@ -318,6 +320,7 @@ internal class PointerBaseAndSharedTests {
           [WPointerTo(nameof(Data), BaseQueue = "MissingSec")]
           public uint Offset { get; private set; }
 
+          [RAtPosition(nameof(Offset))]
           public byte Data { get; set; }
         }
         """);

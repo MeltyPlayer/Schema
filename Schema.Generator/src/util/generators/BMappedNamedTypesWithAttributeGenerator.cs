@@ -55,6 +55,9 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
       CreateGraphDiagnosticsProvider(
           IncrementalGeneratorInitializationContext context) => null;
 
+  protected virtual void InitializeAdditional(
+      IncrementalGeneratorInitializationContext context) { }
+
   public abstract IEnumerable<DiagnosticModel>
       GetDiagnosticsForMappedNamedType(TMapped mapped);
 
@@ -221,5 +224,7 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
                 Rules.CreateExceptionDiagnostic(ex));
           }
         });
+
+    this.InitializeAdditional(context);
   }
 }

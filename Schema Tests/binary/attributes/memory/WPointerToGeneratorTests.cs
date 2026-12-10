@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -15,7 +15,7 @@ internal class WPointerToGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class SizeWrapper : IBinaryConvertible {
+        public partial class SizeWrapper : IBinarySerializable {
           [WPointerTo(nameof(Foo))]
           public uint FooOffset { get; set; }
         
@@ -80,7 +80,7 @@ internal class WPointerToGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class SizeWrapper : IBinaryConvertible {
+        public partial class SizeWrapper : IBinarySerializable {
           [WPointerTo(nameof(Foo.Bar))]
           public uint FooBarOffset { get; set; }
         
@@ -88,7 +88,7 @@ internal class WPointerToGeneratorTests {
         }
 
         [BinarySchema]
-        public partial class Child : IBinaryConvertible {
+        public partial class Child : IBinarySerializable {
           public byte Bar;
         }
         """,
@@ -150,7 +150,7 @@ internal class WPointerToGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class SizeWrapper : IChildOf<ParentImpl>, IBinaryConvertible {
+        public partial class SizeWrapper : IChildOf<ParentImpl>, IBinarySerializable {
           public ParentImpl Parent;
         
           [WPointerTo(nameof(Parent.Foo))]
@@ -158,7 +158,7 @@ internal class WPointerToGeneratorTests {
         }
 
         [BinarySchema]
-        public partial class ParentImpl : IBinaryConvertible {
+        public partial class ParentImpl : IBinarySerializable {
           public SizeWrapper Child;
         
           public byte Foo;

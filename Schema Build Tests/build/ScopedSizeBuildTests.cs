@@ -27,6 +27,7 @@ internal partial class ScopedSizeBuildTests {
     [ScopedSize(SchemaIntegerType.UINT32)]
     public StreamTailPayload Payload { get; } = new();
 
+    [RAtPosition(nameof(TrailerOffset))]
     public uint Trailer { get; set; }
   }
 
@@ -189,6 +190,7 @@ internal partial class ScopedSizeBuildTests {
     [ScopedSize(SchemaIntegerType.UINT32)]
     public ImmediateSizedPacket Nested { get; } = new();
 
+    [RAtPosition(nameof(OuterTrailerOffset))]
     public ushort OuterTrailer { get; set; }
   }
 

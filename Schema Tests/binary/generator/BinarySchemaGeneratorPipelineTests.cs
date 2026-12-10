@@ -404,13 +404,13 @@ internal class BinarySchemaGeneratorPipelineTests {
                    namespace foo.deps;
 
                    [BinarySchema]
-                   public partial class ChildContainer : IBinaryConvertible {
+                   public partial class ChildContainer : IBinarySerializable {
                      [SequenceLength(SchemaIntegerType.BYTE)]
                      public byte[] Data { get; set; } = [];
                    }
 
                    [BinarySchema]
-                   public partial class ParentContainer : IBinaryConvertible {
+                   public partial class ParentContainer : IBinarySerializable {
                      public uint Tag { get; set; }
                      public ChildContainer Child { get; } = new();
                    }
@@ -441,13 +441,13 @@ internal class BinarySchemaGeneratorPipelineTests {
                    namespace foo.deps;
 
                    [BinarySchema]
-                   public partial class ChildContainer : IBinaryConvertible {
+                   public partial class ChildContainer : IBinarySerializable {
                      [SequenceLength(SchemaIntegerType.BYTE)]
                      public byte[] Data { get; set; } = [];
                    }
 
                    [BinarySchema]
-                   public partial class ParentContainer : IBinaryConvertible {
+                   public partial class ParentContainer : IBinarySerializable {
                      public uint Tag { get; set; }
 
                      [WPointerTo("Child.Data")]

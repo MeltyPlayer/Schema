@@ -15,7 +15,7 @@ internal class RAtPositionOrNullGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class OffsetWrapper : IBinaryConvertible {
+        public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
@@ -87,7 +87,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class A : IBinaryConvertible;
       
         [BinarySchema]
-        public partial class OffsetWrapper : IBinaryConvertible {
+        public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
       
           [RAtPositionOrNull(nameof(Offset))]
@@ -159,7 +159,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial struct A : IBinaryConvertible;
 
         [BinarySchema]
-        public partial class OffsetWrapper : IBinaryConvertible {
+        public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
@@ -233,7 +233,7 @@ internal class RAtPositionOrNullGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class OffsetWrapper : IBinaryConvertible {
+        public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
@@ -306,7 +306,7 @@ internal class RAtPositionOrNullGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class OffsetWrapper : IBinaryConvertible {
+        public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
@@ -383,14 +383,14 @@ internal class RAtPositionOrNullGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class OffsetWrapper : IBinaryConvertible, IChildOf<Parent> {
+        public partial class OffsetWrapper : IBinaryDeserializable, IChildOf<Parent> {
           public Parent Parent { get; set; }
         
           [RAtPositionOrNull(nameof(Parent.Offset))]
           public byte? Field { get; set; }
         }
 
-        public partial class Parent : IBinaryConvertible {
+        public partial class Parent : IBinaryDeserializable {
           public uint Offset { get; set; }
         
           public OffsetWrapper Child { get; set; }

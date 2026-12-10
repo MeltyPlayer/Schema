@@ -148,6 +148,32 @@ public class BinarySchemaGenerator
                 .ToEquatableArray());
   }
 
+  protected override void InitializeAdditional(
+      IncrementalGeneratorInitializationContext context) {
+    var orphanAttrDiagnostics =
+        context.SyntaxProvider.CreateSyntaxProvider(
+                   static (node, _) => node is TypeDeclarationSyntax,
+                   static (ctx, _) => {
+                     if (ctx.Node is not TypeDeclarationSyntax typeDecl ||
+                         ctx.SemanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol symbol) {
+                       return EquatableArray<DiagnosticModel>.Empty;
+                     }
+
+                     return OrphanBinaryAttributeValidator
+                         .GetDiagnostics(typeDecl, symbol)
+                         .ToEquatableArray();
+                   })
+               .Where(diags => !diags.IsEmpty);
+
+    context.RegisterSourceOutput(
+        orphanAttrDiagnostics,
+        static (outputContext, diags) => {
+          foreach (var diag in diags) {
+            outputContext.ReportDiagnostic(diag.ToDiagnostic());
+          }
+        });
+  }
+
   public override IEnumerable<DiagnosticModel>
       GetDiagnosticsForMappedNamedType(IBinarySchemaContainer container)
     => container.DiagnosticModels;

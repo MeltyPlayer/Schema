@@ -58,6 +58,7 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class MutableSequenceWrapper2 : IBinaryConvertible {
+    [WLengthOfSequence(nameof(Sequence))]
     public int Count {
       get => this.Sequence.Count;
       private set => this.Sequence.Count = value;

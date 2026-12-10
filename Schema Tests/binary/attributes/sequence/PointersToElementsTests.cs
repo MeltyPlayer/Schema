@@ -342,7 +342,7 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         [BinarySchema]
-        public sealed partial class BothAttrs : IBinaryConvertible {
+        public sealed partial class BothAttrs : IBinaryDeserializable {
           [SequenceLength(SchemaIntegerType.UINT32)]
           [PointersToElements(SchemaIntegerType.UINT32)]
           [RPointersToElements(SchemaIntegerType.UINT32)]

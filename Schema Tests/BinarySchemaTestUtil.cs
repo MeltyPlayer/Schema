@@ -168,6 +168,28 @@ internal static class BinarySchemaTestUtil {
     return structures;
   }
 
+  public static IReadOnlyList<Diagnostic> GetAllDiagnostics(string src) {
+    ValidatorManager.EnsureInitialized();
+    var allDiags = new List<Diagnostic>();
+    var structures = ParseAll(src);
+    allDiags.AddRange(structures.SelectMany(s => s.Diagnostics));
+
+    var syntaxTree = CSharpSyntaxTree.ParseText(src);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone()
+                                          .AddSyntaxTrees(syntaxTree);
+    var semanticModel = compilation.GetSemanticModel(syntaxTree);
+    foreach (var typeDecl in syntaxTree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>()) {
+      if (semanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol) {
+        allDiags.AddRange(
+            OrphanBinaryAttributeValidator
+                .GetDiagnostics(typeDecl, symbol)
+                .Select(d => d.ToDiagnostic()));
+      }
+    }
+
+    return allDiags;
+  }
+
   public static void AssertDiagnostics(
       IReadOnlyList<Diagnostic> actualDiagnostics,
       params DiagnosticDescriptor[] expectedDiagnostics) {

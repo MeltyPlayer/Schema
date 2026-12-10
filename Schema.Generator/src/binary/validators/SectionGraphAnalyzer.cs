@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
+using schema.util;
 using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
@@ -18,7 +19,8 @@ namespace schema.binary.validators;
 public readonly record struct SectionChildRef(
     string TargetTypeKey,
     bool IsUnionCaseExplicit,
-    int MemberOrdinal = 0);
+    int MemberOrdinal = 0,
+    bool IsMultipleOrNullable = false);
 
 public readonly record struct MemberProvideEntry(
     int MemberOrdinal,
@@ -28,6 +30,69 @@ public readonly record struct RequiredInjectEntry(
     string RequiredTypeKey,
     string MemberName,
     string DisplayTypeName);
+
+public enum RwRoleKind {
+  R_SEQUENCE_LENGTH,
+  W_LENGTH_OF_SEQUENCE,
+  R_STRING_LENGTH,
+  W_LENGTH_OF_STRING,
+  R_AT_POSITION,
+  W_POINTER_TO,
+  R_AT_POSITION_OR_NULL,
+  W_POINTER_TO_OR_NULL,
+  R_SCOPED_SIZE,
+  W_SIZE_OF_MEMBER,
+  R_POINTERS_TO_ELEMENTS,
+  R_POINTERS_TO_ELEMENTS_OR_NULL,
+}
+
+public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
+  public required string MemberName { get; init; }
+  public required RwRoleKind Role { get; init; }
+  public required string AttributeDisplayName { get; init; }
+  public required bool IsTargetResolved { get; init; }
+  public required bool IsViaInject { get; init; }
+  public required bool IsTargetReadOnlyOrIgnored { get; init; }
+  public required string TargetTypeKey { get; init; }
+  public required string TargetMemberName { get; init; }
+  public LocationModel Location { get; init; } = LocationModel.None;
+
+  public bool Equals(RwRoleEntry? other) {
+    if (ReferenceEquals(this, other)) {
+      return true;
+    }
+
+    if (other is null) {
+      return false;
+    }
+
+    return this.MemberName == other.MemberName &&
+           this.Role == other.Role &&
+           this.AttributeDisplayName == other.AttributeDisplayName &&
+           this.IsTargetResolved == other.IsTargetResolved &&
+           this.IsViaInject == other.IsViaInject &&
+           this.IsTargetReadOnlyOrIgnored == other.IsTargetReadOnlyOrIgnored &&
+           this.TargetTypeKey == other.TargetTypeKey &&
+           this.TargetMemberName == other.TargetMemberName;
+  }
+
+  public override bool Equals(object? obj) => this.Equals(obj as RwRoleEntry);
+
+  public override int GetHashCode() {
+    unchecked {
+      var hash = 17;
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.MemberName);
+      hash = hash * 31 + (int) this.Role;
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.AttributeDisplayName);
+      hash = hash * 31 + this.IsTargetResolved.GetHashCode();
+      hash = hash * 31 + this.IsViaInject.GetHashCode();
+      hash = hash * 31 + this.IsTargetReadOnlyOrIgnored.GetHashCode();
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TargetTypeKey);
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TargetMemberName);
+      return hash;
+    }
+  }
+}
 
 public readonly record struct SectionGraphDiagnostic(
     string TargetTypeKey,
@@ -42,6 +107,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public bool IsAbstractOrInterface { get; init; }
   public bool HasBinarySchemaAttribute { get; init; }
   public bool IsSerializable { get; init; }
+  public bool NeedsRead { get; init; }
+  public bool NeedsWrite { get; init; }
   public bool HasLocalSpaceBoundary { get; init; }
   public bool HasOpenBinarySerializableMember { get; init; }
   public EquatableArray<string> EmitSections { get; init; }
@@ -51,6 +118,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public EquatableArray<RequiredInjectEntry> RequiredInjects { get; init; }
   public EquatableArray<SectionChildRef> DirectChildren { get; init; }
   public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
+  public EquatableArray<RwRoleEntry> RwEntries { get; init; }
 
   public bool Equals(SectionGraphNode? other) {
     if (ReferenceEquals(this, other)) {
@@ -68,6 +136,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.IsAbstractOrInterface == other.IsAbstractOrInterface &&
            this.HasBinarySchemaAttribute == other.HasBinarySchemaAttribute &&
            this.IsSerializable == other.IsSerializable &&
+           this.NeedsRead == other.NeedsRead &&
+           this.NeedsWrite == other.NeedsWrite &&
            this.HasLocalSpaceBoundary == other.HasLocalSpaceBoundary &&
            this.HasOpenBinarySerializableMember == other.HasOpenBinarySerializableMember &&
            this.EmitSections.Equals(other.EmitSections) &&
@@ -76,7 +146,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.MemberProvides.Equals(other.MemberProvides) &&
            this.RequiredInjects.Equals(other.RequiredInjects) &&
            this.DirectChildren.Equals(other.DirectChildren) &&
-           this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys);
+           this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys) &&
+           this.RwEntries.Equals(other.RwEntries);
   }
 
   public override bool Equals(object? obj) => this.Equals(obj as SectionGraphNode);
@@ -90,6 +161,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       hash = hash * 31 + this.IsAbstractOrInterface.GetHashCode();
       hash = hash * 31 + this.HasBinarySchemaAttribute.GetHashCode();
       hash = hash * 31 + this.IsSerializable.GetHashCode();
+      hash = hash * 31 + this.NeedsRead.GetHashCode();
+      hash = hash * 31 + this.NeedsWrite.GetHashCode();
       hash = hash * 31 + this.HasLocalSpaceBoundary.GetHashCode();
       hash = hash * 31 + this.HasOpenBinarySerializableMember.GetHashCode();
       hash = hash * 31 + this.EmitSections.GetHashCode();
@@ -99,6 +172,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       hash = hash * 31 + this.RequiredInjects.GetHashCode();
       hash = hash * 31 + this.DirectChildren.GetHashCode();
       hash = hash * 31 + this.DomainBaseAndInterfaceKeys.GetHashCode();
+      hash = hash * 31 + this.RwEntries.GetHashCode();
       return hash;
     }
   }
@@ -376,7 +450,161 @@ public static class SectionGraphAnalyzer {
       }
     }
 
+    ValidateRwCounterparts_(nodesByKey, implementersByBaseKey, diagnostics);
+
     return diagnostics.ToImmutable();
+  }
+
+  private static void ValidateRwCounterparts_(
+      Dictionary<string, SectionGraphNode> nodesByKey,
+      Dictionary<string, List<string>> implementersByBaseKey,
+      ImmutableArray<SectionGraphDiagnostic>.Builder diagnostics) {
+    foreach (var node in nodesByKey.Values.OrderBy(n => n.TypeKey, StringComparer.Ordinal)) {
+      if (node.IsAbstractOrInterface ||
+          node.IsGenericDefinition ||
+          !node.HasBinarySchemaAttribute ||
+          !node.NeedsRead ||
+          !node.NeedsWrite) {
+        continue;
+      }
+
+      foreach (var entry in node.RwEntries) {
+        if (entry.Role == RwRoleKind.R_POINTERS_TO_ELEMENTS) {
+          diagnostics.Add(new SectionGraphDiagnostic(
+              TargetTypeKey: node.TypeKey,
+              TargetHasBinarySchema: true,
+              Diagnostic: DiagnosticModel.Create(
+                  RwCounterpartValidator
+                      .R_POINTERS_TO_ELEMENTS_NOT_ALLOWED_ON_CONVERTIBLE_RULE
+                      .DiagnosticDescriptor,
+                  entry.Location.ToLocation(),
+                  entry.MemberName,
+                  "RPointersToElements",
+                  node.DisplayName,
+                  "PointersToElements")));
+          continue;
+        }
+
+        if (entry.Role == RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL) {
+          diagnostics.Add(new SectionGraphDiagnostic(
+              TargetTypeKey: node.TypeKey,
+              TargetHasBinarySchema: true,
+              Diagnostic: DiagnosticModel.Create(
+                  RwCounterpartValidator
+                      .R_POINTERS_TO_ELEMENTS_NOT_ALLOWED_ON_CONVERTIBLE_RULE
+                      .DiagnosticDescriptor,
+                  entry.Location.ToLocation(),
+                  entry.MemberName,
+                  "RPointersToElementsOrNull",
+                  node.DisplayName,
+                  "PointersToElementsOrNull")));
+          continue;
+        }
+
+        if (entry.Role == RwRoleKind.W_SIZE_OF_MEMBER ||
+            entry.IsViaInject ||
+            entry.IsTargetReadOnlyOrIgnored ||
+            !entry.IsTargetResolved) {
+          continue;
+        }
+
+        var (isReadSide, expectedRole, expectedAttrName) = entry.Role switch {
+            RwRoleKind.R_SEQUENCE_LENGTH => (true, RwRoleKind.W_LENGTH_OF_SEQUENCE, "WLengthOfSequence"),
+            RwRoleKind.W_LENGTH_OF_SEQUENCE => (false, RwRoleKind.R_SEQUENCE_LENGTH, "RSequenceLength"),
+            RwRoleKind.R_STRING_LENGTH => (true, RwRoleKind.W_LENGTH_OF_STRING, "WLengthOfString"),
+            RwRoleKind.W_LENGTH_OF_STRING => (false, RwRoleKind.R_STRING_LENGTH, "RStringLength"),
+            RwRoleKind.R_AT_POSITION => (true, RwRoleKind.W_POINTER_TO, "WPointerTo"),
+            RwRoleKind.W_POINTER_TO => (false, RwRoleKind.R_AT_POSITION, "RAtPosition"),
+            RwRoleKind.R_AT_POSITION_OR_NULL => (true, RwRoleKind.W_POINTER_TO_OR_NULL, "WPointerToOrNull"),
+            RwRoleKind.W_POINTER_TO_OR_NULL => (false, RwRoleKind.R_AT_POSITION_OR_NULL, "RAtPositionOrNull"),
+            RwRoleKind.R_SCOPED_SIZE => (true, RwRoleKind.W_SIZE_OF_MEMBER, "WSizeOfMember"),
+            _ => default,
+        };
+
+        if (expectedAttrName == null) {
+          continue;
+        }
+
+        var targetCandidates = new List<SectionGraphNode>();
+        if (nodesByKey.TryGetValue(entry.TargetTypeKey, out var directTarget)) {
+          if (directTarget.IsAbstractOrInterface &&
+              implementersByBaseKey.TryGetValue(entry.TargetTypeKey, out var implKeys)) {
+            foreach (var implKey in implKeys) {
+              if (nodesByKey.TryGetValue(implKey, out var implNode)) {
+                targetCandidates.Add(implNode);
+              }
+            }
+          } else {
+            targetCandidates.Add(directTarget);
+          }
+        }
+
+        if (targetCandidates.Count == 0) {
+          continue;
+        }
+
+        // Skip requirement only if the target container itself opted out via manual Read/Write,
+        // or when a child's read-only length/size references an ancestor holding nullable/sequence children.
+        var hasGeneratedSideOnTarget = false;
+        var hasMatchingReciprocal = false;
+        foreach (var candidate in targetCandidates) {
+          var targetGeneratesReciprocalSide = isReadSide
+              ? candidate.HasBinarySchemaAttribute && candidate.NeedsWrite
+              : candidate.HasBinarySchemaAttribute && candidate.NeedsRead;
+          if (!targetGeneratesReciprocalSide &&
+              candidate.HasBinarySchemaAttribute &&
+              (isReadSide ? !candidate.NeedsWrite : !candidate.NeedsRead)) {
+            continue;
+          }
+
+          if (isReadSide &&
+              entry.TargetTypeKey != node.TypeKey &&
+              entry.Role is RwRoleKind.R_SEQUENCE_LENGTH
+                        or RwRoleKind.R_STRING_LENGTH
+                        or RwRoleKind.R_SCOPED_SIZE &&
+              ParentHoldsChildMultipleOrNullable_(candidate, node.TypeKey)) {
+            hasMatchingReciprocal = true;
+            break;
+          }
+
+          hasGeneratedSideOnTarget = true;
+          foreach (var rev in candidate.RwEntries) {
+            if (rev.MemberName == entry.TargetMemberName &&
+                rev.Role == expectedRole &&
+                rev.IsTargetResolved &&
+                rev.TargetMemberName == entry.MemberName &&
+                (rev.TargetTypeKey == node.TypeKey ||
+                 node.DomainBaseAndInterfaceKeys.Contains(rev.TargetTypeKey))) {
+              hasMatchingReciprocal = true;
+              break;
+            }
+          }
+
+          if (hasMatchingReciprocal) {
+            break;
+          }
+        }
+
+        if (!hasGeneratedSideOnTarget || hasMatchingReciprocal) {
+          continue;
+        }
+
+        var descriptor = isReadSide
+            ? RwCounterpartValidator.MISSING_W_COUNTERPART_RULE.DiagnosticDescriptor
+            : RwCounterpartValidator.MISSING_R_COUNTERPART_RULE.DiagnosticDescriptor;
+        diagnostics.Add(new SectionGraphDiagnostic(
+            TargetTypeKey: node.TypeKey,
+            TargetHasBinarySchema: true,
+            Diagnostic: DiagnosticModel.Create(
+                descriptor,
+                entry.Location.ToLocation(),
+                entry.MemberName,
+                entry.AttributeDisplayName,
+                node.DisplayName,
+                entry.TargetMemberName,
+                expectedAttrName)));
+      }
+    }
   }
 
   private static HashSet<string> BuildEdgeProvidedKeys_(
@@ -489,12 +717,21 @@ public static class SectionGraphAnalyzer {
         HasAttributeByType_(symbol, typeof(BinarySchemaAttribute));
     var isSerializable =
         hasBinarySchemaAttr || ImplementsBinarySerializable_(symbol);
+    var needsRead =
+        hasBinarySchemaAttr &&
+        ImplementsBinaryDeserializable_(symbol) &&
+        symbol.MemberNames.All(m => m != "Read");
+    var needsWrite =
+        hasBinarySchemaAttr &&
+        ImplementsBinarySerializable_(symbol) &&
+        symbol.MemberNames.All(m => m != "Write");
 
     var emitSections = new List<string>();
     var usedSections = new List<string>();
     var containerProvidedKeys = new HashSet<string>(StringComparer.Ordinal);
     var memberProvides = new List<MemberProvideEntry>();
     var requiredInjects = new List<RequiredInjectEntry>();
+    var rwEntries = new List<RwRoleEntry>();
     var hasLocalSpaceBoundary =
         HasAttributeByType_(symbol, typeof(PositionScopeAttribute));
 
@@ -608,6 +845,10 @@ public static class SectionGraphAnalyzer {
                    attrData.ConstructorArguments[1].Value is ITypeSymbol unionTarget) {
           memberUnionCases.Add(unionTarget);
         }
+
+        if (hasBinarySchemaAttr && !isAbstractOrInterface && !isGenericDef) {
+          CollectRwRoleEntry_(symbol, member, attrData, rwEntries);
+        }
       }
 
       if (memberUnionCases.Count > 0) {
@@ -646,6 +887,8 @@ public static class SectionGraphAnalyzer {
         IsAbstractOrInterface = isAbstractOrInterface,
         HasBinarySchemaAttribute = hasBinarySchemaAttr,
         IsSerializable = isSerializable,
+        NeedsRead = needsRead,
+        NeedsWrite = needsWrite,
         HasLocalSpaceBoundary = hasLocalSpaceBoundary,
         HasOpenBinarySerializableMember = hasOpenBinarySerializableMember,
         EmitSections = emitSections.ToEquatableArray(),
@@ -657,6 +900,7 @@ public static class SectionGraphAnalyzer {
         DirectChildren = children.ToEquatableArray(),
         DomainBaseAndInterfaceKeys =
             domainBaseKeys.Distinct(StringComparer.Ordinal).ToEquatableArray(),
+        RwEntries = rwEntries.ToEquatableArray(),
     });
 
     foreach (var extra in extraTypesToExtract) {
@@ -713,6 +957,22 @@ public static class SectionGraphAnalyzer {
     }
   }
 
+  private static bool ParentHoldsChildMultipleOrNullable_(
+      SectionGraphNode parentNode,
+      string childTypeKey) {
+    var count = 0;
+    foreach (var childRef in parentNode.DirectChildren) {
+      if (childRef.TargetTypeKey == childTypeKey) {
+        if (childRef.IsMultipleOrNullable) {
+          return true;
+        }
+        count++;
+      }
+    }
+
+    return count > 1;
+  }
+
   private static void CollectTypeReferences_(
       ITypeSymbol typeSymbol,
       bool isUnionCaseExplicit,
@@ -720,7 +980,8 @@ public static class SectionGraphAnalyzer {
       HashSet<SectionChildRef> childSet,
       List<SectionChildRef> children,
       ref bool hasOpenBinarySerializableMember,
-      List<INamedTypeSymbol> extraTypesToExtract) {
+      List<INamedTypeSymbol> extraTypesToExtract,
+      bool isMultipleOrNullable = false) {
     if (typeSymbol.TypeKind == TypeKind.TypeParameter) {
       return;
     }
@@ -733,7 +994,8 @@ public static class SectionGraphAnalyzer {
           childSet,
           children,
           ref hasOpenBinarySerializableMember,
-          extraTypesToExtract);
+          extraTypesToExtract,
+          isMultipleOrNullable: true);
       return;
     }
 
@@ -750,12 +1012,20 @@ public static class SectionGraphAnalyzer {
           childSet,
           children,
           ref hasOpenBinarySerializableMember,
-          extraTypesToExtract);
+          extraTypesToExtract,
+          isMultipleOrNullable: true);
       return;
     }
 
     var unwrapped = (INamedTypeSymbol) namedType.WithNullableAnnotation(
         NullableAnnotation.None);
+    var memberIsNullableOrCollection =
+        isMultipleOrNullable ||
+        isUnionCaseExplicit ||
+        namedType.NullableAnnotation == NullableAnnotation.Annotated ||
+        unwrapped.AllInterfaces.Any(
+            i => i.IsGenericType &&
+                 i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
 
     if (IsMarkerInterfaceOrObject_(unwrapped)) {
       if (ImplementsBinarySerializable_(unwrapped)) {
@@ -769,7 +1039,8 @@ public static class SectionGraphAnalyzer {
         var childRef = new SectionChildRef(
             GetTypeKey_(unwrapped),
             isUnionCaseExplicit,
-            memberOrdinal);
+            memberOrdinal,
+            memberIsNullableOrCollection);
         if (childSet.Add(childRef)) {
           children.Add(childRef);
         }
@@ -789,7 +1060,8 @@ public static class SectionGraphAnalyzer {
           childSet,
           children,
           ref hasOpenBinarySerializableMember,
-          extraTypesToExtract);
+          extraTypesToExtract,
+          isMultipleOrNullable: memberIsNullableOrCollection);
     }
   }
 
@@ -934,6 +1206,200 @@ public static class SectionGraphAnalyzer {
     }
 
     return false;
+  }
+
+  private static void CollectRwRoleEntry_(
+      INamedTypeSymbol containerSymbol,
+      ISymbol memberSymbol,
+      AttributeData attrData,
+      List<RwRoleEntry> target) {
+    var attrClass = attrData.AttributeClass;
+    if (attrClass == null) {
+      return;
+    }
+
+    RwRoleKind? role = null;
+    string attrDisplayName;
+    if (attrClass.IsType<RSequenceLengthAttribute>()) {
+      role = RwRoleKind.R_SEQUENCE_LENGTH;
+      attrDisplayName = "RSequenceLength";
+    } else if (attrClass.IsType<WLengthOfSequenceAttribute>()) {
+      role = RwRoleKind.W_LENGTH_OF_SEQUENCE;
+      attrDisplayName = "WLengthOfSequence";
+    } else if (attrClass.IsType<RStringLengthAttribute>()) {
+      role = RwRoleKind.R_STRING_LENGTH;
+      attrDisplayName = "RStringLength";
+    } else if (attrClass.IsType<WLengthOfStringAttribute>()) {
+      role = RwRoleKind.W_LENGTH_OF_STRING;
+      attrDisplayName = "WLengthOfString";
+    } else if (attrClass.IsType<RAtPositionAttribute>()) {
+      role = RwRoleKind.R_AT_POSITION;
+      attrDisplayName = "RAtPosition";
+    } else if (attrClass.IsType<WPointerToAttribute>()) {
+      role = RwRoleKind.W_POINTER_TO;
+      attrDisplayName = "WPointerTo";
+    } else if (attrClass.IsType<RAtPositionOrNullAttribute>()) {
+      role = RwRoleKind.R_AT_POSITION_OR_NULL;
+      attrDisplayName = "RAtPositionOrNull";
+    } else if (attrClass.IsType<WPointerToOrNullAttribute>()) {
+      role = RwRoleKind.W_POINTER_TO_OR_NULL;
+      attrDisplayName = "WPointerToOrNull";
+    } else if (attrClass.IsType<RScopedSizeAttribute>()) {
+      role = RwRoleKind.R_SCOPED_SIZE;
+      attrDisplayName = "RScopedSize";
+    } else if (attrClass.IsType<WSizeOfMemberAttribute>()) {
+      role = RwRoleKind.W_SIZE_OF_MEMBER;
+      attrDisplayName = "WSizeOfMember";
+    } else if (attrClass.IsType<RPointersToElementsAttribute>()) {
+      role = RwRoleKind.R_POINTERS_TO_ELEMENTS;
+      attrDisplayName = "RPointersToElements";
+    } else if (attrClass.IsType<RPointersToElementsOrNullAttribute>()) {
+      role = RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL;
+      attrDisplayName = "RPointersToElementsOrNull";
+    } else {
+      return;
+    }
+
+    var memberLoc = LocationModel.FromLocation(
+        attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
+        memberSymbol.Locations.FirstOrDefault());
+
+    if (role is RwRoleKind.R_POINTERS_TO_ELEMENTS
+            or RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL) {
+      target.Add(new RwRoleEntry {
+          MemberName = memberSymbol.Name,
+          Role = role.Value,
+          AttributeDisplayName = attrDisplayName,
+          IsTargetResolved = false,
+          IsViaInject = false,
+          IsTargetReadOnlyOrIgnored = false,
+          TargetTypeKey = "",
+          TargetMemberName = "",
+          Location = memberLoc,
+      });
+      return;
+    }
+
+    var targetPath = GetFirstStringMemberPathArg_(containerSymbol, attrData);
+    if (string.IsNullOrWhiteSpace(targetPath)) {
+      return;
+    }
+
+    ResolveMemberPathForRw_(
+        containerSymbol,
+        targetPath!,
+        out var resolved,
+        out var isViaInject,
+        out var isTargetReadOnlyOrIgnored,
+        out var targetTypeKey,
+        out var targetMemberName);
+
+    target.Add(new RwRoleEntry {
+        MemberName = memberSymbol.Name,
+        Role = role.Value,
+        AttributeDisplayName = attrDisplayName,
+        IsTargetResolved = resolved,
+        IsViaInject = isViaInject,
+        IsTargetReadOnlyOrIgnored = isTargetReadOnlyOrIgnored,
+        TargetTypeKey = targetTypeKey,
+        TargetMemberName = targetMemberName,
+        Location = memberLoc,
+    });
+  }
+
+  private static string? GetFirstStringMemberPathArg_(
+      INamedTypeSymbol containerSymbol,
+      AttributeData attrData) {
+    if (attrData.ConstructorArguments.Length == 0 ||
+        attrData.ConstructorArguments[0].Value is not string rawString) {
+      return null;
+    }
+
+    if (attrData.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax attrSyntax &&
+        attrSyntax.ArgumentList?.Arguments is { Count: > 0 } argList) {
+      var firstParamName = attrData.AttributeConstructor?.Parameters.FirstOrDefault()?.Name;
+      var matchingArg =
+          (firstParamName != null
+              ? argList.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == firstParamName)
+              : null) ??
+          argList.FirstOrDefault(a => a.NameColon == null && a.NameEquals == null);
+      if (matchingArg?.Expression is InvocationExpressionSyntax {
+              Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
+          } invocation) {
+        return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
+            containerSymbol,
+            invocation.ToString());
+      }
+    }
+
+    return rawString;
+  }
+
+  private static void ResolveMemberPathForRw_(
+      INamedTypeSymbol containerSymbol,
+      string path,
+      out bool resolved,
+      out bool isViaInject,
+      out bool isTargetReadOnlyOrIgnored,
+      out string targetTypeKey,
+      out string targetMemberName) {
+    resolved = false;
+    isViaInject = false;
+    isTargetReadOnlyOrIgnored = false;
+    targetTypeKey = "";
+    targetMemberName = "";
+
+    var currentType = containerSymbol;
+    var segments = path.Split('.');
+    for (var i = 0; i < segments.Length; ++i) {
+      var seg = segments[i];
+      ISymbol? foundMember = null;
+      foreach (var m in currentType.GetInstanceMembers()) {
+        if (m is (IFieldSymbol or IPropertySymbol) && m.Name == seg) {
+          foundMember = m;
+        }
+      }
+
+      if (foundMember == null) {
+        return;
+      }
+
+      if (HasAttributeByType_(foundMember, typeof(InjectAttribute))) {
+        resolved = true;
+        isViaInject = true;
+        return;
+      }
+
+      var memberType = foundMember switch {
+          IFieldSymbol f => f.Type,
+          IPropertySymbol p => p.Type,
+          _ => null,
+      };
+      if (memberType == null) {
+        return;
+      }
+
+      if (i == segments.Length - 1) {
+        resolved = true;
+        isTargetReadOnlyOrIgnored =
+            HasAttributeByType_(foundMember, typeof(IgnoreAttribute)) ||
+            foundMember switch {
+                IFieldSymbol f => f.IsReadOnly,
+                IPropertySymbol p => p.SetMethod is null or { IsInitOnly: true },
+                _ => false,
+            };
+        targetTypeKey = GetTypeKey_(currentType);
+        targetMemberName = foundMember.Name;
+        return;
+      }
+
+      var unwrapped = memberType.WithNullableAnnotation(NullableAnnotation.None);
+      if (unwrapped is not INamedTypeSymbol nextNamed) {
+        return;
+      }
+
+      currentType = nextNamed;
+    }
   }
 
   public static string GetTypeKey_(ITypeSymbol symbol)

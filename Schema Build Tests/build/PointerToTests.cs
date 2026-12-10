@@ -11,14 +11,14 @@ namespace build;
 
 internal partial class PointerToTests {
   [BinarySchema]
-  public partial class ParentImpl : IBinaryConvertible {
+  public partial class ParentImpl : IBinarySerializable {
     public Child Child { get; } = new();
 
     public int Field { get; set; }
   }
 
   [BinarySchema]
-  public partial class Child : IChildOf<ParentImpl>, IBinaryConvertible {
+  public partial class Child : IChildOf<ParentImpl>, IBinarySerializable {
     public ParentImpl Parent { get; set; }
 
     [WPointerTo(nameof(Parent.Field))]
