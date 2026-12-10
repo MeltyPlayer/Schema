@@ -8,6 +8,6 @@ internal sealed class WLengthOfStringBinder
   protected override object Bind(WLengthOfStringAttribute attribute,
                                  MemberReferenceResolver resolver)
     => new BoundLengthOfString(
-        resolver.GetMemberRelativeToContainer<string>(
+        resolver.GetWriteTargetRelativeToContainer<string>(
             attribute.OtherMemberName));
 }

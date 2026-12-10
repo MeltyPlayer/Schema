@@ -50,6 +50,51 @@ internal sealed class MemberReferenceResolver {
     return CreateReference_(memberName, memberSymbol, memberTypeInfo);
   }
 
+  public IMemberReference GetWriteTargetRelativeToContainer(
+      string otherMemberPath) {
+    if (otherMemberPath.IndexOf('.') < 0) {
+      return this.GetMemberRelativeToContainer(otherMemberPath);
+    }
+
+    AccessChainUtil.GetAccessChainForRelativeMember(
+        this.diagnosticReporter_,
+        this.containerTypeSymbol_,
+        otherMemberPath,
+        this.attachedMemberName_,
+        assertOrder: false,
+        assertAllUseSchema: false,
+        out var memberSymbol,
+        out _,
+        out var memberTypeInfo);
+
+    return CreateReference_(otherMemberPath, memberSymbol, memberTypeInfo);
+  }
+
+  public IMemberReference<T> GetWriteTargetRelativeToContainer<T>(
+      string otherMemberPath) {
+    if (otherMemberPath.IndexOf('.') < 0) {
+      return this.GetMemberRelativeToContainer<T>(otherMemberPath);
+    }
+
+    AccessChainUtil.GetAccessChainForRelativeMember(
+        this.diagnosticReporter_,
+        this.containerTypeSymbol_,
+        otherMemberPath,
+        this.attachedMemberName_,
+        assertOrder: false,
+        assertAllUseSchema: false,
+        out var memberSymbol,
+        out _,
+        out var memberTypeInfo);
+
+    if (!memberTypeInfo.TypeSymbol.Implements<T>()) {
+      Asserts.Fail(
+          $"Type of member, {memberTypeInfo.TypeSymbol}, does not match expected type: {typeof(T)}");
+    }
+
+    return CreateTypedReference_<T>(otherMemberPath, memberSymbol, memberTypeInfo);
+  }
+
   public IMemberReference<T> GetMemberRelativeToContainer<T>(
       string memberName) {
     SymbolTypeUtil.GetMemberInContainer(

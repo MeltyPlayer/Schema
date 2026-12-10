@@ -481,4 +481,84 @@ internal class WLengthOfSequenceAttributeTests {
 
         """);
   }
+
+  [Test]
+  public void TestChainedMemberTarget() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Outer : IBinaryConvertible {
+          [WLengthOfSequence(nameof(Inner.Items))]
+          public int Count { get; private set; }
+
+          public Inner Inner { get; } = new();
+        }
+
+        [BinarySchema]
+        public partial class Inner : IBinaryConvertible, IChildOf<Outer> {
+          public Outer Parent { get; set; }
+
+          [RSequenceLength(nameof(Parent.Count))]
+          public byte[] Items { get; set; } = [];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Count: 0x0<br/>
+        ///     - Inner: 0x4<br/>
+        /// </remarks>
+        public partial class Outer;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Outer {
+          public void Read(IBinaryReader br) {
+            this.Count = br.ReadInt32();
+            this.Inner.Parent = this;
+            this.Inner.Read(br);
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Outer {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Count");
+              bw.WriteInt32(Inner.Items.Length);
+              bw.MarkEndOfMember();
+              this.Inner.Parent = this;
+              bw.MarkStartOfMember("Inner");
+              this.Inner.Write(bw);
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }

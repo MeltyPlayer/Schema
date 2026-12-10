@@ -1130,7 +1130,9 @@ public class BinarySchemaWriterGenerator {
       IMemberReference member,
       string writerName) {
     var encodingType = member.StringEncoding;
-    var memberName = member.Name.EscapeKeyword();
+    var memberName = string.Join(
+        ".",
+        member.Name.Split('.').Select(s => s.EscapeKeyword()));
     if (encodingType == StringEncodingType.ASCII) {
       return member.IsNullable
           ? $"{memberName}?.Length ?? 0"
@@ -1146,7 +1148,9 @@ public class BinarySchemaWriterGenerator {
 
   private static string GetSequenceLengthAccessor_(IMemberReference member) {
     var lengthName = member.SequenceLengthName;
-    var memberName = member.Name.EscapeKeyword();
+    var memberName = string.Join(
+        ".",
+        member.Name.Split('.').Select(s => s.EscapeKeyword()));
     return member.IsNullable
         ? $"{memberName}?.{lengthName} ?? 0"
         : $"{memberName}.{lengthName}";

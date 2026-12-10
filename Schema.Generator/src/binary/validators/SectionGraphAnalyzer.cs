@@ -119,6 +119,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public EquatableArray<SectionChildRef> DirectChildren { get; init; }
   public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
   public EquatableArray<RwRoleEntry> RwEntries { get; init; }
+  public EquatableArray<string> DeferredMembers { get; init; }
 
   public bool Equals(SectionGraphNode? other) {
     if (ReferenceEquals(this, other)) {
@@ -147,7 +148,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.RequiredInjects.Equals(other.RequiredInjects) &&
            this.DirectChildren.Equals(other.DirectChildren) &&
            this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys) &&
-           this.RwEntries.Equals(other.RwEntries);
+           this.RwEntries.Equals(other.RwEntries) &&
+           this.DeferredMembers.Equals(other.DeferredMembers);
   }
 
   public override bool Equals(object? obj) => this.Equals(obj as SectionGraphNode);
@@ -173,6 +175,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       hash = hash * 31 + this.DirectChildren.GetHashCode();
       hash = hash * 31 + this.DomainBaseAndInterfaceKeys.GetHashCode();
       hash = hash * 31 + this.RwEntries.GetHashCode();
+      hash = hash * 31 + this.DeferredMembers.GetHashCode();
       return hash;
     }
   }
@@ -568,7 +571,14 @@ public static class SectionGraphAnalyzer {
           }
 
           hasGeneratedSideOnTarget = true;
+          var targetHasPositionAttr = false;
           foreach (var rev in candidate.RwEntries) {
+            if (rev.MemberName == entry.TargetMemberName &&
+                rev.Role is RwRoleKind.R_AT_POSITION
+                         or RwRoleKind.R_AT_POSITION_OR_NULL) {
+              targetHasPositionAttr = true;
+            }
+
             if (rev.MemberName == entry.TargetMemberName &&
                 rev.Role == expectedRole &&
                 rev.IsTargetResolved &&
@@ -578,6 +588,15 @@ public static class SectionGraphAnalyzer {
               hasMatchingReciprocal = true;
               break;
             }
+          }
+
+          // Non-null [WPointerTo] targeting a sequential inline member (not deferred via
+          // [WDeferToQueue] and not using [RAtPosition]) stays read/write consistent.
+          if (!hasMatchingReciprocal &&
+              entry.Role == RwRoleKind.W_POINTER_TO &&
+              !targetHasPositionAttr &&
+              !candidate.DeferredMembers.Contains(entry.TargetMemberName)) {
+            hasMatchingReciprocal = true;
           }
 
           if (hasMatchingReciprocal) {
@@ -732,6 +751,7 @@ public static class SectionGraphAnalyzer {
     var memberProvides = new List<MemberProvideEntry>();
     var requiredInjects = new List<RequiredInjectEntry>();
     var rwEntries = new List<RwRoleEntry>();
+    var deferredMembers = new HashSet<string>(StringComparer.Ordinal);
     var hasLocalSpaceBoundary =
         HasAttributeByType_(symbol, typeof(PositionScopeAttribute));
 
@@ -821,12 +841,14 @@ public static class SectionGraphAnalyzer {
 
       var memberUnionCases = new List<ITypeSymbol>();
       foreach (var attrData in member.GetAttributes()) {
-        if (attrData.AttributeClass?.IsType<WDeferToQueueAttribute>() == true &&
-            attrData.ConstructorArguments.Length >= 1 &&
-            attrData.ConstructorArguments[0].Value is string secName &&
-            !string.IsNullOrWhiteSpace(secName)) {
-          if (!usedSections.Contains(secName)) {
-            usedSections.Add(secName);
+        if (attrData.AttributeClass?.IsType<WDeferToQueueAttribute>() == true) {
+          deferredMembers.Add(member.Name);
+          if (attrData.ConstructorArguments.Length >= 1 &&
+              attrData.ConstructorArguments[0].Value is string secName &&
+              !string.IsNullOrWhiteSpace(secName)) {
+            if (!usedSections.Contains(secName)) {
+              usedSections.Add(secName);
+            }
           }
         } else if (attrData.AttributeClass?.IsType<WPointerToAttribute>() == true ||
                    attrData.AttributeClass?.IsType<WPointerToOrNullAttribute>() == true ||
@@ -901,6 +923,7 @@ public static class SectionGraphAnalyzer {
         DomainBaseAndInterfaceKeys =
             domainBaseKeys.Distinct(StringComparer.Ordinal).ToEquatableArray(),
         RwEntries = rwEntries.ToEquatableArray(),
+        DeferredMembers = deferredMembers.OrderBy(m => m, StringComparer.Ordinal).ToEquatableArray(),
     });
 
     foreach (var extra in extraTypesToExtract) {

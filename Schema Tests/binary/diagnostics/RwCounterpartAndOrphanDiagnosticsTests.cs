@@ -126,16 +126,35 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         namespace foo.bar;
 
         [BinarySchema]
+        [WEmitQueueAtEnd("q")]
         public sealed partial class UnpairedPtr : IBinaryConvertible {
           [WPointerTo(nameof(Payload))]
           public uint Offset { get; private set; }
 
+          [WDeferToQueue("q")]
           public byte Payload { get; set; }
         }
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         wOnly.Diagnostics,
         RwCounterpartValidator.MISSING_R_COUNTERPART_RULE.DiagnosticDescriptor);
+
+    var sequentialPtr = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class SequentialPtr : IBinaryConvertible {
+          [WPointerTo(nameof(Payload))]
+          public uint Offset { get; private set; }
+
+          public byte Payload { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(sequentialPtr.Diagnostics);
 
     var mismatchedNull = BinarySchemaTestUtil.ParseFirst(
         """

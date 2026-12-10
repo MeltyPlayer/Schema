@@ -8,5 +8,5 @@ internal sealed class WLengthOfSequenceBinder
   protected override object Bind(WLengthOfSequenceAttribute attribute,
                                  MemberReferenceResolver resolver)
     => new BoundLengthOfSequence(
-        resolver.GetMemberRelativeToContainer(attribute.OtherMemberName));
+        resolver.GetWriteTargetRelativeToContainer(attribute.OtherMemberName));
 }
