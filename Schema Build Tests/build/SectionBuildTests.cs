@@ -13,8 +13,8 @@ namespace build;
 internal partial class SectionBuildTests {
   [BinarySchema]
   [LocalPositions]
-  [WEmitSectionAtEnd("Data", 8)]
-  [WEmitSectionAtEnd("Strings", 4)]
+  [WEmitSectionAtEnd("Data")]
+  [WEmitSectionAtEnd("Strings")]
   [AlignEnd(16)]
   public sealed partial class OutOfLineHeaderContainer : IBinaryConvertible {
     [WPointerTo(nameof(Title))]
@@ -38,6 +38,7 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
+  [WEmitSectionAtEnd("Strings")]
   public sealed partial class NullableSectionPacket : IBinaryConvertible {
     public ushort HeaderId { get; set; }
 
@@ -46,7 +47,7 @@ internal partial class SectionBuildTests {
 
     [RAtPositionOrNull(nameof(LabelPtr), 0)]
     [NullTerminatedString]
-    [WAddToSection("Strings", 4)]
+    [WAddToSection("Strings")]
     public string? OptionalLabel { get; set; }
   }
 
@@ -59,7 +60,7 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
-  [WEmitSectionAtEnd("Payloads", 8)]
+  [WEmitSectionAtEnd("Payloads")]
   public sealed partial class SectionedUnionEnvelope : IBinaryConvertible {
     public byte Kind { get; private set; }
 
@@ -138,13 +139,13 @@ internal partial class SectionBuildTests {
     var bwNonNull = new SchemaBinaryWriter();
     nonNullSrc.Write(bwNonNull);
     var nonNullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwNonNull);
-    // 6 header bytes -> aligned to 4 = 8 -> "ok\0" = 11 bytes
-    Assert.AreEqual(11, nonNullBytes.Length);
+    // 6 header bytes -> "ok\0" = 9 bytes
+    Assert.AreEqual(9, nonNullBytes.Length);
 
     using (var brNonNull = new SchemaBinaryReader(new MemoryStream(nonNullBytes))) {
       var dstNonNull = brNonNull.ReadNew<NullableSectionPacket>();
       Assert.AreEqual(77, dstNonNull.HeaderId);
-      Assert.AreEqual(8u, dstNonNull.LabelPtr);
+      Assert.AreEqual(6u, dstNonNull.LabelPtr);
       Assert.AreEqual("ok", dstNonNull.OptionalLabel);
     }
   }
@@ -160,15 +161,15 @@ internal partial class SectionBuildTests {
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
     // Header: Kind(1) + PayloadSize(4) + PayloadOffset(4) = 9
-    // "Payloads" Align(8) -> offset 16, writes "abc\0" (4 bytes) -> total 20 bytes
-    Assert.AreEqual(20, bytes.Length);
+    // "Payloads" writes "abc\0" (4 bytes) at offset 9 -> total 13 bytes
+    Assert.AreEqual(13, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<SectionedUnionEnvelope>();
 
     Assert.AreEqual(3, dst.Kind);
     Assert.AreEqual(4u, dst.PayloadSize);
-    Assert.AreEqual(16u, dst.PayloadOffset);
+    Assert.AreEqual(9u, dst.PayloadOffset);
     Assert.IsInstanceOf<TextPayload>(dst.Payload);
     Assert.AreEqual("abc", ((TextPayload) dst.Payload).Text);
   }

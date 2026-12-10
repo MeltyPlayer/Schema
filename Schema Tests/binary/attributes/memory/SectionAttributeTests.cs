@@ -7,7 +7,7 @@ namespace schema.binary.attributes;
 
 internal class SectionAttributeTests {
   [Test]
-  public void TestExplicitEmitSectionOrderAndAlignCodegen() {
+  public void TestExplicitEmitSectionOrderCodegen() {
     BinarySchemaTestUtil.AssertGenerated(
         """
 
@@ -17,7 +17,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Data", 16)]
+        [WEmitSectionAtEnd("Data")]
         [WEmitSectionAtEnd("Strings")]
         public sealed partial class SectionedHeader : IBinaryConvertible {
           [WPointerTo(nameof(Label))]
@@ -32,7 +32,7 @@ internal class SectionAttributeTests {
           public string Label { get; set; } = "";
 
           [RAtPosition(nameof(PayloadPtr))]
-          [WAddToSection("Data", 4)]
+          [WAddToSection("Data")]
           public uint Payload { get; set; }
         }
         """,
@@ -79,37 +79,28 @@ internal class SectionAttributeTests {
         """,
         """
         using System;
-        using System.Collections.Generic;
         using schema.binary;
 
         namespace foo.bar;
 
         public partial class SectionedHeader {
           public void Write(IBinaryWriter bw) {
-            var _section_Data = new List<Action>();
-            var _section_Strings = new List<Action>();
+            bw.PushSectionScope("Data");
+            bw.PushSectionScope("Strings");
             bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Label").ContinueWith(task => (uint) task.Result));
             bw.WriteUInt32Delayed(bw.GetPointerToMemberRelativeToScope("Payload").ContinueWith(task => (uint) task.Result));
-            _section_Strings.Add(() => {
-              bw.MarkStartOfMember("Label");
-              bw.WriteStringNT(this.Label);
-              bw.MarkEndOfMember();
+            bw.AddToSection("Strings", _bw => {
+              _bw.MarkStartOfMember("Label");
+              _bw.WriteStringNT(this.Label);
+              _bw.MarkEndOfMember();
             });
-            _section_Data.Add(() => {
-              bw.Align(4);
-              bw.MarkStartOfMember("Payload");
-              bw.WriteUInt32(this.Payload);
-              bw.MarkEndOfMember();
+            bw.AddToSection("Data", _bw => {
+              _bw.MarkStartOfMember("Payload");
+              _bw.WriteUInt32(this.Payload);
+              _bw.MarkEndOfMember();
             });
-            if (_section_Data.Count > 0) {
-              bw.Align(16);
-              foreach (var write in _section_Data) {
-                write();
-              }
-            }
-            foreach (var write in _section_Strings) {
-              write();
-            }
+            bw.PopAndEmitSectionScope("Data");
+            bw.PopAndEmitSectionScope("Strings");
           }
         }
 
@@ -127,6 +118,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
+        [WEmitSectionAtEnd("Strings")]
         public sealed partial class OptionalSectionContainer : IBinaryConvertible {
           [WPointerToOrNull(nameof(Name), 0)]
           public uint NamePtr { get; private set; }
@@ -175,7 +167,6 @@ internal class SectionAttributeTests {
         """,
         """
         using System;
-        using System.Collections.Generic;
         using System.Threading.Tasks;
         using schema.binary;
 
@@ -183,18 +174,16 @@ internal class SectionAttributeTests {
 
         public partial class OptionalSectionContainer {
           public void Write(IBinaryWriter bw) {
-            var _section_Strings = new List<Action>();
+            bw.PushSectionScope("Strings");
             bw.WriteUInt32Delayed((this.Name == null ? Task.FromResult(0L) : bw.GetPointerToMemberRelativeToScope("Name")).ContinueWith(task => (uint) task.Result));
             if (this.Name != null) {
-              _section_Strings.Add(() => {
-                bw.MarkStartOfMember("Name");
-                bw.WriteStringNT(this.Name);
-                bw.MarkEndOfMember();
+              bw.AddToSection("Strings", _bw => {
+                _bw.MarkStartOfMember("Name");
+                _bw.WriteStringNT(this.Name);
+                _bw.MarkEndOfMember();
               });
             }
-            foreach (var write in _section_Strings) {
-              write();
-            }
+            bw.PopAndEmitSectionScope("Strings");
           }
         }
 
@@ -231,7 +220,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         [WEmitSectionAtEnd("Strings")]
-        [WEmitSectionAtEnd("Strings", 4)]
+        [WEmitSectionAtEnd("Strings")]
         public sealed partial class DupEmit : IBinaryConvertible {
           [WAddToSection("Strings")]
           [NullTerminatedString]
@@ -252,14 +241,13 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class InvalidMember : IBinaryConvertible {
-          [WAddToSection("", 0)]
+          [WAddToSection("")]
           public int Value { get; set; }
         }
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         invalidMemberSection.Diagnostics,
-        SectionValidator.SECTION_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
-        SectionValidator.SECTION_ALIGN_MUST_BE_POSITIVE_RULE.DiagnosticDescriptor);
+        SectionValidator.SECTION_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
   }
 }
 

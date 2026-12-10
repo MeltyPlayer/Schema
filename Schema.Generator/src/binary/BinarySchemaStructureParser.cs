@@ -32,7 +32,7 @@ public interface IBinarySchemaContainer {
   bool LocalPositions { get; }
   Endianness? Endianness { get; }
   AlignEndModel? AlignEnd { get; }
-  EquatableArray<SectionModel> EmitSections { get; }
+  EquatableArray<string> EmitSections { get; }
 
   IBinarySchemaContainer WithTrackedMembers(
       IReadOnlyCollection<string> trackedMemberNames);
@@ -69,7 +69,7 @@ public interface ISchemaValueMember : ISchemaMember {
   IIfBooleanAttribute? IfBoolean { get; }
   IOffset? Offset { get; }
   ISubreadSizeSourceAttribute? SubreadSize { get; }
-  SectionModel? Section { get; }
+  string? SectionName { get; }
   bool IsPosition { get; }
   Endianness? Endianness { get; }
   bool TrackStartAndEnd { get; }
@@ -105,6 +105,7 @@ public interface IContainerMemberType : IMemberType {
   bool IsIndexed { get; }
   string NonNullableQualifiedName { get; }
   int? StaticSizeInBytes { get; }
+  bool UsesInternalMemberPositions { get; }
 }
 
 public enum KnownStruct {
@@ -244,7 +245,7 @@ public sealed record SchemaValueMember(
     IIfBooleanAttribute? IfBoolean,
     IOffset? Offset,
     ISubreadSizeSourceAttribute? SubreadSize,
-    SectionModel? Section,
+    string? SectionName,
     bool IsPosition,
     Endianness? Endianness,
     bool TrackStartAndEnd) : ISchemaValueMember;
@@ -283,7 +284,8 @@ public sealed record ContainerMemberType(
     bool IsStruct,
     bool IsIndexed,
     string NonNullableQualifiedName,
-    int? StaticSizeInBytes) : IContainerMemberType;
+    int? StaticSizeInBytes,
+    bool UsesInternalMemberPositions) : IContainerMemberType;
 
 public sealed record UnionMemberType(
     bool IsReadOnly,
@@ -340,7 +342,7 @@ public sealed record BinarySchemaContainer(
     bool LocalPositions,
     Endianness? Endianness,
     AlignEndModel? AlignEnd,
-    EquatableArray<SectionModel> EmitSections) : IBinarySchemaContainer {
+    EquatableArray<string> EmitSections) : IBinarySchemaContainer {
   public IReadOnlyList<Diagnostic> Diagnostics
     => this.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray();
 
@@ -386,7 +388,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         LocalPositions: false,
         Endianness: null,
         AlignEnd: null,
-        EmitSections: EquatableArray<SectionModel>.Empty);
+        EmitSections: EquatableArray<string>.Empty);
   }
 
   public IBinarySchemaContainer ParseContainer(
@@ -411,7 +413,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         : null;
     var emitSections = containerBetterSymbol
                        .GetAttributes<WEmitSectionAtEndAttribute>()
-                       .Select(a => new SectionModel(a.Name, a.Align))
+                       .Select(a => a.Name)
                        .ToEquatableArray();
 
     var typeInfoParser = new TypeInfoParser();
@@ -709,10 +711,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberBetterSymbol
             .GetBoundAttribute<RSubreadSizeSourceAttribute,
                 ISubreadSizeSourceAttribute>();
-    var sectionAttr = memberBetterSymbol.GetAttribute<WAddToSectionAttribute>();
-    SectionModel? section = sectionAttr != null
-        ? new SectionModel(sectionAttr.Name, sectionAttr.Align)
-        : null;
+    var sectionName =
+        memberBetterSymbol.GetAttribute<WAddToSectionAttribute>()?.Name;
 
     new SupportedElementTypeAsserter()
         .AssertElementTypesAreSupported(memberBetterSymbol,
@@ -889,7 +889,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IfBoolean: ifBooleanAttribute,
         Offset: offset,
         SubreadSize: subreadSizeAttribute,
-        Section: section,
+        SectionName: sectionName,
         IsPosition: isPosition,
         Endianness: memberEndianness,
         TrackStartAndEnd: false);
@@ -921,7 +921,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IfBoolean: null,
         Offset: null,
         SubreadSize: null,
-        Section: null,
+        SectionName: null,
         IsPosition: false,
         Endianness: null,
         TrackStartAndEnd: false);

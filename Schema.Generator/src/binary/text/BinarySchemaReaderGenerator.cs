@@ -246,7 +246,7 @@ public class BinarySchemaReaderGenerator {
         HandleSteps_(sw, sectionBinaryStep.Children, inBlock);
         break;
       }
-      case EmitSectionBinaryStep: {
+      case PushSectionScopeBinaryStep or EmitSectionBinaryStep: {
         break;
       }
       case MemberBinaryStep memberBinaryStep: {

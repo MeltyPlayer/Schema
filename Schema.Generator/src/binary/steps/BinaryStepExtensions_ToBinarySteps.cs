@@ -10,6 +10,8 @@ public static partial class BinaryStepExtensions {
   public static EquatableArray<IBinaryStep> ToBinarySteps(
       this IBinarySchemaContainer container) {
     var steps = new List<IBinaryStep>();
+    AddPushSectionScopeSteps_(container, steps);
+
     foreach (var member in container.Members) {
       if (member is ISchemaValueMember { IsSkipped: true }) {
         continue;
@@ -59,14 +61,14 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (valueMember.Section is { } section &&
+        if (valueMember.SectionName is { } sectionName &&
             valueMember.MemberType is not ISequenceMemberType {
                 PointersToElements: not null
             }) {
           memberSteps = [
               new SectionBinaryStep {
                   Member = valueMember,
-                  Section = section,
+                  SectionName = sectionName,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
@@ -112,33 +114,32 @@ public static partial class BinaryStepExtensions {
     return steps.ToEquatableArray();
   }
 
+  private static void AddPushSectionScopeSteps_(
+      IBinarySchemaContainer container,
+      List<IBinaryStep> steps) {
+    var pushedNames = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var sectionName in container.EmitSections) {
+      if (string.IsNullOrWhiteSpace(sectionName)) {
+        continue;
+      }
+
+      if (pushedNames.Add(sectionName)) {
+        steps.Add(new PushSectionScopeBinaryStep { SectionName = sectionName });
+      }
+    }
+  }
+
   private static void AddEmitSectionSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
     var emittedNames = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var emitSection in container.EmitSections) {
-      if (string.IsNullOrWhiteSpace(emitSection.Name)) {
+    foreach (var sectionName in container.EmitSections) {
+      if (string.IsNullOrWhiteSpace(sectionName)) {
         continue;
       }
 
-      if (emittedNames.Add(emitSection.Name)) {
-        steps.Add(new EmitSectionBinaryStep { Section = emitSection });
-      }
-    }
-
-    foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
-      if (member.IsSkipped || member.Section is not { } memberSection) {
-        continue;
-      }
-
-      if (string.IsNullOrWhiteSpace(memberSection.Name)) {
-        continue;
-      }
-
-      if (emittedNames.Add(memberSection.Name)) {
-        steps.Add(new EmitSectionBinaryStep {
-            Section = new SectionModel(memberSection.Name, 1)
-        });
+      if (emittedNames.Add(sectionName)) {
+        steps.Add(new EmitSectionBinaryStep { SectionName = sectionName });
       }
     }
   }

@@ -81,7 +81,8 @@ public static partial class BinaryStepExtensions {
           containerSize += (int) padStartStep.Count;
           break;
         }
-        case ClearMemberBinaryStep or AtPositionBinarySteps or EmitSectionBinaryStep: {
+        case ClearMemberBinaryStep or AtPositionBinarySteps
+            or PushSectionScopeBinaryStep or EmitSectionBinaryStep: {
           // (Doesn't impact sequential stream size, skip.)
           break;
         }

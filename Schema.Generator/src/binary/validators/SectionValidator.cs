@@ -17,11 +17,6 @@ public sealed class SectionValidator
           $"{nameof(WAddToSectionAttribute)} name must not be empty",
           $"Member or container '{{0}}' has a section attribute with an empty name.");
 
-  public static readonly Rule SECTION_ALIGN_MUST_BE_POSITIVE_RULE
-      = new(
-          "Section alignment must be at least 1",
-          $"Member or container '{{0}}' specifies section alignment 0, which is invalid.");
-
   public static readonly Rule DUPLICATE_EMIT_SECTION_RULE
       = new(
           $"Duplicate {nameof(WEmitSectionAtEndAttribute)}",
@@ -60,10 +55,6 @@ public sealed class SectionValidator
         continue;
       }
 
-      if (emitAttr.Align == 0) {
-        containerSymbol.Report(SECTION_ALIGN_MUST_BE_POSITIVE_RULE);
-      }
-
       if (!seenEmitSections.Add(emitAttr.Name)) {
         containerSymbol.Report(DUPLICATE_EMIT_SECTION_RULE);
         continue;
@@ -84,10 +75,6 @@ public sealed class SectionValidator
 
     if (string.IsNullOrWhiteSpace(sectionAttr.Name)) {
       memberSymbol.Report(SECTION_NAME_MUST_NOT_BE_EMPTY_RULE);
-    }
-
-    if (sectionAttr.Align == 0) {
-      memberSymbol.Report(SECTION_ALIGN_MUST_BE_POSITIVE_RULE);
     }
   }
 }

@@ -36,8 +36,8 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   [LocalPositions]
-  [WEmitSectionAtEnd("Entries", 8)]
-  [WEmitSectionAtEnd("Names", 4)]
+  [WEmitSectionAtEnd("Entries")]
+  [WEmitSectionAtEnd("Names")]
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
@@ -111,9 +111,9 @@ internal partial class PointersToElementsBuildTests {
 
     // Inside local space:
     // Header: Magic(2) + Count(2) + Entries ptrs(12) + Names ptrs(12) + HeaderEnd(1) = 29 bytes
-    // Wait: bw absolute position = 4 + 29 = 33 -> Entries Align(8) -> 40 (local 36): 2*2=4 bytes -> 44
-    // Names Align(4) -> stays 44 (local 40): "Zero\0"(5) + "Two\0"(4) = 9 bytes -> 53 total!
-    Assert.AreEqual(53, bytes.Length);
+    // Entries: 2*2 = 4 bytes -> Names: "Zero\0"(5) + "Two\0"(4) = 9 bytes
+    // Total with 4-byte prefix = 4 + 29 + 4 + 9 = 46!
+    Assert.AreEqual(46, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     Assert.AreEqual(0x11223344u, br.ReadUInt32());

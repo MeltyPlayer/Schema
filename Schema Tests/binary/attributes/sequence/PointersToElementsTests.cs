@@ -114,7 +114,7 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings", 4)]
+        [WEmitSectionAtEnd("Strings")]
         public sealed partial class StringTable : IBinaryConvertible {
           [SequenceLengthSource(SchemaIntegerType.BYTE)]
           [PointersToElements(SchemaIntegerType.UINT32, 0)]
@@ -165,7 +165,6 @@ internal class PointersToElementsTests {
         """,
         """
         using System;
-        using System.Collections.Generic;
         using System.Threading.Tasks;
         using schema.binary;
 
@@ -173,7 +172,7 @@ internal class PointersToElementsTests {
 
         public partial class StringTable {
           public void Write(IBinaryWriter bw) {
-            var _section_Strings = new List<Action>();
+            bw.PushSectionScope("Strings");
             bw.WriteByte((byte) this.Names.Length);
             {
               var _ptrs_Names = new TaskCompletionSource<long>[this.Names.Length];
@@ -193,18 +192,13 @@ internal class PointersToElementsTests {
                   continue;
                 }
                 var _tcs = _ptrs_Names[i];
-                _section_Strings.Add(() => {
-                  bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
-                  bw.WriteStringNT(e);
+                bw.AddToSection("Strings", _bw => {
+                  _bw.GetLocalPosition().ContinueWith(t => _tcs.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);
+                  _bw.WriteStringNT(e);
                 });
               }
             }
-            if (_section_Strings.Count > 0) {
-              bw.Align(4);
-              foreach (var write in _section_Strings) {
-                write();
-              }
-            }
+            bw.PopAndEmitSectionScope("Strings");
           }
         }
 
