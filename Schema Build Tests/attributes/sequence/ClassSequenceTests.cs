@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -27,7 +27,7 @@ public partial class ClassSequenceTests {
 
   [BinarySchema]
   public partial class ClassArraySequenceWrapper : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public SchemaClass[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -90,7 +90,7 @@ public partial class ClassSequenceTests {
 
   [BinarySchema]
   public partial class ClassListSequenceWrapper : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public List<SchemaClass> Values { get; set; } = [];
 
     public override bool Equals(object other) {

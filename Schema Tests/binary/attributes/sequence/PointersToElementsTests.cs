@@ -18,7 +18,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class BListChunk : IBinaryConvertible {
-          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UINT32)]
           [PointersToElements(SchemaIntegerType.UINT32)]
           public Item[] Items { get; set; } = [];
         }
@@ -116,7 +116,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         [WEmitSectionAtEnd("Strings")]
         public sealed partial class StringTable : IBinaryConvertible {
-          [SequenceLengthSource(SchemaIntegerType.BYTE)]
+          [SequenceLength(SchemaIntegerType.BYTE)]
           [PointersToElements(SchemaIntegerType.UINT32, 0)]
           [NullTerminated]
           [WAddToSection("Strings")]
@@ -218,7 +218,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class FixedSlotTable : IBinaryConvertible {
-          [SequenceLengthSource(3)]
+          [SequenceLength(3)]
           [PointersToElements(SchemaIntegerType.UINT32, 0)]
           public Entry?[] Slots { get; set; } = [];
         }
@@ -318,7 +318,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class NonNullableNullPtr : IBinaryConvertible {
-          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UINT32)]
           [PointersToElements(SchemaIntegerType.UINT32, 0)]
           public Item[] Items { get; set; } = [];
         }
@@ -343,7 +343,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class BothAttrs : IBinaryConvertible {
-          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UINT32)]
           [PointersToElements(SchemaIntegerType.UINT32)]
           [RPointersToElements(SchemaIntegerType.UINT32)]
           public int[] Values { get; set; } = [];

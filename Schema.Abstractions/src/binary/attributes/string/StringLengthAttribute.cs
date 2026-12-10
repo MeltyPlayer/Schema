@@ -1,25 +1,26 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class StringLengthSourceAttribute : Attribute {
+public class StringLengthAttribute : Attribute {
   /// <summary>
   ///   Parses a length with the given format immediately before the string.
   /// </summary>
-  public StringLengthSourceAttribute(SchemaIntegerType lengthType) {
-    this.Method = StringLengthSourceType.IMMEDIATE_VALUE;
+  public StringLengthAttribute(SchemaIntegerType lengthType) {
+    this.Method = StringLengthType.IMMEDIATE_VALUE;
     this.ImmediateLengthType = lengthType;
   }
 
-  public StringLengthSourceAttribute(int constLength) {
-    this.Method = StringLengthSourceType.CONST;
+  public StringLengthAttribute(int constLength) {
+    this.Method = StringLengthType.CONST;
     this.ConstLength = constLength;
   }
 
-  public StringLengthSourceType Method { get; }
+  public StringLengthType Method { get; }
 
   public SchemaIntegerType ImmediateLengthType { get; }
   public int ConstLength { get; }
 }
+

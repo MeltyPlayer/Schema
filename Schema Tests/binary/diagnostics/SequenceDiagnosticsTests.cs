@@ -14,7 +14,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [RSequenceLengthSource("Count")]
+                                                        [RSequenceLength("Count")]
                                                         public int[] Field { get; set; }
                                                     
                                                         public int Count { get; set; }
@@ -37,7 +37,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [RSequenceLengthSource("Count")]
+                                                        [RSequenceLength("Count")]
                                                         public int[] Field { get; set; }
                                                     
                                                         [Ignore]
@@ -60,10 +60,10 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [SequenceLengthSource(SchemaIntegerType.UINT32)]
+                                                        [SequenceLength(SchemaIntegerType.UINT32)]
                                                         public SequenceImpl<int> Field1 { get; set; }
                                                     
-                                                        [RSequenceLengthSource("Count")]
+                                                        [RSequenceLength("Count")]
                                                         public SequenceImpl<int> Field2 { get; set; }
                                                     
                                                         [Ignore]
@@ -89,10 +89,10 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [SequenceLengthSource(SchemaIntegerType.UINT32)]
+                                                        [SequenceLength(SchemaIntegerType.UINT32)]
                                                         public SequenceImpl<int, int> Field1 { get; set; }
                                                     
-                                                        [RSequenceLengthSource("Count")]
+                                                        [RSequenceLength("Count")]
                                                         public SequenceImpl<int, int> Field2 { get; set; }
                                                     
                                                         [Ignore]

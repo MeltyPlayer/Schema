@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -169,12 +169,12 @@ internal static class MemberReferenceUtil {
             ElementNonNullableQualifiedName: elementNonNullableQualifiedName,
             LengthSourceType:
             sequenceTypeInfo.IsLengthConst
-                ? SequenceLengthSourceType.READ_ONLY
+                ? SequenceLengthType.READ_ONLY
                 : sequenceTypeInfo
                   .TypeSymbol
                   .HasAttribute<RUntilEofAttribute>()
-                    ? SequenceLengthSourceType.UNTIL_END_OF_STREAM
-                    : SequenceLengthSourceType.UNSPECIFIED,
+                    ? SequenceLengthType.UNTIL_END_OF_STREAM
+                    : SequenceLengthType.UNSPECIFIED,
             ImmediateLengthType: default,
             LengthMember: null,
             ConstLength: 0,

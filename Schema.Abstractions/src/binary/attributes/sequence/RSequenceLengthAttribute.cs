@@ -1,20 +1,21 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class RSequenceLengthSourceAttribute : Attribute {
+public class RSequenceLengthAttribute : Attribute {
   /// <summary>
   ///   Uses another integer field for the length. This separate field will
   ///   only be used when reading.
   /// </summary>
-  public RSequenceLengthSourceAttribute(string otherMemberName) {
+  public RSequenceLengthAttribute(string otherMemberName) {
     this.OtherMemberName = otherMemberName;
   }
 
-  public SequenceLengthSourceType Method
-    => SequenceLengthSourceType.OTHER_MEMBER;
+  public SequenceLengthType Method
+    => SequenceLengthType.OTHER_MEMBER;
 
   public string OtherMemberName { get; }
 }
+

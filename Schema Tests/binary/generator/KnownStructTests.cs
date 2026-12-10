@@ -285,7 +285,7 @@ internal class KnownStructTests {
 
           [BinarySchema]
           public partial class Wrapper {
-            [SequenceLengthSource(10)]
+            [SequenceLength(10)]
             public List<{{knownStructName}}> Field { get; set; }
           }
           """,

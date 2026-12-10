@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -423,7 +423,7 @@ public class BinarySchemaReaderGenerator {
 
     if (stringType.IsReadOnly) {
       if (stringType.LengthSourceType ==
-          StringLengthSourceType.NULL_TERMINATED) {
+          StringLengthType.NULL_TERMINATED) {
         sw.WriteLine(
             $"{READER}.AssertStringNT({encodingTypeWithComma}this.{memberName});");
       } else {
@@ -435,7 +435,7 @@ public class BinarySchemaReaderGenerator {
     }
 
     if (stringType.LengthSourceType ==
-        StringLengthSourceType.NULL_TERMINATED) {
+        StringLengthType.NULL_TERMINATED) {
       sw.WriteLine(
           $"this.{memberName} = {READER}.ReadStringNT({encodingType});");
       return;
@@ -445,7 +445,7 @@ public class BinarySchemaReaderGenerator {
         ? "ReadStringNT"
         : "ReadString";
 
-    if (stringType.LengthSourceType == StringLengthSourceType.CONST) {
+    if (stringType.LengthSourceType == StringLengthType.CONST) {
       var constLength = stringType.ConstLength;
 
       string readValue; 
@@ -462,7 +462,7 @@ public class BinarySchemaReaderGenerator {
     }
 
     if (stringType.LengthSourceType ==
-        StringLengthSourceType.IMMEDIATE_VALUE) {
+        StringLengthType.IMMEDIATE_VALUE) {
       var readType =
           SchemaGeneratorUtil.GetIntLabel(
               stringType.ImmediateLengthType);
@@ -482,7 +482,7 @@ public class BinarySchemaReaderGenerator {
     }
 
     if (stringType.LengthSourceType ==
-        StringLengthSourceType.OTHER_MEMBER) {
+        StringLengthType.OTHER_MEMBER) {
       var lengthName = stringType.LengthMember.Name.EscapeKeyword();
       sw.WriteLine(
           $"this.{memberName} = {READER}.{readMethod}({encodingTypeWithComma}{lengthName});");
@@ -598,7 +598,7 @@ public class BinarySchemaReaderGenerator {
 
     // TODO: Not valid for sequences (yet?)
     if (arrayType.LengthSourceType ==
-        SequenceLengthSourceType.UNTIL_END_OF_STREAM) {
+        SequenceLengthType.UNTIL_END_OF_STREAM) {
       var qualifiedElementName = arrayType.ElementQualifiedName;
 
       var memberAccessor = $"this.{memberName}";
@@ -721,30 +721,30 @@ public class BinarySchemaReaderGenerator {
     var falseHandler = () => ResizeArray_(sw, member, "0");
 
     var hasConstLength = arrayType.LengthSourceType ==
-                         SequenceLengthSourceType.CONST_LENGTH;
+                         SequenceLengthType.CONST_LENGTH;
     if (hasConstLength && arrayType.ConstLength == 0) {
       falseHandler();
     } else {
       var isImmediate =
           arrayType.LengthSourceType ==
-          SequenceLengthSourceType.IMMEDIATE_VALUE;
+          SequenceLengthType.IMMEDIATE_VALUE;
       var lengthName = arrayType.LengthSourceType switch {
-          SequenceLengthSourceType.IMMEDIATE_VALUE => "c",
-          SequenceLengthSourceType.OTHER_MEMBER =>
+          SequenceLengthType.IMMEDIATE_VALUE => "c",
+          SequenceLengthType.OTHER_MEMBER =>
               $"this.{arrayType.LengthMember!.Name.EscapeKeyword()}",
-          SequenceLengthSourceType.CONST_LENGTH =>
+          SequenceLengthType.CONST_LENGTH =>
               $"{arrayType.ConstLength}",
-          SequenceLengthSourceType.READ_ONLY =>
+          SequenceLengthType.READ_ONLY =>
               $"this.{memberName}.{arrayType.LengthName}"
       };
 
       if (arrayType.LengthSourceType !=
-          SequenceLengthSourceType.READ_ONLY) {
+          SequenceLengthType.READ_ONLY) {
         var castText = "";
         if ((isImmediate &&
              !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
             (arrayType.LengthSourceType ==
-             SequenceLengthSourceType.OTHER_MEMBER &&
+             SequenceLengthType.OTHER_MEMBER &&
              !arrayType.LengthMember!.PrimitiveType
               .AsIntegerType()
               .CanBeStoredInAnInt32())) {
@@ -948,17 +948,17 @@ public class BinarySchemaReaderGenerator {
             ? "ReadStringNT"
             : "ReadString";
         if (stringElementType.LengthSourceType ==
-            StringLengthSourceType.NULL_TERMINATED) {
+            StringLengthType.NULL_TERMINATED) {
           sw.WriteLine(
               $"this.{memberName}[i] = {READER}.ReadStringNT({encodingType});");
         } else if (stringElementType.LengthSourceType ==
-                   StringLengthSourceType.CONST) {
+                   StringLengthType.CONST) {
           var readValue = stringElementType.ConstLength == 0
               ? "\"\""
               : $"{READER}.{readMethod}({encodingTypeWithComma}{stringElementType.ConstLength})";
           sw.WriteLine($"this.{memberName}[i] = {readValue};");
         } else if (stringElementType.LengthSourceType ==
-                   StringLengthSourceType.IMMEDIATE_VALUE) {
+                   StringLengthType.IMMEDIATE_VALUE) {
           var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
               stringElementType.ImmediateLengthType);
           sw.WriteLine($"var l = {READER}.Read{lenReadMethod}();");

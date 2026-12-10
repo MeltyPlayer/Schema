@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -19,7 +19,7 @@ internal partial class IIndexedBuildTests {
 
   [BinarySchema]
   public partial class IndexedWrapper : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public IndexedImpl[] Field { get; set; }
   }
 

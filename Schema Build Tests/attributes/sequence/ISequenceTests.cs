@@ -20,7 +20,7 @@ namespace build;
 public partial class ISequenceTests {
   [BinarySchema]
   public partial class MutableSequenceWrapper1 : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.UINT32)]
     public MutableSequenceImpl<IntWrapper> Sequence { get; } = new();
 
     public override bool Equals(object? otherObj) {
@@ -63,7 +63,7 @@ public partial class ISequenceTests {
       private set => this.Sequence.Count = value;
     }
 
-    [RSequenceLengthSource(nameof(Count))]
+    [RSequenceLength(nameof(Count))]
     public MutableSequenceImpl<IntWrapper> Sequence { get; } = new();
 
     public override bool Equals(object? otherObj) {
@@ -103,7 +103,7 @@ public partial class ISequenceTests {
   public partial class MutableSequenceImpl<T>
       : ISequence<MutableSequenceImpl<T>, T>
       where T : IBinaryConvertible, new() {
-    [RSequenceLengthSource(nameof(Count))]
+    [RSequenceLength(nameof(Count))]
     private readonly List<T> impl_ = [];
 
     public T GetDefault() => new();
@@ -166,7 +166,7 @@ public partial class ISequenceTests {
   [BinarySchema]
   public partial class ConstLengthSeqImpl
       : IConstLengthSequence<ConstLengthSeqImpl, byte> {
-    [RSequenceLengthSource(nameof(Count))]
+    [RSequenceLength(nameof(Count))]
     private byte[] data_ = [];
 
     [Ignore]
@@ -191,7 +191,7 @@ public partial class ISequenceTests {
   [BinarySchema]
   public partial class ReadOnlySeqImpl
       : IReadOnlySequence<ReadOnlySeqImpl, byte> {
-    [RSequenceLengthSource(nameof(Count))]
+    [RSequenceLength(nameof(Count))]
     private byte[] data_ = [];
 
     [Ignore]
@@ -212,10 +212,10 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class ConstLengthSeqWrapper : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public ConstLengthSeqImpl Sequence { get; set; } = new();
 
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public ReadOnlySeqImpl ReadOnlySequence { get; set; } = new();
   }
 

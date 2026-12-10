@@ -26,7 +26,7 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class InlinePointerChunk : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.UINT32)]
     [PointersToElements(SchemaIntegerType.UINT32)]
     public ChunkElement[] Items { get; set; } = [];
   }
@@ -43,7 +43,7 @@ internal partial class PointersToElementsBuildTests {
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
-    [SequenceLengthSource(SchemaIntegerType.UINT16)]
+    [SequenceLength(SchemaIntegerType.UINT16)]
     [PointersToElements(SchemaIntegerType.UINT32, 0)]
     [WAddToSection("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
@@ -58,7 +58,7 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class NullableIntPointerTable : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     [PointersToElements(SchemaIntegerType.UINT32, -1)]
     public int?[] Numbers { get; set; } = [];
   }

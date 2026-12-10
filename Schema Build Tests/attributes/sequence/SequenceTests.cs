@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 
 using NUnit.Framework;
@@ -12,7 +12,7 @@ namespace build;
 public partial class SequenceTests {
   [BinarySchema]
   public partial class SequenceWrapper : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -47,7 +47,7 @@ public partial class SequenceTests {
 
   [BinarySchema]
   public partial class Uint32LengthSequenceWrapper : IBinaryConvertible {
-    [SequenceLengthSource(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.UINT32)]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -85,7 +85,7 @@ public partial class SequenceTests {
     [WLengthOfSequence(nameof(Values))]
     private ushort length;
 
-    [RSequenceLengthSource(nameof(length))]
+    [RSequenceLength(nameof(length))]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -123,7 +123,7 @@ public partial class SequenceTests {
     [WLengthOfSequence(nameof(Values))]
     private ulong length;
 
-    [RSequenceLengthSource(nameof(length))]
+    [RSequenceLength(nameof(length))]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {

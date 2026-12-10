@@ -1,6 +1,6 @@
 namespace schema.binary;
 
-public enum SequenceLengthSourceType {
+public enum SequenceLengthType {
   UNSPECIFIED,
   IMMEDIATE_VALUE,
   OTHER_MEMBER,

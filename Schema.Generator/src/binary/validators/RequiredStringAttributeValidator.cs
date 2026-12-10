@@ -8,18 +8,18 @@ public sealed class RequiredStringAttributeValidator
     : IValueMemberValidator {
   public static readonly Rule STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE
       = new(
-          $"Strings can only have one of {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedAttribute)}",
-          $"String member '{{0}}' can only have one of {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, and {nameof(NullTerminatedAttribute)}.");
+          $"Strings can only have one of {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, or {nameof(NullTerminatedAttribute)}",
+          $"String member '{{0}}' can only have one of {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, and {nameof(NullTerminatedAttribute)}.");
 
   public static readonly Rule STRING_REQUIRES_ATTRIBUTE_RULE
       = new(
-          $"Strings need a {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedAttribute)}",
-          $"String member '{{0}}' must have a {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedAttribute)}.");
+          $"Strings need a {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, or {nameof(NullTerminatedAttribute)}",
+          $"String member '{{0}}' must have a {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, or {nameof(NullTerminatedAttribute)}.");
 
   public static readonly Rule READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE
       = new(
-          $"Readonly strings cannot have a {nameof(StringLengthSourceAttribute)} or {nameof(RStringLengthSourceAttribute)}",
-          $"String member '{{0}}' is readonly, so it cannot have a {nameof(StringLengthSourceAttribute)} or {nameof(RStringLengthSourceAttribute)}.");
+          $"Readonly strings cannot have a {nameof(StringLengthAttribute)} or {nameof(RStringLengthAttribute)}",
+          $"String member '{{0}}' is readonly, so it cannot have a {nameof(StringLengthAttribute)} or {nameof(RStringLengthAttribute)}.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -29,8 +29,8 @@ public sealed class RequiredStringAttributeValidator
     }
 
     var exactLengthAttributeCount =
-        (memberSymbol.HasAttribute<StringLengthSourceAttribute>() ? 1 : 0) +
-        (memberSymbol.HasAttribute<RStringLengthSourceAttribute>() ? 1 : 0);
+        (memberSymbol.HasAttribute<StringLengthAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<RStringLengthAttribute>() ? 1 : 0);
     var lengthAttributeCount
         = exactLengthAttributeCount + (memberSymbol.HasAttribute<NullTerminatedAttribute>() ? 1 : 0);
     if (typeInfo.IsReadOnly) {

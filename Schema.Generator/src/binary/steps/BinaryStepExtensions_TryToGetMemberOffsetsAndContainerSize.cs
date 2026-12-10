@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 using schema.binary.attributes;
 
@@ -144,7 +144,7 @@ public static partial class BinaryStepExtensions {
           var valueMember = memberBinaryStep.Member as ISchemaValueMember;
 
           if (valueMember?.MemberType is IStringType {
-                  LengthSourceType: StringLengthSourceType.IMMEDIATE_VALUE,
+                  LengthSourceType: StringLengthType.IMMEDIATE_VALUE,
                   ImmediateLengthType: var immediateStringLengthType,
               }) {
             stepOffsets.Add(new LabelledOffset {
@@ -154,7 +154,7 @@ public static partial class BinaryStepExtensions {
             containerSize += SizeUtil.GetSize(immediateStringLengthType);
           }
           if (valueMember?.MemberType is ISequenceMemberType {
-                  LengthSourceType: SequenceLengthSourceType.IMMEDIATE_VALUE,
+                  LengthSourceType: SequenceLengthType.IMMEDIATE_VALUE,
                   ImmediateLengthType: var immediateSequenceLengthType,
               }) {
             stepOffsets.Add(new LabelledOffset {

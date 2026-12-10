@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -79,7 +79,7 @@ internal class CharGeneratorTests {
         
         [BinarySchema]
         public partial class Wrapper {
-          [SequenceLengthSource(4)]
+          [SequenceLength(4)]
           public char[] Field { get; set; }
         }
         """,

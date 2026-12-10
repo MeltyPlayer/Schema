@@ -94,18 +94,18 @@ internal partial class EncodingTests {
 
   [BinarySchema]
   public partial class MultibyteStringsWrapper : IBinaryConvertible {
-    [StringLengthSource(SchemaIntegerType.BYTE)]
+    [StringLength(SchemaIntegerType.BYTE)]
     [StringEncoding(StringEncodingType.UTF8)]
     public string Utf8Immediate { get; set; }
 
-    [StringLengthSource(12)]
+    [StringLength(12)]
     [StringEncoding(StringEncodingType.UTF16)]
     public string Utf16Fixed { get; set; }
 
     [WLengthOfString(nameof(DynamicUtf8))]
     private byte len_;
 
-    [RStringLengthSource(nameof(len_))]
+    [RStringLength(nameof(len_))]
     [StringEncoding(StringEncodingType.UTF8)]
     public string DynamicUtf8 { get; set; }
   }

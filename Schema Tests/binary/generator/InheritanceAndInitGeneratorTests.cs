@@ -78,7 +78,7 @@ internal class InheritanceAndInitGeneratorTests {
         public partial class Derived : Base, IBinaryConvertible {
           public override byte Header { get; protected set; }
 
-          [RSequenceLengthSource(nameof(Count))]
+          [RSequenceLength(nameof(Count))]
           public byte[] Items { get; set; }
         }
 
@@ -152,10 +152,10 @@ internal class InheritanceAndInitGeneratorTests {
           private byte Count1 { get; set; }
           private byte Count2 { get; set; }
 
-          [RSequenceLengthSource(LEN_NAME)]
+          [RSequenceLength(LEN_NAME)]
           public byte[] First { get; set; }
 
-          [RSequenceLengthSource(otherMemberName: nameof(Wrapper.Count2))]
+          [RSequenceLength(otherMemberName: nameof(Wrapper.Count2))]
           public byte[] Second { get; set; }
         }
         """,

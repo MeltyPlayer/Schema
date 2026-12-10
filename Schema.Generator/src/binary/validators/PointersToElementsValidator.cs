@@ -60,7 +60,7 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
     }
 
     if (sequenceMemberType.LengthSourceType ==
-        SequenceLengthSourceType.UNTIL_END_OF_STREAM) {
+        SequenceLengthType.UNTIL_END_OF_STREAM) {
       memberSymbol.Report(
           POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE);
     }

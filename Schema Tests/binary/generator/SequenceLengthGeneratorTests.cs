@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace schema.binary.text;
 
-internal class SequenceLengthSourceGeneratorTests {
+internal class SequenceLengthGeneratorTests {
   [Test]
   public void TestConstLength() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -17,21 +17,21 @@ internal class SequenceLengthSourceGeneratorTests {
         
         [BinarySchema]
         public partial class ConstLengthWrapper : IBinaryConvertible {
-          [SequenceLengthSource(3)]
+          [SequenceLength(3)]
           public int[] Field { get; set; }
       
-          [SequenceLengthSource(3)]
+          [SequenceLength(3)]
           public int[]? NullableField { get; set; }
       
           [Ignore]
           private bool Toggle { get; set; }
       
           [RIf(nameof(Toggle))]
-          [SequenceLengthSource(3)]
+          [SequenceLength(3)]
           public int[]? IfArray { get; set; }
       
           [RIf(nameof(Toggle))]
-          [SequenceLengthSource(3)]
+          [SequenceLength(3)]
           public List<int>? IfList { get; set; }
         }
         """,
@@ -120,21 +120,21 @@ internal class SequenceLengthSourceGeneratorTests {
 
         [BinarySchema]
         public partial class ConstLengthWrapper : IBinaryConvertible {
-          [SequenceLengthSource((uint) 0)]
+          [SequenceLength((uint) 0)]
           public int[] Field { get; set; }
         
-          [SequenceLengthSource((uint) 0)]
+          [SequenceLength((uint) 0)]
           public int[]? NullableField { get; set; }
         
           [Ignore]
           private bool Toggle { get; set; }
         
           [RIf(nameof(Toggle))]
-          [SequenceLengthSource((uint) 0)]
+          [SequenceLength((uint) 0)]
           public int[]? IfArray { get; set; }
         
           [RIf(nameof(Toggle))]
-          [SequenceLengthSource((uint) 0)]
+          [SequenceLength((uint) 0)]
           public List<int>? IfList { get; set; }
         }
         """,
@@ -219,7 +219,7 @@ internal class SequenceLengthSourceGeneratorTests {
 
         [BinarySchema]
         public partial class ConstLengthWrapper : IBinaryConvertible {
-          [SequenceLengthSource(3)]
+          [SequenceLength(3)]
           public SequenceImpl<int, int> Field { get; } = new();
         }
 

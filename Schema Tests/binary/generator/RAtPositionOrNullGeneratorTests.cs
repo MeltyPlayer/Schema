@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -237,7 +237,7 @@ internal class RAtPositionOrNullGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
-          [SequenceLengthSource((uint) 3)]
+          [SequenceLength((uint) 3)]
           public byte[] Array { get; set; }
         }
         """,
@@ -310,7 +310,7 @@ internal class RAtPositionOrNullGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
-          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UINT32)]
           public byte[] ImmediateArray { get; set; }
         }
         """,

@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -19,7 +19,7 @@ internal class WLengthOfStringAttributeTests {
           [WLengthOfString(nameof(Text)]
           public uint Length { get; private set; }
       
-          [RStringLengthSource(nameof(Length))]
+          [RStringLength(nameof(Length))]
           public string Text { get; set; }
         }
         """,
@@ -81,7 +81,7 @@ internal class WLengthOfStringAttributeTests {
           [WLengthOfString(nameof(Text)]
           public uint Length { get; private set; }
 
-          [RStringLengthSource(nameof(Length))]
+          [RStringLength(nameof(Length))]
           public string? Text { get; set; }
         }
         """,
@@ -146,10 +146,10 @@ internal class WLengthOfStringAttributeTests {
           [WLengthOfString(nameof(Text2)]
           public uint Length { get; private set; }
         
-          [RStringLengthSource(nameof(Length))]
+          [RStringLength(nameof(Length))]
           public string Text1 { get; set; }
         
-          [RStringLengthSource(nameof(Length))]
+          [RStringLength(nameof(Length))]
           public string Text2 { get; set; }
         }
         """,
@@ -217,10 +217,10 @@ internal class WLengthOfStringAttributeTests {
           [WLengthOfString(nameof(Text2))]
           public uint Length { get; private set; }
 
-          [RStringLengthSource(nameof(Length))]
+          [RStringLength(nameof(Length))]
           public string? Text1 { get; set; }
 
-          [RStringLengthSource(nameof(Length))]
+          [RStringLength(nameof(Length))]
           public string Text2 { get; set; }
         }
         """,

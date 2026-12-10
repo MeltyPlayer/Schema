@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 
@@ -41,7 +41,7 @@ public partial class KnownStructTests {
 
   [BinarySchema]
   private partial class Vector2ListWrapper : IBinaryConvertible {
-    [SequenceLengthSource(2)]
+    [SequenceLength(2)]
     public List<Vector2> Values { get; } = [];
   }
 

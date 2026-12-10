@@ -32,7 +32,7 @@ internal partial class SectionBuildTests {
     public string Title { get; set; } = "";
 
     [RAtPosition(nameof(ValuesOffset))]
-    [RSequenceLengthSource(nameof(InlineCount))]
+    [RSequenceLength(nameof(InlineCount))]
     [WAddToSection("Data")]
     public ushort[] Values { get; set; } = [];
   }
@@ -193,7 +193,7 @@ internal partial class SectionBuildTests {
   public sealed partial class PooledStringEntriesContainer : IBinaryConvertible {
     public ushort Header { get; set; }
 
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public EntryWithSectionedName[] Entries { get; set; } = [];
   }
 

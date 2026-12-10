@@ -20,7 +20,7 @@ internal class IfGeneratorTests {
           public A? ImmediateValue { get; set; }
         
           [If(SchemaIntegerType.BYTE)]
-          [SequenceLengthSource(4)]
+          [SequenceLength(4)]
           public A[]? NullableArray { get; set; }
         
           [IntegerFormat(SchemaIntegerType.BYTE)]

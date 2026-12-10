@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -30,7 +30,7 @@ public static class SizeUtil {
         return true;
       }
       case IStringType stringType: {
-        if (stringType.LengthSourceType is StringLengthSourceType.CONST &&
+        if (stringType.LengthSourceType is StringLengthType.CONST &&
             TryGetEncodingCharLength(
                 stringType.EncodingType,
                 out var charSize)) {
@@ -42,7 +42,7 @@ public static class SizeUtil {
       }
       case ISequenceMemberType sequenceType: {
         if (sequenceType.PointersToElements is { } pointersToElements) {
-          if (sequenceType.LengthSourceType is SequenceLengthSourceType
+          if (sequenceType.LengthSourceType is SequenceLengthType
                   .CONST_LENGTH) {
             size = (int) sequenceType.ConstLength *
                    GetSize(pointersToElements.PointerType);
@@ -52,7 +52,7 @@ public static class SizeUtil {
           break;
         }
 
-        if (sequenceType.LengthSourceType is SequenceLengthSourceType
+        if (sequenceType.LengthSourceType is SequenceLengthType
                 .CONST_LENGTH) {
           if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize)) {
             size = (int) sequenceType.ConstLength * elementSize;

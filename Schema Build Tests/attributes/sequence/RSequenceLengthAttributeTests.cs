@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -11,13 +11,13 @@ using schema.binary.testing;
 
 namespace build.attributes.sequence;
 
-public partial class RSequenceLengthSourceAttributeTests {
+public partial class RSequenceLengthAttributeTests {
   [BinarySchema]
   public partial class ReadonlyListClass : IBinaryConvertible {
     [WLengthOfSequence(nameof(Values))]
     private uint count_;
 
-    [RSequenceLengthSource(nameof(count_))]
+    [RSequenceLength(nameof(count_))]
     public readonly List<int> Values = [];
   }
 
@@ -27,12 +27,12 @@ public partial class RSequenceLengthSourceAttributeTests {
 
     public byte Count { get; private set; }
 
-    [RSequenceLengthSource(COUNT_NAME)]
+    [RSequenceLength(COUNT_NAME)]
     public byte[] Items { get; set; } = [];
 
     public byte OtherCount { get; private set; }
 
-    [RSequenceLengthSource(otherMemberName: nameof(ConstAndNamedAttrWrapper.OtherCount))]
+    [RSequenceLength(otherMemberName: nameof(ConstAndNamedAttrWrapper.OtherCount))]
     public byte[] OtherItems { get; set; } = [];
 
     public ConstAndNamedAttrWrapper SetCounts(byte count, byte otherCount) {

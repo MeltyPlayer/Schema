@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -208,7 +208,7 @@ internal class AlignEndGeneratorTests {
         [BinarySchema]
         public partial class AlignWrapper : IBinaryConvertible {
           [AlignStart(0x2)]
-          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UINT32)]
           public int[] Field { get; set; }
         }
         """,

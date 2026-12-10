@@ -1,9 +1,9 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
 
-internal partial class StringLengthSourceAttributeTests {
+internal partial class StringLengthAttributeTests {
   [Test]
   public void TestImmediateLengthUInt32() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -16,7 +16,7 @@ internal partial class StringLengthSourceAttributeTests {
         
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [StringLengthSource(SchemaIntegerType.UINT32)]
+          [StringLength(SchemaIntegerType.UINT32)]
           public string Field { get; set; }
         }
         """,
@@ -77,7 +77,7 @@ internal partial class StringLengthSourceAttributeTests {
         
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [StringLengthSource(SchemaIntegerType.BYTE)]
+          [StringLength(SchemaIntegerType.BYTE)]
           public string Field { get; set; }
         }
         """,

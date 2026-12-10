@@ -1,19 +1,20 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class RStringLengthSourceAttribute : Attribute {
+public class RStringLengthAttribute : Attribute {
   /// <summary>
   ///   Uses another field for the length. This separate field will only be used when
   ///   reading/writing.
   /// </summary>
-  public RStringLengthSourceAttribute(string otherMemberName) {
+  public RStringLengthAttribute(string otherMemberName) {
     this.OtherMemberName = otherMemberName;
   }
 
-  public StringLengthSourceType Method => StringLengthSourceType.OTHER_MEMBER;
+  public StringLengthType Method => StringLengthType.OTHER_MEMBER;
 
   public string OtherMemberName { get; }
 }
+

@@ -20,7 +20,7 @@ internal partial class InheritanceTests {
   public partial class DerivedContainer : BaseContainer, IBinaryConvertible {
     public override byte Header { get; protected set; }
 
-    [RSequenceLengthSource(nameof(BaseCount))]
+    [RSequenceLength(nameof(BaseCount))]
     public byte[] Values { get; set; }
   }
 

@@ -264,7 +264,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         [WEmitSectionAtEnd("Strings")]
         public sealed partial class Archive : IBinaryConvertible {
-          [SequenceLengthSource(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UINT32)]
           public Entry[] Entries { get; set; } = [];
 
           public GenericBox<UnionChild> Boxed { get; set; } = new();

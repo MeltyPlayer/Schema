@@ -15,7 +15,7 @@ internal partial class IChildOfBuildTests {
   public partial class ChildClass : IBinaryConvertible, IChildOf<ClassParent> {
     public ClassParent Parent { get; set; }
 
-    [RSequenceLengthSource(nameof(Parent.ChildCount))]
+    [RSequenceLength(nameof(Parent.ChildCount))]
     public byte[] Values { get; set; }
   }
 
@@ -36,7 +36,7 @@ internal partial class IChildOfBuildTests {
   public partial struct ChildStruct : IBinaryConvertible, IChildOf<StructParent> {
     public StructParent Parent { get; set; }
 
-    [RSequenceLengthSource(nameof(Parent.ItemCount))]
+    [RSequenceLength(nameof(Parent.ItemCount))]
     public byte[] Values { get; set; }
   }
 
@@ -49,7 +49,7 @@ internal partial class IChildOfBuildTests {
     [If(SchemaIntegerType.BYTE)]
     public ChildStruct? NullableChild { get; set; }
 
-    [SequenceLengthSource(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.BYTE)]
     public ChildStruct[] ChildArray { get; set; }
 
     public StructParent SetItemCount(byte value) {

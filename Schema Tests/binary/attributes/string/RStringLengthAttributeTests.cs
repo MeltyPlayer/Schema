@@ -1,9 +1,9 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
 
-internal class RStringLengthSourceAttributeTests {
+internal class RStringLengthAttributeTests {
   [Test]
   public void TestOther() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -19,7 +19,7 @@ internal class RStringLengthSourceAttributeTests {
           [WLengthOfString(nameof(Field)]
           private int length;
         
-          [RStringLengthSource(nameof(length)]
+          [RStringLength(nameof(length)]
           public string Field { get; set; }
         }
         """,
@@ -81,7 +81,7 @@ internal class RStringLengthSourceAttributeTests {
           [WLengthOfString(nameof(this.Field)]
           private int length;
         
-          [RStringLengthSource(nameof(this.length)]
+          [RStringLength(nameof(this.length)]
           public string Field { get; set; }
         }
         """,
@@ -142,7 +142,7 @@ internal class RStringLengthSourceAttributeTests {
           [WLengthOfString(nameof(ImmediateLengthWrapper.Field)]
           private int length;
         
-          [RStringLengthSource(nameof(ImmediateLengthWrapper.length)]
+          [RStringLength(nameof(ImmediateLengthWrapper.length)]
           public string Field { get; set; }
         }
 
@@ -205,7 +205,7 @@ internal class RStringLengthSourceAttributeTests {
           [WLengthOfString(nameof(foo.bar.ImmediateLengthWrapper.Field)]
           private int length;
         
-          [RStringLengthSource(nameof(foo.bar.ImmediateLengthWrapper.length)]
+          [RStringLength(nameof(foo.bar.ImmediateLengthWrapper.length)]
           public string Field { get; set; }
         }
         """,
@@ -267,7 +267,7 @@ internal class RStringLengthSourceAttributeTests {
           [WLengthOfString(nameof(bar.ImmediateLengthWrapper.Field)]
           private int length;
         
-          [RStringLengthSource(nameof(bar.ImmediateLengthWrapper.length)]
+          [RStringLength(nameof(bar.ImmediateLengthWrapper.length)]
           public string Field { get; set; }
         }
         """,

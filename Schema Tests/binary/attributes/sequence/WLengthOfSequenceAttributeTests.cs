@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -19,7 +19,7 @@ internal class WLengthOfSequenceAttributeTests {
           [WLengthOfSequence(nameof(Sequence)]
           public int Length { get; private set; }
         
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public byte[] Sequence { get; set; }
         }
         """,
@@ -83,7 +83,7 @@ internal class WLengthOfSequenceAttributeTests {
           [WLengthOfSequence(nameof(Sequence)]
           public int Length { get; private set; }
 
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public byte[]? Sequence { get; set; }
         }
         """,
@@ -149,7 +149,7 @@ internal class WLengthOfSequenceAttributeTests {
           [WLengthOfSequence(nameof(Sequence)]
           public ushort Length { get; private set; }
       
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public byte[] Sequence { get; set; }
         }
         
@@ -214,7 +214,7 @@ internal class WLengthOfSequenceAttributeTests {
           [WLengthOfSequence(nameof(Sequence)]
           public ushort Length { get; private set; }
 
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public byte[]? Sequence { get; set; }
         }
 
@@ -283,10 +283,10 @@ internal class WLengthOfSequenceAttributeTests {
           [WLengthOfSequence(nameof(Sequence2)]
           public int Length { get; private set; }
         
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public byte[] Sequence1 { get; set; }
         
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public List<byte> Sequence2 { get; set; }
         }
         """,
@@ -358,10 +358,10 @@ internal class WLengthOfSequenceAttributeTests {
           [WLengthOfSequence(nameof(Sequence2))]
           public int Length { get; private set; }
 
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public byte[]? Sequence1 { get; set; }
 
-          [RSequenceLengthSource(nameof(Length))]
+          [RSequenceLength(nameof(Length))]
           public List<byte> Sequence2 { get; set; }
         }
         """,

@@ -147,7 +147,7 @@ public interface ISection : IBinaryConvertible;
 
 [BinarySchema]
 public partial class TaggedContainer : IBinaryConvertible {
-  [StringLengthSource(4)]
+  [StringLength(4)]
   public string Magic { get; private set; } = "";
 
   [SwitchOn(nameof(Magic))]
@@ -234,7 +234,7 @@ public int ignoredField;
 [Ignore]
 public int IgnoredProperty { get; set; }
 
-[StringLengthSource(4)]
+[StringLength(4)]
 public string Magic { get; set; } = "";
 
 [Ignore]
@@ -282,25 +282,25 @@ public float FixedValue { get; set; }
 
 #### Strings
 
-##### StringLengthSource / RStringLengthSource / WLengthOfString
+##### StringLength / RStringLength / WLengthOfString
 
 Designates the length of a string field or property via one of three cases (trailing null terminators are trimmed on read):
 
-1. **Constant length** (`[StringLengthSource(8)]`): reads/writes an exact byte length.
-2. **Preceding length integer** (`[StringLengthSource(SchemaIntegerType.BYTE)]`): reads/writes a length integer immediately before the string bytes.
-3. **Another member** (`[RStringLengthSource(nameof(TextLength))]` + optional `[WLengthOfString(nameof(Text))]`): reads using another member's value and automatically populates that length member when writing.
+1. **Constant length** (`[StringLength(8)]`): reads/writes an exact byte length.
+2. **Preceding length integer** (`[StringLength(SchemaIntegerType.BYTE)]`): reads/writes a length integer immediately before the string bytes.
+3. **Another member** (`[RStringLength(nameof(TextLength))]` + optional `[WLengthOfString(nameof(Text))]`): reads using another member's value and automatically populates that length member when writing.
 
 ```cs
 [WLengthOfString(nameof(DynamicText))]
 public byte TextLength { get; private set; }
 
-[RStringLengthSource(nameof(TextLength))]
+[RStringLength(nameof(TextLength))]
 public string DynamicText { get; set; } = "";
 
-[StringLengthSource(8)]
+[StringLength(8)]
 public string FixedText { get; set; } = "";
 
-[StringLengthSource(SchemaIntegerType.UINT16)]
+[StringLength(SchemaIntegerType.UINT16)]
 public string PrefixedText { get; set; } = "";
 ```
 
@@ -327,25 +327,25 @@ public string JapaneseTitle { get; set; } = "";
 
 *Note: "Sequence" is the term used within Schema to refer to arrays and lists.*
 
-##### SequenceLengthSource / RSequenceLengthSource / WLengthOfSequence
+##### SequenceLength / RSequenceLength / WLengthOfSequence
 
 Specifies how an array or list's element count is obtained:
 
-1. **Constant length** (`[SequenceLengthSource(4)]`): fixed number of elements (unless the sequence is already fixed-length/readonly).
-2. **Preceding count integer** (`[SequenceLengthSource(SchemaIntegerType.UINT32)]`): reads/writes the count immediately before elements.
-3. **Another member** (`[RSequenceLengthSource(nameof(ItemCount))]` + optional `[WLengthOfSequence(nameof(Items))]`): reads count from another member and writes that count automatically when serializing.
+1. **Constant length** (`[SequenceLength(4)]`): fixed number of elements (unless the sequence is already fixed-length/readonly).
+2. **Preceding count integer** (`[SequenceLength(SchemaIntegerType.UINT32)]`): reads/writes the count immediately before elements.
+3. **Another member** (`[RSequenceLength(nameof(ItemCount))]` + optional `[WLengthOfSequence(nameof(Items))]`): reads count from another member and writes that count automatically when serializing.
 
 ```cs
 [WLengthOfSequence(nameof(Items))]
 public uint ItemCount { get; private set; }
 
-[RSequenceLengthSource(nameof(ItemCount))]
+[RSequenceLength(nameof(ItemCount))]
 public ushort[] Items { get; set; } = [];
 
-[SequenceLengthSource(4)]
+[SequenceLength(4)]
 public byte[] FourBytes { get; set; } = [];
 
-[SequenceLengthSource(SchemaIntegerType.UINT16)]
+[SequenceLength(SchemaIntegerType.UINT16)]
 public List<float> PrefixedFloats { get; } = [];
 ```
 
@@ -369,7 +369,7 @@ Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements 
 [BinarySchema]
 [WEmitSectionAtEnd("Strings")]
 public partial class StringTable : IBinaryConvertible {
-  [SequenceLengthSource(SchemaIntegerType.UINT32)]
+  [SequenceLength(SchemaIntegerType.UINT32)]
   [PointersToElements(SchemaIntegerType.UINT32, nullValue: 0)]
   [NullTerminated]
   [WAddToSection("Strings")]

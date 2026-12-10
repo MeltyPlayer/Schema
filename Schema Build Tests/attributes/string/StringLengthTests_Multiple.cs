@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 
 using NUnit.Framework;
 
@@ -8,17 +8,17 @@ using schema.binary.attributes;
 
 namespace build;
 
-public partial class StringLengthSourceTests {
+public partial class StringLengthTests {
   [BinarySchema]
   public partial class MultipleStringWrapper : IBinaryConvertible {
     [WLengthOfString(nameof(String1))]
     [WLengthOfString(nameof(String2))]
     private uint length_;
 
-    [RStringLengthSource(nameof(length_))]
+    [RStringLength(nameof(length_))]
     public string String1 { get; set; }
 
-    [RStringLengthSource(nameof(length_))]
+    [RStringLength(nameof(length_))]
     public string String2 { get; set; }
 
     public override bool Equals(object other) {
@@ -63,10 +63,10 @@ public partial class StringLengthSourceTests {
     [WLengthOfString(nameof(String2))]
     private uint length_;
 
-    [RStringLengthSource(nameof(length_))]
+    [RStringLength(nameof(length_))]
     public string? String1 { get; set; }
 
-    [RStringLengthSource(nameof(length_))]
+    [RStringLength(nameof(length_))]
     public string String2 { get; set; }
   }
 

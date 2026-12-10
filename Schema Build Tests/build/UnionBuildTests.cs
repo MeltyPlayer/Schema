@@ -37,7 +37,7 @@ internal partial class UnionBuildTests {
 
   [BinarySchema]
   public sealed partial class SectionPacket : IBinaryConvertible {
-    [StringLengthSource(4)]
+    [StringLength(4)]
     public string Magic { get; set; } = "INIT";
 
     [SwitchOn(nameof(Magic))]

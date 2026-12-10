@@ -1,9 +1,9 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
 
-internal class RSequenceLengthSourceAttributeTests {
+internal class RSequenceLengthAttributeTests {
   [Test]
   public void TestReadonlyPrimitiveList() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -20,7 +20,7 @@ internal class RSequenceLengthSourceAttributeTests {
           [WLengthOfSequence(nameof(Values))]
           private uint count_;
       
-          [RSequenceLengthSource(nameof(count_))]
+          [RSequenceLength(nameof(count_))]
           public readonly List<int> Values = new();
         }
         """,
@@ -87,7 +87,7 @@ internal class RSequenceLengthSourceAttributeTests {
           [WLengthOfSequence(nameof(Values))]
           private uint count_;
         
-          [RSequenceLengthSource(nameof(count_))]
+          [RSequenceLength(nameof(count_))]
           public readonly List<A> Values = new();
         }
         """,
@@ -158,7 +158,7 @@ internal class RSequenceLengthSourceAttributeTests {
           [WLengthOfSequence(nameof(Values))]
           private uint count_;
         
-          [RSequenceLengthSource(nameof(count_))]
+          [RSequenceLength(nameof(count_))]
           public readonly List<A> Values = new();
         }
         """,

@@ -135,7 +135,7 @@ public class SchemaWriterGeneratorTests {
         public partial class ArrayWrapper {
           private int length;
         
-          [RSequenceLengthSource(nameof(length))]
+          [RSequenceLength(nameof(length))]
           public int[] field;
         }
         """,
@@ -371,11 +371,11 @@ public class SchemaWriterGeneratorTests {
               public readonly ShortEnum constIntField;
         
               public readonly int[] constLengthIntValues;
-              [SequenceLengthSource(SchemaIntegerType.UINT32)]
+              [SequenceLength(SchemaIntegerType.UINT32)]
               public int[] intValues;
         
               public Other other;
-              [SequenceLengthSource(SchemaIntegerType.INT32)]
+              [SequenceLength(SchemaIntegerType.INT32)]
               public Other[] others;
         
               [NumberFormat(SchemaNumberType.UN16)]

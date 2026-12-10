@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 
 using schema.binary.attributes;
 
@@ -12,7 +12,7 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.MemberType is ISequenceMemberType {
-           LengthSourceType: not SequenceLengthSourceType
+           LengthSourceType: not SequenceLengthType
                .UNTIL_END_OF_STREAM,
            IsLengthConst: false,
        });
@@ -80,7 +80,7 @@ public static class DependencyExtensions {
            member => member is {
                                    MemberType: ISequenceMemberType {
                                        LengthSourceType:
-                                       SequenceLengthSourceType
+                                       SequenceLengthType
                                            .UNTIL_END_OF_STREAM
                                    }
                                }

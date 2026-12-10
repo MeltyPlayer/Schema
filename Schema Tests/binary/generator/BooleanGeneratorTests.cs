@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -90,7 +90,7 @@ internal class BooleanGeneratorTests {
 
         [BinarySchema]
         public partial class ByteWrapper {
-          [SequenceLengthSource(4)]
+          [SequenceLength(4)]
           [IntegerFormat(SchemaIntegerType.BYTE)]
           public bool[] Field { get; set; }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -499,15 +499,15 @@ public class BinarySchemaWriterGenerator {
               encodingType.Length > 0 ? $"{encodingType}, " : "";
 
           if (stringType.LengthSourceType ==
-              StringLengthSourceType.NULL_TERMINATED) {
+              StringLengthType.NULL_TERMINATED) {
             sw.WriteLine(
                 $"{writerName}.WriteStringNT({encodingTypeWithComma}this.{memberName});");
           } else if (stringType.LengthSourceType ==
-                     StringLengthSourceType.CONST) {
+                     StringLengthType.CONST) {
             sw.WriteLine(
                 $"{writerName}.WriteStringWithExactLength({encodingTypeWithComma}this.{memberName}, {stringType.ConstLength});");
           } else if (stringType.LengthSourceType ==
-                     StringLengthSourceType.IMMEDIATE_VALUE) {
+                     StringLengthType.IMMEDIATE_VALUE) {
             var immediateLengthType = stringType.ImmediateLengthType;
 
             var needToCast = !immediateLengthType.CanAcceptAnInt32();
@@ -763,10 +763,10 @@ public class BinarySchemaWriterGenerator {
     var sequenceMemberType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     if (sequenceMemberType.LengthSourceType !=
-        SequenceLengthSourceType.READ_ONLY) {
+        SequenceLengthType.READ_ONLY) {
       var isImmediate =
           sequenceMemberType.LengthSourceType ==
-          SequenceLengthSourceType.IMMEDIATE_VALUE;
+          SequenceLengthType.IMMEDIATE_VALUE;
 
       if (isImmediate) {
         var arrayLengthName = sequenceMemberType.LengthName;
@@ -1019,14 +1019,14 @@ public class BinarySchemaWriterGenerator {
         var encodingTypeWithComma =
             encodingType.Length > 0 ? $"{encodingType}, " : "";
         if (stringElementType.LengthSourceType ==
-            StringLengthSourceType.NULL_TERMINATED) {
+            StringLengthType.NULL_TERMINATED) {
           sw.WriteLine($"{elemWriterName}.WriteStringNT({encodingTypeWithComma}e);");
         } else if (stringElementType.LengthSourceType ==
-                   StringLengthSourceType.CONST) {
+                   StringLengthType.CONST) {
           sw.WriteLine(
               $"{elemWriterName}.WriteStringWithExactLength({encodingTypeWithComma}e, {stringElementType.ConstLength});");
         } else if (stringElementType.LengthSourceType ==
-                   StringLengthSourceType.IMMEDIATE_VALUE) {
+                   StringLengthType.IMMEDIATE_VALUE) {
           var immediateLengthType = stringElementType.ImmediateLengthType;
           var castText = !immediateLengthType.CanAcceptAnInt32()
               ? $"({immediateLengthType.GetTypeName()}) "

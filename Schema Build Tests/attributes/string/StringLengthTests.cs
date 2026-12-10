@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 
 using NUnit.Framework;
 
@@ -8,13 +8,13 @@ using schema.binary.attributes;
 
 namespace build;
 
-public partial class StringLengthSourceTests {
+public partial class StringLengthTests {
   [BinarySchema]
   public partial class StringWrapper : IBinaryConvertible {
-    [StringLengthSource(SchemaIntegerType.BYTE)]
+    [StringLength(SchemaIntegerType.BYTE)]
     public string TextWithByteLength { get; set; }
 
-    [StringLengthSource(4)]
+    [StringLength(4)]
     public string TextWithConstLength { get; set; }
 
     public override bool Equals(object other) {

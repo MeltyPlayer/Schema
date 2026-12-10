@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -160,7 +160,7 @@ public interface IStringType : IMemberType {
   ///   If this is set on a null-terminated string, this will function as
   ///   the max length (minus one, since the null-terminator is included).
   /// </summary>
-  StringLengthSourceType LengthSourceType { get; }
+  StringLengthType LengthSourceType { get; }
 
   StringEncodingType EncodingType { get; }
   bool IsNullTerminated { get; }
@@ -225,7 +225,7 @@ public interface ISequenceMemberType : IMemberType {
   string ElementQualifiedName { get; }
   string ElementNonNullableQualifiedName { get; }
 
-  SequenceLengthSourceType LengthSourceType { get; }
+  SequenceLengthType LengthSourceType { get; }
   SchemaIntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
@@ -315,7 +315,7 @@ public sealed record StringType(
     bool IsNullable,
     StringEncodingType EncodingType,
     bool IsNullTerminated,
-    StringLengthSourceType LengthSourceType,
+    StringLengthType LengthSourceType,
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     int ConstLength) : IStringType;
@@ -329,7 +329,7 @@ public sealed record SequenceMemberType(
     string NonNullableQualifiedName,
     string ElementQualifiedName,
     string ElementNonNullableQualifiedName,
-    SequenceLengthSourceType LengthSourceType,
+    SequenceLengthType LengthSourceType,
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     uint ConstLength,
@@ -639,7 +639,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     var attributeParsers = new IAttributeParser[] {
         new FixedPointParser(),
-        new SequenceLengthSourceParser(),
+        new SequenceLengthParser(),
         new WLengthOfSequenceParser(),
         new WLengthOfStringParser(),
         new WPointerToParser(),
@@ -825,17 +825,17 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     {
-      var stringLengthSourceAttribute =
+      var stringLengthAttribute =
           memberBetterSymbol
-              .GetBoundAttribute<StringLengthSourceAttribute,
-                  IStringLengthSourceAttribute>() ??
+              .GetBoundAttribute<StringLengthAttribute,
+                  IStringLengthAttribute>() ??
           memberBetterSymbol
-              .GetBoundAttribute<RStringLengthSourceAttribute,
-                  IStringLengthSourceAttribute>();
+              .GetBoundAttribute<RStringLengthAttribute,
+                  IStringLengthAttribute>();
       var isNullTerminated = memberBetterSymbol
           .HasAttribute<NullTerminatedAttribute>();
       var hasStringLengthAttribute =
-          stringLengthSourceAttribute != null || isNullTerminated;
+          stringLengthAttribute != null || isNullTerminated;
 
       var encodingTypeAttribute =
           memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
@@ -866,24 +866,24 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         };
         if (updatedStringType != null) {
           var lengthSourceType =
-              stringLengthSourceAttribute?.Method ??
-              StringLengthSourceType.NULL_TERMINATED;
+              stringLengthAttribute?.Method ??
+              StringLengthType.NULL_TERMINATED;
           updatedStringType = updatedStringType with {
               EncodingType = encodingTypeAttribute?.EncodingType ??
                              StringEncodingType.ASCII,
               IsNullTerminated = isNullTerminated,
               LengthSourceType = lengthSourceType,
               ConstLength =
-              lengthSourceType == StringLengthSourceType.CONST
-                  ? stringLengthSourceAttribute!.ConstLength
+              lengthSourceType == StringLengthType.CONST
+                  ? stringLengthAttribute!.ConstLength
                   : updatedStringType.ConstLength,
               ImmediateLengthType =
-              lengthSourceType == StringLengthSourceType.IMMEDIATE_VALUE
-                  ? stringLengthSourceAttribute!.ImmediateLengthType
+              lengthSourceType == StringLengthType.IMMEDIATE_VALUE
+                  ? stringLengthAttribute!.ImmediateLengthType
                   : updatedStringType.ImmediateLengthType,
               LengthMember =
-              lengthSourceType == StringLengthSourceType.OTHER_MEMBER
-                  ? stringLengthSourceAttribute!.OtherMember
+              lengthSourceType == StringLengthType.OTHER_MEMBER
+                  ? stringLengthAttribute!.OtherMember
                   : updatedStringType.LengthMember,
           };
 

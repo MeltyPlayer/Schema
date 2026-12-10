@@ -1,9 +1,9 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
 
-internal partial class StringLengthSourceAttributeTests {
+internal partial class StringLengthAttributeTests {
   [Test]
   public void TestConstString() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -70,7 +70,7 @@ internal partial class StringLengthSourceAttributeTests {
 
         [BinarySchema]
         public partial class StringWrapper {
-          [StringLengthSource(3)]
+          [StringLength(3)]
           public string Field;
         }
         """,
@@ -128,7 +128,7 @@ internal partial class StringLengthSourceAttributeTests {
         
         [BinarySchema]
         public partial class StringWrapper {
-          [StringLengthSource((int) 0)]
+          [StringLength((int) 0)]
           public string Field;
         }
         """,

@@ -161,7 +161,7 @@ public partial class SchemaStructureParserTests {
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
                     arrayType.SequenceType);
-    Assert.AreEqual(SequenceLengthSourceType.READ_ONLY,
+    Assert.AreEqual(SequenceLengthType.READ_ONLY,
                     arrayType.LengthSourceType);
 
     var primitiveType = (arrayType.ElementType as IPrimitiveMemberType)!;
@@ -192,7 +192,7 @@ public partial class SchemaStructureParserTests {
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
                     arrayType.SequenceType);
-    Assert.AreEqual(SequenceLengthSourceType.READ_ONLY,
+    Assert.AreEqual(SequenceLengthType.READ_ONLY,
                     arrayType.LengthSourceType);
 
     var primitiveType = (arrayType.ElementType as IPrimitiveMemberType)!;

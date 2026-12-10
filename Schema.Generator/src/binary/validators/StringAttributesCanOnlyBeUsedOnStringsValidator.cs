@@ -10,15 +10,15 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
           $"{nameof(StringEncodingAttribute)} can only be used on strings",
           $"Member '{{0}}' is not a string, so it cannot have a {nameof(StringEncodingAttribute)}.");
   
-  public static readonly Rule STRING_LENGTH_SOURCE_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+  public static readonly Rule STRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
-          $"{nameof(StringLengthSourceAttribute)} can only be used on strings",
-          $"Member '{{0}}' is not a string, so it cannot have a {nameof(StringLengthSourceAttribute)}.");
+          $"{nameof(StringLengthAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(StringLengthAttribute)}.");
 
-  public static readonly Rule RSTRING_LENGTH_SOURCE_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+  public static readonly Rule RSTRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
-          $"{nameof(RStringLengthSourceAttribute)} can only be used on strings",
-          $"Member '{{0}}' is not a string, so it cannot have a {nameof(RStringLengthSourceAttribute)}.");
+          $"{nameof(RStringLengthAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(RStringLengthAttribute)}.");
 
   public static readonly Rule NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
@@ -40,11 +40,11 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
     if (memberSymbol.HasAttribute<StringEncodingAttribute>()) {
       memberSymbol.Report(STRING_ENCODING_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
-    if (memberSymbol.HasAttribute<StringLengthSourceAttribute>()) {
-      memberSymbol.Report(STRING_LENGTH_SOURCE_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
+    if (memberSymbol.HasAttribute<StringLengthAttribute>()) {
+      memberSymbol.Report(STRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
-    if (memberSymbol.HasAttribute<RStringLengthSourceAttribute>()) {
-      memberSymbol.Report(RSTRING_LENGTH_SOURCE_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
+    if (memberSymbol.HasAttribute<RStringLengthAttribute>()) {
+      memberSymbol.Report(RSTRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
     if (memberSymbol.HasAttribute<NullTerminatedAttribute>()) {
       memberSymbol.Report(NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
