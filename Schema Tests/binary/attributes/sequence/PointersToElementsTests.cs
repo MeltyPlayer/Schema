@@ -117,7 +117,7 @@ internal class PointersToElementsTests {
         [WEmitSectionAtEnd("Strings")]
         public sealed partial class StringTable : IBinaryConvertible {
           [SequenceLength(SchemaIntegerType.BYTE)]
-          [PointersToElements(SchemaIntegerType.UINT32, 0)]
+          [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
           [NullTerminated]
           [WAddToSection("Strings")]
           public string?[] Names { get; set; } = [];
@@ -219,7 +219,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class FixedSlotTable : IBinaryConvertible {
           [SequenceLength(3)]
-          [PointersToElements(SchemaIntegerType.UINT32, 0)]
+          [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
           public Entry?[] Slots { get; set; } = [];
         }
 
@@ -319,7 +319,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class NonNullableNullPtr : IBinaryConvertible {
           [SequenceLength(SchemaIntegerType.UINT32)]
-          [PointersToElements(SchemaIntegerType.UINT32, 0)]
+          [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
           public Item[] Items { get; set; } = [];
         }
 
@@ -374,6 +374,25 @@ internal class PointersToElementsTests {
         PointersToElementsValidator
             .POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
             .DiagnosticDescriptor);
+
+    var readOnlyOrNull = BinarySchemaTestUtil.ParseFirst(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ReadOnlyNullableTable : IBinaryDeserializable {
+          [SequenceLength(SchemaIntegerType.BYTE)]
+          [RPointersToElementsOrNull(SchemaIntegerType.UINT32, -1)]
+          [NullTerminated]
+          public string?[] Names { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(readOnlyOrNull.Diagnostics);
 
     static System.Collections.Generic.IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> nonNullableNullPtrOrCheck(
         IBinarySchemaContainer c) => c.Diagnostics;

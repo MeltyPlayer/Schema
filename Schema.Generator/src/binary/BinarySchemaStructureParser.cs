@@ -843,15 +843,22 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       var pointersToElementsAttr =
           (IPointersToElementsAttribute?) memberBetterSymbol
               .GetAttribute<PointersToElementsAttribute>() ??
-          memberBetterSymbol.GetAttribute<RPointersToElementsAttribute>();
+          (IPointersToElementsAttribute?) memberBetterSymbol
+              .GetAttribute<PointersToElementsOrNullAttribute>() ??
+          (IPointersToElementsAttribute?) memberBetterSymbol
+              .GetAttribute<RPointersToElementsAttribute>() ??
+          memberBetterSymbol.GetAttribute<RPointersToElementsOrNullAttribute>();
       if (pointersToElementsAttr != null &&
           memberType is SequenceMemberType sequenceForPtr) {
         memberType = sequenceForPtr with {
             PointersToElements = new PointersToElementsModel(
                 pointersToElementsAttr.PointerType,
                 pointersToElementsAttr.NullValue,
-                IsReadOnly: memberBetterSymbol
-                    .HasAttribute<RPointersToElementsAttribute>())
+                IsReadOnly:
+                    memberBetterSymbol
+                        .HasAttribute<RPointersToElementsAttribute>() ||
+                    memberBetterSymbol
+                        .HasAttribute<RPointersToElementsOrNullAttribute>())
         };
       }
 

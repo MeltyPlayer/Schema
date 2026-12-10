@@ -9,19 +9,19 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
       POINTERS_TO_ELEMENTS_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
           = new(
               $"{nameof(PointersToElementsAttribute)} can only be used on sequences",
-              $"Member '{{0}}' is not a sequence, so it cannot have {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)}.");
+              $"Member '{{0}}' is not a sequence, so it cannot have a pointers-to-elements attribute.");
 
   public static readonly Rule
       CANNOT_HAVE_BOTH_POINTERS_TO_ELEMENTS_ATTRIBUTES_RULE
           = new(
-              $"Member cannot have both {nameof(PointersToElementsAttribute)} and {nameof(RPointersToElementsAttribute)}",
-              $"Member '{{0}}' cannot have both {nameof(PointersToElementsAttribute)} and {nameof(RPointersToElementsAttribute)}.");
+              $"Member can only have one pointers-to-elements attribute",
+              $"Member '{{0}}' can only have one pointers-to-elements attribute.");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_NOT_SUPPORTED_ON_ISEQUENCE_RULE
           = new(
               $"{nameof(PointersToElementsAttribute)} is not supported on ISequence types",
-              $"Member '{{0}}' is an ISequence type, which is not supported with {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)}.");
+              $"Member '{{0}}' is an ISequence type, which is not supported with pointers-to-elements attributes.");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
@@ -38,13 +38,16 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember) {
-    var hasReadWrite = memberSymbol.HasAttribute<PointersToElementsAttribute>();
-    var hasReadOnly = memberSymbol.HasAttribute<RPointersToElementsAttribute>();
-    if (!hasReadWrite && !hasReadOnly) {
+    var attributeCount =
+        (memberSymbol.HasAttribute<PointersToElementsAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<RPointersToElementsAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>() ? 1 : 0);
+    if (attributeCount == 0) {
       return;
     }
 
-    if (hasReadWrite && hasReadOnly) {
+    if (attributeCount > 1) {
       memberSymbol.Report(CANNOT_HAVE_BOTH_POINTERS_TO_ELEMENTS_ATTRIBUTES_RULE);
       return;
     }

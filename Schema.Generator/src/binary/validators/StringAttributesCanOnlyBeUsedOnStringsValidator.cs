@@ -33,7 +33,9 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
              ElementTypeInfo.Kind: SchemaTypeKind.STRING
          } &&
          (memberSymbol.HasAttribute<PointersToElementsAttribute>() ||
-          memberSymbol.HasAttribute<RPointersToElementsAttribute>()))) {
+          memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
+          memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
+          memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>()))) {
       return;
     }
 

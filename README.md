@@ -358,19 +358,19 @@ Reads elements continuously until the current reader/scoped read reaches EOF (`b
 public byte[] TrailingBytes { get; set; } = [];
 ```
 
-##### PointersToElements / RPointersToElements
+##### PointersToElements / PointersToElementsOrNull / RPointersToElements / RPointersToElementsOrNull
 
 Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements (containers including `IChildOf<T>`/`IIndexed`, primitives, known structs, or strings) without wrapper objects:
 
-- **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. If a `nullValue` is given, matching pointers yield `null`.
-- **On `Write`:** `[PointersToElements]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WAddToSection]` block (`[RPointersToElements]` skips writing the pointer table itself).
+- **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. With `[PointersToElementsOrNull]` / `[RPointersToElementsOrNull]` (default `nullValue = 0`), matching pointers yield `null`.
+- **On `Write`:** `[PointersToElements]` / `[PointersToElementsOrNull]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WAddToSection]` block (`[RPointersToElements]` / `[RPointersToElementsOrNull]` skips writing the pointer table itself).
 
 ```cs
 [BinarySchema]
 [WEmitSectionAtEnd("Strings")]
 public partial class StringTable : IBinaryConvertible {
   [SequenceLength(SchemaIntegerType.UINT32)]
-  [PointersToElements(SchemaIntegerType.UINT32, nullValue: 0)]
+  [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
   [NullTerminated]
   [WAddToSection("Strings")]
   public string?[] Names { get; set; } = [];

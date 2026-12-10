@@ -44,11 +44,11 @@ internal partial class PointersToElementsBuildTests {
     public ushort Magic { get; set; }
 
     [SequenceLength(SchemaIntegerType.UINT16)]
-    [PointersToElements(SchemaIntegerType.UINT32, 0)]
+    [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
     [WAddToSection("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
-    [PointersToElements(SchemaIntegerType.UINT32, 0)]
+    [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
     [NullTerminated]
     [WAddToSection("Names")]
     public string?[] Names { get; } = new string?[3];
@@ -59,7 +59,7 @@ internal partial class PointersToElementsBuildTests {
   [BinarySchema]
   public sealed partial class NullableIntPointerTable : IBinaryConvertible {
     [SequenceLength(SchemaIntegerType.BYTE)]
-    [PointersToElements(SchemaIntegerType.UINT32, -1)]
+    [PointersToElementsOrNull(SchemaIntegerType.UINT32, -1)]
     public int?[] Numbers { get; set; } = [];
   }
 
