@@ -27,7 +27,7 @@ internal class SectionAttributeTests {
           public uint PayloadPtr { get; private set; }
 
           [RAtPosition(nameof(LabelPtr))]
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Label { get; set; } = "";
 
@@ -124,7 +124,7 @@ internal class SectionAttributeTests {
           public uint NamePtr { get; private set; }
 
           [RAtPositionOrNull(nameof(NamePtr), 0)]
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string? Name { get; set; }
         }
@@ -223,7 +223,7 @@ internal class SectionAttributeTests {
         [WEmitSectionAtEnd("Strings")]
         public sealed partial class DupEmit : IBinaryConvertible {
           [WAddToSection("Strings")]
-          [NullTerminatedString]
+          [NullTerminated]
           public string Name { get; set; } = "";
         }
         """);
@@ -276,7 +276,7 @@ internal class SectionAttributeTests {
           public uint NamePtr { get; private set; }
 
           [RAtPosition(nameof(NamePtr))]
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -291,7 +291,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class UnionChild : IUnionChild {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Tag { get; set; } = "";
         }
@@ -310,7 +310,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class Orphan : IBinaryConvertible {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -329,7 +329,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class Child : IBinaryConvertible {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -375,7 +375,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         [LocalPositions]
         public sealed partial class LocalChild : IBinaryConvertible {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -417,7 +417,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class SectionChild : IBinaryConvertible {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -454,7 +454,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class SectionChild : IBinaryConvertible {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -485,7 +485,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class Child : IBinaryConvertible {
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Name { get; set; } = "";
         }
@@ -517,7 +517,7 @@ internal class SectionAttributeTests {
         public sealed partial class NodeB : IBinaryConvertible {
           public NodeA? Back { get; set; }
 
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string Tag { get; set; } = "";
         }

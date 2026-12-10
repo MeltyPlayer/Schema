@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.IO;
 using System.Threading.Tasks;
@@ -303,14 +303,14 @@ public class DelayedContentOutputStreamTests {
   }
 
   [Test]
-  public async Task TestSubwriteMeasuresNestedAndAlignedLengths() {
+  public async Task TestScopedWriteMeasuresNestedAndAlignedLengths() {
     var impl = new DelayedContentOutputStream(null);
     impl.WriteDelayed(
         impl.GetAbsoluteLength()
             .ContinueWith(length => new[] { (byte) length.Result }),
         Task.FromResult(1L));
 
-    var outerLen = impl.Subwrite(() => {
+    var outerLen = impl.ScopedWrite(() => {
       impl.WriteDelayed(
           impl.GetLengthOfSubStream()
               .ContinueWith(length => new[] { (byte) length.Result }),
@@ -320,7 +320,7 @@ public class DelayedContentOutputStreamTests {
               .ContinueWith(pos => new[] { (byte) pos.Result }),
           Task.FromResult(1L));
 
-      var innerLen = impl.Subwrite(() => {
+      var innerLen = impl.ScopedWrite(() => {
         impl.WriteDelayed(
             impl.GetLengthOfSubStream()
                 .ContinueWith(length => new[] { (byte) length.Result }),
@@ -344,18 +344,18 @@ public class DelayedContentOutputStreamTests {
 
     // Layout (10 bytes total):
     // [0]: totalLen = 10
-    // Outer Subwrite starts at 1:
+    // Outer ScopedWrite starts at 1:
     //   [1]: outerLen = 8
     //   [2]: outerStart = 1
-    //   Inner Subwrite starts at 3:
+    //   Inner ScopedWrite starts at 3:
     //     [3]: innerLen = 3
     //     [4]: posInInner = 1 (byte 4 - start 3)
     //     [5]: 0xAB
-    //   Inner Subwrite ends at 6 (innerLen = 6 - 3 = 3)
+    //   Inner ScopedWrite ends at 6 (innerLen = 6 - 3 = 3)
     //   Align(4) pads 6 -> 8: [6]=0, [7]=0
-    //   [8]: innerLen = 3 (returned Task<long> from inner Subwrite)
-    // Outer Subwrite ends at 9 (outerLen = 9 - 1 = 8)
-    // [9]: outerLen = 8 (returned Task<long> from outer Subwrite)
+    //   [8]: innerLen = 3 (returned Task<long> from inner ScopedWrite)
+    // Outer ScopedWrite ends at 9 (outerLen = 9 - 1 = 8)
+    // [9]: outerLen = 8 (returned Task<long> from outer ScopedWrite)
     var actualBytes = await ToBytes_(impl);
     AssertSequence_(
         new byte[] {
@@ -370,9 +370,9 @@ public class DelayedContentOutputStreamTests {
   }
 
   [Test]
-  public async Task TestSubwriteClosesBlockEvenOnException() {
+  public async Task TestScopedWriteClosesBlockEvenOnException() {
     var impl = new DelayedContentOutputStream(null);
-    Assert.Throws<InvalidOperationException>(() => impl.Subwrite(() => {
+    Assert.Throws<InvalidOperationException>(() => impl.ScopedWrite(() => {
       impl.WriteByte(1);
       throw new InvalidOperationException("boom");
     }));

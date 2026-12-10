@@ -144,11 +144,11 @@ public class BinarySchemaReaderGenerator {
             });
         break;
       }
-      case IfBooleanBinarySteps ifBooleanBinarySteps: {
-        var ifBoolean = ifBooleanBinarySteps.Attribute;
-        if (ifBoolean.SourceType == IfBooleanSourceType.IMMEDIATE_VALUE) {
+      case IfBinarySteps ifBinarySteps: {
+        var ifAttribute = ifBinarySteps.Attribute;
+        if (ifAttribute.SourceType == IfSourceType.IMMEDIATE_VALUE) {
           sw.EnterBlock();
-          var booleanNumberType = ifBoolean.ImmediateBooleanType.AsNumberType();
+          var booleanNumberType = ifAttribute.ImmediateBooleanType.AsNumberType();
           var booleanPrimitiveType = booleanNumberType.AsPrimitiveType();
           var booleanPrimitiveLabel =
               SchemaGeneratorUtil.GetPrimitiveLabel(booleanPrimitiveType);
@@ -158,21 +158,21 @@ public class BinarySchemaReaderGenerator {
               sw,
               ["b"],
               enteredBlock => {
-                HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
               },
               () => {
-                HandleSteps_(sw, ifBooleanBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true);
               });
           sw.ExitBlock();
         } else {
           HandleMaybeIfBlock_(
               sw,
-              [$"this.{ifBoolean.OtherMember.Name.EscapeKeyword()}"],
+              [$"this.{ifAttribute.OtherMember.Name.EscapeKeyword()}"],
               enteredBlock => {
-                HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
               },
               () => {
-                HandleSteps_(sw, ifBooleanBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true);
               });
         }
 
@@ -204,11 +204,11 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }
-      case SubreadSizeBinaryStep subreadSizeBinaryStep: {
-        var attr = subreadSizeBinaryStep.Attribute;
+      case ScopedSizeBinaryStep scopedSizeBinaryStep: {
+        var attr = scopedSizeBinaryStep.Attribute;
         var sizeOffset = attr.SizeOffset;
         switch (attr.Method) {
-          case SubreadSizeSourceType.IMMEDIATE_VALUE: {
+          case ScopedSizeType.IMMEDIATE_VALUE: {
             var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
                 attr.SizeType.AsNumberType().AsPrimitiveType());
             sw.EnterBlock();
@@ -216,25 +216,25 @@ public class BinarySchemaReaderGenerator {
             var sizeExpr = sizeOffset == 0
                 ? "subSize"
                 : $"(long) subSize + ({sizeOffset})";
-            sw.EnterBlock($"{READER}.Subread({sizeExpr}, () =>");
-            HandleSteps_(sw, subreadSizeBinaryStep.Children, true);
+            sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
+            HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.WriteLine("});");
             sw.ExitBlock();
             break;
           }
-          case SubreadSizeSourceType.OTHER_MEMBER: {
+          case ScopedSizeType.OTHER_MEMBER: {
             var otherMemberName = attr.OtherMember!.Name.EscapeKeyword();
             var sizeExpr = sizeOffset == 0
                 ? $"this.{otherMemberName}"
                 : $"(long) this.{otherMemberName} + ({sizeOffset})";
-            sw.EnterBlock($"{READER}.Subread({sizeExpr}, () =>");
-            HandleSteps_(sw, subreadSizeBinaryStep.Children, true);
+            sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
+            HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.WriteLine("});");
             break;
           }
-          case SubreadSizeSourceType.CONST_SIZE: {
-            sw.EnterBlock($"{READER}.Subread({attr.ConstSize}, () =>");
-            HandleSteps_(sw, subreadSizeBinaryStep.Children, true);
+          case ScopedSizeType.CONST_SIZE: {
+            sw.EnterBlock($"{READER}.ScopedRead({attr.ConstSize}, () =>");
+            HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.WriteLine("});");
             break;
           }
@@ -924,7 +924,7 @@ public class BinarySchemaReaderGenerator {
       sw.ExitBlock();
     }
 
-    sw.EnterBlock($"{READER}.SubreadAt(ptr, () =>");
+    sw.EnterBlock($"{READER}.ScopedReadAt(ptr, () =>");
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
         sw.WriteLine(

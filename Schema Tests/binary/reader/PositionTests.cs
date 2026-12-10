@@ -66,7 +66,7 @@ public class PositionTests {
       Assert.AreEqual(3, br.Position);
       Assert.AreEqual(95, br.Length);
 
-      br.SubreadAt(
+      br.ScopedReadAt(
           4,
           50,
           () => {

@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -372,7 +372,7 @@ internal class RAtPositionGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPosition(nameof(Offset))]
-          [RSequenceUntilEndOfStream]
+          [RUntilEof]
           public byte[] EndOfStreamArray { get; set; }
         }
         """,

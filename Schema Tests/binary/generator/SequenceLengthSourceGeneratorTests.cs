@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -23,16 +23,16 @@ internal class SequenceLengthSourceGeneratorTests {
           [SequenceLengthSource(3)]
           public int[]? NullableField { get; set; }
       
-          [Skip]
+          [Ignore]
           private bool Toggle { get; set; }
       
-          [RIfBoolean(nameof(Toggle))]
+          [RIf(nameof(Toggle))]
           [SequenceLengthSource(3)]
-          public int[]? IfBooleanArray { get; set; }
+          public int[]? IfArray { get; set; }
       
-          [RIfBoolean(nameof(Toggle))]
+          [RIf(nameof(Toggle))]
           [SequenceLengthSource(3)]
-          public List<int>? IfBooleanList { get; set; }
+          public List<int>? IfList { get; set; }
         }
         """,
         """
@@ -44,8 +44,8 @@ internal class SequenceLengthSourceGeneratorTests {
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         ///     - NullableField: 0xC<br/>
-        ///     - IfBooleanArray: 0x18<br/>
-        ///     - IfBooleanList: (indeterminate)<br/>
+        ///     - IfArray: 0x18<br/>
+        ///     - IfList: (indeterminate)<br/>
         /// </remarks>
         public partial class ConstLengthWrapper;
 
@@ -65,19 +65,19 @@ internal class SequenceLengthSourceGeneratorTests {
             this.NullableField = SequencesUtil.CloneAndResizeSequence(this.NullableField, 3);
             br.ReadInt32s(this.NullableField);
             if (this.Toggle) {
-              this.IfBooleanArray = SequencesUtil.CloneAndResizeSequence(this.IfBooleanArray, 3);
-              br.ReadInt32s(this.IfBooleanArray);
+              this.IfArray = SequencesUtil.CloneAndResizeSequence(this.IfArray, 3);
+              br.ReadInt32s(this.IfArray);
             }
             else {
-              this.IfBooleanArray = null;
+              this.IfArray = null;
             }
             if (this.Toggle) {
-              this.IfBooleanList = new System.Collections.Generic.List<int>();
-              SequencesUtil.ResizeSequenceInPlace(this.IfBooleanList, 3);
-              br.ReadInt32s(this.IfBooleanList.AsSpan());
+              this.IfList = new System.Collections.Generic.List<int>();
+              SequencesUtil.ResizeSequenceInPlace(this.IfList, 3);
+              br.ReadInt32s(this.IfList.AsSpan());
             }
             else {
-              this.IfBooleanList = null;
+              this.IfList = null;
             }
           }
         }
@@ -95,11 +95,11 @@ internal class SequenceLengthSourceGeneratorTests {
             if (this.NullableField != null) {
               bw.WriteInt32s(this.NullableField);
             }
-            if (this.IfBooleanArray != null) {
-              bw.WriteInt32s(this.IfBooleanArray);
+            if (this.IfArray != null) {
+              bw.WriteInt32s(this.IfArray);
             }
-            if (this.IfBooleanList != null) {
-              bw.WriteInt32s(this.IfBooleanList.AsSpan());
+            if (this.IfList != null) {
+              bw.WriteInt32s(this.IfList.AsSpan());
             }
           }
         }
@@ -126,16 +126,16 @@ internal class SequenceLengthSourceGeneratorTests {
           [SequenceLengthSource((uint) 0)]
           public int[]? NullableField { get; set; }
         
-          [Skip]
+          [Ignore]
           private bool Toggle { get; set; }
         
-          [RIfBoolean(nameof(Toggle))]
+          [RIf(nameof(Toggle))]
           [SequenceLengthSource((uint) 0)]
-          public int[]? IfBooleanArray { get; set; }
+          public int[]? IfArray { get; set; }
         
-          [RIfBoolean(nameof(Toggle))]
+          [RIf(nameof(Toggle))]
           [SequenceLengthSource((uint) 0)]
-          public List<int>? IfBooleanList { get; set; }
+          public List<int>? IfList { get; set; }
         }
         """,
         """
@@ -147,8 +147,8 @@ internal class SequenceLengthSourceGeneratorTests {
         ///   Offsets:<br/>
         ///     - Field: 0x0<br/>
         ///     - NullableField: 0x0<br/>
-        ///     - IfBooleanArray: 0x0<br/>
-        ///     - IfBooleanList: (indeterminate)<br/>
+        ///     - IfArray: 0x0<br/>
+        ///     - IfList: (indeterminate)<br/>
         /// </remarks>
         public partial class ConstLengthWrapper;
 
@@ -166,17 +166,17 @@ internal class SequenceLengthSourceGeneratorTests {
             this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, 0);
             this.NullableField = SequencesUtil.CloneAndResizeSequence(this.NullableField, 0);
             if (this.Toggle) {
-              this.IfBooleanArray = SequencesUtil.CloneAndResizeSequence(this.IfBooleanArray, 0);
+              this.IfArray = SequencesUtil.CloneAndResizeSequence(this.IfArray, 0);
             }
             else {
-              this.IfBooleanArray = null;
+              this.IfArray = null;
             }
             if (this.Toggle) {
-              this.IfBooleanList = new System.Collections.Generic.List<int>();
-              SequencesUtil.ResizeSequenceInPlace(this.IfBooleanList, 0);
+              this.IfList = new System.Collections.Generic.List<int>();
+              SequencesUtil.ResizeSequenceInPlace(this.IfList, 0);
             }
             else {
-              this.IfBooleanList = null;
+              this.IfList = null;
             }
           }
         }
@@ -194,11 +194,11 @@ internal class SequenceLengthSourceGeneratorTests {
             if (this.NullableField != null) {
               bw.WriteInt32s(this.NullableField);
             }
-            if (this.IfBooleanArray != null) {
-              bw.WriteInt32s(this.IfBooleanArray);
+            if (this.IfArray != null) {
+              bw.WriteInt32s(this.IfArray);
             }
-            if (this.IfBooleanList != null) {
-              bw.WriteInt32s(this.IfBooleanList.AsSpan());
+            if (this.IfList != null) {
+              bw.WriteInt32s(this.IfList.AsSpan());
             }
           }
         }

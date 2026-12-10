@@ -26,7 +26,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class Item : IBinaryConvertible, IChildOf<BListChunk>, IIndexed {
           public BListChunk Parent { get; set; } = null!;
-          [Skip] public int Index { get; set; }
+          [Ignore] public int Index { get; set; }
           public ushort Value { get; set; }
         }
         """,
@@ -58,7 +58,7 @@ internal class PointersToElementsTests {
             }
             for (var i = 0; i < this.Items.Length; ++i) {
               var ptr = br.ReadUInt32();
-              br.SubreadAt(ptr, () => {
+              br.ScopedReadAt(ptr, () => {
                 var e = new Item();
                 e.Parent = this;
                 e.Index = i;
@@ -118,7 +118,7 @@ internal class PointersToElementsTests {
         public sealed partial class StringTable : IBinaryConvertible {
           [SequenceLengthSource(SchemaIntegerType.BYTE)]
           [PointersToElements(SchemaIntegerType.UINT32, 0)]
-          [NullTerminatedString]
+          [NullTerminated]
           [WAddToSection("Strings")]
           public string?[] Names { get; set; } = [];
         }
@@ -155,7 +155,7 @@ internal class PointersToElementsTests {
                 this.Names[i] = null;
                 continue;
               }
-              br.SubreadAt(ptr, () => {
+              br.ScopedReadAt(ptr, () => {
                 this.Names[i] = br.ReadStringNT();
               });
             }
@@ -258,7 +258,7 @@ internal class PointersToElementsTests {
                 this.Slots[i] = null;
                 continue;
               }
-              br.SubreadAt(ptr, () => {
+              br.ScopedReadAt(ptr, () => {
                 var e = new Entry();
                 e.Read(br);
                 this.Slots[i] = e;
@@ -364,7 +364,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class UntilEof : IBinaryDeserializable {
-          [RSequenceUntilEndOfStream]
+          [RUntilEof]
           [RPointersToElements(SchemaIntegerType.UINT32)]
           public int[] Values { get; set; } = [];
         }

@@ -114,21 +114,21 @@ public class BinarySchemaWriterGenerator {
             writerName);
         break;
       }
-      case IfBooleanBinarySteps ifBooleanBinarySteps: {
-        var ifBoolean = ifBooleanBinarySteps.Attribute;
-        var member = ifBooleanBinarySteps.Member;
+      case IfBinarySteps ifBinarySteps: {
+        var ifAttribute = ifBinarySteps.Attribute;
+        var member = ifBinarySteps.Member;
         var memberName = member.Name.EscapeKeyword();
         var shouldSkipWhenNull = member.MemberType.IsNullable;
-        if (ifBoolean.SourceType == IfBooleanSourceType.IMMEDIATE_VALUE) {
+        if (ifAttribute.SourceType == IfSourceType.IMMEDIATE_VALUE) {
           sw.WriteLine(
-              $"{GetWritePrimitiveText_(SchemaPrimitiveType.BOOLEAN, ifBoolean.ImmediateBooleanType.AsNumberType(), $"this.{memberName} != null", writerName)};");
+              $"{GetWritePrimitiveText_(SchemaPrimitiveType.BOOLEAN, ifAttribute.ImmediateBooleanType.AsNumberType(), $"this.{memberName} != null", writerName)};");
         }
 
         if (shouldSkipWhenNull) {
           sw.EnterBlock($"if (this.{memberName} != null)");
         }
 
-        HandleSteps_(sw, ifBooleanBinarySteps.TrueChildren, writerName);
+        HandleSteps_(sw, ifBinarySteps.TrueChildren, writerName);
 
         if (shouldSkipWhenNull) {
           sw.ExitBlock();
@@ -171,7 +171,7 @@ public class BinarySchemaWriterGenerator {
         var sectionNameLit = FormatStringLiteral_(sectionBinaryStep.SectionName);
         var member = sectionBinaryStep.Member;
         var needsNullGuard = member.MemberType.IsNullable &&
-                             member.IfBoolean == null;
+                             member.If == null;
         if (needsNullGuard) {
           sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
         }
@@ -191,9 +191,9 @@ public class BinarySchemaWriterGenerator {
             $"{writerName}.PopAndEmitSectionScope({FormatStringLiteral_(emitSectionBinaryStep.SectionName)});");
         break;
       }
-      case SubreadSizeBinaryStep subreadSizeBinaryStep: {
-        var attr = subreadSizeBinaryStep.Attribute;
-        if (attr.Method == SubreadSizeSourceType.IMMEDIATE_VALUE) {
+      case ScopedSizeBinaryStep scopedSizeBinaryStep: {
+        var attr = scopedSizeBinaryStep.Attribute;
+        if (attr.Method == ScopedSizeType.IMMEDIATE_VALUE) {
           var sizeType = attr.SizeType;
           var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
               sizeType.AsNumberType().AsPrimitiveType());
@@ -220,14 +220,14 @@ public class BinarySchemaWriterGenerator {
           sw.WriteLine(
               $"{writerName}.Write{sizeTypeLabel}Delayed({delayedExpr});");
           sw.EnterBlock(
-              $"var {subSizeVar} = {writerName}.Subwrite(() =>");
-          HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName);
+              $"var {subSizeVar} = {writerName}.ScopedWrite(() =>");
+          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
           sw.WriteLine("});");
           sw.WriteLine(
               $"{subSizeVar}.ContinueWith(t => {sizeSourceVar}.SetResult(t.Result), TaskContinuationOptions.ExecuteSynchronously);");
           sw.ExitBlock();
         } else {
-          HandleSteps_(sw, subreadSizeBinaryStep.Children, writerName);
+          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
         }
         break;
       }
@@ -277,7 +277,7 @@ public class BinarySchemaWriterGenerator {
 
     var shouldSkipWhenNull = member.MemberType.IsNullable &&
                              member.MemberType is not IContainerMemberType &&
-                             member.IfBoolean == null &&
+                             member.If == null &&
                              member.SectionName == null;
     if (shouldSkipWhenNull) {
       sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
@@ -547,7 +547,7 @@ public class BinarySchemaWriterGenerator {
         !member.TrackStartAndEnd &&
         containerMemberType.UsesInternalMemberPositions;
 
-    if (isNullable && member.IfBoolean == null && member.SectionName == null) {
+    if (isNullable && member.If == null && member.SectionName == null) {
       HandleMemberTracking_(
           sw,
           member,

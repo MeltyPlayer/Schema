@@ -23,7 +23,7 @@ internal partial class IChildOfBuildTests {
   public partial class ClassParent : IBinaryConvertible {
     public byte ChildCount { get; private set; }
 
-    [IfBoolean(SchemaIntegerType.BYTE)]
+    [If(SchemaIntegerType.BYTE)]
     public ChildClass? NullableChild { get; set; }
 
     public ClassParent SetChildCount(byte value) {
@@ -46,7 +46,7 @@ internal partial class IChildOfBuildTests {
 
     public ChildStruct SingleChild { get; set; }
 
-    [IfBoolean(SchemaIntegerType.BYTE)]
+    [If(SchemaIntegerType.BYTE)]
     public ChildStruct? NullableChild { get; set; }
 
     [SequenceLengthSource(SchemaIntegerType.BYTE)]

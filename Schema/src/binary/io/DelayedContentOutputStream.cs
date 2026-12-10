@@ -26,7 +26,7 @@ public interface ISubDelayedContentOutputStream : IEndiannessStack {
   Task<long> GetLengthOfSubStream();
 
   ISubDelayedContentOutputStream EnterBlock(out Task<long> delayedLength);
-  Task<long> Subwrite(Action subwrite);
+  Task<long> ScopedWrite(Action scopedWrite);
 
   void Align(uint amount);
 
@@ -136,10 +136,10 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
         : this.lengthTask_;
 
 
-  public Task<long> Subwrite(Action subwrite) {
+  public Task<long> ScopedWrite(Action scopedWrite) {
     this.PushBlock_(out var delayedLength);
     try {
-      subwrite();
+      scopedWrite();
     } finally {
       this.PopBlock_();
     }

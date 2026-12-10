@@ -69,9 +69,9 @@ public interface ISchemaValueMember : ISchemaMember {
   bool IsSkipped { get; }
   BoundAlignStart? AlignStart { get; }
   uint? PadStart { get; }
-  IIfBooleanAttribute? IfBoolean { get; }
+  IIfAttribute? If { get; }
   IOffset? Offset { get; }
-  ISubreadSizeSourceAttribute? SubreadSize { get; }
+  IScopedSizeAttribute? ScopedSize { get; }
   string? SectionName { get; }
   bool IsPosition { get; }
   Endianness? Endianness { get; }
@@ -245,9 +245,9 @@ public sealed record SchemaValueMember(
     bool IsSkipped,
     BoundAlignStart? AlignStart,
     uint? PadStart,
-    IIfBooleanAttribute? IfBoolean,
+    IIfAttribute? If,
     IOffset? Offset,
-    ISubreadSizeSourceAttribute? SubreadSize,
+    IScopedSizeAttribute? ScopedSize,
     string? SectionName,
     bool IsPosition,
     Endianness? Endianness,
@@ -480,7 +480,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
 
       var isSkipped =
-          memberBetterSymbol.HasAttribute<SkipAttribute>() ||
+          memberBetterSymbol.HasAttribute<IgnoreAttribute>() ||
           (memberSymbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
            parentSymbol != null) ||
           (containerSymbol.IsIndexed() &&
@@ -531,7 +531,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     foreach (var (member, memberSymbol, memberTypeInfo) in membersWithSymbols) {
-      if (memberSymbol.HasAttribute<SkipAttribute>()) {
+      if (memberSymbol.HasAttribute<IgnoreAttribute>()) {
         continue;
       }
 
@@ -673,7 +673,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     {
       var positionAttribute =
           memberBetterSymbol
-              .GetAttribute<RPositionRelativeToStreamAttribute>();
+              .GetAttribute<RPositionAttribute>();
       if (positionAttribute != null) {
         isPosition = true;
         if (memberTypeInfo is not IIntegerTypeInfo {
@@ -684,11 +684,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var ifBooleanAttribute =
+    var ifAttribute =
         memberBetterSymbol
-            .GetBoundAttribute<IfBooleanAttribute, IIfBooleanAttribute>() ??
+            .GetBoundAttribute<IfAttribute, IIfAttribute>() ??
         memberBetterSymbol
-            .GetBoundAttribute<RIfBooleanAttribute, IIfBooleanAttribute>();
+            .GetBoundAttribute<RIfAttribute, IIfAttribute>();
 
     IOffset? offset = null;
     {
@@ -720,13 +720,13 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var subreadSizeAttribute =
+    var scopedSizeAttribute =
         memberBetterSymbol
-            .GetBoundAttribute<SubreadSizeSourceAttribute,
-                ISubreadSizeSourceAttribute>() ??
+            .GetBoundAttribute<ScopedSizeAttribute,
+                IScopedSizeAttribute>() ??
         memberBetterSymbol
-            .GetBoundAttribute<RSubreadSizeSourceAttribute,
-                ISubreadSizeSourceAttribute>();
+            .GetBoundAttribute<RScopedSizeAttribute,
+                IScopedSizeAttribute>();
     var sectionName =
         memberBetterSymbol.GetAttribute<WAddToSectionAttribute>()?.Name;
 
@@ -832,10 +832,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           memberBetterSymbol
               .GetBoundAttribute<RStringLengthSourceAttribute,
                   IStringLengthSourceAttribute>();
-      var isNullTerminatedString = memberBetterSymbol
-          .HasAttribute<NullTerminatedStringAttribute>();
+      var isNullTerminated = memberBetterSymbol
+          .HasAttribute<NullTerminatedAttribute>();
       var hasStringLengthAttribute =
-          stringLengthSourceAttribute != null || isNullTerminatedString;
+          stringLengthSourceAttribute != null || isNullTerminated;
 
       var encodingTypeAttribute =
           memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
@@ -871,7 +871,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           updatedStringType = updatedStringType with {
               EncodingType = encodingTypeAttribute?.EncodingType ??
                              StringEncodingType.ASCII,
-              IsNullTerminated = isNullTerminatedString,
+              IsNullTerminated = isNullTerminated,
               LengthSourceType = lengthSourceType,
               ConstLength =
               lengthSourceType == StringLengthSourceType.CONST
@@ -902,9 +902,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsSkipped: false,
         AlignStart: alignStart,
         PadStart: padStart,
-        IfBoolean: ifBooleanAttribute,
+        If: ifAttribute,
         Offset: offset,
-        SubreadSize: subreadSizeAttribute,
+        ScopedSize: scopedSizeAttribute,
         SectionName: sectionName,
         IsPosition: isPosition,
         Endianness: memberEndianness,
@@ -934,9 +934,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsSkipped: true,
         AlignStart: null,
         PadStart: null,
-        IfBoolean: null,
+        If: null,
         Offset: null,
-        SubreadSize: null,
+        ScopedSize: null,
         SectionName: null,
         IsPosition: false,
         Endianness: null,

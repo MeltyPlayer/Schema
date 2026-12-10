@@ -17,7 +17,7 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
   private readonly Stack<long> positionStack_ = new([0]);
 
   private readonly Stack<(int positionStackLength, long offset, long length)>
-      subreadStack_ = new([(1, 0, impl.Length)]);
+      scopedReadStack_ = new([(1, 0, impl.Length)]);
 
   public long Position {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -29,7 +29,7 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
   public long Length {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get {
-      var (_, offset, length) = this.subreadStack_.Peek();
+      var (_, offset, length) = this.scopedReadStack_.Peek();
       return offset + length - this.BaseOffset;
     }
   }
@@ -42,12 +42,12 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopLocalSpace() {
     Asserts.True(this.positionStack_.Count >
-                 this.subreadStack_.Peek().positionStackLength);
+                 this.scopedReadStack_.Peek().positionStackLength);
     this.positionStack_.Pop();
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushSubread(long offset, long length) {
+  public void PushScopedRead(long offset, long length) {
     if (offset < 0) {
       throw new ArgumentOutOfRangeException(nameof(offset),
                                             "Offset cannot be less than zero.");
@@ -58,13 +58,13 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
                                             "Length cannot be less than zero.");
     }
 
-    this.subreadStack_.Push((this.positionStack_.Count, offset, length));
+    this.scopedReadStack_.Push((this.positionStack_.Count, offset, length));
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopSubread() {
-    Asserts.True(this.subreadStack_.Count > 1);
-    this.subreadStack_.Pop();
+  public void PopScopedRead() {
+    Asserts.True(this.scopedReadStack_.Count > 1);
+    this.scopedReadStack_.Pop();
   }
 
   public long BaseOffset {

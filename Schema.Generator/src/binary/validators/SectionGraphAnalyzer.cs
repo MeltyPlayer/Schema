@@ -420,7 +420,7 @@ public static class SectionGraphAnalyzer {
         continue;
       }
 
-      if (HasAttributeByType_(member, typeof(SkipAttribute))) {
+      if (HasAttributeByType_(member, typeof(IgnoreAttribute))) {
         continue;
       }
 

@@ -115,21 +115,21 @@ public partial class BigEndianType : IBinaryConvertible {
 
 #### Conditionals
 
-##### IfBoolean / RIfBoolean
+##### If / RIf
 
 Marks that a nullable field or property is only read/written when a condition is true:
 
-1. **Immediate boolean flag** (`[IfBoolean(SchemaIntegerType)]`): reads/writes a boolean integer immediately before the member (`this.Value != null` on write).
-2. **Another boolean member** (`[RIfBoolean(nameof(HasValue))]`): reads the member when `HasValue` is true (clears to `null` otherwise), and writes it when non-null.
+1. **Immediate boolean flag** (`[If(SchemaIntegerType)]`): reads/writes a boolean integer immediately before the member (`this.Value != null` on write).
+2. **Another boolean member** (`[RIf(nameof(HasValue))]`): reads the member when `HasValue` is true (clears to `null` otherwise), and writes it when non-null.
 
 ```cs
 [IntegerFormat(SchemaIntegerType.BYTE)]
 public bool HasValue { get; set; }
 
-[RIfBoolean(nameof(this.HasValue))]
+[RIf(nameof(this.HasValue))]
 public int? ConditionalFromMember { get; set; }
 
-[IfBoolean(SchemaIntegerType.UINT32)]
+[If(SchemaIntegerType.UINT32)]
 public ushort? ConditionalWithImmediateFlag { get; set; }
 ```
 
@@ -201,10 +201,10 @@ public partial class ChildType : IBinaryConvertible, IChildOf<ParentType> {
   // Automatically skipped while reading/writing.
   public ParentType Parent { get; set; } = null!;
 
-  [Skip]
+  [Ignore]
   private bool HasSomeField => this.Parent.ChildHasSomeField;
 
-  [RIfBoolean(nameof(HasSomeField))]
+  [RIf(nameof(HasSomeField))]
   public int? SomeField { get; set; }
 }
 ```
@@ -221,23 +221,23 @@ public partial class IndexedEntry : IBinaryConvertible, IIndexed {
 }
 ```
 
-#### Skip
+#### Ignore
 
 Designates that a field or property should be ignored during reading/writing.
 
-*Note: `IChildOf<TParent>.Parent` and `IIndexed.Index` are automatically skipped.*
+*Note: `IChildOf<TParent>.Parent` and `IIndexed.Index` are automatically ignored.*
 
 ```cs
-[Skip]
-public int skippedField;
+[Ignore]
+public int ignoredField;
 
-[Skip]
-public int SkippedProperty { get; set; }
+[Ignore]
+public int IgnoredProperty { get; set; }
 
 [StringLengthSource(4)]
 public string Magic { get; set; } = "";
 
-[Skip]
+[Ignore]
 public MagicType Type => this.Magic switch {
   "IMGE" => MagicType.IMAGE,
   "SOND" => MagicType.SOUND,
@@ -304,12 +304,12 @@ public string FixedText { get; set; } = "";
 public string PrefixedText { get; set; } = "";
 ```
 
-##### NullTerminatedString
+##### NullTerminated
 
 Reads until a null terminator is reached and appends a null terminator when writing.
 
 ```cs
-[NullTerminatedString]
+[NullTerminated]
 public string Text { get; set; } = "";
 ```
 
@@ -319,7 +319,7 @@ Configures the character encoding (`StringEncodingType`: `ASCII`, `UTF8`, `UTF16
 
 ```cs
 [StringEncoding(StringEncodingType.SHIFT_JIS)]
-[NullTerminatedString]
+[NullTerminated]
 public string JapaneseTitle { get; set; } = "";
 ```
 
@@ -349,12 +349,12 @@ public byte[] FourBytes { get; set; } = [];
 public List<float> PrefixedFloats { get; } = [];
 ```
 
-##### RSequenceUntilEndOfStream
+##### RUntilEof
 
-Reads elements continuously until the current reader/subread reaches EOF (`br.Eof`).
+Reads elements continuously until the current reader/scoped read reaches EOF (`br.Eof`).
 
 ```cs
-[RSequenceUntilEndOfStream]
+[RUntilEof]
 public byte[] TrailingBytes { get; set; } = [];
 ```
 
@@ -362,7 +362,7 @@ public byte[] TrailingBytes { get; set; } = [];
 
 Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements (containers including `IChildOf<T>`/`IIndexed`, primitives, known structs, or strings) without wrapper objects:
 
-- **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.SubreadAt(ptr, ...)`. If a `nullValue` is given, matching pointers yield `null`.
+- **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. If a `nullValue` is given, matching pointers yield `null`.
 - **On `Write`:** `[PointersToElements]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WAddToSection]` block (`[RPointersToElements]` skips writing the pointer table itself).
 
 ```cs
@@ -371,13 +371,13 @@ Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements 
 public partial class StringTable : IBinaryConvertible {
   [SequenceLengthSource(SchemaIntegerType.UINT32)]
   [PointersToElements(SchemaIntegerType.UINT32, nullValue: 0)]
-  [NullTerminatedString]
+  [NullTerminated]
   [WAddToSection("Strings")]
   public string?[] Names { get; set; } = [];
 }
 ```
 
-#### Pointers, Memory Layout, Subreads, & Sections
+#### Pointers, Memory Layout, Scoped Reads, & Sections
 
 ##### WPointerTo / WPointerToOrNull
 
@@ -397,7 +397,7 @@ public partial class OffsetPacket : IBinaryConvertible {
   public uint FixedHeaderValue { get; set; }
 
   [RAtPositionOrNull(nameof(LabelOffset), nullValue: 0)]
-  [NullTerminatedString]
+  [NullTerminated]
   public string? Label { get; set; }
 }
 ```
@@ -422,7 +422,7 @@ public partial class SectionedArchive : IBinaryConvertible {
   public uint PayloadOffset { get; private set; }
 
   [RAtPosition(nameof(NameOffset))]
-  [NullTerminatedString]
+  [NullTerminated]
   [WAddToSection("Strings")]
   public string Name { get; set; } = "";
 
@@ -432,13 +432,13 @@ public partial class SectionedArchive : IBinaryConvertible {
 }
 ```
 
-##### SubreadSizeSource / RSubreadSizeSource
+##### ScopedSize / RScopedSize
 
-Clamps `IBinaryReader` reads to a subread window (`br.Subread(...)`, advancing cleanly past any unread trailing bytes and bounding `[RSequenceUntilEndOfStream]`), and on `Write` automatically measures `IMMEDIATE_VALUE` blocks via `bw.Subwrite(...)`:
+Clamps `IBinaryReader` reads to a scoped read window (`br.ScopedRead(...)`, advancing cleanly past any unread trailing bytes and bounding `[RUntilEof]`), and on `Write` automatically measures `IMMEDIATE_VALUE` blocks via `bw.ScopedWrite(...)`:
 
-- `[SubreadSizeSource(SchemaIntegerType.UINT32, sizeOffset: 0)]`: reads/writes an immediate size prefix around the member payload (`sizeOffset` adjusts stored header sizes, e.g., `sizeOffset: -8` when the stored size includes an 8-byte header).
-- `[SubreadSizeSource(16)]`: reads a fixed-size `16`-byte subread window.
-- `[RSubreadSizeSource(nameof(PayloadSize), sizeOffset: 0)]`: uses another member's value on read (commonly paired with `[WSizeOfMember]`).
+- `[ScopedSize(SchemaIntegerType.UINT32, sizeOffset: 0)]`: reads/writes an immediate size prefix around the member payload (`sizeOffset` adjusts stored header sizes, e.g., `sizeOffset: -8` when the stored size includes an 8-byte header).
+- `[ScopedSize(16)]`: reads a fixed-size `16`-byte scoped read window.
+- `[RScopedSize(nameof(PayloadSize), sizeOffset: 0)]`: uses another member's value on read (commonly paired with `[WSizeOfMember]`).
 
 ```cs
 [BinarySchema]
@@ -446,10 +446,10 @@ public partial class SizedChunk : IBinaryConvertible {
   [WSizeOfMember(nameof(ExplicitBody))]
   public uint ExplicitSize { get; private set; }
 
-  [RSubreadSizeSource(nameof(ExplicitSize))]
+  [RScopedSize(nameof(ExplicitSize))]
   public Payload ExplicitBody { get; } = new();
 
-  [SubreadSizeSource(SchemaIntegerType.UINT32)]
+  [ScopedSize(SchemaIntegerType.UINT32)]
   public Payload ImmediateBody { get; } = new();
 }
 ```
@@ -458,7 +458,7 @@ public partial class SizedChunk : IBinaryConvertible {
 
 Applies `[LocalPositions]` to a class or struct so `PushLocalSpace()` / `PopLocalSpace()` wraps all member reads/writes, making offsets and `[WPointerTo]` pointers relative to the start of that container rather than the start of the entire stream.
 
-##### RPositionRelativeToStream
+##### RPosition
 
 Reads (`long` setter) or asserts (`long` getter-only) the current `br.Position` without consuming stream bytes.
 
@@ -466,5 +466,5 @@ Reads (`long` setter) or asserts (`long` getter-only) the current `br.Position` 
 
 Populates an integer member automatically at write time using delayed writes:
 
-- `[WSizeOfMember(nameof(Member))]`: writes the serialized byte size of `Member` (also works with `[RSubreadSizeSource]`).
+- `[WSizeOfMember(nameof(Member))]`: writes the serialized byte size of `Member` (also works with `[RScopedSize]`).
 - `[WSizeOfStream]`: writes the total serialized byte length of the enclosing stream.

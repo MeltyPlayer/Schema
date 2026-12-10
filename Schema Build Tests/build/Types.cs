@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 using schema.binary;
 using schema.binary.attributes;
@@ -83,15 +83,15 @@ public class MagicSectionStub<T> : IMagicSection<T>, IBinaryConvertible {
 [BinarySchema]
 public partial class SwitchMagicStringUInt32SizedSection<T> : IMagicSection<T>
     where T : IBinaryConvertible {
-  [Skip]
+  [Ignore]
   private readonly int magicLength_;
 
-  [Skip]
+  [Ignore]
   private readonly Func<string, T> createTypeHandler_;
 
   private readonly MagicSectionStub<T> impl_ = new();
 
-  [Skip]
+  [Ignore]
   public T Data => this.impl_.Data;
 
   public void Read(IBinaryReader br) { }

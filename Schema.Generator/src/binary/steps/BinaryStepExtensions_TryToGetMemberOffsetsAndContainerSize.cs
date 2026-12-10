@@ -48,20 +48,20 @@ public static partial class BinaryStepExtensions {
       bool onlyFirstIsDeterminate = false) {
     foreach (var step in steps) {
       switch (step) {
-        case IfBooleanBinarySteps ifBooleanStep: {
-          var ifBooleanAttribute = ifBooleanStep.Attribute;
-          if (ifBooleanAttribute.SourceType is IfBooleanSourceType
+        case IfBinarySteps ifStep: {
+          var ifAttribute = ifStep.Attribute;
+          if (ifAttribute.SourceType is IfSourceType
                   .IMMEDIATE_VALUE) {
             stepOffsets.Add(new LabelledOffset {
-                Text = "IfBoolean (Immediate)",
+                Text = "If (Immediate)",
                 Offset = containerSize
             });
             containerSize
-                += SizeUtil.GetSize(ifBooleanAttribute.ImmediateBooleanType);
+                += SizeUtil.GetSize(ifAttribute.ImmediateBooleanType);
           }
 
           TryToGetStepOffsetsAndContainerSizeImpl_(
-              ifBooleanStep.TrueChildren,
+              ifStep.TrueChildren,
               stepOffsets,
               ref containerSize,
               true);
@@ -115,25 +115,25 @@ public static partial class BinaryStepExtensions {
               ref containerSize);
           break;
         }
-        case SubreadSizeBinaryStep subreadSizeStep: {
-          var subreadAttr = subreadSizeStep.Attribute;
-          if (subreadAttr.Method == SubreadSizeSourceType.IMMEDIATE_VALUE) {
+        case ScopedSizeBinaryStep scopedSizeStep: {
+          var scopedSizeAttr = scopedSizeStep.Attribute;
+          if (scopedSizeAttr.Method == ScopedSizeType.IMMEDIATE_VALUE) {
             stepOffsets.Add(new LabelledOffset {
-                Text = $"{subreadSizeStep.MemberName}.Size",
+                Text = $"{scopedSizeStep.MemberName}.Size",
                 Offset = containerSize
             });
-            containerSize += SizeUtil.GetSize(subreadAttr.SizeType);
+            containerSize += SizeUtil.GetSize(scopedSizeAttr.SizeType);
           }
 
           var startBeforeChildren = containerSize;
           TryToGetStepOffsetsAndContainerSizeImpl_(
-              subreadSizeStep.Children,
+              scopedSizeStep.Children,
               stepOffsets,
               ref containerSize);
 
-          if (subreadAttr.Method == SubreadSizeSourceType.CONST_SIZE) {
+          if (scopedSizeAttr.Method == ScopedSizeType.CONST_SIZE) {
             containerSize = startBeforeChildren != null
-                ? startBeforeChildren.Value + (int) subreadAttr.ConstSize
+                ? startBeforeChildren.Value + (int) scopedSizeAttr.ConstSize
                 : null;
           } else {
             containerSize = null;
@@ -171,7 +171,7 @@ public static partial class BinaryStepExtensions {
 
           if (valueMember != null) {
             if (valueMember.IsPosition) {
-              // [RPositionRelativeToStream] inspects br.Position without consuming bytes.
+              // [RPosition] inspects br.Position without consuming bytes.
             } else if (SizeUtil.TryGetSizeOfType(
                            valueMember.MemberType!,
                            out var memberSize)) {

@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -40,7 +40,7 @@ internal class SequenceDiagnosticsTests {
                                                         [RSequenceLengthSource("Count")]
                                                         public int[] Field { get; set; }
                                                     
-                                                        [Skip]
+                                                        [Ignore]
                                                         public int Count { get; set; }
                                                       }
                                                     }
@@ -66,7 +66,7 @@ internal class SequenceDiagnosticsTests {
                                                         [RSequenceLengthSource("Count")]
                                                         public SequenceImpl<int> Field2 { get; set; }
                                                     
-                                                        [Skip]
+                                                        [Ignore]
                                                         public int Count { get; set; }
                                                       }
                                                     
@@ -95,7 +95,7 @@ internal class SequenceDiagnosticsTests {
                                                         [RSequenceLengthSource("Count")]
                                                         public SequenceImpl<int, int> Field2 { get; set; }
                                                     
-                                                        [Skip]
+                                                        [Ignore]
                                                         public int Count { get; set; }
                                                       }
                                                     

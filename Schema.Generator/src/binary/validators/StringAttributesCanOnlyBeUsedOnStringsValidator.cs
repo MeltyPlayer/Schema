@@ -20,10 +20,10 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
           $"{nameof(RStringLengthSourceAttribute)} can only be used on strings",
           $"Member '{{0}}' is not a string, so it cannot have a {nameof(RStringLengthSourceAttribute)}.");
 
-  public static readonly Rule NULL_TERMINATED_STRING_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+  public static readonly Rule NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
-          $"{nameof(NullTerminatedStringAttribute)} can only be used on strings",
-          $"Member '{{0}}' is not a string, so it cannot have a {nameof(NullTerminatedStringAttribute)}.");
+          $"{nameof(NullTerminatedAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(NullTerminatedAttribute)}.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -46,8 +46,8 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
     if (memberSymbol.HasAttribute<RStringLengthSourceAttribute>()) {
       memberSymbol.Report(RSTRING_LENGTH_SOURCE_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
-    if (memberSymbol.HasAttribute<NullTerminatedStringAttribute>()) {
-      memberSymbol.Report(NULL_TERMINATED_STRING_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
+    if (memberSymbol.HasAttribute<NullTerminatedAttribute>()) {
+      memberSymbol.Report(NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
   }
 }

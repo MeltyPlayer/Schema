@@ -27,7 +27,7 @@ internal partial class SectionBuildTests {
     public uint InlineCount { get; private set; }
 
     [RAtPosition(nameof(TitleOffset))]
-    [NullTerminatedString]
+    [NullTerminated]
     [WAddToSection("Strings")]
     public string Title { get; set; } = "";
 
@@ -46,7 +46,7 @@ internal partial class SectionBuildTests {
     public uint LabelPtr { get; private set; }
 
     [RAtPositionOrNull(nameof(LabelPtr), 0)]
-    [NullTerminatedString]
+    [NullTerminated]
     [WAddToSection("Strings")]
     public string? OptionalLabel { get; set; }
   }
@@ -55,7 +55,7 @@ internal partial class SectionBuildTests {
 
   [BinarySchema]
   public sealed partial class TextPayload : ISectionUnionPayload {
-    [NullTerminatedString]
+    [NullTerminated]
     public string Text { get; set; } = "";
   }
 
@@ -71,7 +71,7 @@ internal partial class SectionBuildTests {
     public uint PayloadOffset { get; private set; }
 
     [RAtPosition(nameof(PayloadOffset))]
-    [RSubreadSizeSource(nameof(PayloadSize))]
+    [RScopedSize(nameof(PayloadSize))]
     [WAddToSection("Payloads")]
     [SwitchOn(nameof(Kind))]
     [UnionCase(3, typeof(TextPayload))]
@@ -151,7 +151,7 @@ internal partial class SectionBuildTests {
   }
 
   [Test]
-  public async Task TestSectionComposesWithSwitchOnAndSubreadSizeSource() {
+  public async Task TestSectionComposesWithSwitchOnAndScopedSize() {
     var src = new SectionedUnionEnvelope {
         Payload = new TextPayload { Text = "abc" },
     };
@@ -182,7 +182,7 @@ internal partial class SectionBuildTests {
     public byte Tag { get; set; }
 
     [RAtPosition(nameof(NameOffset))]
-    [NullTerminatedString]
+    [NullTerminated]
     [WAddToSection("Strings")]
     public string Name { get; set; } = "";
   }
@@ -249,7 +249,7 @@ internal partial class SectionBuildTests {
   public sealed partial class MultiLevelEndianArchive : IBinaryConvertible {
     public byte Kind { get; set; }
 
-    [SubreadSizeSource(SchemaIntegerType.UINT32)]
+    [ScopedSize(SchemaIntegerType.UINT32)]
     public EntryWithSectionedName Middle { get; set; } = new();
 
     [WAddToSection("Payloads")]
@@ -257,7 +257,7 @@ internal partial class SectionBuildTests {
   }
 
   [Test]
-  public async Task TestGrandchildSectionPreservesContainerEndiannessAndExcludesSubreadSize() {
+  public async Task TestGrandchildSectionPreservesContainerEndiannessAndExcludesScopedSize() {
     var src = new MultiLevelEndianArchive {
         Kind = 7,
         Middle = new EntryWithSectionedName { Tag = 99, Name = "Mid" },
@@ -268,11 +268,11 @@ internal partial class SectionBuildTests {
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
-    // 1 (Kind) + 4 (Subwrite size of Middle inline = 5) + 5 (Middle: ptr 4 + tag 1)
+    // 1 (Kind) + 4 (ScopedWrite size of Middle inline = 5) + 5 (Middle: ptr 4 + tag 1)
     // + Payloads (Inner: 4 BE offset) + Data (2 BE: 0x11, 0x22) + Strings ("Mid\0" = 4)
     // = 1 + 4 + 5 + 4 + 2 + 4 = 20 bytes
     Assert.AreEqual(20, bytes.Length);
-    // Middle's SubreadSize stored at bytes[1..5] should be 5 (excludes deferred "Mid\0")
+    // Middle's ScopedSize stored at bytes[1..5] should be 5 (excludes deferred "Mid\0")
     Assert.AreEqual(5u, System.BitConverter.ToUInt32(bytes, 1));
     // Data written BE: 0x11, 0x22 at offsets 14..16
     Assert.AreEqual(0x11, bytes[14]);

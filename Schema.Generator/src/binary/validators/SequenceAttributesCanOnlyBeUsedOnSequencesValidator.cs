@@ -15,10 +15,10 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
           $"{nameof(RSequenceLengthSourceAttribute)} can only be used on sequences",
           $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RSequenceLengthSourceAttribute)}.");
 
-  public static readonly Rule RSEQUENCE_UNTIL_END_OF_STREAM_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
+  public static readonly Rule RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
-          $"{nameof(RSequenceUntilEndOfStreamAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RSequenceUntilEndOfStreamAttribute)}.");
+          $"{nameof(RUntilEofAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RUntilEofAttribute)}.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -33,8 +33,8 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
     if (memberSymbol.HasAttribute<RSequenceLengthSourceAttribute>()) {
       memberSymbol.Report(RSEQUENCE_LENGTH_SOURCE_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
-    if (memberSymbol.HasAttribute<RSequenceUntilEndOfStreamAttribute>()) {
-      memberSymbol.Report(RSEQUENCE_UNTIL_END_OF_STREAM_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
+    if (memberSymbol.HasAttribute<RUntilEofAttribute>()) {
+      memberSymbol.Report(RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
   }
 }

@@ -8,13 +8,13 @@ public sealed class RequiredStringAttributeValidator
     : IValueMemberValidator {
   public static readonly Rule STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE
       = new(
-          $"Strings can only have one of {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedStringAttribute)}",
-          $"String member '{{0}}' can only have one of {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, and {nameof(NullTerminatedStringAttribute)}.");
+          $"Strings can only have one of {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedAttribute)}",
+          $"String member '{{0}}' can only have one of {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, and {nameof(NullTerminatedAttribute)}.");
 
   public static readonly Rule STRING_REQUIRES_ATTRIBUTE_RULE
       = new(
-          $"Strings need a {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedStringAttribute)}",
-          $"String member '{{0}}' must have a {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedStringAttribute)}.");
+          $"Strings need a {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedAttribute)}",
+          $"String member '{{0}}' must have a {nameof(StringLengthSourceAttribute)}, {nameof(RStringLengthSourceAttribute)}, or {nameof(NullTerminatedAttribute)}.");
 
   public static readonly Rule READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE
       = new(
@@ -32,7 +32,7 @@ public sealed class RequiredStringAttributeValidator
         (memberSymbol.HasAttribute<StringLengthSourceAttribute>() ? 1 : 0) +
         (memberSymbol.HasAttribute<RStringLengthSourceAttribute>() ? 1 : 0);
     var lengthAttributeCount
-        = exactLengthAttributeCount + (memberSymbol.HasAttribute<NullTerminatedStringAttribute>() ? 1 : 0);
+        = exactLengthAttributeCount + (memberSymbol.HasAttribute<NullTerminatedAttribute>() ? 1 : 0);
     if (typeInfo.IsReadOnly) {
       if (exactLengthAttributeCount >= 1) {
         memberSymbol.Report(READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE);

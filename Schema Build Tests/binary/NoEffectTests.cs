@@ -1,9 +1,11 @@
-﻿using System;
+using System;
 
 using NUnit.Framework;
 
 using schema.binary.attributes;
 using schema.testing;
+
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
 
 
 namespace schema.binary;
@@ -11,7 +13,7 @@ namespace schema.binary;
 public partial class NoEffectTests {
   [BinarySchema]
   private partial class NullArray : IBinaryConvertible {
-    [Skip]
+    [Ignore]
     private readonly int position_ = 0;
 
     [RAtPositionOrNull(nameof(position_))]

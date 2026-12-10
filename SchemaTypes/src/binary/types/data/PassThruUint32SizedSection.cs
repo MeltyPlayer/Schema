@@ -6,13 +6,13 @@ namespace schema.binary.types.data;
 [BinarySchema]
 public partial class PassThruUInt32SizedSection<T> : ISizedSection<T>
     where T : IBinaryConvertible {
-  [Skip]
+  [Ignore]
   private readonly int tweakSize_;
 
   [WSizeOfMember(nameof(Data))]
   private uint size_;
 
-  [Skip]
+  [Ignore]
   public uint Size => this.size_;
 
   public T Data { get; }
@@ -31,7 +31,7 @@ public partial class PassThruUInt32SizedSection<T> : ISizedSection<T>
 
     var useSize = this.size_ + this.tweakSize_;
     var basePosition = br.Position;
-    br.SubreadAt(br.Position, (int) useSize, () => this.Data.Read(br));
+    br.ScopedReadAt(br.Position, (int) useSize, () => this.Data.Read(br));
     br.Position = basePosition + useSize;
   }
 }

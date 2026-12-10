@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -276,7 +276,7 @@ internal class IChildOfGeneratorTests {
 
         [BinarySchema]
         public partial class Parent : IBinaryConvertible {
-          [IfBoolean(SchemaIntegerType.BYTE)]
+          [If(SchemaIntegerType.BYTE)]
           public ChildOfWrapper? Child { get; set; }
         }
 
@@ -293,7 +293,7 @@ internal class IChildOfGeneratorTests {
         ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - IfBoolean (Immediate): 0x0<br/>
+        ///     - If (Immediate): 0x0<br/>
         ///     - Child: 0x1<br/>
         /// </remarks>
         public partial class Parent;

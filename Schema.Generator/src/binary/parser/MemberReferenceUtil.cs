@@ -172,7 +172,7 @@ internal static class MemberReferenceUtil {
                 ? SequenceLengthSourceType.READ_ONLY
                 : sequenceTypeInfo
                   .TypeSymbol
-                  .HasAttribute<RSequenceUntilEndOfStreamAttribute>()
+                  .HasAttribute<RUntilEofAttribute>()
                     ? SequenceLengthSourceType.UNTIL_END_OF_STREAM
                     : SequenceLengthSourceType.UNSPECIFIED,
             ImmediateLengthType: default,
@@ -241,7 +241,7 @@ internal static class MemberReferenceUtil {
       }
 
       var memberSymbol = containerBetter.GetMember(member);
-      if (memberSymbol.HasAttribute<SkipAttribute>() ||
+      if (memberSymbol.HasAttribute<IgnoreAttribute>() ||
           (member.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
            containerSymbol.IsChild(out _))) {
         continue;

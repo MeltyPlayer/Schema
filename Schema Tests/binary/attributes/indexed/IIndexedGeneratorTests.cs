@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -347,10 +347,10 @@ internal class IIndexedGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [RSequenceUntilEndOfStream]
+          [RUntilEof]
           public FixedElem[] FixedArray { get; set; }
 
-          [RSequenceUntilEndOfStream]
+          [RUntilEof]
           public List<VarElem> VarList { get; } = new();
         }
 

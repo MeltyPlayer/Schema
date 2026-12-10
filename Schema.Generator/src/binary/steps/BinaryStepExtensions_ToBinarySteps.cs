@@ -30,11 +30,11 @@ public static partial class BinaryStepExtensions {
       memberSteps.Add(new MemberBinaryStep { Member = member });
 
       if (member is ISchemaValueMember valueMember) {
-        if (valueMember.SubreadSize is { } subreadSize) {
+        if (valueMember.ScopedSize is { } scopedSize) {
           memberSteps = [
-              new SubreadSizeBinaryStep {
+              new ScopedSizeBinaryStep {
                   MemberName = valueMember.Name,
-                  Attribute = subreadSize,
+                  Attribute = scopedSize,
                   Children = memberSteps.ToEquatableArray(),
               }
           ];
@@ -74,10 +74,10 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (valueMember.IfBoolean is { } ifBoolean) {
+        if (valueMember.If is { } ifAttribute) {
           memberSteps = [
-              new IfBooleanBinarySteps {
-                  Attribute = ifBoolean,
+              new IfBinarySteps {
+                  Attribute = ifAttribute,
                   Member = valueMember,
                   TrueChildren = memberSteps.ToEquatableArray(),
                   FalseChildren = new IBinaryStep[] {

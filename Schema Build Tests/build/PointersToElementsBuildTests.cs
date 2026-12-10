@@ -8,6 +8,8 @@ using schema.binary;
 using schema.binary.attributes;
 using schema.binary.testing;
 
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
+
 
 namespace build;
 
@@ -15,10 +17,10 @@ internal partial class PointersToElementsBuildTests {
   [BinarySchema]
   public sealed partial class ChunkElement
       : IBinaryConvertible, IChildOf<InlinePointerChunk>, IIndexed {
-    [Skip] public InlinePointerChunk Parent { get; set; } = null!;
-    [Skip] public int Index { get; set; }
+    [Ignore] public InlinePointerChunk Parent { get; set; } = null!;
+    [Ignore] public int Index { get; set; }
 
-    [NullTerminatedString]
+    [NullTerminated]
     public string Label { get; set; } = "";
   }
 
@@ -47,7 +49,7 @@ internal partial class PointersToElementsBuildTests {
     public List<SlotEntry?> Entries { get; } = [];
 
     [PointersToElements(SchemaIntegerType.UINT32, 0)]
-    [NullTerminatedString]
+    [NullTerminated]
     [WAddToSection("Names")]
     public string?[] Names { get; } = new string?[3];
 

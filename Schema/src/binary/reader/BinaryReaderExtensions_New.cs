@@ -1,7 +1,7 @@
 ﻿namespace schema.binary;
 
 public static partial class BinaryReaderExtensions {
-  public static byte SubreadByteAt(this IBinaryReader br, long position) {
+  public static byte ScopedReadByteAt(this IBinaryReader br, long position) {
     var tmp = br.Position;
     br.Position = position;
 
@@ -12,7 +12,7 @@ public static partial class BinaryReaderExtensions {
     return value;
   }
 
-  public static short SubreadInt16At(this IBinaryReader br, long position) {
+  public static short ScopedReadInt16At(this IBinaryReader br, long position) {
     var tmp = br.Position;
     br.Position = position;
 
@@ -23,7 +23,7 @@ public static partial class BinaryReaderExtensions {
     return value;
   }
 
-  public static ushort SubreadUInt16At(this IBinaryReader br, long position) {
+  public static ushort ScopedReadUInt16At(this IBinaryReader br, long position) {
     var tmp = br.Position;
     br.Position = position;
 
@@ -34,7 +34,7 @@ public static partial class BinaryReaderExtensions {
     return value;
   }
 
-  public static int SubreadInt32At(this IBinaryReader br, long position) {
+  public static int ScopedReadInt32At(this IBinaryReader br, long position) {
     var tmp = br.Position;
     br.Position = position;
 
@@ -45,7 +45,7 @@ public static partial class BinaryReaderExtensions {
     return value;
   }
 
-  public static uint SubreadUInt32At(this IBinaryReader br, long position) {
+  public static uint ScopedReadUInt32At(this IBinaryReader br, long position) {
     var tmp = br.Position;
     br.Position = position;
 
@@ -56,7 +56,7 @@ public static partial class BinaryReaderExtensions {
     return value;
   }
 
-  public static string SubreadStringNTAt(this IBinaryReader br, long position) {
+  public static string ScopedReadStringNTAt(this IBinaryReader br, long position) {
     var tmp = br.Position;
     br.Position = position;
 

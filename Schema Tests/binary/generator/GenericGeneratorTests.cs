@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -188,7 +188,7 @@ internal class GenericGeneratorTests {
 
         [BinarySchema]
         public partial class GenericWrapper<T> : IBinaryConvertible {
-          [Skip]
+          [Ignore]
           public T[] Data { get; } = {};
         }
         """,
@@ -252,15 +252,15 @@ internal class GenericGeneratorTests {
         [BinarySchema]
         public partial class SwitchMagicStringUInt32SizedSection<T> : IMagicSection<T>
             where T : IBinaryConvertible {
-          [Skip]
+          [Ignore]
           private readonly int magicLength_;
         
-          [Skip]
+          [Ignore]
           private readonly Func<string, T> createTypeHandler_;
         
           private readonly MagicSectionStub<T> impl_ = new();
         
-          [Skip]
+          [Ignore]
           public T Data => this.impl_.Data;
         }
         """,

@@ -26,8 +26,8 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
   public static readonly Rule
       POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
           = new(
-              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(RSequenceUntilEndOfStreamAttribute)}",
-              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(RSequenceUntilEndOfStreamAttribute)}.");
+              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(RUntilEofAttribute)}",
+              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(RUntilEofAttribute)}.");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE

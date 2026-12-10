@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -16,12 +16,12 @@ internal class PositionGeneratorTests {
         
         [BinarySchema]
         public partial class PositionWrapper : IBinaryConvertible {
-          [RPositionRelativeToStream]
+          [RPosition]
           public long Position { get; set; }
       
           public byte Value { get; set; }
       
-          [RPositionRelativeToStream]
+          [RPosition]
           public long ExpectedPosition { get; }
         }
         """,

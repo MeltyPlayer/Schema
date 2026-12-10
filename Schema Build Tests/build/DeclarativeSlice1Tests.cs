@@ -7,6 +7,8 @@ using schema.binary;
 using schema.binary.attributes;
 using schema.binary.testing;
 
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
+
 
 namespace build;
 
@@ -16,13 +18,13 @@ internal partial class DeclarativeSlice1Tests {
     public ushort First { get; set; }
 
     [PadStart(4)]
-    [Skip]
+    [Ignore]
     private byte unusedMarker_;
 
     [PadStart(3)]
     public byte Second { get; set; }
 
-    [Skip]
+    [Ignore]
     public byte ExtraTag { get; set; }
 
     [ReadLogic]

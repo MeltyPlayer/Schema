@@ -19,14 +19,14 @@ public interface IBinaryReader
 
   void Align(uint amt);
 
-  void Subread(long len, Action subread);
-  T Subread<T>(long len, Func<T> subread);
+  void ScopedRead(long len, Action scopedRead);
+  T ScopedRead<T>(long len, Func<T> scopedRead);
 
-  void SubreadAt(long position, Action subread);
-  void SubreadAt(long position, long len, Action subread);
+  void ScopedReadAt(long position, Action scopedRead);
+  void ScopedReadAt(long position, long len, Action scopedRead);
 
-  T SubreadAt<T>(long position, Func<T> subread);
-  T SubreadAt<T>(long position, long len, Func<T> subread);
+  T ScopedReadAt<T>(long position, Func<T> scopedRead);
+  T ScopedReadAt<T>(long position, long len, Func<T> scopedRead);
 
   void FillBuffer(Span<byte> data, int stride);
 

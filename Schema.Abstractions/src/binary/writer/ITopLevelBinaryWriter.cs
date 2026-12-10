@@ -84,7 +84,7 @@ public interface IBinaryWriter
   // Delayed
 
   IBinaryWriter EnterBlock(out Task<long> delayedLength);
-  Task<long> Subwrite(Action subwrite);
+  Task<long> ScopedWrite(Action scopedWrite);
 
   Task<long> GetLocalPosition();
   Task<long> GetAbsolutePosition();

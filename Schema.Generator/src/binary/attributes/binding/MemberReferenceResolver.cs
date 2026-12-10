@@ -221,5 +221,5 @@ internal sealed class MemberReferenceResolver {
            IFieldSymbol fieldSymbol
                => fieldSymbol.DeclaredAccessibility == Accessibility.Private,
        } ||
-       symbol.HasAttribute<SkipAttribute>();
+       symbol.HasAttribute<IgnoreAttribute>();
 }

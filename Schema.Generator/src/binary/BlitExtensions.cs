@@ -17,7 +17,7 @@ public static class BlitExtensions {
         valueMember.Endianness != null ||
         valueMember.IsPosition ||
         valueMember.TrackStartAndEnd ||
-        valueMember.IfBoolean != null ||
+        valueMember.If != null ||
         valueMember.Offset != null ||
         (valueMember.MemberType is IStringType
                                    or IGenericMemberType

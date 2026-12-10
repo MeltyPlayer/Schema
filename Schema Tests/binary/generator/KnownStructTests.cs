@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 
 using NUnit.Framework;
@@ -94,7 +94,7 @@ internal class KnownStructTests {
 
           [BinarySchema]
           public partial class Wrapper {
-            [IfBoolean(SchemaIntegerType.BYTE)]
+            [If(SchemaIntegerType.BYTE)]
             public {{knownStructName}}? Field { get; set; }
           }
           """,
@@ -105,7 +105,7 @@ internal class KnownStructTests {
         ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - IfBoolean (Immediate): 0x0<br/>
+        ///     - If (Immediate): 0x0<br/>
         ///     - Field: 0x1<br/>
         /// </remarks>
         public partial class Wrapper;
@@ -225,7 +225,7 @@ internal class KnownStructTests {
 
           [BinarySchema]
           public partial class Wrapper {
-            [RSequenceUntilEndOfStream]
+            [RUntilEof]
             public {{knownStructName}}[] Field { get; set; }
           }
           """,

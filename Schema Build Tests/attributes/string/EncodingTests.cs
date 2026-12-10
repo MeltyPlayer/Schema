@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -14,7 +14,7 @@ internal partial class EncodingTests {
   [BinarySchema]
   public partial class AsciiWrapper : IBinaryConvertible {
     [StringEncoding(StringEncodingType.ASCII)]
-    [NullTerminatedString]
+    [NullTerminated]
     public string Text { get; set; }
   }
 
@@ -32,7 +32,7 @@ internal partial class EncodingTests {
   [BinarySchema]
   public partial class Utf8Wrapper : IBinaryConvertible {
     [StringEncoding(StringEncodingType.UTF8)]
-    [NullTerminatedString]
+    [NullTerminated]
     public string Text { get; set; }
   }
 
@@ -51,7 +51,7 @@ internal partial class EncodingTests {
   [BinarySchema]
   public partial class Utf16Wrapper : IBinaryConvertible {
     [StringEncoding(StringEncodingType.UTF16)]
-    [NullTerminatedString]
+    [NullTerminated]
     public string Text { get; set; }
   }
 
@@ -77,7 +77,7 @@ internal partial class EncodingTests {
   [BinarySchema]
   public partial class Utf32Wrapper : IBinaryConvertible {
     [StringEncoding(StringEncodingType.UTF32)]
-    [NullTerminatedString]
+    [NullTerminated]
     public string Text { get; set; }
   }
 

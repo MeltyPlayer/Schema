@@ -18,7 +18,7 @@ internal class SequenceLengthSourceParser : IAttributeParser {
             .GetBoundAttribute<RSequenceLengthSourceAttribute,
                 ISequenceLengthSourceAttribute>();
     var untilEndOfStreamAttribute =
-        memberBetterSymbol.GetAttribute<RSequenceUntilEndOfStreamAttribute>();
+        memberBetterSymbol.GetAttribute<RUntilEofAttribute>();
 
     if (memberType is SequenceMemberType {
             LengthSourceType: SequenceLengthSourceType.UNSPECIFIED

@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,6 +11,8 @@ using schema.binary.attributes;
 using schema.binary.testing;
 using schema.util.enumerables;
 using schema.util.sequences;
+
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
 
 
 namespace build;
@@ -106,16 +108,16 @@ public partial class ISequenceTests {
 
     public T GetDefault() => new();
 
-    [Skip]
+    [Ignore]
     public int Count {
       get => this.impl_.Count;
       set => SequencesUtil.ResizeSequenceInPlace(this.impl_, value);
     }
 
-    [Skip]
+    [Ignore]
     public IReadOnlyList<T> Values => this.impl_;
 
-    [Skip]
+    [Ignore]
     public T this[int index] {
       get => this.impl_[index];
       set => this.impl_[index] = value;
@@ -167,10 +169,10 @@ public partial class ISequenceTests {
     [RSequenceLengthSource(nameof(Count))]
     private byte[] data_ = [];
 
-    [Skip]
+    [Ignore]
     public int Count => this.data_.Length;
 
-    [Skip]
+    [Ignore]
     public byte this[int index] {
       get => this.data_[index];
       set => this.data_[index] = value;
@@ -192,10 +194,10 @@ public partial class ISequenceTests {
     [RSequenceLengthSource(nameof(Count))]
     private byte[] data_ = [];
 
-    [Skip]
+    [Ignore]
     public int Count => this.data_.Length;
 
-    [Skip]
+    [Ignore]
     public byte this[int index] => this.data_[index];
 
     public byte GetDefault() => 0;

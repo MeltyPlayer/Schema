@@ -62,8 +62,8 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member =>
-                member.SubreadSize?.Method ==
-                SubreadSizeSourceType.IMMEDIATE_VALUE ||
+                member.ScopedSize?.Method ==
+                ScopedSizeType.IMMEDIATE_VALUE ||
                 member.MemberType is IIntegerMemberType {
                     PointerToAttribute: { NullValue: { } }
                 } ||
@@ -86,6 +86,6 @@ public static class DependencyExtensions {
                                }
                                or {
                                    MemberType: ISequenceMemberType,
-                                   IfBoolean: { },
+                                   If: { },
                                });
 }
