@@ -119,4 +119,90 @@ internal partial class IChildOfBuildTests {
     Assert.AreSame(read, read.ChildArray[1].Parent);
     CollectionAssert.AreEqual(new byte[] { 7, 8 }, read.ChildArray[1].Values);
   }
+
+  public interface ISharedBaseHeader : IBinary {
+    byte SharedCount { get; }
+  }
+
+  public interface ISharedParentHeader : ISharedBaseHeader;
+
+  public interface IPolyUnionChild : IBinaryConvertible;
+
+  [BinarySchema]
+  public sealed partial class ReusableInterfaceChild
+      : IBinaryConvertible, IChildOf<ISharedParentHeader> {
+    public ISharedParentHeader Parent { get; set; } = null!;
+
+    [RSequenceLength(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
+    public byte[] Items { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ReusableUnionChild
+      : IPolyUnionChild, IChildOf<ISharedParentHeader> {
+    public ISharedParentHeader Parent { get; set; } = null!;
+
+    [RSequenceLength(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
+    public ushort[] Shorts { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class InterfaceParentA : IBinaryConvertible, ISharedParentHeader {
+    public byte SharedCount { get; private set; }
+    public ReusableInterfaceChild Child { get; } = new();
+
+    public InterfaceParentA SetCount(byte value) {
+      this.SharedCount = value;
+      return this;
+    }
+  }
+
+  [BinarySchema]
+  public sealed partial class InterfaceParentB : IBinaryConvertible, ISharedParentHeader {
+    public byte SharedCount { get; private set; }
+    public byte Tag { get; private set; }
+
+    [SwitchOn(nameof(Tag))]
+    [UnionCase((byte) 1, typeof(ReusableUnionChild))]
+    public IPolyUnionChild Payload { get; set; } = null!;
+
+    public InterfaceParentB SetCount(byte value) {
+      this.SharedCount = value;
+      return this;
+    }
+  }
+
+  [Test]
+  public async Task TestSharedInterfaceChildReusedAcrossMultipleParentsAndUnions() {
+    var a = new InterfaceParentA {
+        Child = { Items = [11, 22, 33] },
+    }.SetCount(3);
+    var bwA = new SchemaBinaryWriter();
+    a.Write(bwA);
+    var bytesA = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwA);
+    CollectionAssert.AreEqual(new byte[] { 3, 11, 22, 33 }, bytesA);
+
+    using (var brA = new SchemaBinaryReader(new MemoryStream(bytesA))) {
+      var readA = brA.ReadNew<InterfaceParentA>();
+      Assert.AreSame(readA, readA.Child.Parent);
+      CollectionAssert.AreEqual(new byte[] { 11, 22, 33 }, readA.Child.Items);
+    }
+
+    var b = new InterfaceParentB {
+        Payload = new ReusableUnionChild { Shorts = [0x1122, 0x3344] },
+    }.SetCount(2);
+    var bwB = new SchemaBinaryWriter();
+    b.Write(bwB);
+    var bytesB = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwB);
+    CollectionAssert.AreEqual(
+        new byte[] { 2, 1, 0x22, 0x11, 0x44, 0x33 },
+        bytesB);
+
+    using (var brB = new SchemaBinaryReader(new MemoryStream(bytesB))) {
+      var readB = brB.ReadNew<InterfaceParentB>();
+      var unionChild = (ReusableUnionChild) readB.Payload;
+      Assert.AreSame(readB, unionChild.Parent);
+      CollectionAssert.AreEqual(new ushort[] { 0x1122, 0x3344 }, unionChild.Shorts);
+    }
+  }
 }

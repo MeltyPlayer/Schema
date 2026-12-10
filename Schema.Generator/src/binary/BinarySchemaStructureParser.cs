@@ -413,7 +413,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     GetReadWriteNeeds_(containerSymbol, out var needsRead, out var needsWrite);
 
     if (containerSymbol.IsChild(out var parentSymbol)) {
-      if (!parentSymbol.IsAtLeastAsBinaryConvertibleAs(containerSymbol)) {
+      if (!parentSymbol.IsInterface() &&
+          !parentSymbol.IsAbstractClass() &&
+          !parentSymbol.IsAtLeastAsBinaryConvertibleAs(containerSymbol)) {
         containerBetterSymbol.ReportDiagnostic(
             Rules.ParentBinaryConvertabilityMustSatisfyChild);
       }
@@ -809,7 +811,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       if (targetMemberType is ContainerMemberType containerMemberType &&
           targetTypeInfo.TypeSymbol.IsChild(
               out var expectedParentTypeSymbol)) {
-        if (expectedParentTypeSymbol.IsSameAs(containerTypeSymbol)) {
+        if (containerTypeSymbol.Implements(expectedParentTypeSymbol)) {
           targetMemberType = containerMemberType with { IsChild = true };
         } else {
           memberBetterSymbol.ReportDiagnostic(

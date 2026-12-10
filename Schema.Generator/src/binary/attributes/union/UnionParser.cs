@@ -89,7 +89,7 @@ internal static class UnionParser {
 
       var isTargetChild = false;
       if (nonNullableTargetSymbol.IsChild(out var expectedParentTypeSymbol)) {
-        if (expectedParentTypeSymbol.IsSameAs(containerTypeSymbol)) {
+        if (containerTypeSymbol.Implements(expectedParentTypeSymbol)) {
           isTargetChild = true;
         } else {
           memberBetterSymbol.ReportDiagnostic(

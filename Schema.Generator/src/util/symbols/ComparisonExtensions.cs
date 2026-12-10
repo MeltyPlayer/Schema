@@ -47,6 +47,33 @@ public static class ComparisonExtensions {
   public static bool Implements(this ISymbol symbol, Type type)
     => symbol.Implements(type, out _);
 
+  public static bool Implements(this ITypeSymbol symbol,
+                                ITypeSymbol expectedType) {
+    var expected = expectedType.WithNullableAnnotation(NullableAnnotation.None);
+    var unwrapped = symbol.WithNullableAnnotation(NullableAnnotation.None);
+    if (SymbolEqualityComparer.Default.Equals(unwrapped, expected)) {
+      return true;
+    }
+
+    foreach (var iface in unwrapped.AllInterfaces) {
+      if (SymbolEqualityComparer.Default.Equals(
+              iface.WithNullableAnnotation(NullableAnnotation.None),
+              expected)) {
+        return true;
+      }
+    }
+
+    foreach (var baseType in unwrapped.GetBaseTypes()) {
+      if (SymbolEqualityComparer.Default.Equals(
+              baseType.WithNullableAnnotation(NullableAnnotation.None),
+              expected)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   public static bool Implements(this ISymbol symbol,
                                 Type type,
                                 out INamedTypeSymbol matchingType) {

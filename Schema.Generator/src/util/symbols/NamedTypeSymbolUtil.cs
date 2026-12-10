@@ -41,11 +41,17 @@ public static class NamedTypeSymbolUtil {
 
   public static IEnumerable<ISymbol> GetInstanceMembers(
       this INamedTypeSymbol containerSymbol) {
-    var baseClassesAndSelf = new LinkedList<INamedTypeSymbol>();
-    {
+    var typesToInspect = new LinkedList<INamedTypeSymbol>();
+    if (containerSymbol.TypeKind == TypeKind.Interface) {
+      foreach (var iface in containerSymbol.AllInterfaces) {
+        typesToInspect.AddLast(iface);
+      }
+
+      typesToInspect.AddLast(containerSymbol);
+    } else {
       var currentSymbol = containerSymbol;
       while (currentSymbol != null) {
-        baseClassesAndSelf.AddFirst(currentSymbol);
+        typesToInspect.AddFirst(currentSymbol);
         currentSymbol = currentSymbol.BaseType;
       }
     }
@@ -54,7 +60,7 @@ public static class NamedTypeSymbolUtil {
     var indexBySymbol = new Dictionary<ISymbol, int>(
         SymbolEqualityComparer.Default);
 
-    foreach (var currentSymbol in baseClassesAndSelf) {
+    foreach (var currentSymbol in typesToInspect) {
       foreach (var memberSymbol in currentSymbol.GetMembers()) {
         // Skips static/const fields
         if (memberSymbol.IsStatic) {
