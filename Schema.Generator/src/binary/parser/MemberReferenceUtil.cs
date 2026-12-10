@@ -172,7 +172,7 @@ internal static class MemberReferenceUtil {
                 sequenceTypeInfo.ElementTypeInfo,
                 sourceTypeSymbol,
                 symbolCache),
-            PointerToElements: null);
+            PointersToElements: null);
       }
 
       default: throw new ArgumentOutOfRangeException(nameof(memberTypeInfo));

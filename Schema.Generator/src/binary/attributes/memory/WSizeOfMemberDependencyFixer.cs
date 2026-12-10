@@ -1,9 +1,9 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace schema.binary.attributes;
 
-public class WSizeOfMemberInBytesDependencyFixer {
+public class WSizeOfMemberDependencyFixer {
   public void CollectDependencies(
       Dictionary<string, HashSet<string>> trackedMembersByContainerKey,
       IChain<IAccessChainNode> accessChain) {
@@ -20,3 +20,4 @@ public class WSizeOfMemberInBytesDependencyFixer {
     }
   }
 }
+

@@ -1,16 +1,16 @@
-﻿using schema.binary.parser;
+using schema.binary.parser;
 using schema.util.symbols;
 
 
 namespace schema.binary.attributes;
 
-internal class WSizeOfMemberInBytesParser : IAttributeParser {
+internal class WSizeOfMemberParser : IAttributeParser {
   public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                          ITypeInfo memberTypeInfo,
                                          IMemberType memberType) {
     var sizeOfAttribute =
-        memberBetterSymbol.GetBoundAttribute<WSizeOfMemberInBytesAttribute,
-            BoundSizeOfMemberInBytes>();
+        memberBetterSymbol.GetBoundAttribute<WSizeOfMemberAttribute,
+            BoundSizeOfMember>();
     if (sizeOfAttribute == null) {
       return memberType;
     }
@@ -29,3 +29,4 @@ internal class WSizeOfMemberInBytesParser : IAttributeParser {
     return memberType;
   }
 }
+

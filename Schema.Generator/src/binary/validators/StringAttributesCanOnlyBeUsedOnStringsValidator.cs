@@ -32,8 +32,8 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
         (typeInfo is ISequenceTypeInfo {
              ElementTypeInfo.Kind: SchemaTypeKind.STRING
          } &&
-         (memberSymbol.HasAttribute<PointerToElementsAttribute>() ||
-          memberSymbol.HasAttribute<RPointerToElementsAttribute>()))) {
+         (memberSymbol.HasAttribute<PointersToElementsAttribute>() ||
+          memberSymbol.HasAttribute<RPointersToElementsAttribute>()))) {
       return;
     }
 

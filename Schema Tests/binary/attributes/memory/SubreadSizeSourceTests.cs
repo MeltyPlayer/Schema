@@ -103,7 +103,7 @@ internal class SubreadSizeSourceTests {
 
         [BinarySchema]
         public sealed partial class Wrapper : IBinaryConvertible {
-          [WSizeOfMemberInBytes(nameof(Payload))]
+          [WSizeOfMember(nameof(Payload))]
           public uint PayloadSize { get; private set; }
 
           [RSubreadSizeSource(nameof(PayloadSize))]

@@ -77,8 +77,8 @@ public static partial class BinaryStepExtensions {
           containerSize = null;
           break;
         }
-        case SkipBytesBinaryStep skipBytesStep: {
-          containerSize += (int) skipBytesStep.Count;
+        case PadStartBinaryStep padStartStep: {
+          containerSize += (int) padStartStep.Count;
           break;
         }
         case ClearMemberBinaryStep or AtPositionBinarySteps or EmitSectionBinaryStep: {

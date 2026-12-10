@@ -65,7 +65,7 @@ public interface ISchemaValueMember : ISchemaMember {
   IMemberType MemberType { get; }
   bool IsSkipped { get; }
   BoundAlignStart? AlignStart { get; }
-  uint? SkipBytes { get; }
+  uint? PadStart { get; }
   IIfBooleanAttribute? IfBoolean { get; }
   IOffset? Offset { get; }
   ISubreadSizeSourceAttribute? SubreadSize { get; }
@@ -208,7 +208,7 @@ public static class SequenceTypeExtensions {
                        or SequenceType.READ_ONLY_SEQUENCE;
 }
 
-public sealed record PointerToElementsModel(
+public sealed record PointersToElementsModel(
     SchemaIntegerType PointerType,
     long? NullValue,
     bool IsReadOnly);
@@ -227,7 +227,7 @@ public interface ISequenceMemberType : IMemberType {
   uint ConstLength { get; }
 
   IMemberType ElementType { get; }
-  PointerToElementsModel? PointerToElements { get; }
+  PointersToElementsModel? PointersToElements { get; }
 }
 
 public sealed record SchemaMethodMember(
@@ -240,7 +240,7 @@ public sealed record SchemaValueMember(
     IMemberType MemberType,
     bool IsSkipped,
     BoundAlignStart? AlignStart,
-    uint? SkipBytes,
+    uint? PadStart,
     IIfBooleanAttribute? IfBoolean,
     IOffset? Offset,
     ISubreadSizeSourceAttribute? SubreadSize,
@@ -329,7 +329,7 @@ public sealed record SequenceMemberType(
     IMemberReference? LengthMember,
     uint ConstLength,
     IMemberType ElementType,
-    PointerToElementsModel? PointerToElements) : ISequenceMemberType;
+    PointersToElementsModel? PointersToElements) : ISequenceMemberType;
 
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,
@@ -410,7 +410,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ? new AlignEndModel(alignEndAttribute.Method, alignEndAttribute.ConstAlign)
         : null;
     var emitSections = containerBetterSymbol
-                       .GetAttributes<EmitSectionAttribute>()
+                       .GetAttributes<WEmitSectionAtEndAttribute>()
                        .Select(a => new SectionModel(a.Name, a.Align))
                        .ToEquatableArray();
 
@@ -487,20 +487,20 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
     {
-      var sizeOfMemberInBytesDependencyFixer =
-          new WSizeOfMemberInBytesDependencyFixer();
+      var sizeOfMemberDependencyFixer =
+          new WSizeOfMemberDependencyFixer();
       foreach (var (member, _, _) in membersWithSymbols) {
         if (member is ISchemaValueMember {
                 MemberType: IIntegerMemberType integerMemberType
             }) {
           if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+            sizeOfMemberDependencyFixer.CollectDependencies(
                 trackedMembersByContainerKey,
                 integerMemberType.AccessChainToSizeOf);
           }
 
           if (integerMemberType.PointerToAttribute != null) {
-            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+            sizeOfMemberDependencyFixer.CollectDependencies(
                 trackedMembersByContainerKey,
                 integerMemberType.PointerToAttribute.AccessChainToOtherMember);
           }
@@ -625,7 +625,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         new WLengthOfSequenceParser(),
         new WLengthOfStringParser(),
         new WPointerToParser(),
-        new WSizeOfMemberInBytesParser(),
+        new WSizeOfMemberParser(),
     };
 
     foreach (var attributeParser in attributeParsers) {
@@ -639,11 +639,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var alignStart =
         memberBetterSymbol
             .GetBoundAttribute<AlignStartAttribute, BoundAlignStart>();
-    var skipBytes = memberBetterSymbol.GetAttribute<SkipBytesAttribute>()?.Count;
+    var padStart = memberBetterSymbol.GetAttribute<PadStartAttribute>()?.Count;
 
     {
       var sizeOfStreamAttribute =
-          memberBetterSymbol.GetAttribute<WSizeOfStreamInBytesAttribute>();
+          memberBetterSymbol.GetAttribute<WSizeOfStreamAttribute>();
       if (sizeOfStreamAttribute != null &&
           memberTypeInfo is IIntegerTypeInfo &&
           memberType is IntegerMemberType integerMemberType) {
@@ -709,7 +709,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberBetterSymbol
             .GetBoundAttribute<RSubreadSizeSourceAttribute,
                 ISubreadSizeSourceAttribute>();
-    var sectionAttr = memberBetterSymbol.GetAttribute<SectionAttribute>();
+    var sectionAttr = memberBetterSymbol.GetAttribute<WAddToSectionAttribute>();
     SectionModel? section = sectionAttr != null
         ? new SectionModel(sectionAttr.Name, sectionAttr.Align)
         : null;
@@ -824,18 +824,18 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       var encodingTypeAttribute =
           memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
 
-      var pointerToElementsAttr =
-          (IPointerToElementsAttribute?) memberBetterSymbol
-              .GetAttribute<PointerToElementsAttribute>() ??
-          memberBetterSymbol.GetAttribute<RPointerToElementsAttribute>();
-      if (pointerToElementsAttr != null &&
+      var pointersToElementsAttr =
+          (IPointersToElementsAttribute?) memberBetterSymbol
+              .GetAttribute<PointersToElementsAttribute>() ??
+          memberBetterSymbol.GetAttribute<RPointersToElementsAttribute>();
+      if (pointersToElementsAttr != null &&
           memberType is SequenceMemberType sequenceForPtr) {
         memberType = sequenceForPtr with {
-            PointerToElements = new PointerToElementsModel(
-                pointerToElementsAttr.PointerType,
-                pointerToElementsAttr.NullValue,
+            PointersToElements = new PointersToElementsModel(
+                pointersToElementsAttr.PointerType,
+                pointersToElementsAttr.NullValue,
                 IsReadOnly: memberBetterSymbol
-                    .HasAttribute<RPointerToElementsAttribute>())
+                    .HasAttribute<RPointersToElementsAttribute>())
         };
       }
 
@@ -843,7 +843,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         StringType? updatedStringType = memberType switch {
             StringType s => s,
             SequenceMemberType {
-                PointerToElements: not null,
+                PointersToElements: not null,
                 ElementType: StringType es,
             } => es,
             _ => null,
@@ -885,7 +885,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         MemberType: memberType,
         IsSkipped: false,
         AlignStart: alignStart,
-        SkipBytes: skipBytes,
+        PadStart: padStart,
         IfBoolean: ifBooleanAttribute,
         Offset: offset,
         SubreadSize: subreadSizeAttribute,
@@ -917,7 +917,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         MemberType: memberType,
         IsSkipped: true,
         AlignStart: null,
-        SkipBytes: null,
+        PadStart: null,
         IfBoolean: null,
         Offset: null,
         SubreadSize: null,

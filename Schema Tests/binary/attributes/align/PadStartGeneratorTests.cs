@@ -3,9 +3,9 @@ using NUnit.Framework;
 
 namespace schema.binary.attributes;
 
-internal class SkipBytesGeneratorTests {
+internal class PadStartGeneratorTests {
   [Test]
-  public void TestSkipBytes() {
+  public void TestPadStart() {
     BinarySchemaTestUtil.AssertGenerated(
         """
 
@@ -18,7 +18,7 @@ internal class SkipBytesGeneratorTests {
         public partial class Wrapper : IBinaryConvertible {
           public ushort Field1 { get; set; }
 
-          [SkipBytes(4)]
+          [PadStart(4)]
           public uint Field2 { get; set; }
         }
         """,

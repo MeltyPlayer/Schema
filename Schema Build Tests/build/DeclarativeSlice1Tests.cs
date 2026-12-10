@@ -12,14 +12,14 @@ namespace build;
 
 internal partial class DeclarativeSlice1Tests {
   [BinarySchema]
-  public partial class WriteLogicAndSkipBytesTarget : IBinaryConvertible {
+  public partial class WriteLogicAndPadStartTarget : IBinaryConvertible {
     public ushort First { get; set; }
 
-    [SkipBytes(4)]
+    [PadStart(4)]
     [Skip]
     private byte unusedMarker_;
 
-    [SkipBytes(3)]
+    [PadStart(3)]
     public byte Second { get; set; }
 
     [Skip]
@@ -45,8 +45,8 @@ internal partial class DeclarativeSlice1Tests {
   }
 
   [Test]
-  public async Task TestWriteLogicAndSkipBytesRoundTrip() {
-    var src = new WriteLogicAndSkipBytesTarget {
+  public async Task TestWriteLogicAndPadStartRoundTrip() {
+    var src = new WriteLogicAndPadStartTarget {
         First = 0x1122,
         Second = 0x33,
         ExtraTag = 0x77,
@@ -61,7 +61,7 @@ internal partial class DeclarativeSlice1Tests {
     CollectionAssert.AreEqual(new byte[] { 0, 0, 0 }, bytes[2..5]);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
-    var dst = br.ReadNew<WriteLogicAndSkipBytesTarget>();
+    var dst = br.ReadNew<WriteLogicAndPadStartTarget>();
     Assert.AreEqual(0x1122, dst.First);
     Assert.AreEqual(0x33, dst.Second);
     Assert.AreEqual(0x77, dst.ExtraTag);

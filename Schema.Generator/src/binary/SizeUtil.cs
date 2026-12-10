@@ -41,11 +41,11 @@ public static class SizeUtil {
         break;
       }
       case ISequenceMemberType sequenceType: {
-        if (sequenceType.PointerToElements is { } pointerToElements) {
+        if (sequenceType.PointersToElements is { } pointersToElements) {
           if (sequenceType.LengthSourceType is SequenceLengthSourceType
                   .CONST_LENGTH) {
             size = (int) sequenceType.ConstLength *
-                   GetSize(pointerToElements.PointerType);
+                   GetSize(pointersToElements.PointerType);
             return true;
           }
 

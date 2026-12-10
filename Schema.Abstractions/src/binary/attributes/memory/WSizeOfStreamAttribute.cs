@@ -1,7 +1,7 @@
-﻿using System;
-
+using System;
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class WSizeOfStreamInBytesAttribute : Attribute { }
+public class WSizeOfStreamAttribute : Attribute { }
+

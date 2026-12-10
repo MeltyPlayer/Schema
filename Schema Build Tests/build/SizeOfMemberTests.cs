@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
@@ -9,7 +9,7 @@ using schema.binary.testing;
 
 namespace build;
 
-internal partial class SizeOfMemberInBytesTests {
+internal partial class SizeOfMemberTests {
   [BinarySchema]
   public partial class ParentImpl : IBinaryConvertible {
     public Child Child { get; } = new();
@@ -21,7 +21,7 @@ internal partial class SizeOfMemberInBytesTests {
   public partial class Child : IChildOf<ParentImpl>, IBinaryConvertible {
     public ParentImpl Parent { get; set; }
 
-    [WSizeOfMemberInBytes(nameof(Parent.Field))]
+    [WSizeOfMember(nameof(Parent.Field))]
     private byte fieldSize_;
   }
 
@@ -38,3 +38,4 @@ internal partial class SizeOfMemberInBytesTests {
     CollectionAssert.AreEqual(new byte[] { 4, 12, 0, 0, 0 }, bytes);
   }
 }
+

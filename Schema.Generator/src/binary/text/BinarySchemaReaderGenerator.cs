@@ -99,8 +99,8 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
       }
-      case SkipBytesBinaryStep skipBytesStep: {
-        sw.WriteLine($"{READER}.Position += {skipBytesStep.Count};");
+      case PadStartBinaryStep padStartStep: {
+        sw.WriteLine($"{READER}.Position += {padStartStep.Count};");
         break;
       }
       case AtPositionBinarySteps atPositionBinarySteps: {
@@ -803,12 +803,12 @@ public class BinarySchemaReaderGenerator {
       return;
     }
 
-    if (sequenceMemberType.PointerToElements is { } pointerToElements) {
-      ReadPointerToElementsArray_(
+    if (sequenceMemberType.PointersToElements is { } pointersToElements) {
+      ReadPointersToElementsArray_(
           sw,
           sequenceMemberType,
           member,
-          pointerToElements);
+          pointersToElements);
       return;
     }
 
@@ -891,15 +891,15 @@ public class BinarySchemaReaderGenerator {
     throw new NotImplementedException();
   }
 
-  private static void ReadPointerToElementsArray_(
+  private static void ReadPointersToElementsArray_(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
-      PointerToElementsModel pointerToElements) {
+      PointersToElementsModel pointersToElements) {
     var memberName = member.Name.EscapeKeyword();
     var arrayLengthName = sequenceMemberType.LengthName;
     var ptrReadMethod =
-        SchemaGeneratorUtil.GetIntLabel(pointerToElements.PointerType);
+        SchemaGeneratorUtil.GetIntLabel(pointersToElements.PointerType);
 
     var elementType = sequenceMemberType.ElementType;
     if (elementType is IGenericMemberType genericElementType) {
@@ -909,14 +909,14 @@ public class BinarySchemaReaderGenerator {
     sw.EnterBlock(
         $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
     sw.WriteLine($"var ptr = {READER}.Read{ptrReadMethod}();");
-    if (pointerToElements.NullValue is { } nullValue) {
-      var isUnsigned = pointerToElements.PointerType is SchemaIntegerType.BYTE
+    if (pointersToElements.NullValue is { } nullValue) {
+      var isUnsigned = pointersToElements.PointerType is SchemaIntegerType.BYTE
           or SchemaIntegerType.UINT16
           or SchemaIntegerType.UINT24
           or SchemaIntegerType.UINT32
           or SchemaIntegerType.UINT64;
       var nullValueExpr = nullValue < 0 && isUnsigned
-          ? $"unchecked(({SchemaGeneratorUtil.GetTypeName(pointerToElements.PointerType.AsNumberType())}) ({nullValue}L))"
+          ? $"unchecked(({SchemaGeneratorUtil.GetTypeName(pointersToElements.PointerType.AsNumberType())}) ({nullValue}L))"
           : $"{nullValue}";
       sw.EnterBlock($"if (ptr == {nullValueExpr})");
       sw.WriteLine($"this.{memberName}[i] = null;");

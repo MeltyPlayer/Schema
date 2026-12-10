@@ -17,8 +17,8 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [EmitSection("Data", 16)]
-        [EmitSection("Strings")]
+        [WEmitSectionAtEnd("Data", 16)]
+        [WEmitSectionAtEnd("Strings")]
         public sealed partial class SectionedHeader : IBinaryConvertible {
           [WPointerTo(nameof(Label))]
           public uint LabelPtr { get; private set; }
@@ -28,11 +28,11 @@ internal class SectionAttributeTests {
 
           [RAtPosition(nameof(LabelPtr))]
           [NullTerminatedString]
-          [Section("Strings")]
+          [WAddToSection("Strings")]
           public string Label { get; set; } = "";
 
           [RAtPosition(nameof(PayloadPtr))]
-          [Section("Data", 4)]
+          [WAddToSection("Data", 4)]
           public uint Payload { get; set; }
         }
         """,
@@ -133,7 +133,7 @@ internal class SectionAttributeTests {
 
           [RAtPositionOrNull(nameof(NamePtr), 0)]
           [NullTerminatedString]
-          [Section("Strings")]
+          [WAddToSection("Strings")]
           public string? Name { get; set; }
         }
         """,
@@ -212,7 +212,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [EmitSection("Missing")]
+        [WEmitSectionAtEnd("Missing")]
         public sealed partial class UnusedEmit : IBinaryConvertible {
           public int Value { get; set; }
         }
@@ -230,10 +230,10 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [EmitSection("Strings")]
-        [EmitSection("Strings", 4)]
+        [WEmitSectionAtEnd("Strings")]
+        [WEmitSectionAtEnd("Strings", 4)]
         public sealed partial class DupEmit : IBinaryConvertible {
-          [Section("Strings")]
+          [WAddToSection("Strings")]
           [NullTerminatedString]
           public string Name { get; set; } = "";
         }
@@ -252,7 +252,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class InvalidMember : IBinaryConvertible {
-          [Section("", 0)]
+          [WAddToSection("", 0)]
           public int Value { get; set; }
         }
         """);

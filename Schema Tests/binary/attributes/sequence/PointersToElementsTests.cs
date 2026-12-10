@@ -5,9 +5,9 @@ using schema.binary.validators;
 
 namespace schema.binary.attributes;
 
-internal class PointerToElementsTests {
+internal class PointersToElementsTests {
   [Test]
-  public void TestInlinePointerToElementsCodegen() {
+  public void TestInlinePointersToElementsCodegen() {
     BinarySchemaTestUtil.AssertGenerated(
         """
 
@@ -19,7 +19,7 @@ internal class PointerToElementsTests {
         [BinarySchema]
         public sealed partial class BListChunk : IBinaryConvertible {
           [SequenceLengthSource(SchemaIntegerType.UINT32)]
-          [PointerToElements(SchemaIntegerType.UINT32)]
+          [PointersToElements(SchemaIntegerType.UINT32)]
           public Item[] Items { get; set; } = [];
         }
 
@@ -114,12 +114,12 @@ internal class PointerToElementsTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [EmitSection("Strings", 4)]
+        [WEmitSectionAtEnd("Strings", 4)]
         public sealed partial class StringTable : IBinaryConvertible {
           [SequenceLengthSource(SchemaIntegerType.BYTE)]
-          [PointerToElements(SchemaIntegerType.UINT32, 0)]
+          [PointersToElements(SchemaIntegerType.UINT32, 0)]
           [NullTerminatedString]
-          [Section("Strings")]
+          [WAddToSection("Strings")]
           public string?[] Names { get; set; } = [];
         }
         """,
@@ -225,7 +225,7 @@ internal class PointerToElementsTests {
         [BinarySchema]
         public sealed partial class FixedSlotTable : IBinaryConvertible {
           [SequenceLengthSource(3)]
-          [PointerToElements(SchemaIntegerType.UINT32, 0)]
+          [PointersToElements(SchemaIntegerType.UINT32, 0)]
           public Entry?[] Slots { get; set; } = [];
         }
 
@@ -325,7 +325,7 @@ internal class PointerToElementsTests {
         [BinarySchema]
         public sealed partial class NonNullableNullPtr : IBinaryConvertible {
           [SequenceLengthSource(SchemaIntegerType.UINT32)]
-          [PointerToElements(SchemaIntegerType.UINT32, 0)]
+          [PointersToElements(SchemaIntegerType.UINT32, 0)]
           public Item[] Items { get; set; } = [];
         }
 
@@ -336,8 +336,8 @@ internal class PointerToElementsTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         nonNullableNullPtrOrCheck(nonNullableNullValue),
-        PointerToElementsValidator
-            .POINTER_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE
+        PointersToElementsValidator
+            .POINTERS_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE
             .DiagnosticDescriptor);
 
     var bothAttrs = BinarySchemaTestUtil.ParseFirst(
@@ -350,15 +350,15 @@ internal class PointerToElementsTests {
         [BinarySchema]
         public sealed partial class BothAttrs : IBinaryConvertible {
           [SequenceLengthSource(SchemaIntegerType.UINT32)]
-          [PointerToElements(SchemaIntegerType.UINT32)]
-          [RPointerToElements(SchemaIntegerType.UINT32)]
+          [PointersToElements(SchemaIntegerType.UINT32)]
+          [RPointersToElements(SchemaIntegerType.UINT32)]
           public int[] Values { get; set; } = [];
         }
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         bothAttrs.Diagnostics,
-        PointerToElementsValidator
-            .CANNOT_HAVE_BOTH_POINTER_TO_ELEMENTS_ATTRIBUTES_RULE
+        PointersToElementsValidator
+            .CANNOT_HAVE_BOTH_POINTERS_TO_ELEMENTS_ATTRIBUTES_RULE
             .DiagnosticDescriptor);
 
     var untilEof = BinarySchemaTestUtil.ParseFirst(
@@ -371,14 +371,14 @@ internal class PointerToElementsTests {
         [BinarySchema]
         public sealed partial class UntilEof : IBinaryDeserializable {
           [RSequenceUntilEndOfStream]
-          [RPointerToElements(SchemaIntegerType.UINT32)]
+          [RPointersToElements(SchemaIntegerType.UINT32)]
           public int[] Values { get; set; } = [];
         }
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         untilEof.Diagnostics,
-        PointerToElementsValidator
-            .POINTER_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
+        PointersToElementsValidator
+            .POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
             .DiagnosticDescriptor);
 
     static System.Collections.Generic.IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> nonNullableNullPtrOrCheck(

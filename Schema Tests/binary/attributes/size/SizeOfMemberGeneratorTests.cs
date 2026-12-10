@@ -1,9 +1,9 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
 
-internal class SizeOfMemberInBytesGeneratorTests {
+internal class SizeOfMemberGeneratorTests {
   [Test]
   public void TestSizeOfInStructure() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -16,7 +16,7 @@ internal class SizeOfMemberInBytesGeneratorTests {
 
         [BinarySchema]
         public partial class SizeWrapper : IBinaryConvertible {
-          [WSizeOfMemberInBytes(nameof(Foo)]
+          [WSizeOfMember(nameof(Foo)]
           public uint FooSize { get; set; }
         
           public byte Foo;
@@ -81,7 +81,7 @@ internal class SizeOfMemberInBytesGeneratorTests {
 
         [BinarySchema]
         public partial class SizeWrapper : IBinaryConvertible {
-          [WSizeOfMemberInBytes(nameof(Foo.Bar)]
+          [WSizeOfMember(nameof(Foo.Bar)]
           public uint FooBarSize { get; set; }
         
           public Child Foo;
@@ -153,7 +153,7 @@ internal class SizeOfMemberInBytesGeneratorTests {
         public partial class SizeWrapper : IChildOf<ParentImpl>, IBinaryConvertible {
           public ParentImpl Parent;
       
-          [WSizeOfMemberInBytes(nameof(Parent.Foo)]
+          [WSizeOfMember(nameof(Parent.Foo)]
           public uint FooSize { get; set; }
         }
       
@@ -226,3 +226,4 @@ internal class SizeOfMemberInBytesGeneratorTests {
          """));
   }
 }
+

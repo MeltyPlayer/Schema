@@ -68,7 +68,7 @@ public static class DependencyExtensions {
                     PointerToAttribute: { NullValue: { } }
                 } ||
                 member.MemberType is ISequenceMemberType {
-                    PointerToElements: { IsReadOnly: false }
+                    PointersToElements: { IsReadOnly: false }
                 });
 
   public static bool DependsOnWriterCollectionsImports(

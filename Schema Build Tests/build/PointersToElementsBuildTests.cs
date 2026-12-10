@@ -11,7 +11,7 @@ using schema.binary.testing;
 
 namespace build;
 
-internal partial class PointerToElementsBuildTests {
+internal partial class PointersToElementsBuildTests {
   [BinarySchema]
   public sealed partial class ChunkElement
       : IBinaryConvertible, IChildOf<InlinePointerChunk>, IIndexed {
@@ -25,7 +25,7 @@ internal partial class PointerToElementsBuildTests {
   [BinarySchema]
   public sealed partial class InlinePointerChunk : IBinaryConvertible {
     [SequenceLengthSource(SchemaIntegerType.UINT32)]
-    [PointerToElements(SchemaIntegerType.UINT32)]
+    [PointersToElements(SchemaIntegerType.UINT32)]
     public ChunkElement[] Items { get; set; } = [];
   }
 
@@ -36,19 +36,19 @@ internal partial class PointerToElementsBuildTests {
 
   [BinarySchema]
   [LocalPositions]
-  [EmitSection("Entries", 8)]
-  [EmitSection("Names", 4)]
+  [WEmitSectionAtEnd("Entries", 8)]
+  [WEmitSectionAtEnd("Names", 4)]
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
     [SequenceLengthSource(SchemaIntegerType.UINT16)]
-    [PointerToElements(SchemaIntegerType.UINT32, 0)]
-    [Section("Entries")]
+    [PointersToElements(SchemaIntegerType.UINT32, 0)]
+    [WAddToSection("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
-    [PointerToElements(SchemaIntegerType.UINT32, 0)]
+    [PointersToElements(SchemaIntegerType.UINT32, 0)]
     [NullTerminatedString]
-    [Section("Names")]
+    [WAddToSection("Names")]
     public string?[] Names { get; } = new string?[3];
 
     public byte HeaderEnd { get; set; }
@@ -57,7 +57,7 @@ internal partial class PointerToElementsBuildTests {
   [BinarySchema]
   public sealed partial class NullableIntPointerTable : IBinaryConvertible {
     [SequenceLengthSource(SchemaIntegerType.BYTE)]
-    [PointerToElements(SchemaIntegerType.UINT32, -1)]
+    [PointersToElements(SchemaIntegerType.UINT32, -1)]
     public int?[] Numbers { get; set; } = [];
   }
 
@@ -150,3 +150,4 @@ internal partial class PointerToElementsBuildTests {
     Assert.AreEqual(-99, dst.Numbers[2]);
   }
 }
+

@@ -164,8 +164,8 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"{writerName}.Align({valueName});");
         break;
       }
-      case SkipBytesBinaryStep skipBytesStep: {
-        sw.WriteLine($"{writerName}.WriteZeros({skipBytesStep.Count});");
+      case PadStartBinaryStep padStartStep: {
+        sw.WriteLine($"{writerName}.WriteZeros({padStartStep.Count});");
         break;
       }
       case AtPositionBinarySteps atPositionBinarySteps: {
@@ -837,14 +837,14 @@ public class BinarySchemaWriterGenerator {
             return;
           }
 
-          if (sequenceMemberType.PointerToElements is {
+          if (sequenceMemberType.PointersToElements is {
                   IsReadOnly: false
-              } pointerToElements) {
-            WritePointerToElementsArray_(
+              } pointersToElements) {
+            WritePointersToElementsArray_(
                 sw,
                 sequenceMemberType,
                 member,
-                pointerToElements,
+                pointersToElements,
                 writerName,
                 sectionVarMap);
             return;
@@ -912,11 +912,11 @@ public class BinarySchemaWriterGenerator {
         });
   }
 
-  private static void WritePointerToElementsArray_(
+  private static void WritePointersToElementsArray_(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
-      PointerToElementsModel pointerToElements,
+      PointersToElementsModel pointersToElements,
       string writerName,
       IReadOnlyDictionary<string, string> sectionVarMap) {
     var elementType = sequenceMemberType.ElementType;
@@ -926,12 +926,12 @@ public class BinarySchemaWriterGenerator {
 
     var memberName = member.Name.EscapeKeyword();
     var arrayLengthName = sequenceMemberType.LengthName;
-    var ptrIntType = pointerToElements.PointerType;
+    var ptrIntType = pointersToElements.PointerType;
     var ptrLabel = SchemaGeneratorUtil.GetIntLabel(ptrIntType);
     var ptrCastType =
         SchemaGeneratorUtil.GetTypeName(ptrIntType.AsNumberType());
     var isNullableElement =
-        pointerToElements.NullValue != null || (elementType?.IsNullable ?? false);
+        pointersToElements.NullValue != null || (elementType?.IsNullable ?? false);
     var isValueTypeElement =
         elementType is IPrimitiveMemberType or IKnownStructMemberType
             or IContainerMemberType { IsStruct: true };
@@ -947,7 +947,7 @@ public class BinarySchemaWriterGenerator {
         ? "_tcs.Task"
         : $"_tcs.Task.ContinueWith(t => ({ptrCastType}) t.Result)";
     if (isNullableElement) {
-      var nullValue = pointerToElements.NullValue ?? 0L;
+      var nullValue = pointersToElements.NullValue ?? 0L;
       var isUnsigned = ptrIntType is SchemaIntegerType.BYTE
           or SchemaIntegerType.UINT16
           or SchemaIntegerType.UINT24

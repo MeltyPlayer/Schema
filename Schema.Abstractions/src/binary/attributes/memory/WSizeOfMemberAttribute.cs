@@ -1,7 +1,5 @@
 using System;
 
-
-
 namespace schema.binary.attributes;
 
 /// <summary>
@@ -18,10 +16,11 @@ namespace schema.binary.attributes;
 ///   </para>
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class WSizeOfMemberInBytesAttribute : Attribute {
-  public WSizeOfMemberInBytesAttribute(string otherMemberName) {
+public class WSizeOfMemberAttribute : Attribute {
+  public WSizeOfMemberAttribute(string otherMemberName) {
     this.OtherMemberName = otherMemberName;
   }
 
   public string OtherMemberName { get; }
 }
+

@@ -13,8 +13,8 @@ namespace build;
 internal partial class SectionBuildTests {
   [BinarySchema]
   [LocalPositions]
-  [EmitSection("Data", 8)]
-  [EmitSection("Strings", 4)]
+  [WEmitSectionAtEnd("Data", 8)]
+  [WEmitSectionAtEnd("Strings", 4)]
   [AlignEnd(16)]
   public sealed partial class OutOfLineHeaderContainer : IBinaryConvertible {
     [WPointerTo(nameof(Title))]
@@ -28,12 +28,12 @@ internal partial class SectionBuildTests {
 
     [RAtPosition(nameof(TitleOffset))]
     [NullTerminatedString]
-    [Section("Strings")]
+    [WAddToSection("Strings")]
     public string Title { get; set; } = "";
 
     [RAtPosition(nameof(ValuesOffset))]
     [RSequenceLengthSource(nameof(InlineCount))]
-    [Section("Data")]
+    [WAddToSection("Data")]
     public ushort[] Values { get; set; } = [];
   }
 
@@ -46,7 +46,7 @@ internal partial class SectionBuildTests {
 
     [RAtPositionOrNull(nameof(LabelPtr), 0)]
     [NullTerminatedString]
-    [Section("Strings", 4)]
+    [WAddToSection("Strings", 4)]
     public string? OptionalLabel { get; set; }
   }
 
@@ -59,11 +59,11 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
-  [EmitSection("Payloads", 8)]
+  [WEmitSectionAtEnd("Payloads", 8)]
   public sealed partial class SectionedUnionEnvelope : IBinaryConvertible {
     public byte Kind { get; private set; }
 
-    [WSizeOfMemberInBytes(nameof(Payload))]
+    [WSizeOfMember(nameof(Payload))]
     public uint PayloadSize { get; private set; }
 
     [WPointerTo(nameof(Payload))]
@@ -71,7 +71,7 @@ internal partial class SectionBuildTests {
 
     [RAtPosition(nameof(PayloadOffset))]
     [RSubreadSizeSource(nameof(PayloadSize))]
-    [Section("Payloads")]
+    [WAddToSection("Payloads")]
     [SwitchOn(nameof(Kind))]
     [UnionCase(3, typeof(TextPayload))]
     public ISectionUnionPayload Payload { get; set; } = new TextPayload();

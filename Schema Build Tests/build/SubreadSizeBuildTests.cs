@@ -53,7 +53,7 @@ internal partial class SubreadSizeBuildTests {
     [StringLengthSource(4)]
     public string Magic { get; private set; } = "";
 
-    [WSizeOfMemberInBytes(nameof(Body))]
+    [WSizeOfMember(nameof(Body))]
     public uint Size { get; private set; }
 
     [RSubreadSizeSource(nameof(Size))]

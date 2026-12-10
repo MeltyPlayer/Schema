@@ -102,20 +102,20 @@ internal static class BinarySchemaTestUtil {
                      .ToArray();
 
     var trackedMembersByContainerKey = new Dictionary<string, HashSet<string>>();
-    var sizeOfMemberInBytesDependencyFixer =
-        new WSizeOfMemberInBytesDependencyFixer();
+    var sizeOfMemberDependencyFixer =
+        new WSizeOfMemberDependencyFixer();
     foreach (var structure in structures) {
       foreach (var member in structure.Members.OfType<ISchemaValueMember>()) {
         if (member.MemberType is IIntegerMemberType integerMemberType) {
           if (integerMemberType.AccessChainToSizeOf != null) {
-            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+            sizeOfMemberDependencyFixer.CollectDependencies(
                 trackedMembersByContainerKey,
                 integerMemberType.AccessChainToSizeOf);
           }
 
           var pointerToAttribute = integerMemberType.PointerToAttribute;
           if (pointerToAttribute != null) {
-            sizeOfMemberInBytesDependencyFixer.CollectDependencies(
+            sizeOfMemberDependencyFixer.CollectDependencies(
                 trackedMembersByContainerKey,
                 pointerToAttribute.AccessChainToOtherMember);
           }
@@ -268,8 +268,10 @@ internal static class BinarySchemaTestUtil {
       var actualWriter =
           new BinarySchemaWriterGenerator().Generate(structure);
 
-      Assert.AreEqual(expectedReader, actualReader.ReplaceLineEndings());
-      Assert.AreEqual(expectedWriter, actualWriter.ReplaceLineEndings());
+      AssertStringsEqual_(expectedReader.ReplaceLineEndings(),
+                          actualReader.ReplaceLineEndings());
+      AssertStringsEqual_(expectedWriter.ReplaceLineEndings(),
+                          actualWriter.ReplaceLineEndings());
     }
   }
 }

@@ -9,7 +9,7 @@ public partial class PassThruUInt32SizedSection<T> : ISizedSection<T>
   [Skip]
   private readonly int tweakSize_;
 
-  [WSizeOfMemberInBytes(nameof(Data))]
+  [WSizeOfMember(nameof(Data))]
   private uint size_;
 
   [Skip]

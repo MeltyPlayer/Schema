@@ -21,8 +21,8 @@ public static partial class BinaryStepExtensions {
         memberSteps.Add(new AlignStartBinaryStep { Attribute = alignStart });
       }
 
-      if (member is ISchemaValueMember { SkipBytes: > 0 and var skipBytes }) {
-        memberSteps.Add(new SkipBytesBinaryStep { Count = skipBytes });
+      if (member is ISchemaValueMember { PadStart: > 0 and var padStart }) {
+        memberSteps.Add(new PadStartBinaryStep { Count = padStart });
       }
 
       memberSteps.Add(new MemberBinaryStep { Member = member });
@@ -61,7 +61,7 @@ public static partial class BinaryStepExtensions {
 
         if (valueMember.Section is { } section &&
             valueMember.MemberType is not ISequenceMemberType {
-                PointerToElements: not null
+                PointersToElements: not null
             }) {
           memberSteps = [
               new SectionBinaryStep {
