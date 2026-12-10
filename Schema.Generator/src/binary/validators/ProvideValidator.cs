@@ -29,8 +29,8 @@ public sealed class ProvideValidator : IContainerValidator {
 
   public static readonly Rule
       PROVIDE_CANNOT_BE_COMBINED_WITH_ADD_TO_SECTION_RULE = new(
-          $"[{nameof(ProvideAttribute)}] cannot be combined with [{nameof(WAddToSectionAttribute)}]",
-          $"Member '{{0}}' cannot combine [{nameof(ProvideAttribute)}] with [{nameof(WAddToSectionAttribute)}] because deferred section writes run out-of-line.");
+          $"[{nameof(ProvideAttribute)}] cannot be combined with [{nameof(WDeferToQueueAttribute)}]",
+          $"Member '{{0}}' cannot combine [{nameof(ProvideAttribute)}] with [{nameof(WDeferToQueueAttribute)}] because deferred queue writes run out-of-line.");
 
   public static readonly Rule
       MISSING_PROVIDE_RULE = new(
@@ -68,7 +68,7 @@ public sealed class ProvideValidator : IContainerValidator {
         ValidateExportedTypes_(memberBetter, memberType, member.Name, memberProvides);
       }
 
-      if (memberBetter.HasAttribute<WAddToSectionAttribute>()) {
+      if (memberBetter.HasAttribute<WDeferToQueueAttribute>()) {
         memberBetter.Report(
             PROVIDE_CANNOT_BE_COMBINED_WITH_ADD_TO_SECTION_RULE);
       }

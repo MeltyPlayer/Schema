@@ -153,10 +153,10 @@ public sealed class SchemaBinaryWriterContextTests {
     var bw = new SchemaBinaryWriter();
     bw.PushSectionScope("Strings");
 
-    bw.PushLocalSpace();
+    bw.PushPositionScope();
     // Adding inside a new local space cannot escape to outer "Strings"!
     bw.AddToSection("Strings", _bw => _bw.WriteByte(0x42));
-    bw.PopLocalSpace();
+    bw.PopPositionScope();
 
     bw.PopAndEmitSectionScope("Strings");
 

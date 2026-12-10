@@ -307,8 +307,8 @@ public static class SectionGraphAnalyzer {
       }
     }
 
-    // Downward section validation: every [WEmitSectionAtEnd("X")] must be used by itself or a reachable
-    // descendant within the same local space (not shadowed by an inner WEmitSectionAtEnd("X")).
+    // Downward section validation: every [WEmitQueueAtEnd("X")] must be used by itself or a reachable
+    // descendant within the same position scope (not shadowed by an inner WEmitQueueAtEnd("X")).
     foreach (var node in nodesByKey.Values.OrderBy(n => n.TypeKey, StringComparer.Ordinal)) {
       if (node.IsAbstractOrInterface || node.IsGenericDefinition || !node.IsSerializable) {
         continue;
@@ -496,10 +496,10 @@ public static class SectionGraphAnalyzer {
     var memberProvides = new List<MemberProvideEntry>();
     var requiredInjects = new List<RequiredInjectEntry>();
     var hasLocalSpaceBoundary =
-        HasAttributeByType_(symbol, typeof(LocalPositionsAttribute));
+        HasAttributeByType_(symbol, typeof(PositionScopeAttribute));
 
     foreach (var attrData in symbol.GetAttributes()) {
-      if (attrData.AttributeClass?.IsType<WEmitSectionAtEndAttribute>() == true &&
+      if (attrData.AttributeClass?.IsType<WEmitQueueAtEndAttribute>() == true &&
           attrData.ConstructorArguments.Length >= 1 &&
           attrData.ConstructorArguments[0].Value is string name &&
           !string.IsNullOrWhiteSpace(name) &&
@@ -584,7 +584,7 @@ public static class SectionGraphAnalyzer {
 
       var memberUnionCases = new List<ITypeSymbol>();
       foreach (var attrData in member.GetAttributes()) {
-        if (attrData.AttributeClass?.IsType<WAddToSectionAttribute>() == true &&
+        if (attrData.AttributeClass?.IsType<WDeferToQueueAttribute>() == true &&
             attrData.ConstructorArguments.Length >= 1 &&
             attrData.ConstructorArguments[0].Value is string secName &&
             !string.IsNullOrWhiteSpace(secName)) {
@@ -816,7 +816,7 @@ public static class SectionGraphAnalyzer {
         }
 
         switch (invokedMethod.Name) {
-          case nameof(ILocalSpaceStack.PushLocalSpace): {
+          case nameof(IPositionScopeStack.PushPositionScope): {
             hasLocalSpaceBoundary = true;
             break;
           }
@@ -896,7 +896,7 @@ public static class SectionGraphAnalyzer {
        (type.IsType<IBinaryReader>() ||
         type.IsType<IBinaryWriter>() ||
         type.IsType<ITopLevelBinaryWriter>() ||
-        type.IsType<ILocalSpaceStack>() ||
+        type.IsType<IPositionScopeStack>() ||
         type.IsType<IProvidedStack>() ||
         type.Name is "SchemaBinaryReader" or "SchemaBinaryWriter");
 

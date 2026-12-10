@@ -82,7 +82,7 @@ public partial class RUntilEofAttributeTests {
     var br = new SchemaBinaryReader(ms);
 
     br.Position = 1;
-    br.PushLocalSpace();
+    br.PushPositionScope();
     Assert.AreEqual(0, br.Position);
 
     ByteSequenceWrapper actualSw = default;
@@ -249,7 +249,7 @@ public partial class RUntilEofAttributeTests {
     var br = new SchemaBinaryReader(ms);
 
     br.Position = 1;
-    br.PushLocalSpace();
+    br.PushPositionScope();
     Assert.AreEqual(0, br.Position);
 
     ByteClassSequenceWrapper actualSw = default;

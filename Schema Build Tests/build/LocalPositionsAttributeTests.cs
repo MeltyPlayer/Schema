@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
@@ -10,14 +10,14 @@ using schema.binary.types.data;
 
 namespace build;
 
-internal partial class LocalPositionsAttributeTests {
+internal partial class PositionScopeAttributeTests {
   [BinarySchema]
   public partial class ParentImpl : IBinaryConvertible {
     public AutoUInt32SizedSection<Child> Child { get; } = new();
   }
 
   [BinarySchema]
-  [LocalPositions]
+  [PositionScope]
   public partial class Child : IBinaryConvertible {
     [WPointerTo(nameof(Field))]
     private byte fieldPointer_ = 1;

@@ -16,10 +16,10 @@ public class AssertOffsetTests {
 
     br.Position = 5;
 
-    br.PushLocalSpace();
+    br.PushPositionScope();
     br.Position = 5;
 
-    br.PushLocalSpace();
+    br.PushPositionScope();
     br.Position = 5;
 
     Assert.DoesNotThrow(() => br.ScopedReadAt(5, 5, () => { }));
@@ -33,10 +33,10 @@ public class AssertOffsetTests {
 
     br.Position = 5;
 
-    br.PushLocalSpace();
+    br.PushPositionScope();
     br.Position = 5;
 
-    br.PushLocalSpace();
+    br.PushPositionScope();
     br.Position = 5;
 
     Assert.Throws<Asserts.AssertionException>(

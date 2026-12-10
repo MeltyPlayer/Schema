@@ -17,8 +17,8 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Data")]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Data")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class SectionedHeader : IBinaryConvertible {
           [WPointerTo(nameof(Label))]
           public uint LabelPtr { get; private set; }
@@ -28,11 +28,11 @@ internal class SectionAttributeTests {
 
           [RAtPosition(nameof(LabelPtr))]
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Label { get; set; } = "";
 
           [RAtPosition(nameof(PayloadPtr))]
-          [WAddToSection("Data")]
+          [WDeferToQueue("Data")]
           public uint Payload { get; set; }
         }
         """,
@@ -118,14 +118,14 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class OptionalSectionContainer : IBinaryConvertible {
           [WPointerToOrNull(nameof(Name), 0)]
           public uint NamePtr { get; private set; }
 
           [RAtPositionOrNull(nameof(NamePtr), 0)]
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string? Name { get; set; }
         }
         """,
@@ -201,7 +201,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Missing")]
+        [WEmitQueueAtEnd("Missing")]
         public sealed partial class UnusedEmit : IBinaryConvertible {
           public int Value { get; set; }
         }
@@ -219,10 +219,10 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class DupEmit : IBinaryConvertible {
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           [NullTerminated]
           public string Name { get; set; } = "";
         }
@@ -241,7 +241,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class InvalidMember : IBinaryConvertible {
-          [WAddToSection("")]
+          [WDeferToQueue("")]
           public int Value { get; set; }
         }
         """);
@@ -262,7 +262,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class Archive : IBinaryConvertible {
           [SequenceLength(SchemaIntegerType.UINT32)]
           public Entry[] Entries { get; set; } = [];
@@ -277,7 +277,7 @@ internal class SectionAttributeTests {
 
           [RAtPosition(nameof(NamePtr))]
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
 
@@ -292,7 +292,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class UnionChild : IUnionChild {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Tag { get; set; } = "";
         }
         """);
@@ -300,7 +300,7 @@ internal class SectionAttributeTests {
       Assert.IsEmpty(container.Diagnostics);
     }
 
-    // Standalone type (0 parents) missing WEmitSectionAtEnd reports on itself
+    // Standalone type (0 parents) missing WEmitQueueAtEnd reports on itself
     var standalone = BinarySchemaTestUtil.ParseFirst(
         """
         using schema.binary;
@@ -311,7 +311,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class Orphan : IBinaryConvertible {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -330,12 +330,12 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class Child : IBinaryConvertible {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class GoodParent : IBinaryConvertible {
           public Child Item { get; set; } = new();
         }
@@ -358,7 +358,7 @@ internal class SectionAttributeTests {
 
   [Test]
   public void TestLocalSpaceAndManualSerializableAndShadowingValidation() {
-    // [LocalPositions] on Child blocks escaping to Parent: Parent gets unused, Child gets missing
+    // [PositionScope] on Child blocks escaping to Parent: Parent gets unused, Child gets missing
     var attrLocalBoundary = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -367,16 +367,16 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class Parent : IBinaryConvertible {
           public LocalChild Child { get; set; } = new();
         }
 
         [BinarySchema]
-        [LocalPositions]
+        [PositionScope]
         public sealed partial class LocalChild : IBinaryConvertible {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -391,7 +391,7 @@ internal class SectionAttributeTests {
         attrMap["LocalChild"].Diagnostics,
         SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
 
-    // Manual IBinarySerializable with PushLocalSpace() acts as leaf boundary too!
+    // Manual IBinarySerializable with PushPositionScope() acts as leaf boundary too!
     var manualLocalBoundary = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -400,7 +400,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class Root : IBinarySerializable {
           public ManualLocalWrapper Wrapper { get; set; } = new();
         }
@@ -409,16 +409,16 @@ internal class SectionAttributeTests {
           public SectionChild Child { get; set; } = new();
 
           public void Write(IBinaryWriter bw) {
-            bw.PushLocalSpace();
+            bw.PushPositionScope();
             this.Child.Write(bw);
-            bw.PopLocalSpace();
+            bw.PopPositionScope();
           }
         }
 
         [BinarySchema]
         public sealed partial class SectionChild : IBinaryConvertible {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -433,7 +433,7 @@ internal class SectionAttributeTests {
         SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(manualMap["SectionChild"].Diagnostics);
 
-    // Downward tracking through manual IBinarySerializable without PushLocalSpace works cleanly
+    // Downward tracking through manual IBinarySerializable without PushPositionScope works cleanly
     var manualPassthrough = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -442,7 +442,7 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class Root : IBinarySerializable {
           public ManualWrapper Wrapper { get; set; } = new();
         }
@@ -455,7 +455,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class SectionChild : IBinaryConvertible {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -463,7 +463,7 @@ internal class SectionAttributeTests {
       Assert.IsEmpty(c.Diagnostics);
     }
 
-    // Shadowing: Middle emits "Strings" for Child, so Parent's WEmitSectionAtEnd("Strings") is unused
+    // Shadowing: Middle emits "Strings" for Child, so Parent's WEmitQueueAtEnd("Strings") is unused
     var shadowed = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -472,13 +472,13 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class Parent : IBinaryConvertible {
           public Middle Mid { get; set; } = new();
         }
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Strings")]
+        [WEmitQueueAtEnd("Strings")]
         public sealed partial class Middle : IBinaryConvertible {
           public Child Leaf { get; set; } = new();
         }
@@ -486,7 +486,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class Child : IBinaryConvertible {
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -518,7 +518,7 @@ internal class SectionAttributeTests {
           public NodeA? Back { get; set; }
 
           [NullTerminated]
-          [WAddToSection("Strings")]
+          [WDeferToQueue("Strings")]
           public string Tag { get; set; } = "";
         }
         """);

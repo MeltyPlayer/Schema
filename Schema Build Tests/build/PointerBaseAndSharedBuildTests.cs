@@ -19,7 +19,7 @@ internal partial class PointerBaseAndSharedBuildTests {
   }
 
   [BinarySchema]
-  [WEmitSectionAtEnd("Data")]
+  [WEmitQueueAtEnd("Data")]
   public sealed partial class BaseWithRPositionRoot : IBinaryConvertible {
     public uint Magic { get; set; } = 0x57524C44;
 
@@ -32,7 +32,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     public byte Preamble { get; set; } = 0xAA;
 
     [RAtPosition(nameof(FirstChunkRelOffset), Base = nameof(MainDataStart))]
-    [WAddToSection("Data")]
+    [WDeferToQueue("Data")]
     public ChunkByte FirstChunk { get; set; } = new();
 
     [SequenceLength(SchemaIntegerType.BYTE)]
@@ -40,7 +40,7 @@ internal partial class PointerBaseAndSharedBuildTests {
         SchemaIntegerType.UINT32,
         nullValue: 0,
         Base = nameof(MainDataStart))]
-    [WAddToSection("Data")]
+    [WDeferToQueue("Data")]
     public ChunkByte?[] SectionChunks { get; set; } = [];
   }
 
@@ -122,7 +122,7 @@ internal partial class PointerBaseAndSharedBuildTests {
   }
 
   [BinarySchema]
-  [WEmitSectionAtEnd("Bodies")]
+  [WEmitQueueAtEnd("Bodies")]
   public sealed partial class BaseSectionRoot : IBinaryConvertible {
     public uint Magic { get; set; } = 0x53454354;
 
@@ -134,27 +134,27 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     [SequenceLength(SchemaIntegerType.BYTE)]
     [PointersToElements(SchemaIntegerType.UINT32, BaseSection = "Bodies")]
-    [WAddToSection("Bodies")]
+    [WDeferToQueue("Bodies")]
     public byte[] ExtraValues { get; set; } = [];
 
-    [WAddToSection("Bodies")]
+    [WDeferToQueue("Bodies")]
     public uint FirstBody { get; set; }
 
-    [WAddToSection("Bodies")]
+    [WDeferToQueue("Bodies")]
     public uint SecondBody { get; set; }
 
     public InnerShadowedSection ChildShadow { get; } = new();
   }
 
   [BinarySchema]
-  [WEmitSectionAtEnd("Bodies")]
+  [WEmitQueueAtEnd("Bodies")]
   public sealed partial class InnerShadowedSection : IBinaryConvertible {
     [WPointerTo(nameof(InnerVal), BaseSection = "Bodies")]
     public uint InnerRelOffset { get; private set; }
 
     public uint Padding { get; set; } = 0xCCCCCCCC;
 
-    [WAddToSection("Bodies")]
+    [WDeferToQueue("Bodies")]
     public uint InnerVal { get; set; } = 0xDDDDDDDD;
   }
 
@@ -242,7 +242,7 @@ internal partial class PointerBaseAndSharedBuildTests {
   }
 
   [BinarySchema]
-  [WEmitSectionAtEnd("Pool")]
+  [WEmitQueueAtEnd("Pool")]
   public sealed partial class SharedDagRoot : IBinaryConvertible {
     public SharedHolder HolderA { get; } = new();
     public SharedHolder HolderB { get; } = new();
@@ -250,13 +250,13 @@ internal partial class PointerBaseAndSharedBuildTests {
     [SequenceLength(SchemaIntegerType.BYTE)]
     [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
     [Shared]
-    [WAddToSection("Pool")]
+    [WDeferToQueue("Pool")]
     public SharedNode?[] NodeTable { get; set; } = [];
 
     [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
     [Shared]
     [NullTerminated]
-    [WAddToSection("Pool")]
+    [WDeferToQueue("Pool")]
     public string?[] Labels { get; } = new string?[4];
   }
 
@@ -267,7 +267,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     [RAtPositionOrNull(nameof(NodeOffset))]
     [Shared]
-    [WAddToSection("Pool")]
+    [WDeferToQueue("Pool")]
     public SharedNode? Node { get; set; }
   }
 

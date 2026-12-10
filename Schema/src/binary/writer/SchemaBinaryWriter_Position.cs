@@ -118,9 +118,9 @@ public sealed partial class SchemaBinaryWriter {
         this.context_.GetLocalPosition(absoluteEndPosition));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushLocalSpace()
-    => this.context_.PushLocalSpace(this.impl_.GetAbsolutePosition());
+  public void PushPositionScope()
+    => this.context_.PushPositionScope(this.impl_.GetAbsolutePosition());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopLocalSpace() => this.context_.PopLocalSpace();
+  public void PopPositionScope() => this.context_.PopPositionScope();
 }

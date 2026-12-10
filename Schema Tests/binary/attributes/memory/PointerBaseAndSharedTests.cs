@@ -180,14 +180,14 @@ internal class PointerBaseAndSharedTests {
         }
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Pool")]
+        [WEmitQueueAtEnd("Pool")]
         public sealed partial class SharedOwner : IBinaryConvertible {
           [WPointerTo(nameof(Node))]
           public uint NodeOffset { get; private set; }
 
           [RAtPosition(nameof(NodeOffset))]
           [Shared]
-          [WAddToSection("Pool")]
+          [WDeferToQueue("Pool")]
           public SharedItem Node { get; set; } = new();
         }
         """,

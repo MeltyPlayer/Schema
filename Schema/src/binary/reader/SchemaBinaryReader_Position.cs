@@ -26,10 +26,10 @@ public sealed partial class SchemaBinaryReader {
   public long GetAbsolutePosition() => this.positionManagerImpl_.AbsolutePosition;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushLocalSpace() => this.positionManagerImpl_.PushLocalSpace();
+  public void PushPositionScope() => this.positionManagerImpl_.PushPositionScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopLocalSpace() => this.positionManagerImpl_.PopLocalSpace();
+  public void PopPositionScope() => this.positionManagerImpl_.PopPositionScope();
 
   public bool Eof {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

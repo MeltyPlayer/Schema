@@ -468,7 +468,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     var localPositions =
-        containerSymbol.HasAttribute<LocalPositionsAttribute>();
+        containerSymbol.HasAttribute<PositionScopeAttribute>();
     var containerEndianness =
         new EndiannessParser().GetEndianness(containerBetterSymbol);
     var alignEndAttribute = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
@@ -476,7 +476,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ? new AlignEndModel(alignEndAttribute.Method, alignEndAttribute.ConstAlign)
         : null;
     var emitSections = containerBetterSymbol
-                       .GetAttributes<WEmitSectionAtEndAttribute>()
+                       .GetAttributes<WEmitQueueAtEndAttribute>()
                        .Select(a => a.Name)
                        .ToEquatableArray();
 
@@ -896,7 +896,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             .GetBoundAttribute<RScopedSizeAttribute,
                 IScopedSizeAttribute>();
     var sectionName =
-        memberBetterSymbol.GetAttribute<WAddToSectionAttribute>()?.Name;
+        memberBetterSymbol.GetAttribute<WDeferToQueueAttribute>()?.Name;
 
     new SupportedElementTypeAsserter()
         .AssertElementTypesAreSupported(memberBetterSymbol,

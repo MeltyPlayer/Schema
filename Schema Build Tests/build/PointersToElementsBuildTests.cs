@@ -37,20 +37,20 @@ internal partial class PointersToElementsBuildTests {
   }
 
   [BinarySchema]
-  [LocalPositions]
-  [WEmitSectionAtEnd("Entries")]
-  [WEmitSectionAtEnd("Names")]
+  [PositionScope]
+  [WEmitQueueAtEnd("Entries")]
+  [WEmitQueueAtEnd("Names")]
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
     [SequenceLength(SchemaIntegerType.UINT16)]
     [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
-    [WAddToSection("Entries")]
+    [WDeferToQueue("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
     [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
     [NullTerminated]
-    [WAddToSection("Names")]
+    [WDeferToQueue("Names")]
     public string?[] Names { get; } = new string?[3];
 
     public byte HeaderEnd { get; set; }
@@ -92,7 +92,7 @@ internal partial class PointersToElementsBuildTests {
   }
 
   [Test]
-  public async Task TestOutOfLineSectionPointerTablesWithLocalPositionsAndNullsRoundTrip() {
+  public async Task TestOutOfLineSectionPointerTablesWithPositionScopeAndNullsRoundTrip() {
     var src = new OutOfLinePointerContainer {
         Magic = 0x4242,
         Entries = {
@@ -107,7 +107,7 @@ internal partial class PointersToElementsBuildTests {
     src.Names[2] = "Two";
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0x11223344); // outer offset 4 to test [LocalPositions]
+    bw.WriteUInt32(0x11223344); // outer offset 4 to test [PositionScope]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 

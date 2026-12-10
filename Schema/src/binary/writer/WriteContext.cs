@@ -96,10 +96,10 @@ internal sealed class WriteContext {
                              });
   }
 
-  public void PushLocalSpace(Task<long> absolutePositionTask)
+  public void PushPositionScope(Task<long> absolutePositionTask)
     => this.localSpaceFrames_.Push(new LocalSpaceFrame(absolutePositionTask));
 
-  public void PopLocalSpace() {
+  public void PopPositionScope() {
     Asserts.True(this.localSpaceFrames_.Count >= 2);
     var closing = this.localSpaceFrames_.Pop();
 
@@ -340,7 +340,7 @@ internal sealed class WriteContext {
     if (unemitted.Count > 0) {
       var list = string.Join(", ", unemitted.Select(n => $"'{n}'"));
       throw new InvalidOperationException(
-          $"Section(s) {list} had items added via WAddToSection/AddToSection but were never emitted.");
+          $"Section(s) {list} had items added via WDeferToQueue/AddToSection but were never emitted.");
     }
   }
 

@@ -140,9 +140,9 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case LocalSpaceBinaryStep localSpaceBinaryStep: {
-        sw.WriteLine($"{writerName}.PushLocalSpace();");
+        sw.WriteLine($"{writerName}.PushPositionScope();");
         HandleSteps_(sw, localSpaceBinaryStep.Children, writerName);
-        sw.WriteLine($"{writerName}.PopLocalSpace();");
+        sw.WriteLine($"{writerName}.PopPositionScope();");
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

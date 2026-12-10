@@ -17,7 +17,7 @@ public interface ITopLevelBinaryWriter : IBinaryWriter, IDisposable {
 }
 
 public interface IBinaryWriter
-    : IDataWriter, IEndiannessStack, ILocalSpaceStack, IProvidedStack {
+    : IDataWriter, IEndiannessStack, IPositionScopeStack, IProvidedStack {
   void Align(uint amt);
   void WriteZeros(uint count);
 

@@ -296,7 +296,7 @@ internal class ProvideInjectTests {
 
   [Test]
   public void TestProvideAndInjectGraphDiagnostics() {
-    // Missing [Provide] reported on root container (and crosses [LocalPositions] cleanly when present).
+    // Missing [Provide] reported on root container (and crosses [PositionScope] cleanly when present).
     var missingProvider = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -308,12 +308,12 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class UnprovidedRoot : IBinaryConvertible {
-          [LocalPositions]
+          [PositionScope]
           public Mid Middle { get; } = new();
         }
 
         [BinarySchema]
-        [LocalPositions]
+        [PositionScope]
         public sealed partial class Mid : IBinaryConvertible {
           public Consumer Leaf { get; } = new();
         }
@@ -328,8 +328,8 @@ internal class ProvideInjectTests {
         missingProvider[0].Diagnostics,
         ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
 
-    // Crossing [LocalPositions] WITH [Provide] on Root succeeds with 0 diagnostics.
-    var validAcrossLocalPositions = BinarySchemaTestUtil.ParseAll(
+    // Crossing [PositionScope] WITH [Provide] on Root succeeds with 0 diagnostics.
+    var validAcrossPositionScope = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
 
@@ -348,7 +348,7 @@ internal class ProvideInjectTests {
         }
 
         [BinarySchema]
-        [LocalPositions]
+        [PositionScope]
         public sealed partial class Mid : IBinaryConvertible {
           public Consumer Leaf { get; } = new();
         }
@@ -359,7 +359,7 @@ internal class ProvideInjectTests {
           public string Config { get; set; } = "";
         }
         """);
-    foreach (var c in validAcrossLocalPositions) {
+    foreach (var c in validAcrossPositionScope) {
       Assert.IsEmpty(c.Diagnostics);
     }
 
@@ -438,10 +438,10 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitSectionAtEnd("Data")]
+        [WEmitQueueAtEnd("Data")]
         public sealed partial class BadSectionProvide : IBinaryConvertible {
           [Provide]
-          [WAddToSection("Data")]
+          [WDeferToQueue("Data")]
           public int Value { get; set; }
         }
         """);

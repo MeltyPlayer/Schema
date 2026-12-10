@@ -180,7 +180,7 @@ internal partial class ScopedSizeBuildTests {
   }
 
   [BinarySchema]
-  [LocalPositions]
+  [PositionScope]
   [Endianness(Endianness.BigEndian)]
   public sealed partial class NestedLocalBigEndianEnvelope : IBinaryConvertible {
     [WPointerTo(nameof(OuterTrailer))]
@@ -193,7 +193,7 @@ internal partial class ScopedSizeBuildTests {
   }
 
   [Test]
-  public async Task TestNestedScopedSizePreservesLocalPositionsAndEndianness() {
+  public async Task TestNestedScopedSizePreservesPositionScopeAndEndianness() {
     var src = new NestedLocalBigEndianEnvelope {
         Nested = {
             Payload = {
@@ -206,7 +206,7 @@ internal partial class ScopedSizeBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [LocalPositions]
+    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [PositionScope]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 

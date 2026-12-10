@@ -28,8 +28,8 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [LocalPositions]
-  [WEmitSectionAtEnd("Payloads")]
+  [PositionScope]
+  [WEmitQueueAtEnd("Payloads")]
   [Provide]
   public sealed partial class ArchiveRoot
       : IBinaryConvertible, IModelHeader {
@@ -60,7 +60,7 @@ internal partial class ProvideInjectBuildTests {
     public uint LeafPtr { get; private set; }
 
     [RAtPosition(nameof(LeafPtr))]
-    [WAddToSection("Payloads")]
+    [WDeferToQueue("Payloads")]
     public DeepLeaf Leaf { get; } = new();
   }
 
@@ -93,7 +93,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [Test]
-  public async Task TestZeroHopProvideAndInjectAcrossLocalPositionsAndSectionsRoundTrips() {
+  public async Task TestZeroHopProvideAndInjectAcrossPositionScopeAndSectionsRoundTrips() {
     var root = new ArchiveRoot {
         Middle = {
             Leaf = {
@@ -219,7 +219,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [LocalPositions]
+  [PositionScope]
   public sealed partial class LocalSpaceMiddle : IBinaryConvertible {
     [WPointerTo(nameof(Leaf))]
     public uint LeafOffset { get; private set; }
@@ -238,7 +238,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [Test]
-  public async Task TestProvideCrossesInnerLocalPositionsRoundTrip() {
+  public async Task TestProvideCrossesInnerPositionScopeRoundTrip() {
     var src = new OuterAcrossLocalSpace {
         Mid = { Leaf = { Items = [7, 8, 9] } },
     }.Configure(3);

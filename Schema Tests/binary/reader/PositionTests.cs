@@ -18,7 +18,7 @@ public class PositionTests {
     Assert.AreEqual(5, br.Position);
     Assert.AreEqual(100, br.Length);
 
-    br.PushLocalSpace();
+    br.PushPositionScope();
     {
       Assert.AreEqual(0, br.Position);
       Assert.AreEqual(95, br.Length);
@@ -27,7 +27,7 @@ public class PositionTests {
       Assert.AreEqual(5, br.Position);
       Assert.AreEqual(95, br.Length);
 
-      br.PushLocalSpace();
+      br.PushPositionScope();
       {
         Assert.AreEqual(0, br.Position);
         Assert.AreEqual(90, br.Length);
@@ -36,11 +36,11 @@ public class PositionTests {
         Assert.AreEqual(5, br.Position);
         Assert.AreEqual(90, br.Length);
       }
-      br.PopLocalSpace();
+      br.PopPositionScope();
       Assert.AreEqual(10, br.Position);
       Assert.AreEqual(95, br.Length);
     }
-    br.PopLocalSpace();
+    br.PopPositionScope();
     Assert.AreEqual(15, br.Position);
     Assert.AreEqual(100, br.Length);
   }
@@ -57,7 +57,7 @@ public class PositionTests {
     Assert.AreEqual(5, br.Position);
     Assert.AreEqual(100, br.Length);
 
-    br.PushLocalSpace();
+    br.PushPositionScope();
     {
       Assert.AreEqual(0, br.Position);
       Assert.AreEqual(95, br.Length);
@@ -75,7 +75,7 @@ public class PositionTests {
           });
       Assert.AreEqual(3, br.Position);
     }
-    br.PopLocalSpace();
+    br.PopPositionScope();
 
     Assert.AreEqual(8, br.Position);
     Assert.AreEqual(100, br.Length);

@@ -1,9 +1,9 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
 
-internal class LocalPositionsGeneratorTests {
+internal class PositionScopeGeneratorTests {
   [Test]
   public void TestLocalSpace() {
     BinarySchemaTestUtil.AssertGenerated(
@@ -15,8 +15,8 @@ internal class LocalPositionsGeneratorTests {
         namespace foo.bar;
         
         [BinarySchema]
-        [LocalPositions]
-        public partial class LocalPositionsWrapper : IBinaryConvertible {
+        [PositionScope]
+        public partial class PositionScopeWrapper : IBinaryConvertible {
           public byte Value { get; set; }
         }
         """,
@@ -29,7 +29,7 @@ internal class LocalPositionsGeneratorTests {
         ///   Offsets:<br/>
         ///     - Value: 0x0<br/>
         /// </remarks>
-        public partial class LocalPositionsWrapper {
+        public partial class PositionScopeWrapper {
           public const int SCHEMA_SIZE = 0x1;
         }
 
@@ -40,11 +40,11 @@ internal class LocalPositionsGeneratorTests {
 
         namespace foo.bar;
 
-        public partial class LocalPositionsWrapper {
+        public partial class PositionScopeWrapper {
           public void Read(IBinaryReader br) {
-            br.PushLocalSpace();
+            br.PushPositionScope();
             this.Value = br.ReadByte();
-            br.PopLocalSpace();
+            br.PopPositionScope();
           }
         }
 
@@ -55,11 +55,11 @@ internal class LocalPositionsGeneratorTests {
 
         namespace foo.bar;
 
-        public partial class LocalPositionsWrapper {
+        public partial class PositionScopeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushLocalSpace();
+            bw.PushPositionScope();
             bw.WriteByte(this.Value);
-            bw.PopLocalSpace();
+            bw.PopPositionScope();
           }
         }
 

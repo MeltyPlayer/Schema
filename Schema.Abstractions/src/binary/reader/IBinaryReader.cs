@@ -10,7 +10,7 @@ namespace schema.binary;
 public interface IBinaryReader
     : IDataReader,
       IEndiannessStack,
-      ILocalSpaceStack,
+      IPositionScopeStack,
       IProvidedStack,
       IReadableStream {
   void Close();

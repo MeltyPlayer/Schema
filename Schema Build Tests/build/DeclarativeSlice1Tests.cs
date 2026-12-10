@@ -35,7 +35,7 @@ internal partial class DeclarativeSlice1Tests {
   }
 
   [BinarySchema]
-  [LocalPositions]
+  [PositionScope]
   public partial class ConstantOffsetHeader : IBinaryDeserializable {
     public uint Magic { get; set; }
 
@@ -70,9 +70,9 @@ internal partial class DeclarativeSlice1Tests {
   }
 
   [Test]
-  public void TestConstantOffsetRAtPositionRespectsLocalPositions() {
+  public void TestConstantOffsetRAtPositionRespectsPositionScope() {
     var data = new byte[0x20];
-    // Prefix 4 dummy bytes so container starts at 0x04 (LocalPositions base = 0x04)
+    // Prefix 4 dummy bytes so container starts at 0x04 (PositionScope base = 0x04)
     // Container + 0x04 => stream 0x08 -> short 0x0102
     data[0x08] = 0x02;
     data[0x09] = 0x01;

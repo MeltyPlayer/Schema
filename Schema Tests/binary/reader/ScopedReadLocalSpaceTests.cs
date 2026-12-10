@@ -8,7 +8,7 @@ internal class ScopedReadLocalSpaceTests {
     using var br = new SchemaBinaryReader(new byte[100]);
 
     br.Position = 2;
-    br.PushLocalSpace();
+    br.PushPositionScope();
 
     Assert.AreEqual(0, br.Position);
     Assert.AreEqual(98, br.Length);
@@ -36,7 +36,7 @@ internal class ScopedReadLocalSpaceTests {
     using var br = new SchemaBinaryReader(new byte[100]);
 
     br.Position = 2;
-    br.PushLocalSpace();
+    br.PushPositionScope();
 
     Assert.AreEqual(0, br.Position);
     Assert.AreEqual(98, br.Length);
@@ -67,7 +67,7 @@ internal class ScopedReadLocalSpaceTests {
     using var br = new SchemaBinaryReader(new byte[100]);
 
     br.Position = 2;
-    br.PushLocalSpace();
+    br.PushPositionScope();
 
     Assert.AreEqual(0, br.Position);
     Assert.AreEqual(98, br.Length);
@@ -91,7 +91,7 @@ internal class ScopedReadLocalSpaceTests {
     using var br = new SchemaBinaryReader(new byte[100]);
 
     br.Position = 2;
-    br.PushLocalSpace();
+    br.PushPositionScope();
 
     Assert.AreEqual(0, br.Position);
     Assert.AreEqual(98, br.Length);
@@ -116,7 +116,7 @@ internal class ScopedReadLocalSpaceTests {
     using var br = new SchemaBinaryReader(new byte[100]);
 
     br.Position = 2;
-    br.PushLocalSpace();
+    br.PushPositionScope();
 
     Assert.AreEqual(0, br.Position);
     Assert.AreEqual(98, br.Length);
@@ -142,7 +142,7 @@ internal class ScopedReadLocalSpaceTests {
     using var br = new SchemaBinaryReader(new byte[100]);
 
     br.Position = 2;
-    br.PushLocalSpace();
+    br.PushPositionScope();
 
     Assert.AreEqual(0, br.Position);
     Assert.AreEqual(98, br.Length);

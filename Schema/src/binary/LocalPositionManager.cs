@@ -8,7 +8,7 @@ using schema.util.streams;
 
 namespace schema.binary;
 
-public interface IPositionManager : ILocalSpaceStack {
+public interface IPositionManager : IPositionScopeStack {
   long Position { get; set; }
   long AbsolutePosition { get; }
   long Length { get; }
@@ -41,12 +41,12 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushLocalSpace() {
+  public void PushPositionScope() {
     this.positionStack_.Push(impl.Position);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopLocalSpace() {
+  public void PopPositionScope() {
     Asserts.True(this.positionStack_.Count >
                  this.scopedReadStack_.Peek().positionStackLength);
     this.positionStack_.Pop();

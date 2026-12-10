@@ -211,7 +211,7 @@ public partial class ChildType : IBinaryConvertible, IChildOf<ParentType> {
 
 ##### Provide / Inject
 
-Zero-hop ancestor dependency injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[LocalPositions]` boundaries and preserves deferred `[WAddToSection]` writes):
+Zero-hop ancestor dependency injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[PositionScope]` boundaries and preserves deferred `[WDeferToQueue]` writes):
 
 - `[Provide]` (or `[Provide(typeof(IExported))]`): on a container class, exposes `this` for the duration of `Read`/`Write`; on a member (including `[Ignore]` computed properties), exposes that member's value to subsequent sibling members and their descendants.
 - `[Inject]`: injects the nearest matching provided instance (or `null` when nullable `T?`, allowing optional or caller-provided values via `br.PushProvided(...)`). Checked at compile time against ancestor providers.
@@ -395,17 +395,17 @@ public byte[] TrailingBytes { get; set; } = [];
 Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements (containers including `IChildOf<T>`/`IIndexed`, primitives, known structs, or strings) without wrapper objects:
 
 - **On `Read`:** reads `N` pointers (according to the sequence length) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. With `[PointersToElementsOrNull]` / `[RPointersToElementsOrNull]` (default `nullValue = 0`), matching pointers yield `null`.
-- **On `Write`:** `[PointersToElements]` / `[PointersToElementsOrNull]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WAddToSection]` block (`[RPointersToElements]` / `[RPointersToElementsOrNull]` skips writing the pointer table itself).
+- **On `Write`:** `[PointersToElements]` / `[PointersToElementsOrNull]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WDeferToQueue]` block (`[RPointersToElements]` / `[RPointersToElementsOrNull]` skips writing the pointer table itself).
 - **Relative bases:** Supports optional `Base = ...`, `BaseSection = "..."` (write-side section start origin), and `SelfRelative = true` (relative to each pointer slot's own position).
 
 ```cs
 [BinarySchema]
-[WEmitSectionAtEnd("Strings")]
+[WEmitQueueAtEnd("Strings")]
 public partial class StringTable : IBinaryConvertible {
   [SequenceLength(SchemaIntegerType.UINT32)]
   [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
   [NullTerminated]
-  [WAddToSection("Strings")]
+  [WDeferToQueue("Strings")]
   public string?[] Names { get; set; } = [];
 }
 ```
@@ -414,11 +414,11 @@ public partial class StringTable : IBinaryConvertible {
 
 ##### WPointerTo / WPointerToOrNull
 
-Marks an integer field/property as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[LocalPositions]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when the target member is `null`.
+Marks an integer field/property as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[PositionScope]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when the target member is `null`.
 
 Optional relative-base modes (mutually exclusive):
 - `Base = nameof(Member)` (or a member path such as `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
-- `BaseSection = "Data"`: writes `targetPos - sectionStartPos` (where `"Data"` is emitted via `[WEmitSectionAtEnd("Data")]` in scope).
+- `BaseSection = "Data"`: writes `targetPos - sectionStartPos` (where `"Data"` is emitted via `[WEmitQueueAtEnd("Data")]` in scope).
 - `SelfRelative = true`: writes `targetPos - pointerFieldPos`.
 
 ##### RAtPosition / RAtPositionOrNull
@@ -446,23 +446,23 @@ public partial class OffsetPacket : IBinaryConvertible {
 
 ##### Shared
 
-Marks an out-of-line reference member (`[RAtPosition]`, `[RAtPositionOrNull]`, `[WAddToSection]`) or pointer-table sequence (`[PointersToElements*]`, `[RPointersToElements*]`) holding class containers or strings so shared references are deduplicated by physical stream address on `Read` and by reference identity on `Write`:
+Marks an out-of-line reference member (`[RAtPosition]`, `[RAtPositionOrNull]`, `[WDeferToQueue]`) or pointer-table sequence (`[PointersToElements*]`, `[RPointersToElements*]`) holding class containers or strings so shared references are deduplicated by physical stream address on `Read` and by reference identity on `Write`:
 
-- **On `Read`:** looks up `(br.GetAbsolutePosition(), typeof(T))` in `ReadContext`; hits reuse the existing instance instead of allocating and reading again (safe across `[LocalPositions]` boundaries).
+- **On `Read`:** looks up `(br.GetAbsolutePosition(), typeof(T))` in `ReadContext`; hits reuse the existing instance instead of allocating and reading again (safe across `[PositionScope]` boundaries).
 - **On `Write`:** tracks written object references by reference equality in `WriteContext`; repeated references emit their payload once and alias all `[WPointerTo*]` / `[PointersToElements*]` offsets to the first instance's position.
 
-##### WAddToSection / WEmitSectionAtEnd
+##### WDeferToQueue / WEmitQueueAtEnd
 
-Defers write-time serialization of out-of-line members (or `[PointersToElements]` payloads) into named section queues managed by `IBinaryWriter`'s write context, flushed at the end of `Write` in explicit `[WEmitSectionAtEnd]` order (inside `[LocalPositions]` and container `[Endianness]`, before `[AlignEnd]`), preserving `MarkStartOfMember` and endianness precedence.
+Defers write-time serialization of out-of-line members (or `[PointersToElements]` payloads) into named queues managed by `IBinaryWriter`'s write context, flushed at the end of `Write` in explicit `[WEmitQueueAtEnd]` order (inside `[PositionScope]` and container `[Endianness]`, before `[AlignEnd]`), preserving `MarkStartOfMember` and endianness precedence.
 
-- Child/element/`[UnionCase]` containers can use `[WAddToSection]` to feed an enclosing parent's `[WEmitSectionAtEnd]` within the same local space.
-- Both compile-time graph validation and a runtime check in `CompleteAndCopyTo` enforce that every `[WAddToSection]` has a matching `[WEmitSectionAtEnd]` before reaching a root or local-space boundary (`[LocalPositions]` / manual `PushLocalSpace()`).
+- Child/element/`[UnionCase]` containers can use `[WDeferToQueue]` to feed an enclosing parent's `[WEmitQueueAtEnd]` within the same position scope.
+- Both compile-time graph validation and a runtime check in `CompleteAndCopyTo` enforce that every `[WDeferToQueue]` has a matching `[WEmitQueueAtEnd]` before reaching a root or position scope boundary (`[PositionScope]` / manual `PushPositionScope()`).
 
 ```cs
 [BinarySchema]
-[LocalPositions]
-[WEmitSectionAtEnd("Data")]
-[WEmitSectionAtEnd("Strings")]
+[PositionScope]
+[WEmitQueueAtEnd("Data")]
+[WEmitQueueAtEnd("Strings")]
 public partial class SectionedArchive : IBinaryConvertible {
   [WPointerTo(nameof(Name))]
   public uint NameOffset { get; private set; }
@@ -472,11 +472,11 @@ public partial class SectionedArchive : IBinaryConvertible {
 
   [RAtPosition(nameof(NameOffset))]
   [NullTerminated]
-  [WAddToSection("Strings")]
+  [WDeferToQueue("Strings")]
   public string Name { get; set; } = "";
 
   [RAtPosition(nameof(PayloadOffset))]
-  [WAddToSection("Data")]
+  [WDeferToQueue("Data")]
   public byte[] Payload { get; set; } = [];
 }
 ```
@@ -503,9 +503,9 @@ public partial class SizedChunk : IBinaryConvertible {
 }
 ```
 
-##### LocalPositions
+##### PositionScope
 
-Applies `[LocalPositions]` to a class or struct so `PushLocalSpace()` / `PopLocalSpace()` wraps all member reads/writes, making offsets and `[WPointerTo]` pointers relative to the start of that container rather than the start of the entire stream.
+Applies `[PositionScope]` to a class or struct so `PushPositionScope()` / `PopPositionScope()` wraps all member reads/writes, making offsets and `[WPointerTo]` pointers relative to the start of that container rather than the start of the entire stream.
 
 ##### RPosition
 

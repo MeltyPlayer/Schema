@@ -26,7 +26,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule SHARED_REQUIRES_POINTER_OR_POSITION_RULE
       = new(
           "[Shared] requires an out-of-line or section attribute",
-          "Member '{0}' uses [Shared], which can only be combined with [RAtPosition], [RAtPositionOrNull], [PointersToElements*], or [WAddToSection].");
+          "Member '{0}' uses [Shared], which can only be combined with [RAtPosition], [RAtPositionOrNull], [PointersToElements*], or [WDeferToQueue].");
 
   public static readonly Rule SHARED_REQUIRES_REFERENCE_TYPE_RULE
       = new(
@@ -129,7 +129,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>() ||
-        memberSymbol.HasAttribute<WAddToSectionAttribute>();
+        memberSymbol.HasAttribute<WDeferToQueueAttribute>();
     if (!hasSupportedAttr) {
       memberSymbol.Report(SHARED_REQUIRES_POINTER_OR_POSITION_RULE);
       return;
