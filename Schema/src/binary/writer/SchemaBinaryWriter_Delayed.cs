@@ -11,21 +11,13 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryWriter {
   public IBinaryWriter EnterBlock(out Task<long> delayedLength)
     => new SchemaBinaryWriter(this.impl_.EnterBlock(out delayedLength),
-                              this.localPositionStack_,
-                              this.scopes_,
-                              this.startPositions_,
-                              this.endPositions_);
+                              this.context_);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public Task<long> Subwrite(Action subwrite) => this.impl_.Subwrite(subwrite);
 
   public Task<long> GetLocalPosition()
-    => Task.WhenAll(this.impl_.GetAbsolutePosition(),
-                    this.localPositionStack_.Peek())
-           .ContinueWith(task => {
-                           var result = task.Result;
-                           return result[0] - result[1];
-                         });
+    => this.context_.GetLocalPosition(this.impl_.GetAbsolutePosition());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public Task<long> GetAbsolutePosition() => this.impl_.GetAbsolutePosition();
@@ -59,8 +51,10 @@ public sealed partial class SchemaBinaryWriter {
     => this.CompleteAndCopyToAsync(new WritableStream(stream));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public Task CompleteAndCopyToAsync(ISizedWritableStream stream)
-    => this.impl_.CompleteAndCopyToDelayed(stream);
+  public Task CompleteAndCopyToAsync(ISizedWritableStream stream) {
+    this.context_.AssertAllSectionsEmitted();
+    return this.impl_.CompleteAndCopyToDelayed(stream);
+  }
 
   private void WriteBufferDelayed_(Task<byte[]> delayedBytes) {
     var isReversed = this.IsOppositeEndiannessOfSystem;

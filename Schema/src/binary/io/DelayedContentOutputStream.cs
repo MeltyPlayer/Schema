@@ -80,7 +80,7 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
     this.lengthTask_ = lengthTask;
   }
 
-  private readonly IEndiannessStack endiannessImpl_;
+  private readonly EndiannessStackImpl endiannessImpl_;
 
   public Endianness Endianness => this.endiannessImpl_.Endianness;
 
@@ -94,6 +94,13 @@ public class DelayedContentOutputStream : IDelayedContentOutputStream {
     => this.endiannessImpl_.PushMemberEndianness(endianness);
 
   public void PopEndianness() => this.endiannessImpl_.PopEndianness();
+
+  internal (EndiannessSource Source, Endianness Endianness)?
+      PeekEndiannessFrame() => this.endiannessImpl_.PeekFrame();
+
+  internal void PushEndiannessFrame(
+      (EndiannessSource Source, Endianness Endianness)? frame)
+    => this.endiannessImpl_.PushFrame(frame);
 
 
   public Task<long> GetAbsolutePosition() {

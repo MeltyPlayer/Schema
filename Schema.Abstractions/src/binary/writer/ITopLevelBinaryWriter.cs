@@ -104,10 +104,22 @@ public interface IBinaryWriter
   void WriteUInt64Delayed(Task<ulong> delayedValue);
 
 
-  // Position
+  // Position & Scopes
 
   Task<long> GetPointerToMemberRelativeToScope(string memberPath);
+  Task<long> GetPointerToMemberRelativeToScope(string memberPath, int parentScopeHops);
   Task<long> GetSizeOfMemberRelativeToScope(string memberPath);
+  Task<long> GetSizeOfMemberRelativeToScope(string memberPath, int parentScopeHops);
   void MarkStartOfMember(string memberName);
   void MarkEndOfMember();
+  void PushMemberScope();
+  void PopMemberScope();
+
+
+  // Sections
+
+  void PushSectionScope(string sectionName);
+  void AddToSection(string sectionName, Action<IBinaryWriter> write);
+  void AddToSection(string sectionName, Action write);
+  void PopAndEmitSectionScope(string sectionName);
 }

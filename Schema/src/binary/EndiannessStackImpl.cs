@@ -56,6 +56,17 @@ public class EndiannessStackImpl : IEndiannessStack {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal (EndiannessSource Source, Endianness Endianness)? PeekFrame()
+    => this.endiannessStack_.Peek();
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void PushFrame(
+      (EndiannessSource Source, Endianness Endianness)? frame) {
+    this.endiannessStack_.Push(frame);
+    this.UpdateReverse_();
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private void UpdateReverse_()
     => IsOppositeEndiannessOfSystem = !this.Endianness.MatchesSystem();
 
