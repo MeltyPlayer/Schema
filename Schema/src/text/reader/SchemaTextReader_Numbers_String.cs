@@ -133,7 +133,7 @@ public sealed partial class SchemaTextReader {
       return [];
     }
 
-    return match.SplitViaChar(separator, false);
+    return match.SplitViaString(separator, false);
   }
 
   private delegate T ConvertSpanToValue<T>(ReadOnlySpan<char> text);
@@ -142,57 +142,16 @@ public sealed partial class SchemaTextReader {
       string separator,
       string terminator,
       ConvertSpanToValue<T> converter)
-    => this.ReadSplitUpToAndPastTerminator_(separator, terminator)
-           .Select(t => {
-                     var start = 0;
-
-                     int i;
-                     for (i = 0; i < t.Length; ++i) {
-                       var c = t[i];
-                       if (c is '\t' or ' ' or '\r' or '\n') {
-                         start++;
-                       }
-                     }
-
-                     if (t.Length - start == 0) {
-                       return null;
-                     }
-
-                     return start == 0 ? t : t.Substring(start);
-                   })
-           .Where(text => text != null)
-           .Select(t => converter(t))
-           .ToArray();
+    => ConvertSplitValues_(
+        this.ReadSplitUpToAndPastTerminator_(separator, terminator),
+        converter);
 
   private T[] ConvertSplitUpToAndPastHexTerminator_<T>(
       string separator,
       string terminator,
       ConvertSpanToValue<T> converter)
-    => this.ReadSplitUpToAndPastTerminator_(separator, terminator)
-           .Select(t => {
-                     var start = 0;
-
-                     int i;
-                     for (i = 0; i < t.Length; ++i) {
-                       var c = t[i];
-                       if (c is '\t' or ' ' or '\r' or '\n') {
-                         start++;
-                       } else {
-                         break;
-                       }
-                     }
-
-                     if (t.Length - start == 0) {
-                       return null;
-                     }
-
-                     if (t[i] == '0' && i < t.Length - 1 && t[i + 1] == 'x') {
-                       start += 2;
-                     }
-
-                     return start == 0 ? t : t.Substring(start);
-                   })
-           .Where(text => text != null)
-           .Select(t => converter(t))
-           .ToArray();
+    => ConvertSplitValues_(
+        this.ReadSplitUpToAndPastTerminator_(separator, terminator),
+        converter,
+        isHex: true);
 }

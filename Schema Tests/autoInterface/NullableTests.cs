@@ -84,4 +84,31 @@ internal class NullableTests {
 
         """);
   }
+
+  [Test]
+  public void TestNullableTypeConstraintDoesNotDuplicateQuestionMark() {
+    InterfaceGeneratorTestUtil.AssertGenerated(
+        """
+        using System;
+        using schema.autoInterface;
+
+        namespace foo.bar;
+
+        [GenerateInterface]
+        public partial class NullableConstrained<T> where T : IDisposable? {
+          public T Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        public partial class NullableConstrained<T> : INullableConstrained<T>;
+
+        #nullable enable
+        public interface INullableConstrained<T> where T : System.IDisposable? {
+          public T Value { get; set; }
+        }
+
+        """);
+  }
 }

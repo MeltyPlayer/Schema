@@ -48,6 +48,7 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
 
   public void WriteChar(char c) {
     if (c == '\n') {
+      this.impl_.WriteByte((byte) '\n');
       ++this.LineNumber;
       this.IndexInLine = this.TabWidth * this.CurrentIndentAmount;
       if (CONVERT_TABS_TO_SPACES) {
@@ -60,7 +61,7 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
         }
       }
     } else if (c == '\t') {
-      var remainingTabAmount = this.IndexInLine % this.TabWidth;
+      var remainingTabAmount = this.TabWidth - (this.IndexInLine % this.TabWidth);
       this.IndexInLine += remainingTabAmount;
 
       if (CONVERT_TABS_TO_SPACES) {
@@ -86,9 +87,12 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
   }
 
   public void WriteChars(ReadOnlySpan<char> chars, string separator) {
-    foreach (var c in chars) {
-      this.WriteChar(c);
-      this.WriteString(separator);
+    for (var i = 0; i < chars.Length; ++i) {
+      if (i > 0) {
+        this.WriteString(separator);
+      }
+
+      this.WriteChar(chars[i]);
     }
   }
 
@@ -96,9 +100,12 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
   public void WriteString(string s) => this.WriteChars(s.AsSpan());
 
   public void WriteStrings(ReadOnlySpan<string> strings, string separator) {
-    foreach (var s in strings) {
-      this.WriteString(s);
-      this.WriteString(separator);
+    for (var i = 0; i < strings.Length; ++i) {
+      if (i > 0) {
+        this.WriteString(separator);
+      }
+
+      this.WriteString(strings[i]);
     }
   }
 }

@@ -14,7 +14,7 @@ public sealed partial class SchemaTextReader {
     }
 
     var originalPosition = this.PositionInternal_;
-    this.peekedChar_ = this.ReadChar();
+    this.peekedChar_ = this.impl_.ReadChar();
     this.hasPeekedChar_ = true;
     this.PositionInternal_ = originalPosition;
 
@@ -22,46 +22,67 @@ public sealed partial class SchemaTextReader {
   }
 
   private bool PeekCharAndProgressIfEqualTo_(char c) {
-    if (this.hasPeekedChar_ && this.peekedChar_ == c) {
-      this.ReadChar();
-      return true;
-    }
-
-    if (!this.hasPeekedChar_) {
-      var originalPosition = this.PositionInternal_;
-      this.peekedChar_ = this.ReadChar();
-
+    if (this.hasPeekedChar_) {
       if (this.peekedChar_ == c) {
+        this.ReadChar();
         return true;
       }
 
-      this.hasPeekedChar_ = true;
-      this.PositionInternal_ = originalPosition;
+      return false;
     }
 
+    if (this.Eof) {
+      return false;
+    }
+
+    var originalPosition = this.PositionInternal_;
+    if (!this.impl_.TryReadChar(out var next)) {
+      return false;
+    }
+
+    if (next == c) {
+      this.IncrementLineIndicesForChar_(next);
+      return true;
+    }
+
+    this.peekedChar_ = next;
+    this.hasPeekedChar_ = true;
+    this.PositionInternal_ = originalPosition;
     return false;
   }
 
   private bool PeekCharAndProgressIfNotEqualTo_(char c, out char peeked) {
-    if (this.hasPeekedChar_ && this.peekedChar_ != c) {
-      peeked = this.peekedChar_;
-      this.ReadChar();
-      return true;
-    }
-
-    if (!this.hasPeekedChar_) {
-      var originalPosition = this.PositionInternal_;
-      this.peekedChar_ = this.ReadChar();
-
+    if (this.hasPeekedChar_) {
       if (this.peekedChar_ != c) {
         peeked = this.peekedChar_;
+        this.ReadChar();
         return true;
       }
 
-      this.hasPeekedChar_ = true;
-      this.PositionInternal_ = originalPosition;
+      peeked = default;
+      return false;
     }
 
+    if (this.Eof) {
+      peeked = default;
+      return false;
+    }
+
+    var originalPosition = this.PositionInternal_;
+    if (!this.impl_.TryReadChar(out var next)) {
+      peeked = default;
+      return false;
+    }
+
+    if (next != c) {
+      this.IncrementLineIndicesForChar_(next);
+      peeked = next;
+      return true;
+    }
+
+    this.peekedChar_ = next;
+    this.hasPeekedChar_ = true;
+    this.PositionInternal_ = originalPosition;
     peeked = default;
     return false;
   }

@@ -114,6 +114,8 @@ internal class SchemaTextReaderNumberTests {
   [TestCase("1", 1)]
   [TestCase("0.01", 0.01f)]
   [TestCase("-0.01", -0.01f)]
+  [TestCase("1.5e+2", 150f)]
+  [TestCase("-2.5E-2", -0.025f)]
   public void TestReadAndAssertSingle(string inputText, float expectedValue) {
     using var tr = new SchemaTextReader(inputText);
     this.ReadAndAssert_(tr, expectedValue, tr.ReadSingle, tr.AssertSingle);
@@ -124,9 +126,18 @@ internal class SchemaTextReaderNumberTests {
   [TestCase("1", 1)]
   [TestCase("0.01", 0.01)]
   [TestCase("-0.01", -0.01)]
+  [TestCase("1.25e+3", 1250)]
   public void
       TestReadAndAssertDouble(string inputText, double expectedValue) {
     using var tr = new SchemaTextReader(inputText);
     this.ReadAndAssert_(tr, expectedValue, tr.ReadDouble, tr.AssertDouble);
+  }
+
+  [Test]
+  [TestCase("21000000000000000000")]
+  [TestCase("18446744073709551616")]
+  public void TestReadUInt64OverflowThrows(string overflowText) {
+    using var tr = new SchemaTextReader(overflowText);
+    Assert.Throws<Asserts.AssertionException>(() => tr.ReadUInt64());
   }
 }

@@ -60,4 +60,17 @@ internal class SchemaTextReaderNumbersTests {
                   tr.ReadSingles(TextReaderConstants.COMMA_CHARS,
                                  TextReaderConstants.NEWLINE_CHARS));
   }
+
+  [Test]
+  public void TestTokensWithTrailingWhitespaceAndStringSeparators() {
+    using var tr = new SchemaTextReader("123 , 456 \n1.5 , 2.25 \n10->20 ");
+    CollectionAssert.AreEqual(new[] { 123, 456 }, tr.ReadInt32s(",", "\n"));
+    CollectionAssert.AreEqual(new[] { 1.5f, 2.25f }, tr.ReadSingles(",", "\n"));
+    CollectionAssert.AreEqual(new[] { 10, 20 }, tr.ReadInt32s("->", "\n"));
+
+    using var emptyTr = new SchemaTextReader("10->->20 ");
+    CollectionAssert.AreEqual(
+        new int?[] { 10, null, 20 },
+        emptyTr.ReadInt32sIncludingEmpty("->", "\n"));
+  }
 }

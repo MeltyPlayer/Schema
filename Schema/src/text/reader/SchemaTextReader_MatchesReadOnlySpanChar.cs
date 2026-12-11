@@ -33,9 +33,10 @@ public sealed partial class SchemaTextReader {
       var originalPosition = this.PositionInternal_;
 
       if (this.Matches(out _, terminators)) {
-        this.LineNumber = originalLineNumber;
-        this.IndexInLine = originalIndexInLine;
-        this.PositionInternal_ = originalPosition;
+        this.RestorePositionState_(
+            originalLineNumber,
+            originalIndexInLine,
+            originalPosition);
         break;
       }
 

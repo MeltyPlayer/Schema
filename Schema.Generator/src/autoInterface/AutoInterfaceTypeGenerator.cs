@@ -83,9 +83,7 @@ public class AutoInterfaceTypeGenerator
               return false;
             }
 
-            if (memberSymbol.DeclaredAccessibility is not (
-                Accessibility.Public
-                or Accessibility.Internal)) {
+            if (memberSymbol.DeclaredAccessibility != Accessibility.Public) {
               return false;
             }
 
@@ -93,8 +91,14 @@ public class AutoInterfaceTypeGenerator
               return false;
             }
 
+            if (memberSymbol is IPropertySymbol prop &&
+                prop.GetMethod?.DeclaredAccessibility != Accessibility.Public &&
+                prop.SetMethod?.DeclaredAccessibility != Accessibility.Public) {
+              return false;
+            }
+
             if (memberSymbol is IMethodSymbol {
-                    AssociatedSymbol: not null
+                    MethodKind: not MethodKind.Ordinary
                 }) {
               return false;
             }
@@ -167,11 +171,7 @@ public class AutoInterfaceTypeGenerator
           } else {
             sw.EnterBlock(model.InterfaceHeader);
             foreach (var memberLine in model.MemberDeclarations) {
-              if (model.InterfaceAccessibilityModifier.Length > 0) {
-                sw.Write(model.InterfaceAccessibilityModifier)
-                  .Write(" ");
-              }
-              sw.WriteLine(memberLine);
+              sw.Write("public ").WriteLine(memberLine);
             }
             sw.ExitBlock();
           }
@@ -227,10 +227,14 @@ public class AutoInterfaceTypeGenerator
         }
 
         sw.Write(" { ");
-        if (propertySymbol.GetMethod != null) {
+        if (propertySymbol.GetMethod is {
+                DeclaredAccessibility: Accessibility.Public
+            }) {
           sw.Write("get; ");
         }
-        if (propertySymbol.SetMethod is { } setMethod) {
+        if (propertySymbol.SetMethod is {
+                DeclaredAccessibility: Accessibility.Public
+            } setMethod) {
           sw.Write(setMethod.IsInitOnly ? "init; " : "set; ");
         }
         sw.Write("}");

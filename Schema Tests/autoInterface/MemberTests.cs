@@ -356,4 +356,36 @@ internal class MemberTests {
 
         """);
   }
+
+  [Test]
+  public void TestSkipsConstructorsNonPublicMembersAndPrivateSetters() {
+    InterfaceGeneratorTestUtil.AssertGenerated(
+        """
+        using schema.autoInterface;
+
+        namespace foo.bar;
+
+        [GenerateInterface]
+        internal partial class MixedMembers {
+          public MixedMembers(int x) { }
+
+          public int ReadOnlyPublicSetPrivate { get; private set; }
+          public int WriteOnlyPrivateGet { private get; set; }
+          internal int InternalMember { get; set; }
+          public int HiddenAccessors { private get; private set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        internal partial class MixedMembers : IMixedMembers;
+
+        #nullable enable
+        internal interface IMixedMembers {
+          public int ReadOnlyPublicSetPrivate { get; }
+          public int WriteOnlyPrivateGet { set; }
+        }
+
+        """);
+  }
 }

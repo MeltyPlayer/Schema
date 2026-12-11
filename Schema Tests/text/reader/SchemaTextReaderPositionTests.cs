@@ -120,4 +120,33 @@ internal class SchemaTextReaderPositionTests {
     using var tr = new SchemaTextReader("abc");
     Assert.AreEqual(6, tr.Length);
   }
+
+  [Test]
+  public void TestPeekCacheClearedOnPositionSetAndAdvanceIfTrueRollback() {
+    using var tr = new SchemaTextReader("abc");
+
+    Assert.IsFalse(tr.Matches('z')); // populates peekedChar_ = 'a'
+    Assert.AreEqual(0, tr.LineNumber);
+    Assert.AreEqual(0, tr.IndexInLine);
+
+    tr.Position = 2; // now pointing at 'b'
+    Assert.IsTrue(tr.Matches('b')); // consumes 'b', now pointing at 'c' (pos 4)
+
+    tr.AdvanceIfTrue(r => {
+      r.Position = 0;
+      Assert.IsFalse(r.Matches('z')); // caches 'a' at pos 0
+      return false;
+    });
+    // Rolled back to pos 4 ('c'): cached 'a' from pos 0 must have been invalidated.
+    Assert.IsTrue(tr.Matches('c'));
+  }
+
+  [Test]
+  public void TestMatchesAtEofReturnsFalseAndReadArgumentsRewindsUtf16() {
+    using var tr = new SchemaTextReader("foo)bar");
+    CollectionAssert.AreEqual(new[] { "foo" }, tr.ReadArguments([','], [')']));
+    Assert.AreEqual(')', tr.ReadChar());
+    Assert.AreEqual("bar", tr.ReadRemainder());
+    Assert.IsFalse(tr.Matches('x'));
+  }
 }

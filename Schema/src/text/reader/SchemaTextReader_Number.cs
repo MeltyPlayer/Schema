@@ -139,7 +139,7 @@ public sealed partial class SchemaTextReader {
 
 
   private static readonly char[] FLOAT_MATCHES_ =
-      NEGATIVE_INTEGER_MATCHES_.Concat(['.']).ToArray();
+      NEGATIVE_INTEGER_MATCHES_.Concat(['.', 'e', 'E', '+']).ToArray();
 
   private void ReadPositiveIntegerChars_(ref ValueStringBuilder sb)
     => this.ReadMatchingNonWhitespaceChars_(

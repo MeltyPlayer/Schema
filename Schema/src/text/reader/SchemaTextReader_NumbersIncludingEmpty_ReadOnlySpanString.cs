@@ -145,58 +145,20 @@ public sealed partial class SchemaTextReader {
       ReadOnlySpan<string> separators,
       ReadOnlySpan<string> terminators,
       ConvertSpanToValue<T> converter) where T : struct
-    => this.ReadSplitUpToAndPastTerminatorsIncludingEmpty_(
-               separators,
-               terminators)
-           .Select(t => {
-                     var start = 0;
-
-                     int i;
-                     for (i = 0; i < t.Length; ++i) {
-                       var c = t[i];
-                       if (c is '\t' or ' ' or '\r' or '\n') {
-                         start++;
-                       }
-                     }
-
-                     if (t.Length - start == 0) {
-                       return null;
-                     }
-
-                     return start == 0 ? t : t.Substring(start);
-                   })
-           .Select(text => text != null ? converter(text) : (T?) null)
-           .ToArray();
+    => ConvertSplitValuesIncludingEmpty_(
+        this.ReadSplitUpToAndPastTerminatorsIncludingEmpty_(
+            separators,
+            terminators),
+        converter);
 
   private T?[] ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_<T>(
       ReadOnlySpan<string> separators,
       ReadOnlySpan<string> terminators,
       ConvertSpanToValue<T> converter) where T : struct
-    => this.ReadSplitUpToAndPastTerminatorsIncludingEmpty_(
-               separators,
-               terminators)
-           .Select(t => {
-                     var start = 0;
-
-                     int i;
-                     for (i = 0; i < t.Length; ++i) {
-                       var c = t[i];
-                       if (c is '\t' or ' ' or '\r' or '\n') {
-                         start++;
-                       } else {
-                         break;
-                       }
-                     }
-
-                     if (t.Length - start == 0) {
-                       return (T?) null;
-                     }
-
-                     if (t[i] == '0' && i < t.Length - 1 && t[i + 1] == 'x') {
-                       start += 2;
-                     }
-
-                     return converter(start == 0 ? t : t.Substring(start));
-                   })
-           .ToArray();
+    => ConvertSplitValuesIncludingEmpty_(
+        this.ReadSplitUpToAndPastTerminatorsIncludingEmpty_(
+            separators,
+            terminators),
+        converter,
+        isHex: true);
 }

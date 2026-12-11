@@ -39,12 +39,13 @@ public static partial class TextReaderExtensions {
     char? inQuoteType = null;
 
     do {
+      var prevPosition = tr.Position;
       var c = tr.ReadChar();
 
       if (inQuoteType == null) {
         foreach (var terminatorC in terminators) {
           if (c == terminatorC) {
-            --tr.Position;
+            tr.Position = prevPosition;
             goto End;
           }
         }

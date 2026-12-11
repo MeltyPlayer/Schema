@@ -39,5 +39,5 @@ public static class SymbolUtil {
     => (symbol as INamedTypeSymbol)?.TypeArguments.Length ?? 0;
 
   public static bool Exists(this ISymbol symbol)
-    => symbol.Locations.Length > 1;
+    => symbol.Locations.Length > 0;
 }

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 using csFastFloat;
@@ -83,7 +84,6 @@ public sealed partial class SchemaTextReader {
   public static ulong ParseUlong_(ReadOnlySpan<char> span) {
     Asserts.False(span.IsEmpty, "Span was empty");
 
-    ulong previousAccumulator = 0;
     ulong accumulator = 0;
     for (var i = 0; i < span.Length; i++) {
       var c = span[i];
@@ -93,14 +93,69 @@ public sealed partial class SchemaTextReader {
         Asserts.Fail($"Unexpected character in number: {c}");
       }
 
-      previousAccumulator = accumulator;
-      accumulator = accumulator * 10 + digit;
-
-      if (accumulator < previousAccumulator) {
+      if (accumulator > (ulong.MaxValue - digit) / 10) {
         Asserts.Fail("Overflow when parsing number");
       }
+
+      accumulator = accumulator * 10 + digit;
     }
 
     return accumulator;
+  }
+
+  private static ReadOnlySpan<char> TrimNumberToken_(
+      string token,
+      bool isHex = false) {
+    var start = 0;
+    while (start < token.Length &&
+           token[start] is '\t' or ' ' or '\r' or '\n') {
+      start++;
+    }
+
+    var end = token.Length;
+    while (end > start && token[end - 1] is '\t' or ' ' or '\r' or '\n') {
+      end--;
+    }
+
+    if (end - start == 0) {
+      return ReadOnlySpan<char>.Empty;
+    }
+
+    if (isHex &&
+        token[start] == '0' &&
+        start + 1 < end &&
+        token[start + 1] is 'x' or 'X') {
+      start += 2;
+    }
+
+    return token.AsSpan(start, end - start);
+  }
+
+  private static T[] ConvertSplitValues_<T>(
+      IEnumerable<string> tokens,
+      ConvertSpanToValue<T> converter,
+      bool isHex = false) {
+    var result = new List<T>();
+    foreach (var token in tokens) {
+      var trimmed = TrimNumberToken_(token, isHex);
+      if (!trimmed.IsEmpty) {
+        result.Add(converter(trimmed));
+      }
+    }
+
+    return result.ToArray();
+  }
+
+  private static T?[] ConvertSplitValuesIncludingEmpty_<T>(
+      IEnumerable<string> tokens,
+      ConvertSpanToValue<T> converter,
+      bool isHex = false) where T : struct {
+    var result = new List<T?>();
+    foreach (var token in tokens) {
+      var trimmed = TrimNumberToken_(token, isHex);
+      result.Add(trimmed.IsEmpty ? null : converter(trimmed));
+    }
+
+    return result.ToArray();
   }
 }

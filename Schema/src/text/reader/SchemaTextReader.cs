@@ -27,12 +27,7 @@ public sealed partial class SchemaTextReader : ITextReader {
     this.TabWidth = tabWidth;
   }
 
-  ~SchemaTextReader() => this.ReleaseUnmanagedResources_();
-
-  public void Dispose() {
-    this.ReleaseUnmanagedResources_();
-    GC.SuppressFinalize(this);
-  }
+  public void Dispose() => this.ReleaseUnmanagedResources_();
 
   private void ReleaseUnmanagedResources_() => this.impl_.Dispose();
 

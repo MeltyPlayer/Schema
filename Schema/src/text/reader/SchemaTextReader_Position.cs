@@ -18,6 +18,8 @@ public partial class SchemaTextReader {
         return;
       }
 
+      this.hasPeekedChar_ = false;
+
       long bytesToRead;
       if (value > this.PositionInternal_) {
         bytesToRead = value - this.PositionInternal_;
@@ -79,8 +81,20 @@ public partial class SchemaTextReader {
       return;
     }
 
-    this.LineNumber = originalLineNumber;
-    this.IndexInLine = originalIndexInLine;
-    this.PositionInternal_ = originalPosition;
+    this.RestorePositionState_(
+        originalLineNumber,
+        originalIndexInLine,
+        originalPosition);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void RestorePositionState_(
+      int lineNumber,
+      int indexInLine,
+      long position) {
+    this.LineNumber = lineNumber;
+    this.IndexInLine = indexInLine;
+    this.PositionInternal_ = position;
+    this.hasPeekedChar_ = false;
   }
 }

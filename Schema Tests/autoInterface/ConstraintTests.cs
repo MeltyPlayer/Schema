@@ -125,4 +125,31 @@ internal class ConstraintTests {
 
         """);
   }
+
+  [Test]
+  public void TestNewConstraintOrderedLast() {
+    InterfaceGeneratorTestUtil.AssertGenerated(
+        """
+        using System;
+        using schema.autoInterface;
+
+        namespace foo.bar;
+
+        [GenerateInterface]
+        public partial class Factory<T> where T : class, IDisposable, new() {
+          public T Create() => new T();
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        public partial class Factory<T> : IFactory<T>;
+
+        #nullable enable
+        public interface IFactory<T> where T : class, System.IDisposable, new() {
+          public T Create();
+        }
+
+        """);
+  }
 }

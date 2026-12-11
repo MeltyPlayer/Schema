@@ -19,9 +19,10 @@ public sealed partial class SchemaTextReader {
       if (this.PeekCharAndProgressIfNotEqualTo_(terminator, out var peeked)) {
         sb.Append(peeked);
       } else {
-        this.LineNumber = originalLineNumber;
-        this.IndexInLine = originalIndexInLine;
-        this.PositionInternal_ = originalPosition;
+        this.RestorePositionState_(
+            originalLineNumber,
+            originalIndexInLine,
+            originalPosition);
         break;
       }
     }
@@ -60,9 +61,10 @@ public sealed partial class SchemaTextReader {
         continue;
       }
 
-      this.LineNumber = originalLineNumber;
-      this.IndexInLine = originalIndexInLine;
-      this.PositionInternal_ = originalPosition;
+      this.RestorePositionState_(
+          originalLineNumber,
+          originalIndexInLine,
+          originalPosition);
       break;
     }
   }

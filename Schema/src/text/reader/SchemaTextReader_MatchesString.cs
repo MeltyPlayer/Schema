@@ -27,9 +27,10 @@ public sealed partial class SchemaTextReader {
     var charCount = this.impl_.ReadChars(peeked);
     peeked = peeked[..charCount];
 
-    this.LineNumber = originalLineNumber;
-    this.IndexInLine = originalIndexInLine;
-    this.PositionInternal_ = originalPosition;
+    this.RestorePositionState_(
+        originalLineNumber,
+        originalIndexInLine,
+        originalPosition);
 
     if (match.Length > peeked.Length) {
       return false;
@@ -54,9 +55,10 @@ public sealed partial class SchemaTextReader {
       var originalPosition = this.PositionInternal_;
 
       if (this.Matches(terminator)) {
-        this.LineNumber = originalLineNumber;
-        this.IndexInLine = originalIndexInLine;
-        this.PositionInternal_ = originalPosition;
+        this.RestorePositionState_(
+            originalLineNumber,
+            originalIndexInLine,
+            originalPosition);
         break;
       }
 
@@ -93,9 +95,10 @@ public sealed partial class SchemaTextReader {
       var originalPosition = this.PositionInternal_;
 
       if (this.Matches(terminator)) {
-        this.LineNumber = originalLineNumber;
-        this.IndexInLine = originalIndexInLine;
-        this.PositionInternal_ = originalPosition;
+        this.RestorePositionState_(
+            originalLineNumber,
+            originalIndexInLine,
+            originalPosition);
         break;
       }
 

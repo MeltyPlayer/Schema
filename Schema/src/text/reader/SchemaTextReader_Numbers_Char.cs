@@ -141,57 +141,16 @@ public sealed partial class SchemaTextReader {
       char separator,
       char terminator,
       ConvertSpanToValue<T> converter)
-    => this.ReadSplitUpToAndPastTerminator_(separator, terminator)
-           .Select(t => {
-                     var start = 0;
-
-                     int i;
-                     for (i = 0; i < t.Length; ++i) {
-                       var c = t[i];
-                       if (c is '\t' or ' ' or '\r' or '\n') {
-                         start++;
-                       }
-                     }
-
-                     if (t.Length - start == 0) {
-                       return null;
-                     }
-
-                     return start == 0 ? t : t.Substring(start);
-                   })
-           .Where(text => text != null)
-           .Select(t => converter(t))
-           .ToArray();
+    => ConvertSplitValues_(
+        this.ReadSplitUpToAndPastTerminator_(separator, terminator),
+        converter);
 
   private T[] ConvertSplitUpToAndPastHexTerminator_<T>(
       char separator,
       char terminator,
       ConvertSpanToValue<T> converter)
-    => this.ReadSplitUpToAndPastTerminator_(separator, terminator)
-           .Select(t => {
-                     var start = 0;
-
-                     int i;
-                     for (i = 0; i < t.Length; ++i) {
-                       var c = t[i];
-                       if (c is '\t' or ' ' or '\r' or '\n') {
-                         start++;
-                       } else {
-                         break;
-                       }
-                     }
-
-                     if (t.Length - start == 0) {
-                       return null;
-                     }
-
-                     if (t[i] == '0' && i < t.Length - 1 && t[i + 1] == 'x') {
-                       start += 2;
-                     }
-
-                     return start == 0 ? t : t.Substring(start);
-                   })
-           .Where(text => text != null)
-           .Select(t => converter(t))
-           .ToArray();
+    => ConvertSplitValues_(
+        this.ReadSplitUpToAndPastTerminator_(separator, terminator),
+        converter,
+        isHex: true);
 }

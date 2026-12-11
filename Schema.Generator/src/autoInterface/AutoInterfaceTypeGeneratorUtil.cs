@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
@@ -89,10 +90,6 @@ internal static class AutoInterfaceTypeGeneratorUtil {
       yield return "notnull";
     }
 
-    if (typeParameter.HasConstructorConstraint) {
-      yield return "new()";
-    }
-
     if (typeParameter.HasUnmanagedTypeConstraint) {
       yield return "unmanaged";
     }
@@ -122,10 +119,15 @@ internal static class AutoInterfaceTypeGeneratorUtil {
                                   sourceDeclarationSyntax,
                                   context));
 
-      yield return typeParameter.ConstraintNullableAnnotations[i] ==
-                   NullableAnnotation.Annotated
-          ? $"{qualifiedName}?"
-          : qualifiedName;
+      var isNullable =
+          typeParameter.ConstraintNullableAnnotations[i] ==
+          NullableAnnotation.Annotated &&
+          !qualifiedName.EndsWith("?", StringComparison.Ordinal);
+      yield return isNullable ? $"{qualifiedName}?" : qualifiedName;
+    }
+
+    if (typeParameter.HasConstructorConstraint) {
+      yield return "new()";
     }
   }
 
