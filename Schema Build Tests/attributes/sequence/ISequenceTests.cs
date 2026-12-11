@@ -20,7 +20,7 @@ namespace build;
 public partial class ISequenceTests {
   [BinarySchema]
   public partial class MutableSequenceWrapper1 : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.UInt32)]
+    [ElementCount(SchemaIntegerType.UInt32)]
     public MutableSequenceImpl<IntWrapper> Sequence { get; } = new();
 
     public override bool Equals(object? otherObj) {
@@ -58,13 +58,13 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class MutableSequenceWrapper2 : IBinaryConvertible {
-    [WLengthOfSequence(nameof(Sequence))]
+    [WElementCountOf(nameof(Sequence))]
     public int Count {
       get => this.Sequence.Count;
       private set => this.Sequence.Count = value;
     }
 
-    [RSequenceLength(nameof(Count))]
+    [RElementCount(nameof(Count))]
     public MutableSequenceImpl<IntWrapper> Sequence { get; } = new();
 
     public override bool Equals(object? otherObj) {
@@ -102,9 +102,9 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class MutableSequenceImpl<T>
-      : ISequence<MutableSequenceImpl<T>, T>
+      : IElements<MutableSequenceImpl<T>, T>
       where T : IBinaryConvertible, new() {
-    [RSequenceLength(nameof(Count))]
+    [RElementCount(nameof(Count))]
     private readonly List<T> impl_ = [];
 
     public T GetDefault() => new();
@@ -166,8 +166,8 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class ConstLengthSeqImpl
-      : IConstLengthSequence<ConstLengthSeqImpl, byte> {
-    [RSequenceLength(nameof(Count))]
+      : IConstLengthElements<ConstLengthSeqImpl, byte> {
+    [RElementCount(nameof(Count))]
     private byte[] data_ = [];
 
     [Ignore]
@@ -191,8 +191,8 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class ReadOnlySeqImpl
-      : IReadOnlySequence<ReadOnlySeqImpl, byte> {
-    [RSequenceLength(nameof(Count))]
+      : IReadOnlyElements<ReadOnlySeqImpl, byte> {
+    [RElementCount(nameof(Count))]
     private byte[] data_ = [];
 
     [Ignore]
@@ -213,10 +213,10 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class ConstLengthSeqWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public ConstLengthSeqImpl Sequence { get; set; } = new();
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public ReadOnlySeqImpl ReadOnlySequence { get; set; } = new();
   }
 
@@ -245,7 +245,7 @@ public partial class ISequenceTests {
     CollectionAssert.AreEqual(new byte[] { 0, 0 }, read.ReadOnlySequence);
 
     var roResized = SequencesUtil.CloneAndResizeSequence(
-        (IReadOnlySequence<ReadOnlySeqImpl, byte>) readOnlySeq, 4);
+        (IReadOnlyElements<ReadOnlySeqImpl, byte>) readOnlySeq, 4);
     Assert.AreEqual(4, roResized.Count);
   }
 }

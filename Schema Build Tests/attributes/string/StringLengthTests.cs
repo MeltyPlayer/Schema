@@ -11,10 +11,10 @@ namespace build;
 public partial class StringLengthTests {
   [BinarySchema]
   public partial class StringWrapper : IBinaryConvertible {
-    [StringLength(SchemaIntegerType.Byte)]
+    [CharCount(SchemaIntegerType.Byte)]
     public string TextWithByteLength { get; set; }
 
-    [StringLength(4)]
+    [CharCount(4)]
     public string TextWithConstLength { get; set; }
 
     public override bool Equals(object other) {

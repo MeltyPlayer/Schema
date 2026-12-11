@@ -28,8 +28,8 @@ namespace schema.binary.attributes;
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property,
                 AllowMultiple = true)]
-public class WLengthOfSequenceAttribute : Attribute {
-  public WLengthOfSequenceAttribute(string otherMemberName) {
+public class WElementCountOfAttribute : Attribute {
+  public WElementCountOfAttribute(string otherMemberName) {
     this.OtherMemberName = otherMemberName;
   }
 

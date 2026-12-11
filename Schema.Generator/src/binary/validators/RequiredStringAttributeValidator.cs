@@ -8,18 +8,18 @@ public sealed class RequiredStringAttributeValidator
     : IValueMemberValidator {
   public static readonly Rule STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE
       = new(
-          $"Strings can only have one of {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, {nameof(NullTerminatedAttribute)}, or {nameof(TerminatedByAttribute)}",
-          $"String member '{{0}}' can only have one of {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, {nameof(NullTerminatedAttribute)}, and {nameof(TerminatedByAttribute)}.");
+          $"Strings can only have one of {nameof(CharCountAttribute)}, {nameof(RCharCountAttribute)}, {nameof(NullTerminatedAttribute)}, or {nameof(TerminatedByAttribute)}",
+          $"String member '{{0}}' can only have one of {nameof(CharCountAttribute)}, {nameof(RCharCountAttribute)}, {nameof(NullTerminatedAttribute)}, and {nameof(TerminatedByAttribute)}.");
 
   public static readonly Rule STRING_REQUIRES_ATTRIBUTE_RULE
       = new(
-          $"Strings need a {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, {nameof(NullTerminatedAttribute)}, or {nameof(TerminatedByAttribute)}",
-          $"String member '{{0}}' must have a {nameof(StringLengthAttribute)}, {nameof(RStringLengthAttribute)}, {nameof(NullTerminatedAttribute)}, or {nameof(TerminatedByAttribute)}.");
+          $"Strings need a {nameof(CharCountAttribute)}, {nameof(RCharCountAttribute)}, {nameof(NullTerminatedAttribute)}, or {nameof(TerminatedByAttribute)}",
+          $"String member '{{0}}' must have a {nameof(CharCountAttribute)}, {nameof(RCharCountAttribute)}, {nameof(NullTerminatedAttribute)}, or {nameof(TerminatedByAttribute)}.");
 
   public static readonly Rule READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE
       = new(
-          $"Readonly strings cannot have a {nameof(StringLengthAttribute)} or {nameof(RStringLengthAttribute)}",
-          $"String member '{{0}}' is readonly, so it cannot have a {nameof(StringLengthAttribute)} or {nameof(RStringLengthAttribute)}.");
+          $"Readonly strings cannot have a {nameof(CharCountAttribute)} or {nameof(RCharCountAttribute)}",
+          $"String member '{{0}}' is readonly, so it cannot have a {nameof(CharCountAttribute)} or {nameof(RCharCountAttribute)}.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -30,8 +30,8 @@ public sealed class RequiredStringAttributeValidator
     }
 
     var exactLengthAttributeCount =
-        (memberSymbol.HasAttribute<StringLengthAttribute>() ? 1 : 0) +
-        (memberSymbol.HasAttribute<RStringLengthAttribute>() ? 1 : 0);
+        (memberSymbol.HasAttribute<CharCountAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<RCharCountAttribute>() ? 1 : 0);
     var lengthAttributeCount
         = exactLengthAttributeCount +
           (memberSymbol.HasAttribute<NullTerminatedAttribute>() ? 1 : 0) +

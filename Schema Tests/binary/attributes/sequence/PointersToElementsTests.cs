@@ -18,7 +18,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class BListChunk : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.UInt32)]
+          [ElementCount(SchemaIntegerType.UInt32)]
           [PointersToElements(SchemaIntegerType.UInt32)]
           public Item[] Items { get; set; } = [];
         }
@@ -123,7 +123,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         [WEmitQueueAtEnd("Strings")]
         public sealed partial class StringTable : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.Byte)]
+          [ElementCount(SchemaIntegerType.Byte)]
           [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
           [NullTerminated]
           [WDeferToQueue("Strings")]
@@ -232,7 +232,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class FixedSlotTable : IBinaryConvertible {
-          [SequenceLength(3)]
+          [ElementCount(3)]
           [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
           public Entry?[] Slots { get; set; } = [];
         }
@@ -339,7 +339,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class NonNullableNullPtr : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.UInt32)]
+          [ElementCount(SchemaIntegerType.UInt32)]
           [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
           public Item[] Items { get; set; } = [];
         }
@@ -364,7 +364,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class BothAttrs : IBinaryDeserializable {
-          [SequenceLength(SchemaIntegerType.UInt32)]
+          [ElementCount(SchemaIntegerType.UInt32)]
           [PointersToElements(SchemaIntegerType.UInt32)]
           [RPointersToElements(SchemaIntegerType.UInt32)]
           public int[] Values { get; set; } = [];
@@ -407,7 +407,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class ReadOnlyNullableTable : IBinaryDeserializable {
-          [SequenceLength(SchemaIntegerType.Byte)]
+          [ElementCount(SchemaIntegerType.Byte)]
           [RPointersToElementsOrNull(SchemaIntegerType.UInt32, -1)]
           [NullTerminated]
           public string?[] Names { get; set; } = [];
@@ -432,9 +432,9 @@ internal class PointersToElementsTests {
         public sealed partial class FixedLenStringPtrTable : IBinaryDeserializable {
           public ulong ElemCharLen { get; private set; }
 
-          [SequenceLength(SchemaIntegerType.Byte)]
+          [ElementCount(SchemaIntegerType.Byte)]
           [RPointersToElements(SchemaIntegerType.UInt32)]
-          [RStringLength(nameof(ElemCharLen))]
+          [RCharCount(nameof(ElemCharLen))]
           public string[] Names { get; set; } = [];
         }
         """,

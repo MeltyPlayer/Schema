@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 using schema.binary.attributes;
 
@@ -22,7 +22,7 @@ internal class StringGeneratorTests {
 
           [BinarySchema]
           public partial class Wrapper {
-            [StringLength(10)]
+            [CharCount(10)]
             [StringEncoding(StringEncodingType.{{encodingType}})]
             public string Field { get; set; }
           }

@@ -171,7 +171,7 @@ internal static class SchemaTypeGraphExtractor {
             memberProvideKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray()));
       }
 
-      if (HasAttributeByType_(member, typeof(InjectAttribute))) {
+      if (HasAttributeByType_(member, typeof(InjectIntoContextAttribute))) {
         if (memberType != null &&
             !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
           requiredInjects.Add(new RequiredInjectEntry(
@@ -579,18 +579,18 @@ internal static class SchemaTypeGraphExtractor {
 
     RwRoleKind? role = null;
     string attrDisplayName;
-    if (attrClass.IsType<RSequenceLengthAttribute>()) {
+    if (attrClass.IsType<RElementCountAttribute>()) {
       role = RwRoleKind.R_SEQUENCE_LENGTH;
-      attrDisplayName = "RSequenceLength";
-    } else if (attrClass.IsType<WLengthOfSequenceAttribute>()) {
+      attrDisplayName = "RElementCount";
+    } else if (attrClass.IsType<WElementCountOfAttribute>()) {
       role = RwRoleKind.W_LENGTH_OF_SEQUENCE;
-      attrDisplayName = "WLengthOfSequence";
-    } else if (attrClass.IsType<RStringLengthAttribute>()) {
+      attrDisplayName = "WElementCountOf";
+    } else if (attrClass.IsType<RCharCountAttribute>()) {
       role = RwRoleKind.R_STRING_LENGTH;
-      attrDisplayName = "RStringLength";
-    } else if (attrClass.IsType<WLengthOfStringAttribute>()) {
+      attrDisplayName = "RCharCount";
+    } else if (attrClass.IsType<WCharCountOfAttribute>()) {
       role = RwRoleKind.W_LENGTH_OF_STRING;
-      attrDisplayName = "WLengthOfString";
+      attrDisplayName = "WCharCountOf";
     } else if (attrClass.IsType<RAtPositionAttribute>()) {
       role = RwRoleKind.R_AT_POSITION;
       attrDisplayName = "RAtPosition";
@@ -723,7 +723,7 @@ internal static class SchemaTypeGraphExtractor {
         return;
       }
 
-      if (HasAttributeByType_(foundMember, typeof(InjectAttribute))) {
+      if (HasAttributeByType_(foundMember, typeof(InjectIntoContextAttribute))) {
         resolved = true;
         isViaInject = true;
         return;

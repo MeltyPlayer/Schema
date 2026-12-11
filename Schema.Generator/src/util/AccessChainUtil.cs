@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -352,7 +352,7 @@ internal static class AccessChainUtil {
       INamedTypeSymbol ownerType,
       ISymbol symbol)
     => symbol.HasAttribute<IgnoreAttribute>() ||
-       symbol.HasAttribute<InjectAttribute>() ||
+       symbol.HasAttribute<InjectIntoContextAttribute>() ||
        (symbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
         ownerType.IsChild(out _)) ||
        (symbol.Name == nameof(IIndexed.Index) &&

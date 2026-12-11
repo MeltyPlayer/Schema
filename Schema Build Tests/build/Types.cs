@@ -14,11 +14,11 @@ public partial class ClassWithInt16Bools : IBinaryConvertible {
   [IntegerFormat(SchemaIntegerType.Int16)]
   public bool ReadonlyBool { get; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   [IntegerFormat(SchemaIntegerType.Int16)]
   public bool[] Bools { get; set; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   [IntegerFormat(SchemaIntegerType.Int16)]
   public bool[] ReadonlyBools { get; set; }
 }
@@ -31,11 +31,11 @@ public partial class ClassWithInt32Bools : IBinaryConvertible {
   [IntegerFormat(SchemaIntegerType.Int32)]
   public bool ReadonlyBool { get; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   [IntegerFormat(SchemaIntegerType.Int32)]
   public bool[] Bools { get; set; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   [IntegerFormat(SchemaIntegerType.Int32)]
   public bool[] ReadonlyBools { get; set; }
 }
@@ -48,11 +48,11 @@ public partial class ClassWithInt64Bools : IBinaryConvertible {
   [IntegerFormat(SchemaIntegerType.Int64)]
   public bool ReadonlyBool { get; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   [IntegerFormat(SchemaIntegerType.Int64)]
   public bool[] Bools { get; set; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   [IntegerFormat(SchemaIntegerType.Int64)]
   public bool[] ReadonlyBools { get; set; }
 }
@@ -63,10 +63,10 @@ public partial class ClassWithChars : IBinaryConvertible {
 
   public char ReadonlyChar { get; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   public char[] Chars { get; set; }
 
-  [SequenceLength(4)]
+  [ElementCount(4)]
   public char[] ReadonlyChars { get; set; }
 }
 

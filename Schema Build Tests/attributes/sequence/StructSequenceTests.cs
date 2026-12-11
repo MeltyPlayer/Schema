@@ -27,7 +27,7 @@ public partial class StructSequenceTests {
 
   [BinarySchema]
   public partial class StructArraySequenceWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public SchemaStruct[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -90,7 +90,7 @@ public partial class StructSequenceTests {
 
   [BinarySchema]
   public partial class StructListSequenceWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public List<SchemaStruct> Values { get; set; } = [];
 
     public override bool Equals(object other) {

@@ -11,14 +11,14 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
   public static readonly Rule
       WLENGTH_OF_SEQUENCE_MUST_POINT_TO_A_SEQUENCE_RULE
           = new(
-              $"{nameof(WLengthOfSequenceAttribute)} must point to a sequence",
-              $"Member '{{0}}''s {nameof(WLengthOfSequenceAttribute)} points to a member that is not a sequence.");
+              $"{nameof(WElementCountOfAttribute)} must point to a sequence",
+              $"Member '{{0}}''s {nameof(WElementCountOfAttribute)} points to a member that is not a sequence.");
 
   public static readonly Rule
       WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE
           = new(
-              $"{nameof(WLengthOfStringAttribute)} must point to a string",
-              $"Member '{{0}}''s {nameof(WLengthOfStringAttribute)} points to a member that is not a string.");
+              $"{nameof(WCharCountOfAttribute)} must point to a string",
+              $"Member '{{0}}''s {nameof(WCharCountOfAttribute)} points to a member that is not a string.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,

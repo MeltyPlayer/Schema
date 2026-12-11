@@ -11,14 +11,14 @@ namespace build;
 public partial class StringLengthTests {
   [BinarySchema]
   public partial class MultipleStringWrapper : IBinaryConvertible {
-    [WLengthOfString(nameof(String1))]
-    [WLengthOfString(nameof(String2))]
+    [WCharCountOf(nameof(String1))]
+    [WCharCountOf(nameof(String2))]
     private uint length_;
 
-    [RStringLength(nameof(length_))]
+    [RCharCount(nameof(length_))]
     public string String1 { get; set; }
 
-    [RStringLength(nameof(length_))]
+    [RCharCount(nameof(length_))]
     public string String2 { get; set; }
 
     public override bool Equals(object other) {
@@ -59,14 +59,14 @@ public partial class StringLengthTests {
 
   [BinarySchema]
   public partial class MultipleNullableStringWrapper : IBinaryConvertible {
-    [WLengthOfString(nameof(String1))]
-    [WLengthOfString(nameof(String2))]
+    [WCharCountOf(nameof(String1))]
+    [WCharCountOf(nameof(String2))]
     private uint length_;
 
-    [RStringLength(nameof(length_))]
+    [RCharCount(nameof(length_))]
     public string? String1 { get; set; }
 
-    [RStringLength(nameof(length_))]
+    [RCharCount(nameof(length_))]
     public string String2 { get; set; }
   }
 

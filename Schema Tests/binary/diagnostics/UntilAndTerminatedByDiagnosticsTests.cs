@@ -78,7 +78,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
         [Until(0)]
-        [SequenceLength(3)]
+        [ElementCount(3)]
         public int[] Values { get; set; }
       }
       """);
@@ -294,7 +294,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
         public SequenceImpl<int> Values { get; set; }
       }
 
-      public class SequenceImpl<T> : ISequence<SequenceImpl<T>, T> { }
+      public class SequenceImpl<T> : IElements<SequenceImpl<T>, T> { }
       """);
     BinarySchemaTestUtil.AssertDiagnostics(
         structure.Diagnostics,

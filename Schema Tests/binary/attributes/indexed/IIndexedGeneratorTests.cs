@@ -76,7 +76,7 @@ internal class IIndexedGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [SequenceLength(10)]
+          [ElementCount(10)]
           public Value[] Field { get; set; }
         }
 
@@ -153,7 +153,7 @@ internal class IIndexedGeneratorTests {
         
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [SequenceLength(10)]
+          [ElementCount(10)]
           public List<IValue> Field { get; set; }
         }
       
@@ -229,7 +229,7 @@ internal class IIndexedGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [SequenceLength(10)]
+          [ElementCount(10)]
           public IValue[] Field { get; set; }
         }
 
@@ -307,7 +307,7 @@ internal class IIndexedGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [SequenceLength(10)]
+          [ElementCount(10)]
           public List<IValue> Field { get; set; }
         }
 
@@ -400,7 +400,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class VarElem : IBinaryConvertible, IIndexed {
           public int Index { get; set; }
-          [StringLength(SchemaIntegerType.Byte)]
+          [CharCount(SchemaIntegerType.Byte)]
           public string Value { get; set; }
         }
         """,

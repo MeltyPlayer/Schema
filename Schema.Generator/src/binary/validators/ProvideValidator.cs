@@ -14,28 +14,28 @@ namespace schema.binary.validators;
 public sealed class ProvideValidator : IContainerValidator {
   public static readonly Rule
       PROVIDE_CANNOT_BE_ON_READABLE_STRUCT_RULE = new(
-          $"Container [{nameof(ProvideAttribute)}] cannot be used on readable structs",
-          $"Struct '{{0}}' implements {nameof(IBinaryDeserializable)}, so [{nameof(ProvideAttribute)}] cannot be placed on the struct itself (fields would be boxed before being read). Place [{nameof(ProvideAttribute)}] on specific members or use a class.");
+          $"Container [{nameof(ProvideFromContextAttribute)}] cannot be used on readable structs",
+          $"Struct '{{0}}' implements {nameof(IBinaryDeserializable)}, so [{nameof(ProvideFromContextAttribute)}] cannot be placed on the struct itself (fields would be boxed before being read). Place [{nameof(ProvideFromContextAttribute)}] on specific members or use a class.");
 
   public static readonly Rule
       PROVIDE_EXPORTED_TYPE_NOT_ASSIGNABLE_RULE = new(
-          $"[{nameof(ProvideAttribute)}] target type does not implement exported type",
-          $"'{{0}}' does not implement or inherit exported [{nameof(ProvideAttribute)}] type '{{1}}'.");
+          $"[{nameof(ProvideFromContextAttribute)}] target type does not implement exported type",
+          $"'{{0}}' does not implement or inherit exported [{nameof(ProvideFromContextAttribute)}] type '{{1}}'.");
 
   public static readonly Rule
       PROVIDE_CANNOT_EXPORT_MARKER_TYPE_RULE = new(
-          $"[{nameof(ProvideAttribute)}] cannot export marker type",
-          $"'{{0}}' cannot export marker type '{{1}}' via [{nameof(ProvideAttribute)}].");
+          $"[{nameof(ProvideFromContextAttribute)}] cannot export marker type",
+          $"'{{0}}' cannot export marker type '{{1}}' via [{nameof(ProvideFromContextAttribute)}].");
 
   public static readonly Rule
       PROVIDE_CANNOT_BE_COMBINED_WITH_ADD_TO_SECTION_RULE = new(
-          $"[{nameof(ProvideAttribute)}] cannot be combined with [{nameof(WDeferToQueueAttribute)}]",
-          $"Member '{{0}}' cannot combine [{nameof(ProvideAttribute)}] with [{nameof(WDeferToQueueAttribute)}] because deferred queue writes run out-of-line.");
+          $"[{nameof(ProvideFromContextAttribute)}] cannot be combined with [{nameof(WDeferToQueueAttribute)}]",
+          $"Member '{{0}}' cannot combine [{nameof(ProvideFromContextAttribute)}] with [{nameof(WDeferToQueueAttribute)}] because deferred queue writes run out-of-line.");
 
   public static readonly Rule
       MISSING_PROVIDE_RULE = new(
-          $"Missing [{nameof(ProvideAttribute)}] for [Inject] descendant",
-          $"Container '{{0}}' does not provide '{{1}}' required by [{nameof(InjectAttribute)}] member '{{2}}' on '{{3}}'.");
+          $"Missing [{nameof(ProvideFromContextAttribute)}] for [InjectIntoContext] descendant",
+          $"Container '{{0}}' does not provide '{{1}}' required by [{nameof(InjectIntoContextAttribute)}] member '{{2}}' on '{{3}}'.");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     var symbol = containerSymbol.TypedSymbol;
@@ -77,10 +77,10 @@ public sealed class ProvideValidator : IContainerValidator {
 
   internal static IEnumerable<ITypeSymbol?> GetProvideExportedTypes_(
       ISymbol symbol) {
-    var fullName = typeof(ProvideAttribute).FullName;
+    var fullName = typeof(ProvideFromContextAttribute).FullName;
     foreach (var attr in symbol.GetAttributes()) {
       if (attr.AttributeClass?.ToDisplayString() == fullName ||
-          attr.AttributeClass?.IsType<ProvideAttribute>() == true) {
+          attr.AttributeClass?.IsType<ProvideFromContextAttribute>() == true) {
         yield return attr.ConstructorArguments.Length > 0
             ? attr.ConstructorArguments[0].Value as ITypeSymbol
             : null;

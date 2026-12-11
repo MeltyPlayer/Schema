@@ -23,7 +23,7 @@ internal partial class SectionBuildTests {
     [WPointerTo(nameof(Values))]
     public uint ValuesOffset { get; private set; }
 
-    [WLengthOfSequence(nameof(Values))]
+    [WElementCountOf(nameof(Values))]
     public uint InlineCount { get; private set; }
 
     [RAtPosition(nameof(TitleOffset))]
@@ -32,7 +32,7 @@ internal partial class SectionBuildTests {
     public string Title { get; set; } = "";
 
     [RAtPosition(nameof(ValuesOffset))]
-    [RSequenceLength(nameof(InlineCount))]
+    [RElementCount(nameof(InlineCount))]
     [WDeferToQueue("Data")]
     public ushort[] Values { get; set; } = [];
   }
@@ -193,7 +193,7 @@ internal partial class SectionBuildTests {
   public sealed partial class PooledStringEntriesContainer : IBinaryConvertible {
     public ushort Header { get; set; }
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public EntryWithSectionedName[] Entries { get; set; } = [];
   }
 

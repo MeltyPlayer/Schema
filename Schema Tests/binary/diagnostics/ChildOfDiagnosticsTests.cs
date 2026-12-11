@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 using NUnit.Framework;
 
@@ -91,7 +91,7 @@ internal class ChildOfDiagnosticsTests {
         public sealed partial class SharedChild : IChildOf<IHasCount>, IBinaryConvertible {
           public IHasCount Parent { get; set; }
 
-          [RSequenceLength(nameof(Parent) + "." + nameof(IHasCount.BaseCount))]
+          [RElementCount(nameof(Parent) + "." + nameof(IHasCount.BaseCount))]
           public byte[] Values { get; set; }
         }
 

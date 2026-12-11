@@ -109,20 +109,20 @@ internal partial class GeneratorBugFixTests {
   [BinarySchema]
   [WEmitQueueAtEnd("data")]
   public partial class Uint64AndKeywordContainer : IBinaryConvertible {
-    [WLengthOfSequence(nameof(@object))]
+    [WElementCountOf(nameof(@object))]
     [IntegerFormat(SchemaIntegerType.UInt24)]
     public int @new { get; private set; }
 
-    [RSequenceLength(nameof(@new))]
+    [RElementCount(nameof(@new))]
     [PointersToElements(SchemaIntegerType.UInt64)]
     [WDeferToQueue("data")]
     public List<string> @object { get; set; } = [];
 
-    [WLengthOfString(nameof(NullableText))]
+    [WCharCountOf(nameof(NullableText))]
     [IntegerFormat(SchemaIntegerType.UInt24)]
     private int nullableLen_;
 
-    [RStringLength(nameof(nullableLen_))]
+    [RCharCount(nameof(nullableLen_))]
     public string? NullableText { get; set; }
 
     [WPointerToOrNull(nameof(UlongTarget), -1)]

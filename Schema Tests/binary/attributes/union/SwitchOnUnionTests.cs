@@ -20,7 +20,7 @@ internal class SwitchOnUnionTests {
 
         [BinarySchema]
         public sealed partial class Wrapper : IBinaryConvertible {
-          [StringLength(4)]
+          [CharCount(4)]
           public string Magic { get; private set; } = "";
 
           [SwitchOn(nameof(Magic))]

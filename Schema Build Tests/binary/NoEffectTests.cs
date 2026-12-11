@@ -17,7 +17,7 @@ public partial class NoEffectTests {
     private readonly int position_ = 0;
 
     [RAtPositionOrNull(nameof(position_))]
-    [SequenceLength(1)]
+    [ElementCount(1)]
     public byte[]? Values { get; set; }
   }
 
@@ -30,7 +30,7 @@ public partial class NoEffectTests {
 
   [BinarySchema]
   private partial class EmptyArray : IBinaryConvertible {
-    [SequenceLength((uint) 0)]
+    [ElementCount((uint) 0)]
     public byte[] Values { get; set; }
   }
 

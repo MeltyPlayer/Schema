@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -61,10 +61,10 @@ internal static class SchemaAttributeTypes {
       return false;
     }
 
-    // UnionCaseAttribute and ProvideAttribute take a Type constructor argument which Roslyn
+    // UnionCaseAttribute and ProvideFromContextAttribute take a Type constructor argument which Roslyn
     // represents as ITypeSymbol; they are bound directly from AttributeData instead of runtime reflection.
     if (attributeClass.IsType<UnionCaseAttribute>() ||
-        attributeClass.IsType<ProvideAttribute>()) {
+        attributeClass.IsType<ProvideFromContextAttribute>()) {
       return false;
     }
 

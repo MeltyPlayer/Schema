@@ -14,7 +14,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryDeserializable {
-                                                        [RSequenceLength("Count")]
+                                                        [RElementCount("Count")]
                                                         public int[] Field { get; set; }
                                                     
                                                         public int Count { get; set; }
@@ -37,7 +37,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [RSequenceLength("Count")]
+                                                        [RElementCount("Count")]
                                                         public int[] Field { get; set; }
                                                     
                                                         [Ignore]
@@ -60,17 +60,17 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [SequenceLength(SchemaIntegerType.UInt32)]
+                                                        [ElementCount(SchemaIntegerType.UInt32)]
                                                         public SequenceImpl<int> Field1 { get; set; }
                                                     
-                                                        [RSequenceLength("Count")]
+                                                        [RElementCount("Count")]
                                                         public SequenceImpl<int> Field2 { get; set; }
                                                     
                                                         [Ignore]
                                                         public int Count { get; set; }
                                                       }
                                                     
-                                                      public class SequenceImpl<T> : ISequence<SequenceImpl<T>, T> { 
+                                                      public class SequenceImpl<T> : IElements<SequenceImpl<T>, T> { 
                                                       }
                                                     }
                                                     """);
@@ -89,17 +89,17 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [SequenceLength(SchemaIntegerType.UInt32)]
+                                                        [ElementCount(SchemaIntegerType.UInt32)]
                                                         public SequenceImpl<int, int> Field1 { get; set; }
                                                     
-                                                        [RSequenceLength("Count")]
+                                                        [RElementCount("Count")]
                                                         public SequenceImpl<int, int> Field2 { get; set; }
                                                     
                                                         [Ignore]
                                                         public int Count { get; set; }
                                                       }
                                                     
-                                                      public class SequenceImpl<T1, T2> : ISequence<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
+                                                      public class SequenceImpl<T1, T2> : IElements<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
                                                       }
                                                     }
                                                     """);
@@ -124,7 +124,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class ChildItem : IBinaryDeserializable, IChildOf<Root>, IIndexed {
-          [RSequenceLength("Parent.ExpectedLen")]
+          [RElementCount("Parent.ExpectedLen")]
           public byte[] Data { get; set; } = [];
 
           [Ignore]
@@ -150,7 +150,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class ChildItem : IBinaryDeserializable, IChildOf<Root>, IIndexed {
-          [RSequenceLength("Parent.ExpectedLen")]
+          [RElementCount("Parent.ExpectedLen")]
           public byte[] Data { get; set; } = [];
 
           public Root Parent { get; set; } = null!;

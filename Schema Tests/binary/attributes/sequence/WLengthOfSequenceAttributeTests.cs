@@ -16,10 +16,10 @@ internal class WLengthOfSequenceAttributeTests {
 
         [BinarySchema]
         public partial class SequenceWrapper : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Sequence)]
+          [WElementCountOf(nameof(Sequence)]
           public int Length { get; private set; }
         
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public byte[] Sequence { get; set; }
         }
         """,
@@ -90,10 +90,10 @@ internal class WLengthOfSequenceAttributeTests {
 
         [BinarySchema]
         public partial class SequenceWrapper : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Sequence)]
+          [WElementCountOf(nameof(Sequence)]
           public int Length { get; private set; }
 
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public byte[]? Sequence { get; set; }
         }
         """,
@@ -166,10 +166,10 @@ internal class WLengthOfSequenceAttributeTests {
         
         [BinarySchema]
         public partial class SequenceWrapper : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Sequence)]
+          [WElementCountOf(nameof(Sequence)]
           public ushort Length { get; private set; }
       
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public byte[] Sequence { get; set; }
         }
         
@@ -241,10 +241,10 @@ internal class WLengthOfSequenceAttributeTests {
 
         [BinarySchema]
         public partial class SequenceWrapper : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Sequence)]
+          [WElementCountOf(nameof(Sequence)]
           public ushort Length { get; private set; }
 
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public byte[]? Sequence { get; set; }
         }
 
@@ -319,14 +319,14 @@ internal class WLengthOfSequenceAttributeTests {
 
         [BinarySchema]
         public partial class SequenceWrapper : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Sequence1)]
-          [WLengthOfSequence(nameof(Sequence2)]
+          [WElementCountOf(nameof(Sequence1)]
+          [WElementCountOf(nameof(Sequence2)]
           public int Length { get; private set; }
         
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public byte[] Sequence1 { get; set; }
         
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public List<byte> Sequence2 { get; set; }
         }
         """,
@@ -406,14 +406,14 @@ internal class WLengthOfSequenceAttributeTests {
 
         [BinarySchema]
         public partial class SequenceWrapper : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Sequence1))]
-          [WLengthOfSequence(nameof(Sequence2))]
+          [WElementCountOf(nameof(Sequence1))]
+          [WElementCountOf(nameof(Sequence2))]
           public int Length { get; private set; }
 
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public byte[]? Sequence1 { get; set; }
 
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public List<byte> Sequence2 { get; set; }
         }
         """,
@@ -493,7 +493,7 @@ internal class WLengthOfSequenceAttributeTests {
 
         [BinarySchema]
         public partial class Outer : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Inner.Items))]
+          [WElementCountOf(nameof(Inner.Items))]
           public int Count { get; private set; }
 
           public Inner Inner { get; } = new();
@@ -503,7 +503,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class Inner : IBinaryConvertible, IChildOf<Outer> {
           public Outer Parent { get; set; }
 
-          [RSequenceLength(nameof(Parent.Count))]
+          [RElementCount(nameof(Parent.Count))]
           public byte[] Items { get; set; } = [];
         }
         """,

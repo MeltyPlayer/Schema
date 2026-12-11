@@ -65,10 +65,10 @@ internal static class RwCounterpartGraphValidator {
         }
 
         var (isReadSide, expectedRole, expectedAttrName) = entry.Role switch {
-            RwRoleKind.R_SEQUENCE_LENGTH => (true, RwRoleKind.W_LENGTH_OF_SEQUENCE, "WLengthOfSequence"),
-            RwRoleKind.W_LENGTH_OF_SEQUENCE => (false, RwRoleKind.R_SEQUENCE_LENGTH, "RSequenceLength"),
-            RwRoleKind.R_STRING_LENGTH => (true, RwRoleKind.W_LENGTH_OF_STRING, "WLengthOfString"),
-            RwRoleKind.W_LENGTH_OF_STRING => (false, RwRoleKind.R_STRING_LENGTH, "RStringLength"),
+            RwRoleKind.R_SEQUENCE_LENGTH => (true, RwRoleKind.W_LENGTH_OF_SEQUENCE, "WElementCountOf"),
+            RwRoleKind.W_LENGTH_OF_SEQUENCE => (false, RwRoleKind.R_SEQUENCE_LENGTH, "RElementCount"),
+            RwRoleKind.R_STRING_LENGTH => (true, RwRoleKind.W_LENGTH_OF_STRING, "WCharCountOf"),
+            RwRoleKind.W_LENGTH_OF_STRING => (false, RwRoleKind.R_STRING_LENGTH, "RCharCount"),
             RwRoleKind.R_AT_POSITION => (true, RwRoleKind.W_POINTER_TO, "WPointerTo"),
             RwRoleKind.W_POINTER_TO => (false, RwRoleKind.R_AT_POSITION, "RAtPosition"),
             RwRoleKind.R_AT_POSITION_OR_NULL => (true, RwRoleKind.W_POINTER_TO_OR_NULL, "WPointerToOrNull"),

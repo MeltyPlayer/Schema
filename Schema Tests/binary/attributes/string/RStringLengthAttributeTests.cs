@@ -16,10 +16,10 @@ internal class RStringLengthAttributeTests {
 
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(Field)]
+          [WCharCountOf(nameof(Field)]
           private int length;
         
-          [RStringLength(nameof(length)]
+          [RCharCount(nameof(length)]
           public string Field { get; set; }
         }
         """,
@@ -88,10 +88,10 @@ internal class RStringLengthAttributeTests {
 
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(this.Field)]
+          [WCharCountOf(nameof(this.Field)]
           private int length;
         
-          [RStringLength(nameof(this.length)]
+          [RCharCount(nameof(this.length)]
           public string Field { get; set; }
         }
         """,
@@ -159,10 +159,10 @@ internal class RStringLengthAttributeTests {
 
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(ImmediateLengthWrapper.Field)]
+          [WCharCountOf(nameof(ImmediateLengthWrapper.Field)]
           private int length;
         
-          [RStringLength(nameof(ImmediateLengthWrapper.length)]
+          [RCharCount(nameof(ImmediateLengthWrapper.length)]
           public string Field { get; set; }
         }
 
@@ -232,10 +232,10 @@ internal class RStringLengthAttributeTests {
 
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(foo.bar.ImmediateLengthWrapper.Field)]
+          [WCharCountOf(nameof(foo.bar.ImmediateLengthWrapper.Field)]
           private int length;
         
-          [RStringLength(nameof(foo.bar.ImmediateLengthWrapper.length)]
+          [RCharCount(nameof(foo.bar.ImmediateLengthWrapper.length)]
           public string Field { get; set; }
         }
         """,
@@ -304,10 +304,10 @@ internal class RStringLengthAttributeTests {
 
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(bar.ImmediateLengthWrapper.Field)]
+          [WCharCountOf(nameof(bar.ImmediateLengthWrapper.Field)]
           private int length;
         
-          [RStringLength(nameof(bar.ImmediateLengthWrapper.length)]
+          [RCharCount(nameof(bar.ImmediateLengthWrapper.length)]
           public string Field { get; set; }
         }
         """,

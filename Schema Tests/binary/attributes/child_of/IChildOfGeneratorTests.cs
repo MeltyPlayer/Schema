@@ -227,7 +227,7 @@ internal class IChildOfGeneratorTests {
         public partial class Parent {
           private uint Length { get; set; }
         
-          [RSequenceLength(nameof(Length))]
+          [RElementCount(nameof(Length))]
           public ChildOfWrapper[] Child { get; set; }
         }
 
@@ -474,7 +474,7 @@ internal class IChildOfGeneratorTests {
 
         [BinarySchema]
         public partial class Parent : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.Byte)]
+          [ElementCount(SchemaIntegerType.Byte)]
           public ChildStruct[] Children { get; set; }
         }
 

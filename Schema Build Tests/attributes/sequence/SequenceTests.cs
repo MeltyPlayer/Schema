@@ -15,7 +15,7 @@ namespace build;
 public partial class SequenceTests {
   [BinarySchema]
   public partial class SequenceWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -50,7 +50,7 @@ public partial class SequenceTests {
 
   [BinarySchema]
   public partial class Uint32LengthSequenceWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.UInt32)]
+    [ElementCount(SchemaIntegerType.UInt32)]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -85,10 +85,10 @@ public partial class SequenceTests {
 
   [BinarySchema]
   public partial class Uint16LengthSequenceWrapper : IBinaryConvertible {
-    [WLengthOfSequence(nameof(Values))]
+    [WElementCountOf(nameof(Values))]
     private ushort length;
 
-    [RSequenceLength(nameof(length))]
+    [RElementCount(nameof(length))]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -123,10 +123,10 @@ public partial class SequenceTests {
 
   [BinarySchema]
   public partial class Uint64LengthSequenceWrapper : IBinaryConvertible {
-    [WLengthOfSequence(nameof(Values))]
+    [WElementCountOf(nameof(Values))]
     private ulong length;
 
-    [RSequenceLength(nameof(length))]
+    [RElementCount(nameof(length))]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -160,7 +160,7 @@ public partial class SequenceTests {
 
   [BinarySchema]
   public partial class ImmutableArrayContainer : IBinaryConvertible {
-    [SequenceLength(3)]
+    [ElementCount(3)]
     public ImmutableArray<int> Ints { get; set; }
 
     public ImmutableArray<ushort> ReadOnlyShorts { get; } =

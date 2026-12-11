@@ -8,8 +8,8 @@ public interface ISequenceLengthAttribute {
 }
 
 /// <summary>
-///   Bound form of <see cref="SequenceLengthAttribute"/> and
-///   <see cref="RSequenceLengthAttribute"/>.
+///   Bound form of <see cref="ElementCountAttribute"/> and
+///   <see cref="RElementCountAttribute"/>.
 /// </summary>
 public sealed record BoundSequenceLength(
     SequenceLengthType Method,

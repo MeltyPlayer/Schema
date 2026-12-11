@@ -1,4 +1,4 @@
-﻿using schema.binary.attributes;
+using schema.binary.attributes;
 using schema.binary.parser;
 using schema.util.symbols;
 
@@ -20,8 +20,8 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
   public static readonly Rule
       POINTERS_TO_ELEMENTS_NOT_SUPPORTED_ON_ISEQUENCE_RULE
           = new(
-              $"{nameof(PointersToElementsAttribute)} is not supported on ISequence types",
-              $"Member '{{0}}' is an ISequence type, which is not supported with pointers-to-elements attributes.");
+              $"{nameof(PointersToElementsAttribute)} is not supported on IElements types",
+              $"Member '{{0}}' is an IElements type, which is not supported with pointers-to-elements attributes.");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE

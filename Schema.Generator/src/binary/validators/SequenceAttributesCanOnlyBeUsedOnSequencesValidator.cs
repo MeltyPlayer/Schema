@@ -7,13 +7,13 @@ namespace schema.binary.validators;
 public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValueMemberValidator {
   public static readonly Rule SEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
-          $"{nameof(SequenceLengthAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(SequenceLengthAttribute)}.");
+          $"{nameof(ElementCountAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(ElementCountAttribute)}.");
 
   public static readonly Rule RSEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
-          $"{nameof(RSequenceLengthAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RSequenceLengthAttribute)}.");
+          $"{nameof(RElementCountAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RElementCountAttribute)}.");
 
   public static readonly Rule RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
@@ -33,10 +33,10 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
       return;
     }
 
-    if (memberSymbol.HasAttribute<SequenceLengthAttribute>()) {
+    if (memberSymbol.HasAttribute<ElementCountAttribute>()) {
       memberSymbol.Report(SEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
-    if (memberSymbol.HasAttribute<RSequenceLengthAttribute>()) {
+    if (memberSymbol.HasAttribute<RElementCountAttribute>()) {
       memberSymbol.Report(RSEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
     if (memberSymbol.HasAttribute<RUntilEofAttribute>()) {

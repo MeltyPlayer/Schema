@@ -41,7 +41,7 @@ public partial class KnownStructTests {
 
   [BinarySchema]
   private partial class Vector2ListWrapper : IBinaryConvertible {
-    [SequenceLength(2)]
+    [ElementCount(2)]
     public List<Vector2> Values { get; } = [];
   }
 

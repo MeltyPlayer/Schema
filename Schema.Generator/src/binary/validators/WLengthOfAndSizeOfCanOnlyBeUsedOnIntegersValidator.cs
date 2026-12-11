@@ -8,14 +8,14 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
   public static readonly Rule
       WLENGTH_OF_SEQUENCE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
           = new(
-              $"{nameof(WLengthOfSequenceAttribute)} can only be used on integers",
-              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WLengthOfSequenceAttribute)}.");
+              $"{nameof(WElementCountOfAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WElementCountOfAttribute)}.");
   
   public static readonly Rule
       WLENGTH_OF_STRING_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
           = new(
-              $"{nameof(WLengthOfStringAttribute)} can only be used on integers",
-              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WLengthOfStringAttribute)}.");
+              $"{nameof(WCharCountOfAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WCharCountOfAttribute)}.");
 
   public static readonly Rule
       WSIZE_OF_MEMBER_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
@@ -37,10 +37,10 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
       return;
     }
 
-    if (memberSymbol.HasAttribute<WLengthOfSequenceAttribute>()) {
+    if (memberSymbol.HasAttribute<WElementCountOfAttribute>()) {
       memberSymbol.Report(WLENGTH_OF_SEQUENCE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
-    if (memberSymbol.HasAttribute<WLengthOfStringAttribute>()) {
+    if (memberSymbol.HasAttribute<WCharCountOfAttribute>()) {
       memberSymbol.Report(WLENGTH_OF_STRING_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
     if (memberSymbol.HasAttribute<WSizeOfMemberAttribute>()) {

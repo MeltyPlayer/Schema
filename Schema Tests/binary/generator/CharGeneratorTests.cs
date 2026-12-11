@@ -89,7 +89,7 @@ internal class CharGeneratorTests {
         
         [BinarySchema]
         public partial class Wrapper {
-          [SequenceLength(4)]
+          [ElementCount(4)]
           public char[] Field { get; set; }
         }
         """,

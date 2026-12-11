@@ -143,20 +143,20 @@ public static class IsExtensions {
       return true;
     }
 
-    if (symbol.Implements(typeof(ISequence<,>), out var sequenceTypeV2)) {
+    if (symbol.Implements(typeof(IElements<,>), out var sequenceTypeV2)) {
       elementType = sequenceTypeV2.TypeArguments.ToArray()[1];
       sequenceType = SequenceType.MUTABLE_SEQUENCE;
       return true;
     }
 
-    if (symbol.Implements(typeof(IConstLengthSequence<,>),
+    if (symbol.Implements(typeof(IConstLengthElements<,>),
                           out var constLengthSequenceTypeV2)) {
       elementType = constLengthSequenceTypeV2.TypeArguments.ToArray()[1];
       sequenceType = SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE;
       return true;
     }
 
-    if (symbol.Implements(typeof(IReadOnlySequence<,>),
+    if (symbol.Implements(typeof(IReadOnlyElements<,>),
                           out var readOnlySequence)) {
       elementType = readOnlySequence.TypeArguments.ToArray()[1];
       sequenceType = SequenceType.READ_ONLY_SEQUENCE;

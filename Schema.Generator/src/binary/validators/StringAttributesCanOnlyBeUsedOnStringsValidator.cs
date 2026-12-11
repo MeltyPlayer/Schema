@@ -12,13 +12,13 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
   
   public static readonly Rule STRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
-          $"{nameof(StringLengthAttribute)} can only be used on strings",
-          $"Member '{{0}}' is not a string, so it cannot have a {nameof(StringLengthAttribute)}.");
+          $"{nameof(CharCountAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(CharCountAttribute)}.");
 
   public static readonly Rule RSTRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
-          $"{nameof(RStringLengthAttribute)} can only be used on strings",
-          $"Member '{{0}}' is not a string, so it cannot have a {nameof(RStringLengthAttribute)}.");
+          $"{nameof(RCharCountAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(RCharCountAttribute)}.");
 
   public static readonly Rule NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE
       = new(
@@ -48,10 +48,10 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
     if (memberSymbol.HasAttribute<StringEncodingAttribute>()) {
       memberSymbol.Report(STRING_ENCODING_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
-    if (memberSymbol.HasAttribute<StringLengthAttribute>()) {
+    if (memberSymbol.HasAttribute<CharCountAttribute>()) {
       memberSymbol.Report(STRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
-    if (memberSymbol.HasAttribute<RStringLengthAttribute>()) {
+    if (memberSymbol.HasAttribute<RCharCountAttribute>()) {
       memberSymbol.Report(RSTRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
     if (memberSymbol.HasAttribute<NullTerminatedAttribute>()) {

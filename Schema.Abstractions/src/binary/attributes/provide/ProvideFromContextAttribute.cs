@@ -8,7 +8,7 @@ namespace schema.binary.attributes;
     AttributeTargets.Field |
     AttributeTargets.Property,
     AllowMultiple = true)]
-public sealed class ProvideAttribute(Type? exportedType = null) : Attribute {
+public sealed class ProvideFromContextAttribute(Type? exportedType = null) : Attribute {
   public Type? ExportedType { get; } = exportedType;
 }
 

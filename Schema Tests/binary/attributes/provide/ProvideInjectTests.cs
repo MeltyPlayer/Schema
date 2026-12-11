@@ -21,11 +21,11 @@ internal class ProvideInjectTests {
         }
 
         [BinarySchema]
-        [Provide]
+        [ProvideFromContext]
         public sealed partial class Root : IBinaryConvertible, IHasVersion {
           public byte Version { get; set; }
 
-          [Provide]
+          [ProvideFromContext]
           public Header Header { get; } = new();
 
           public Middle Mid { get; } = new();
@@ -43,13 +43,13 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class Leaf : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           private IHasVersion version_ = null!;
 
-          [Inject]
+          [InjectIntoContext]
           public Header Header { get; set; } = null!;
 
-          [Inject]
+          [InjectIntoContext]
           public int? OptionalCallerValue { get; set; }
 
           [Ignore]
@@ -58,7 +58,7 @@ internal class ProvideInjectTests {
           [RIf(nameof(HasExtra))]
           public ushort? Extra { get; set; }
 
-          [RSequenceLength(nameof(Header) + "." + nameof(Header.ItemCount))]
+          [RElementCount(nameof(Header) + "." + nameof(Header.ItemCount))]
           public byte[] Items { get; set; } = [];
         }
         """,
@@ -157,11 +157,11 @@ internal class ProvideInjectTests {
         }
 
         [BinarySchema]
-        [Provide]
+        [ProvideFromContext]
         public sealed partial class Root : IBinaryConvertible, IHasVersion {
           public byte Version { get; set; }
 
-          [Provide]
+          [ProvideFromContext]
           public Header Header { get; } = new();
 
           public Leaf Child { get; } = new();
@@ -174,13 +174,13 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class Leaf : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public Header Header { get; set; } = null!;
 
-          [Inject]
+          [InjectIntoContext]
           public int? OptionalCallerValue { get; set; }
 
-          [RSequenceLength(nameof(Header) + "." + nameof(Header.ItemCount))]
+          [RElementCount(nameof(Header) + "." + nameof(Header.ItemCount))]
           public byte[] Items { get; set; } = [];
         }
         """);
@@ -199,11 +199,11 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [Provide(typeof(IHasVersion))]
+        [ProvideFromContext(typeof(IHasVersion))]
         public sealed partial class Exporter : IBinaryConvertible, IHasVersion {
           public byte Version { get; set; }
 
-          [Provide]
+          [ProvideFromContext]
           [If(SchemaIntegerType.Byte)]
           public SubCfg? Cfg { get; set; }
         }
@@ -214,7 +214,7 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class SubCfg : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public Exporter? ParentExporter { get; set; }
           public byte Val { get; set; }
         }
@@ -310,7 +310,7 @@ internal class ProvideInjectTests {
 
   [Test]
   public void TestProvideAndInjectGraphDiagnostics() {
-    // Missing [Provide] reported on root container (and crosses [PositionScope] cleanly when present).
+    // Missing [ProvideFromContext] reported on root container (and crosses [PositionScope] cleanly when present).
     var missingProvider = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -334,7 +334,7 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class Consumer : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public string Config { get; set; } = "";
         }
         """);
@@ -342,7 +342,7 @@ internal class ProvideInjectTests {
         missingProvider[0].Diagnostics,
         ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
 
-    // Crossing [PositionScope] WITH [Provide] on Root succeeds with 0 diagnostics.
+    // Crossing [PositionScope] WITH [ProvideFromContext] on Root succeeds with 0 diagnostics.
     var validAcrossPositionScope = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -355,7 +355,7 @@ internal class ProvideInjectTests {
         [BinarySchema]
         public sealed partial class ValidRoot : IBinaryConvertible {
           [Ignore]
-          [Provide]
+          [ProvideFromContext]
           public string Config => "ok";
 
           public Mid Middle { get; } = new();
@@ -369,7 +369,7 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class Consumer : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public string Config { get; set; } = "";
         }
         """);
@@ -377,7 +377,7 @@ internal class ProvideInjectTests {
       Assert.IsEmpty(c.Diagnostics);
     }
 
-    // Member [Provide] declared AFTER Consumer fails graph validation.
+    // Member [ProvideFromContext] declared AFTER Consumer fails graph validation.
     var wrongOrder = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -392,13 +392,13 @@ internal class ProvideInjectTests {
           public Consumer ChildBefore { get; } = new();
 
           [Ignore]
-          [Provide]
+          [ProvideFromContext]
           public string Config => "too_late";
         }
 
         [BinarySchema]
         public sealed partial class Consumer : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public string Config { get; set; } = "";
         }
         """);
@@ -417,7 +417,7 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [Provide]
+        [ProvideFromContext]
         public partial struct BadStruct : IBinaryConvertible {
           public byte X { get; set; }
         }
@@ -435,7 +435,7 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [Provide(typeof(IDisposable))]
+        [ProvideFromContext(typeof(IDisposable))]
         public sealed partial class BadExport : IBinaryConvertible {
           public byte X { get; set; }
         }
@@ -454,7 +454,7 @@ internal class ProvideInjectTests {
         [BinarySchema]
         [WEmitQueueAtEnd("Data")]
         public sealed partial class BadSectionProvide : IBinaryConvertible {
-          [Provide]
+          [ProvideFromContext]
           [WDeferToQueue("Data")]
           public int Value { get; set; }
         }
@@ -473,14 +473,14 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [Provide]
+        [ProvideFromContext]
         public sealed partial class Holder : IBinaryConvertible {
           public BadInject Child { get; } = new();
         }
 
         [BinarySchema]
         public sealed partial class BadInject : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public Holder Parent { get; } = null!;
         }
         """);
@@ -502,7 +502,7 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class TreeRoot : IBinaryConvertible {
-          [Provide]
+          [ProvideFromContext]
           public byte Version { get; set; }
 
           public TreeNode? RootNode { get; set; }
@@ -510,13 +510,13 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class TreeNode : IBinaryConvertible {
-          [Inject]
+          [InjectIntoContext]
           public byte Version { get; set; }
 
-          [WLengthOfSequence(nameof(Children))]
+          [WElementCountOf(nameof(Children))]
           private byte childCount_;
 
-          [RSequenceLength(nameof(childCount_))]
+          [RElementCount(nameof(childCount_))]
           public TreeNode[] Children { get; set; } = [];
         }
         """);
@@ -536,7 +536,7 @@ internal class ProvideInjectTests {
         }
 
         [BinarySchema]
-        [Provide(typeof(IHasVersion))]
+        [ProvideFromContext(typeof(IHasVersion))]
         public sealed partial class SelfProvider : IBinaryConvertible, IHasVersion {
           public byte Version { get; set; }
 

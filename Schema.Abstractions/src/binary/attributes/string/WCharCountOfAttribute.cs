@@ -28,8 +28,8 @@ namespace schema.binary.attributes;
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property,
                 AllowMultiple = true)]
-public class WLengthOfStringAttribute : Attribute {
-  public WLengthOfStringAttribute(string otherMemberName) {
+public class WCharCountOfAttribute : Attribute {
+  public WCharCountOfAttribute(string otherMemberName) {
     this.OtherMemberName = otherMemberName;
   }
 

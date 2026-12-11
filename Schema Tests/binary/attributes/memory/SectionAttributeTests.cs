@@ -282,7 +282,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         [WEmitQueueAtEnd("Strings")]
         public sealed partial class Archive : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.UInt32)]
+          [ElementCount(SchemaIntegerType.UInt32)]
           public Entry[] Entries { get; set; } = [];
 
           public GenericBox<UnionChild> Boxed { get; set; } = new();
@@ -576,10 +576,10 @@ internal class SectionAttributeTests {
           [WDeferToQueue("Strings")]
           public string Label { get; set; } = "";
 
-          [WLengthOfSequence(nameof(Children))]
+          [WElementCountOf(nameof(Children))]
           private byte childCount_;
 
-          [RSequenceLength(nameof(childCount_))]
+          [RElementCount(nameof(childCount_))]
           public TreeNode[] Children { get; set; } = [];
         }
         """);

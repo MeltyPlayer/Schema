@@ -1,14 +1,14 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class SequenceLengthAttribute : Attribute {
+public class ElementCountAttribute : Attribute {
   /// <summary>
   ///   Parses an integer length with the given format immediately before the array.
   /// </summary>
-  public SequenceLengthAttribute(SchemaIntegerType lengthType) {
+  public ElementCountAttribute(SchemaIntegerType lengthType) {
     this.Method = SequenceLengthType.ImmediateValue;
     this.LengthType = lengthType;
   }
@@ -16,7 +16,7 @@ public class SequenceLengthAttribute : Attribute {
   /// <summary>
   ///   Uses a constant integer for the length.
   /// </summary>
-  public SequenceLengthAttribute(uint constLength) {
+  public ElementCountAttribute(uint constLength) {
     this.Method = SequenceLengthType.ConstLength;
     this.ConstLength = constLength;
   }

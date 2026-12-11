@@ -11,18 +11,18 @@ namespace schema.binary.validators;
 public sealed class InjectValidator : IContainerValidator {
   public static readonly Rule
       INJECT_MEMBER_MUST_BE_MUTABLE_RULE = new(
-          $"[{nameof(InjectAttribute)}] member must be mutable",
-          $"Member '{{0}}' with [{nameof(InjectAttribute)}] cannot be readonly, getter-only, or init-only.");
+          $"[{nameof(InjectIntoContextAttribute)}] member must be mutable",
+          $"Member '{{0}}' with [{nameof(InjectIntoContextAttribute)}] cannot be readonly, getter-only, or init-only.");
 
   public static readonly Rule
       INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE = new(
-          $"[{nameof(InjectAttribute)}] cannot be combined with serialization or [{nameof(ProvideAttribute)}] attributes",
-          $"Member '{{0}}' with [{nameof(InjectAttribute)}] cannot be combined with [{nameof(IgnoreAttribute)}], [{nameof(ProvideAttribute)}], [{nameof(RPositionAttribute)}], or section/union attributes.");
+          $"[{nameof(InjectIntoContextAttribute)}] cannot be combined with serialization or [{nameof(ProvideFromContextAttribute)}] attributes",
+          $"Member '{{0}}' with [{nameof(InjectIntoContextAttribute)}] cannot be combined with [{nameof(IgnoreAttribute)}], [{nameof(ProvideFromContextAttribute)}], [{nameof(RPositionAttribute)}], or section/union attributes.");
 
   public static readonly Rule
       INJECT_CANNOT_TARGET_MARKER_TYPE_RULE = new(
-          $"[{nameof(InjectAttribute)}] cannot target marker type",
-          $"Member '{{0}}' cannot inject marker type '{{1}}' via [{nameof(InjectAttribute)}].");
+          $"[{nameof(InjectIntoContextAttribute)}] cannot target marker type",
+          $"Member '{{0}}' cannot inject marker type '{{1}}' via [{nameof(InjectIntoContextAttribute)}].");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     foreach (var member in containerSymbol.TypedSymbol.GetInstanceMembers()) {
@@ -31,7 +31,7 @@ public sealed class InjectValidator : IContainerValidator {
       }
 
       var memberBetter = containerSymbol.GetMember(member);
-      if (!memberBetter.HasAttribute<InjectAttribute>()) {
+      if (!memberBetter.HasAttribute<InjectIntoContextAttribute>()) {
         continue;
       }
 

@@ -8,8 +8,8 @@ public interface IStringLengthAttribute {
 }
 
 /// <summary>
-///   Bound form of <see cref="StringLengthAttribute"/> and
-///   <see cref="RStringLengthAttribute"/>.
+///   Bound form of <see cref="CharCountAttribute"/> and
+///   <see cref="RCharCountAttribute"/>.
 /// </summary>
 public sealed record BoundStringLength(
     StringLengthType Method,

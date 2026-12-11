@@ -23,7 +23,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         public sealed partial class UnpairedReadSeq : IBinaryConvertible {
           private byte count_;
 
-          [RSequenceLength(nameof(count_))]
+          [RElementCount(nameof(count_))]
           public byte[] Items { get; set; } = [];
         }
         """);
@@ -43,10 +43,10 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class UnpairedWriteSeq : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Items))]
+          [WElementCountOf(nameof(Items))]
           private byte count_;
 
-          [SequenceLength(4)]
+          [ElementCount(4)]
           public byte[] Items { get; set; } = [];
         }
         """);
@@ -68,7 +68,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         public sealed partial class UnpairedReadStr : IBinaryConvertible {
           private byte len_;
 
-          [RStringLength(nameof(len_))]
+          [RCharCount(nameof(len_))]
           public string Text { get; set; } = "";
         }
         """);
@@ -85,10 +85,10 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class UnpairedWriteStr : IBinaryConvertible {
-          [WLengthOfString(nameof(Text))]
+          [WCharCountOf(nameof(Text))]
           private byte len_;
 
-          [StringLength(4)]
+          [CharCount(4)]
           public string Text { get; set; } = "";
         }
         """);
@@ -219,7 +219,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class ReadPtrsOnConvertible : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.Byte)]
+          [ElementCount(SchemaIntegerType.Byte)]
           [RPointersToElements(SchemaIntegerType.UInt32)]
           public byte[] Items { get; set; } = [];
         }
@@ -263,7 +263,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         public sealed partial class ManualWriteClass : IBinaryConvertible {
           private byte count_;
 
-          [RSequenceLength(nameof(count_))]
+          [RElementCount(nameof(count_))]
           public byte[] Items { get; set; } = [];
 
           public void Write(IBinaryWriter bw) {
@@ -450,7 +450,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class BadWLengthStr : IBinarySerializable {
-          [WLengthOfString(nameof(Number))]
+          [WCharCountOf(nameof(Number))]
           private byte len_;
 
           public int Number { get; set; }
@@ -473,7 +473,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         public sealed partial class BadRStr : IBinaryDeserializable {
           private byte len_;
 
-          [RStringLength(nameof(len_))]
+          [RCharCount(nameof(len_))]
           public int NotAString { get; set; }
         }
         """);

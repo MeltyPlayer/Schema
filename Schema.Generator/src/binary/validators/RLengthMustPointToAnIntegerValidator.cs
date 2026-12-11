@@ -9,14 +9,14 @@ public sealed class RLengthMustPointToAnIntegerValidator
   public static readonly Rule
       RSEQUENCE_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE
           = new(
-              $"{nameof(RSequenceLengthAttribute)} must point to an integer",
-              $"Sequence member '{{0}}''s {nameof(RSequenceLengthAttribute)} must point to a member that is an integer.");
+              $"{nameof(RElementCountAttribute)} must point to an integer",
+              $"Sequence member '{{0}}''s {nameof(RElementCountAttribute)} must point to a member that is an integer.");
 
   public static readonly Rule
       RSTRING_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE
           = new(
-              $"{nameof(RStringLengthAttribute)} must point to an integer",
-              $"String member '{{0}}''s {nameof(RStringLengthAttribute)} must point to a member that is an integer.");
+              $"{nameof(RCharCountAttribute)} must point to an integer",
+              $"String member '{{0}}''s {nameof(RCharCountAttribute)} must point to a member that is an integer.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,

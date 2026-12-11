@@ -16,10 +16,10 @@ internal class WLengthOfStringAttributeTests {
         
         [BinarySchema]
         public partial class intsWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(Text)]
+          [WCharCountOf(nameof(Text)]
           public uint Length { get; private set; }
       
-          [RStringLength(nameof(Length))]
+          [RCharCount(nameof(Length))]
           public string Text { get; set; }
         }
         """,
@@ -88,10 +88,10 @@ internal class WLengthOfStringAttributeTests {
 
         [BinarySchema]
         public partial class intsWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(Text)]
+          [WCharCountOf(nameof(Text)]
           public uint Length { get; private set; }
 
-          [RStringLength(nameof(Length))]
+          [RCharCount(nameof(Length))]
           public string? Text { get; set; }
         }
         """,
@@ -162,14 +162,14 @@ internal class WLengthOfStringAttributeTests {
 
         [BinarySchema]
         public partial class intsWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(Text1)]
-          [WLengthOfString(nameof(Text2)]
+          [WCharCountOf(nameof(Text1)]
+          [WCharCountOf(nameof(Text2)]
           public uint Length { get; private set; }
         
-          [RStringLength(nameof(Length))]
+          [RCharCount(nameof(Length))]
           public string Text1 { get; set; }
         
-          [RStringLength(nameof(Length))]
+          [RCharCount(nameof(Length))]
           public string Text2 { get; set; }
         }
         """,
@@ -245,14 +245,14 @@ internal class WLengthOfStringAttributeTests {
 
         [BinarySchema]
         public partial class intsWrapper : IBinaryConvertible {
-          [WLengthOfString(nameof(Text1))]
-          [WLengthOfString(nameof(Text2))]
+          [WCharCountOf(nameof(Text1))]
+          [WCharCountOf(nameof(Text2))]
           public uint Length { get; private set; }
 
-          [RStringLength(nameof(Length))]
+          [RCharCount(nameof(Length))]
           public string? Text1 { get; set; }
 
-          [RStringLength(nameof(Length))]
+          [RCharCount(nameof(Length))]
           public string Text2 { get; set; }
         }
         """,

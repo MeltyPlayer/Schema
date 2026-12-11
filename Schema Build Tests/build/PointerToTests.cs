@@ -210,7 +210,7 @@ internal partial class PointerToTests {
     [WSizeOfMember(nameof(Items))]
     public byte ItemsSize { get; private set; }
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public ArrayChild[] Items { get; set; } = [];
 
     [WDeferToQueue("DeferredChildren")]

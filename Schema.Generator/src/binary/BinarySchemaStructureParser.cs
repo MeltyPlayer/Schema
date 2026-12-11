@@ -106,7 +106,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         continue;
       }
 
-      if (memberBetterSymbol.HasAttribute<InjectAttribute>()) {
+      if (memberBetterSymbol.HasAttribute<InjectIntoContextAttribute>()) {
         injectedMembers.Add(
             ParseInjectMember_(containerSymbol, memberSymbol, parsedMember.Item3));
         continue;

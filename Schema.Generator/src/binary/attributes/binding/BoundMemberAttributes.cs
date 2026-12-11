@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -203,7 +203,7 @@ public sealed class BoundMemberAttributes {
     }
 
     this.hasSequenceLength_ = true;
-    if (this.memberSymbol_.GetAttribute<SequenceLengthAttribute>() is { } attr) {
+    if (this.memberSymbol_.GetAttribute<ElementCountAttribute>() is { } attr) {
       return this.sequenceLength_ = new BoundSequenceLength(
           attr.Method,
           attr.LengthType,
@@ -211,7 +211,7 @@ public sealed class BoundMemberAttributes {
           attr.ConstLength);
     }
 
-    if (this.memberSymbol_.GetAttribute<RSequenceLengthAttribute>() is { } rAttr &&
+    if (this.memberSymbol_.GetAttribute<RElementCountAttribute>() is { } rAttr &&
         this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
             rAttr.OtherMemberName,
             out var otherMember)) {
@@ -231,7 +231,7 @@ public sealed class BoundMemberAttributes {
     }
 
     var results = new List<BoundLengthOfSequence>();
-    foreach (var attr in this.memberSymbol_.GetAttributes<WLengthOfSequenceAttribute>()) {
+    foreach (var attr in this.memberSymbol_.GetAttributes<WElementCountOfAttribute>()) {
       if (this.Resolver.TryGetWriteTargetRelativeToContainer(
               attr.OtherMemberName,
               out var otherMember)) {
@@ -248,7 +248,7 @@ public sealed class BoundMemberAttributes {
     }
 
     this.hasStringLength_ = true;
-    if (this.memberSymbol_.GetAttribute<StringLengthAttribute>() is { } attr) {
+    if (this.memberSymbol_.GetAttribute<CharCountAttribute>() is { } attr) {
       return this.stringLength_ = new BoundStringLength(
           attr.Method,
           attr.ImmediateLengthType,
@@ -256,7 +256,7 @@ public sealed class BoundMemberAttributes {
           attr.ConstLength);
     }
 
-    if (this.memberSymbol_.GetAttribute<RStringLengthAttribute>() is { } rAttr &&
+    if (this.memberSymbol_.GetAttribute<RCharCountAttribute>() is { } rAttr &&
         this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
             rAttr.OtherMemberName,
             out var otherMember)) {
@@ -276,7 +276,7 @@ public sealed class BoundMemberAttributes {
     }
 
     var results = new List<BoundLengthOfString>();
-    foreach (var attr in this.memberSymbol_.GetAttributes<WLengthOfStringAttribute>()) {
+    foreach (var attr in this.memberSymbol_.GetAttributes<WCharCountOfAttribute>()) {
       if (this.Resolver.TryGetWriteTargetRelativeToContainer(
               attr.OtherMemberName,
               out var otherMember)) {

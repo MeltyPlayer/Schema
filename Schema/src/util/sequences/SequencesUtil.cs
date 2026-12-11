@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -129,22 +129,22 @@ public static class SequencesUtil {
 
 
   public static void ResizeSequenceInPlace<TSequence, T>(
-      ISequence<TSequence, T> list,
-      int length) where TSequence : ISequence<TSequence, T> {
+      IElements<TSequence, T> list,
+      int length) where TSequence : IElements<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
     list.ResizeInPlace(length);
   }
 
   public static TSequence CloneAndResizeSequence<TSequence, T>(
-      IConstLengthSequence<TSequence, T> list,
-      int length) where TSequence : IConstLengthSequence<TSequence, T> {
+      IConstLengthElements<TSequence, T> list,
+      int length) where TSequence : IConstLengthElements<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
     return list.CloneWithNewLength(length);
   }
 
   public static TSequence CloneAndResizeSequence<TSequence, T>(
-      IReadOnlySequence<TSequence, T> list,
-      int length) where TSequence : IReadOnlySequence<TSequence, T> {
+      IReadOnlyElements<TSequence, T> list,
+      int length) where TSequence : IReadOnlyElements<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
     return list.CloneWithNewLength(length);
   }

@@ -51,7 +51,7 @@ internal partial class ScopedSizeBuildTests {
 
   [BinarySchema]
   public sealed partial class SizedUnionChunk : IBinaryConvertible {
-    [StringLength(4)]
+    [CharCount(4)]
     public string Magic { get; private set; } = "";
 
     [WSizeOfMember(nameof(Body))]

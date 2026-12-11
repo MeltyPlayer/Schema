@@ -30,7 +30,7 @@ internal partial class ProvideInjectBuildTests {
   [BinarySchema]
   [PositionScope]
   [WEmitQueueAtEnd("Payloads")]
-  [Provide]
+  [ProvideFromContext]
   public sealed partial class ArchiveRoot
       : IBinaryConvertible, IModelHeader {
     public byte Version { get; set; }
@@ -41,7 +41,7 @@ internal partial class ProvideInjectBuildTests {
     public bool IncludeMagicTag { get; private set; }
 
     [Ignore]
-    [Provide(typeof(IGameConfig))]
+    [ProvideFromContext(typeof(IGameConfig))]
     public RuntimeGameConfig DerivedConfig => new(this.Version >= 2);
 
     public MiddleGroup Middle { get; } = new();
@@ -66,13 +66,13 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public sealed partial class DeepLeaf : IBinaryConvertible {
-    [Inject]
+    [InjectIntoContext]
     private IModelHeader header_ = null!;
 
-    [Inject]
+    [InjectIntoContext]
     private IGameConfig config_ = null!;
 
-    [Inject]
+    [InjectIntoContext]
     public int? CallerBias { get; set; }
 
     [Ignore]
@@ -81,7 +81,7 @@ internal partial class ProvideInjectBuildTests {
     [Ignore]
     private bool HasExtra => this.config_.HasExtra;
 
-    [RSequenceLength(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
     public byte[] Items { get; set; } = [];
 
     [RIf(nameof(IncludeTag))]
@@ -130,7 +130,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [Provide]
+  [ProvideFromContext]
   public sealed partial class SameInterfaceOuter : IBinaryConvertible, IModelHeader {
     public byte ItemCount { get; private set; }
 
@@ -147,9 +147,9 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [Provide]
+  [ProvideFromContext]
   public sealed partial class SameInterfaceInner : IBinaryConvertible, IModelHeader {
-    [Inject]
+    [InjectIntoContext]
     private IModelHeader outerHeader_ = null!;
 
     public byte ItemCount { get; private set; }
@@ -157,7 +157,7 @@ internal partial class ProvideInjectBuildTests {
     [IntegerFormat(SchemaIntegerType.Byte)]
     public bool IncludeMagicTag => false;
 
-    [RSequenceLength(nameof(outerHeader_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(outerHeader_) + "." + nameof(IModelHeader.ItemCount))]
     public byte[] OuterSizedItems { get; set; } = [];
 
     public InnerChild Child { get; } = new();
@@ -170,10 +170,10 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public sealed partial class InnerChild : IBinaryConvertible {
-    [Inject]
+    [InjectIntoContext]
     private IModelHeader nearestHeader_ = null!;
 
-    [RSequenceLength(nameof(nearestHeader_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(nearestHeader_) + "." + nameof(IModelHeader.ItemCount))]
     public byte[] InnerSizedItems { get; set; } = [];
   }
 
@@ -203,7 +203,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [Provide]
+  [ProvideFromContext]
   public sealed partial class OuterAcrossLocalSpace : IBinaryConvertible, IModelHeader {
     public byte ItemCount { get; private set; }
 
@@ -230,10 +230,10 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public sealed partial class LocalSpaceLeaf : IBinaryConvertible {
-    [Inject]
+    [InjectIntoContext]
     private IModelHeader header_ = null!;
 
-    [RSequenceLength(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
     public byte[] Items { get; set; } = [];
   }
 
@@ -260,7 +260,7 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public partial class OptionalStructInjectContainer : IBinaryConvertible {
-    [Inject]
+    [InjectIntoContext]
     public OptionalStructContext? MissingContext { get; set; }
 
     public byte Value { get; set; }

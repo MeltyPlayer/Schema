@@ -1,19 +1,19 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class StringLengthAttribute : Attribute {
+public class CharCountAttribute : Attribute {
   /// <summary>
   ///   Parses a length with the given format immediately before the string.
   /// </summary>
-  public StringLengthAttribute(SchemaIntegerType lengthType) {
+  public CharCountAttribute(SchemaIntegerType lengthType) {
     this.Method = StringLengthType.ImmediateValue;
     this.ImmediateLengthType = lengthType;
   }
 
-  public StringLengthAttribute(int constLength) {
+  public CharCountAttribute(int constLength) {
     this.Method = StringLengthType.Const;
     this.ConstLength = constLength;
   }

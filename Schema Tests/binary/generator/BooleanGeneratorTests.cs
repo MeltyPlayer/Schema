@@ -100,7 +100,7 @@ internal class BooleanGeneratorTests {
 
         [BinarySchema]
         public partial class ByteWrapper {
-          [SequenceLength(4)]
+          [ElementCount(4)]
           [IntegerFormat(SchemaIntegerType.Byte)]
           public bool[] Field { get; set; }
         }

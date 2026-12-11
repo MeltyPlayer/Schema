@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -167,7 +167,7 @@ public class SchemaWriterGeneratorTests {
         public partial class ArrayWrapper {
           private int length;
         
-          [RSequenceLength(nameof(length))]
+          [RElementCount(nameof(length))]
           public int[] field;
         }
         """,
@@ -463,11 +463,11 @@ public class SchemaWriterGeneratorTests {
               public readonly ShortEnum constIntField;
         
               public readonly int[] constLengthIntValues;
-              [SequenceLength(SchemaIntegerType.UInt32)]
+              [ElementCount(SchemaIntegerType.UInt32)]
               public int[] intValues;
         
               public Other other;
-              [SequenceLength(SchemaIntegerType.Int32)]
+              [ElementCount(SchemaIntegerType.Int32)]
               public Other[] others;
         
               [NumberFormat(SchemaNumberType.UNorm16)]

@@ -15,7 +15,7 @@ internal partial class IChildOfBuildTests {
   public partial class ChildClass : IBinaryConvertible, IChildOf<ClassParent> {
     public ClassParent Parent { get; set; }
 
-    [RSequenceLength(nameof(Parent.ChildCount))]
+    [RElementCount(nameof(Parent.ChildCount))]
     public byte[] Values { get; set; }
   }
 
@@ -36,7 +36,7 @@ internal partial class IChildOfBuildTests {
   public partial struct ChildStruct : IBinaryConvertible, IChildOf<StructParent> {
     public StructParent Parent { get; set; }
 
-    [RSequenceLength(nameof(Parent.ItemCount))]
+    [RElementCount(nameof(Parent.ItemCount))]
     public byte[] Values { get; set; }
   }
 
@@ -49,7 +49,7 @@ internal partial class IChildOfBuildTests {
     [If(SchemaIntegerType.Byte)]
     public ChildStruct? NullableChild { get; set; }
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     public ChildStruct[] ChildArray { get; set; }
 
     public StructParent SetItemCount(byte value) {
@@ -133,7 +133,7 @@ internal partial class IChildOfBuildTests {
       : IBinaryConvertible, IChildOf<ISharedParentHeader> {
     public ISharedParentHeader Parent { get; set; } = null!;
 
-    [RSequenceLength(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
+    [RElementCount(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
     public byte[] Items { get; set; } = [];
   }
 
@@ -142,7 +142,7 @@ internal partial class IChildOfBuildTests {
       : IPolyUnionChild, IChildOf<ISharedParentHeader> {
     public ISharedParentHeader Parent { get; set; } = null!;
 
-    [RSequenceLength(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
+    [RElementCount(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
     public ushort[] Shorts { get; set; } = [];
   }
 

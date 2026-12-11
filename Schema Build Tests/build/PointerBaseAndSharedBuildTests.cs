@@ -35,7 +35,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WDeferToQueue("Data")]
     public ChunkByte FirstChunk { get; set; } = new();
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElementsOrNull(
         SchemaIntegerType.UInt32,
         nullValue: 0,
@@ -50,7 +50,7 @@ internal partial class PointerBaseAndSharedBuildTests {
   }
 
   [BinarySchema]
-  [Provide(typeof(IWorldOffsets))]
+  [ProvideFromContext(typeof(IWorldOffsets))]
   public sealed partial class InjectedBaseReadFile
       : IBinaryDeserializable, IWorldOffsets {
     public uint HeaderVersion { get; private set; }
@@ -65,10 +65,10 @@ internal partial class PointerBaseAndSharedBuildTests {
 
   [BinarySchema]
   public sealed partial class InjectedBaseTable : IBinaryDeserializable {
-    [Inject]
+    [InjectIntoContext]
     private IWorldOffsets offsets_ = null!;
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     [RPointersToElementsOrNull(
         SchemaIntegerType.UInt32,
         nullValue: 0,
@@ -132,7 +132,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WPointerTo(nameof(SecondBody), BaseQueue = "Bodies")]
     public uint SecondBodyInSectionOffset { get; private set; }
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElements(SchemaIntegerType.UInt32, BaseQueue = "Bodies")]
     [WDeferToQueue("Bodies")]
     public byte[] ExtraValues { get; set; } = [];
@@ -198,7 +198,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WPointerToOrNull(nameof(Missing), nullValue: 0, SelfRelative = true)]
     public int MissingOffset { get; private set; }
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElementsOrNull(
         SchemaIntegerType.Int32,
         nullValue: -1,
@@ -247,7 +247,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     public SharedHolder HolderA { get; } = new();
     public SharedHolder HolderB { get; } = new();
 
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [Shared]
     [WDeferToQueue("Pool")]

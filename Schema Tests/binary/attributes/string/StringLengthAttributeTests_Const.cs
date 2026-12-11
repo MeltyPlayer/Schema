@@ -78,7 +78,7 @@ internal partial class StringLengthAttributeTests {
 
         [BinarySchema]
         public partial class StringWrapper {
-          [StringLength(3)]
+          [CharCount(3)]
           public string Field;
         }
         """,
@@ -144,7 +144,7 @@ internal partial class StringLengthAttributeTests {
         
         [BinarySchema]
         public partial class StringWrapper {
-          [StringLength((int) 0)]
+          [CharCount((int) 0)]
           public string Field;
         }
         """,

@@ -14,10 +14,10 @@ namespace build.attributes.sequence;
 public partial class RSequenceLengthAttributeTests {
   [BinarySchema]
   public partial class ReadonlyListClass : IBinaryConvertible {
-    [WLengthOfSequence(nameof(Values))]
+    [WElementCountOf(nameof(Values))]
     private uint count_;
 
-    [RSequenceLength(nameof(count_))]
+    [RElementCount(nameof(count_))]
     public readonly List<int> Values = [];
   }
 
@@ -25,16 +25,16 @@ public partial class RSequenceLengthAttributeTests {
   public partial class ConstAndNamedAttrWrapper : IBinaryConvertible {
     private const string COUNT_NAME = nameof(Count);
 
-    [WLengthOfSequence(nameof(Items))]
+    [WElementCountOf(nameof(Items))]
     public byte Count { get; private set; }
 
-    [RSequenceLength(COUNT_NAME)]
+    [RElementCount(COUNT_NAME)]
     public byte[] Items { get; set; } = [];
 
-    [WLengthOfSequence(nameof(OtherItems))]
+    [WElementCountOf(nameof(OtherItems))]
     public byte OtherCount { get; private set; }
 
-    [RSequenceLength(otherMemberName: nameof(ConstAndNamedAttrWrapper.OtherCount))]
+    [RElementCount(otherMemberName: nameof(ConstAndNamedAttrWrapper.OtherCount))]
     public byte[] OtherItems { get; set; } = [];
 
     public ConstAndNamedAttrWrapper SetCounts(byte count, byte otherCount) {

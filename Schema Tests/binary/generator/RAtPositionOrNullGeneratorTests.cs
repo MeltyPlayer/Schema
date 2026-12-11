@@ -267,7 +267,7 @@ internal class RAtPositionOrNullGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
-          [SequenceLength((uint) 3)]
+          [ElementCount((uint) 3)]
           public byte[] Array { get; set; }
         }
         """,
@@ -350,7 +350,7 @@ internal class RAtPositionOrNullGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
-          [SequenceLength(SchemaIntegerType.UInt32)]
+          [ElementCount(SchemaIntegerType.UInt32)]
           public byte[] ImmediateArray { get; set; }
         }
         """,

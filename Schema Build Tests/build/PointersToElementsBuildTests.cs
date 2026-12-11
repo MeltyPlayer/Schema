@@ -26,7 +26,7 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class InlinePointerChunk : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.UInt32)]
+    [ElementCount(SchemaIntegerType.UInt32)]
     [PointersToElements(SchemaIntegerType.UInt32)]
     public ChunkElement[] Items { get; set; } = [];
   }
@@ -43,7 +43,7 @@ internal partial class PointersToElementsBuildTests {
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
-    [SequenceLength(SchemaIntegerType.UInt16)]
+    [ElementCount(SchemaIntegerType.UInt16)]
     [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [WDeferToQueue("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
@@ -58,7 +58,7 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class NullableIntPointerTable : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.Byte)]
+    [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElementsOrNull(SchemaIntegerType.UInt32, -1)]
     public int?[] Numbers { get; set; } = [];
   }
@@ -155,19 +155,19 @@ internal partial class PointersToElementsBuildTests {
   [BinarySchema]
   [WEmitQueueAtEnd("strings")]
   public partial class StringTable : IBinaryConvertible {
-    [WLengthOfSequence(nameof(Values))]
+    [WElementCountOf(nameof(Values))]
     private uint count_;
 
-    [RSequenceLength(nameof(count_))]
+    [RElementCount(nameof(count_))]
     [PointersToElements(SchemaIntegerType.UInt32)]
     [WDeferToQueue("strings")]
     [NullTerminated]
     public string[] Values { get; set; } = [];
 
-    [WLengthOfSequence(nameof(ListValues))]
+    [WElementCountOf(nameof(ListValues))]
     private uint listCount_;
 
-    [RSequenceLength(nameof(listCount_))]
+    [RElementCount(nameof(listCount_))]
     [PointersToElements(SchemaIntegerType.UInt32)]
     [WDeferToQueue("strings")]
     [NullTerminated]

@@ -17,10 +17,10 @@ internal class RSequenceLengthAttributeTests {
         
         [BinarySchema]
         public partial class ReadonlyListClass : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Values))]
+          [WElementCountOf(nameof(Values))]
           private uint count_;
       
-          [RSequenceLength(nameof(count_))]
+          [RElementCount(nameof(count_))]
           public readonly List<int> Values = new();
         }
         """,
@@ -94,10 +94,10 @@ internal class RSequenceLengthAttributeTests {
 
         [BinarySchema]
         public partial class ReadonlyListClass : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Values))]
+          [WElementCountOf(nameof(Values))]
           private uint count_;
         
-          [RSequenceLength(nameof(count_))]
+          [RElementCount(nameof(count_))]
           public readonly List<A> Values = new();
         }
         """,
@@ -175,10 +175,10 @@ internal class RSequenceLengthAttributeTests {
 
         [BinarySchema]
         public partial class ReadonlyListClass : IBinaryConvertible {
-          [WLengthOfSequence(nameof(Values))]
+          [WElementCountOf(nameof(Values))]
           private uint count_;
         
-          [RSequenceLength(nameof(count_))]
+          [RElementCount(nameof(count_))]
           public readonly List<A> Values = new();
         }
         """,

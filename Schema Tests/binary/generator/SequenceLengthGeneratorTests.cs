@@ -17,21 +17,21 @@ internal class SequenceLengthGeneratorTests {
         
         [BinarySchema]
         public partial class ConstLengthWrapper : IBinaryConvertible {
-          [SequenceLength(3)]
+          [ElementCount(3)]
           public int[] Field { get; set; }
       
-          [SequenceLength(3)]
+          [ElementCount(3)]
           public int[]? NullableField { get; set; }
       
           [Ignore]
           private bool Toggle { get; set; }
       
           [RIf(nameof(Toggle))]
-          [SequenceLength(3)]
+          [ElementCount(3)]
           public int[]? IfArray { get; set; }
       
           [RIf(nameof(Toggle))]
-          [SequenceLength(3)]
+          [ElementCount(3)]
           public List<int>? IfList { get; set; }
         }
         """,
@@ -134,21 +134,21 @@ internal class SequenceLengthGeneratorTests {
 
         [BinarySchema]
         public partial class ConstLengthWrapper : IBinaryConvertible {
-          [SequenceLength((uint) 0)]
+          [ElementCount((uint) 0)]
           public int[] Field { get; set; }
         
-          [SequenceLength((uint) 0)]
+          [ElementCount((uint) 0)]
           public int[]? NullableField { get; set; }
         
           [Ignore]
           private bool Toggle { get; set; }
         
           [RIf(nameof(Toggle))]
-          [SequenceLength((uint) 0)]
+          [ElementCount((uint) 0)]
           public int[]? IfArray { get; set; }
         
           [RIf(nameof(Toggle))]
-          [SequenceLength((uint) 0)]
+          [ElementCount((uint) 0)]
           public List<int>? IfList { get; set; }
         }
         """,
@@ -247,11 +247,11 @@ internal class SequenceLengthGeneratorTests {
 
         [BinarySchema]
         public partial class ConstLengthWrapper : IBinaryConvertible {
-          [SequenceLength(3)]
+          [ElementCount(3)]
           public SequenceImpl<int, int> Field { get; } = new();
         }
 
-        public class SequenceImpl<T1, T2> : ISequence<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
+        public class SequenceImpl<T1, T2> : IElements<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
         }
         """,
         """
