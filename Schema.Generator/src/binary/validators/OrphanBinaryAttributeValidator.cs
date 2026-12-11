@@ -21,22 +21,20 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
   public static IEnumerable<DiagnosticModel> GetDiagnostics(
       TypeDeclarationSyntax typeDecl,
-      INamedTypeSymbol typeSymbol) {
+      INamedTypeSymbol typeSymbol,
+      Compilation? compilation = null) {
     if (HasBinarySchemaAttribute_(typeSymbol)) {
       yield break;
     }
 
+    var candidates = new List<(AttributeSyntax Syntax, string AttrName)>();
     var tree = typeDecl.SyntaxTree;
     foreach (var attr in typeSymbol.GetAttributes()) {
       if (IsBinarySchemaOnlyAttribute_(attr.AttributeClass) &&
           attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
           syn.SyntaxTree == tree &&
           typeDecl.AttributeLists.Any(al => al.Span.Contains(syn.Span))) {
-        yield return DiagnosticModel.Create(
-            BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
-            syn.GetLocation(),
-            FormatAttrName_(attr.AttributeClass!),
-            typeSymbol.Name);
+        candidates.Add((syn, FormatAttrName_(attr.AttributeClass!)));
       }
     }
 
@@ -50,14 +48,71 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
             attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
             syn.SyntaxTree == tree &&
             typeDecl.Span.Contains(syn.Span)) {
-          yield return DiagnosticModel.Create(
-              BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
-              syn.GetLocation(),
-              FormatAttrName_(attr.AttributeClass!),
-              typeSymbol.Name);
+          candidates.Add((syn, FormatAttrName_(attr.AttributeClass!)));
         }
       }
     }
+
+    if (candidates.Count == 0) {
+      yield break;
+    }
+
+    if (compilation != null &&
+        IsInheritedByBinarySchemaSubtype_(typeSymbol, compilation)) {
+      yield break;
+    }
+
+    ValidatorManager.EnsureInitialized();
+    foreach (var (syn, attrName) in candidates) {
+      yield return DiagnosticModel.Create(
+          BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
+          syn.GetLocation(),
+          attrName,
+          typeSymbol.Name);
+    }
+  }
+
+  private static bool IsInheritedByBinarySchemaSubtype_(
+      INamedTypeSymbol baseSymbol,
+      Compilation compilation) {
+    foreach (var syntaxTree in compilation.SyntaxTrees) {
+      var semanticModel = compilation.GetSemanticModel(syntaxTree);
+      foreach (var typeDecl in syntaxTree.GetRoot()
+                                         .DescendantNodes()
+                                         .OfType<TypeDeclarationSyntax>()) {
+        if (typeDecl.BaseList == null || typeDecl.AttributeLists.Count == 0) {
+          continue;
+        }
+
+        if (semanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol candidate ||
+            SymbolEqualityComparer.Default.Equals(candidate, baseSymbol) ||
+            !HasBinarySchemaAttribute_(candidate)) {
+          continue;
+        }
+
+        if (InheritsFrom_(candidate, baseSymbol)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  private static bool InheritsFrom_(
+      INamedTypeSymbol derived,
+      INamedTypeSymbol targetBase) {
+    var originalBase = targetBase.OriginalDefinition;
+    var current = derived.BaseType;
+    while (current != null) {
+      if (SymbolEqualityComparer.Default.Equals(current, targetBase) ||
+          SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, originalBase)) {
+        return true;
+      }
+      current = current.BaseType;
+    }
+
+    return false;
   }
 
   private static bool HasBinarySchemaAttribute_(INamedTypeSymbol symbol) {

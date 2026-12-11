@@ -488,5 +488,67 @@ internal class ProvideInjectTests {
         readonlyInject[1].Diagnostics,
         InjectValidator.INJECT_MEMBER_MUST_BE_MUTABLE_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestRecursiveTreeUnderProvidingRootAndSelfProvidedMethodHaveNoErrors() {
+    var treeParsed = BinarySchemaTestUtil.ParseAll(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class TreeRoot : IBinaryConvertible {
+          [Provide]
+          public byte Version { get; set; }
+
+          public TreeNode? RootNode { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class TreeNode : IBinaryConvertible {
+          [Inject]
+          public byte Version { get; set; }
+
+          [WLengthOfSequence(nameof(Children))]
+          private byte childCount_;
+
+          [RSequenceLength(nameof(childCount_))]
+          public TreeNode[] Children { get; set; } = [];
+        }
+        """);
+    foreach (var c in treeParsed) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+
+    var selfProvided = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public interface IHasVersion {
+          byte Version { get; }
+        }
+
+        [BinarySchema]
+        [Provide(typeof(IHasVersion))]
+        public sealed partial class SelfProvider : IBinaryConvertible, IHasVersion {
+          public byte Version { get; set; }
+
+          [ReadLogic]
+          private void OnRead(IBinaryReader br) {
+            _ = br.GetProvided<IHasVersion>().Version;
+          }
+        }
+        """);
+    foreach (var c in selfProvided) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+  }
 }
 

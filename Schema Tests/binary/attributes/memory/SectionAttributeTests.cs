@@ -548,5 +548,61 @@ internal class SectionAttributeTests {
                 d => d.Descriptor.Equals(
                     SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor))));
   }
+
+  [Test]
+  public void TestRecursiveTreeUnderQueueEmitterAndReadOnlyContainerHaveNoErrors() {
+    var treeParsed = BinarySchemaTestUtil.ParseAll(
+        """
+        #nullable enable
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [WEmitQueueAtEnd("Strings")]
+        public sealed partial class TreeRoot : IBinaryConvertible {
+          public TreeNode? RootNode { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class TreeNode : IBinaryConvertible {
+          [WPointerTo(nameof(Label))]
+          public uint LabelPtr { get; private set; }
+
+          [RAtPosition(nameof(LabelPtr))]
+          [NullTerminated]
+          [WDeferToQueue("Strings")]
+          public string Label { get; set; } = "";
+
+          [WLengthOfSequence(nameof(Children))]
+          private byte childCount_;
+
+          [RSequenceLength(nameof(childCount_))]
+          public TreeNode[] Children { get; set; } = [];
+        }
+        """);
+    foreach (var c in treeParsed) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+
+    var readOnlyContainer = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [WEmitQueueAtEnd("UnusedForReadOnly")]
+        public sealed partial class ReadOnlyNode : IBinaryDeserializable {
+          public byte Tag { get; set; }
+        }
+        """);
+    foreach (var c in readOnlyContainer) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+  }
 }
 

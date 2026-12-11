@@ -220,4 +220,30 @@ internal class IfDiagnosticsTests {
     BinarySchemaTestUtil.AssertDiagnostics(structure.Diagnostics,
                                            Rules.SourceMustBePrivate);
   }
+
+  [Test]
+  public void TestOutOfOrderReportsDependentMemberName() {
+    var structure = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ByteWrapper : IBinaryConvertible {
+          [RIf(nameof(SourceFlag))]
+          public int? DependentMember { get; set; }
+
+          [IntegerFormat(SchemaIntegerType.BYTE)]
+          private bool SourceFlag { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        structure.Diagnostics,
+        Rules.DependentMustComeAfterSource);
+    Assert.That(
+        structure.Diagnostics[0].GetMessage(),
+        Does.Contain("DependentMember"));
+  }
 }

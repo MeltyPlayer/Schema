@@ -29,7 +29,9 @@ public readonly record struct MemberProvideEntry(
 public readonly record struct RequiredInjectEntry(
     string RequiredTypeKey,
     string MemberName,
-    string DisplayTypeName);
+    string DisplayTypeName,
+    bool AllowSelfProvide = false,
+    int MemberOrdinal = 0);
 
 public enum RwRoleKind {
   R_SEQUENCE_LENGTH,
@@ -360,7 +362,13 @@ public static class SectionGraphAnalyzer {
             nodesByKey,
             parentEdgesByChild,
             stopAtLocalSpaceBoundary: false,
-            isSelfSatisfied: _ => false,
+            isSelfSatisfied: current =>
+                injectReq.AllowSelfProvide &&
+                current.TypeKey == node.TypeKey &&
+                (current.ContainerProvidedKeys.Contains(injectReq.RequiredTypeKey) ||
+                 current.MemberProvides.Any(
+                     mp => mp.MemberOrdinal < injectReq.MemberOrdinal &&
+                           mp.ExportedKeys.Contains(injectReq.RequiredTypeKey))),
             isEdgeSatisfied: edge => edge.ProvidedKeys.Contains(injectReq.RequiredTypeKey));
 
         foreach (var failingKey in failingTargets.OrderBy(k => k, StringComparer.Ordinal)) {
@@ -554,9 +562,7 @@ public static class SectionGraphAnalyzer {
           var targetGeneratesReciprocalSide = isReadSide
               ? candidate.HasBinarySchemaAttribute && candidate.NeedsWrite
               : candidate.HasBinarySchemaAttribute && candidate.NeedsRead;
-          if (!targetGeneratesReciprocalSide &&
-              candidate.HasBinarySchemaAttribute &&
-              (isReadSide ? !candidate.NeedsWrite : !candidate.NeedsRead)) {
+          if (!targetGeneratesReciprocalSide) {
             continue;
           }
 
@@ -651,48 +657,146 @@ public static class SectionGraphAnalyzer {
       Func<SectionGraphNode, bool> isSelfSatisfied,
       Func<ResolvedParentEdge, bool> isEdgeSatisfied) {
     var failingTargets = new HashSet<string>(StringComparer.Ordinal);
-    var activePath = new HashSet<string>(StringComparer.Ordinal) { startKey };
-    var checkedParentBranches = new HashSet<(string ChildKey, string ParentKey, int Ordinal)>();
+    var activeNodes = new HashSet<string>(StringComparer.Ordinal);
+    var visited = new HashSet<string>(StringComparer.Ordinal);
+    var unsatisfiedEdges =
+        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    var hasExternalExit = new HashSet<string>(StringComparer.Ordinal);
 
-    void WalkUpward(string currentKey) {
+    var bfs = new Queue<string>();
+    visited.Add(startKey);
+    bfs.Enqueue(startKey);
+
+    while (bfs.Count > 0) {
+      var currentKey = bfs.Dequeue();
       var current = nodesByKey[currentKey];
       if (isSelfSatisfied(current)) {
-        return;
+        hasExternalExit.Add(currentKey);
+        continue;
       }
 
       if (stopAtLocalSpaceBoundary && current.HasLocalSpaceBoundary) {
         failingTargets.Add(currentKey);
-        return;
+        hasExternalExit.Add(currentKey);
+        continue;
       }
 
       if (!parentEdgesByChild.TryGetValue(currentKey, out var incomingEdges) ||
           incomingEdges.Count == 0) {
         failingTargets.Add(currentKey);
-        return;
+        hasExternalExit.Add(currentKey);
+        continue;
+      }
+
+      activeNodes.Add(currentKey);
+      if (!unsatisfiedEdges.TryGetValue(currentKey, out var targets)) {
+        targets = new HashSet<string>(StringComparer.Ordinal);
+        unsatisfiedEdges[currentKey] = targets;
       }
 
       foreach (var edge in incomingEdges) {
         if (isEdgeSatisfied(edge)) {
+          hasExternalExit.Add(currentKey);
           continue;
         }
 
-        if (activePath.Contains(edge.ParentKey)) {
-          // Cycle detected without encountering a satisfier on this cycle path.
-          failingTargets.Add(currentKey);
-          continue;
+        targets.Add(edge.ParentKey);
+        if (visited.Add(edge.ParentKey)) {
+          bfs.Enqueue(edge.ParentKey);
         }
-
-        if (!checkedParentBranches.Add((currentKey, edge.ParentKey, edge.MemberOrdinal))) {
-          continue;
-        }
-
-        activePath.Add(edge.ParentKey);
-        WalkUpward(edge.ParentKey);
-        activePath.Remove(edge.ParentKey);
       }
     }
 
-    WalkUpward(startKey);
+    // Any cycle (SCC with >1 node or a self-loop) that has zero satisfied exits,
+    // zero root/boundary failures, and zero edges leaving the SCC has no valid
+    // ancestor anywhere in the hierarchy and must fail.
+    var index = 0;
+    var indices = new Dictionary<string, int>(StringComparer.Ordinal);
+    var lowlink = new Dictionary<string, int>(StringComparer.Ordinal);
+    var stack = new Stack<string>();
+    var onStack = new HashSet<string>(StringComparer.Ordinal);
+
+    void StrongConnect(string v) {
+      indices[v] = index;
+      lowlink[v] = index;
+      index++;
+      stack.Push(v);
+      onStack.Add(v);
+
+      if (unsatisfiedEdges.TryGetValue(v, out var nextKeys)) {
+        foreach (var w in nextKeys) {
+          if (!activeNodes.Contains(w)) {
+            continue;
+          }
+
+          if (!indices.ContainsKey(w)) {
+            StrongConnect(w);
+            if (lowlink[w] < lowlink[v]) {
+              lowlink[v] = lowlink[w];
+            }
+          } else if (onStack.Contains(w)) {
+            if (indices[w] < lowlink[v]) {
+              lowlink[v] = indices[w];
+            }
+          }
+        }
+      }
+
+      if (lowlink[v] == indices[v]) {
+        var scc = new List<string>();
+        while (true) {
+          var w = stack.Pop();
+          onStack.Remove(w);
+          scc.Add(w);
+          if (w == v) {
+            break;
+          }
+        }
+
+        var isCycle = scc.Count > 1 ||
+                      (unsatisfiedEdges.TryGetValue(v, out var selfEdges) &&
+                       selfEdges.Contains(v));
+        if (!isCycle) {
+          return;
+        }
+
+        var sccSet = new HashSet<string>(scc, StringComparer.Ordinal);
+        var escapes = false;
+        foreach (var u in scc) {
+          if (hasExternalExit.Contains(u)) {
+            escapes = true;
+            break;
+          }
+
+          if (unsatisfiedEdges.TryGetValue(u, out var outs)) {
+            foreach (var dst in outs) {
+              if (!sccSet.Contains(dst)) {
+                escapes = true;
+                break;
+              }
+            }
+          }
+
+          if (escapes) {
+            break;
+          }
+        }
+
+        if (!escapes) {
+          failingTargets.Add(
+              sccSet.Contains(startKey)
+                  ? startKey
+                  : scc.OrderBy(k => k, StringComparer.Ordinal).First());
+        }
+      }
+    }
+
+    foreach (var v in activeNodes.OrderBy(k => k, StringComparer.Ordinal)) {
+      if (!indices.ContainsKey(v)) {
+        StrongConnect(v);
+      }
+    }
+
     return failingTargets;
   }
 
@@ -734,8 +838,7 @@ public static class SectionGraphAnalyzer {
         symbol.TypeKind == TypeKind.Interface || symbol.IsAbstract;
     var hasBinarySchemaAttr =
         HasAttributeByType_(symbol, typeof(BinarySchemaAttribute));
-    var isSerializable =
-        hasBinarySchemaAttr || ImplementsBinarySerializable_(symbol);
+    var isSerializable = ImplementsBinarySerializable_(symbol);
     var needsRead =
         hasBinarySchemaAttr &&
         ImplementsBinaryDeserializable_(symbol) &&
@@ -780,8 +883,10 @@ public static class SectionGraphAnalyzer {
       if (member is IMethodSymbol methodSymbol) {
         if (IsReadOrReadLogicMethod_(methodSymbol) ||
             IsWriteOrWriteLogicMethod_(methodSymbol)) {
+          var methodOrdinal = memberOrdinal++;
           ScanMethodInvocations_(
               methodSymbol,
+              methodOrdinal,
               compilation,
               ref hasLocalSpaceBoundary,
               usedSections,
@@ -1090,6 +1195,7 @@ public static class SectionGraphAnalyzer {
 
   private static void ScanMethodInvocations_(
       IMethodSymbol methodSymbol,
+      int methodOrdinal,
       Compilation compilation,
       ref bool hasLocalSpaceBoundary,
       List<string> usedSections,
@@ -1157,7 +1263,9 @@ public static class SectionGraphAnalyzer {
               requiredInjects.Add(new RequiredInjectEntry(
                   GetTypeKey_(reqType),
                   methodSymbol.Name,
-                  reqType.Name));
+                  reqType.Name,
+                  AllowSelfProvide: true,
+                  MemberOrdinal: methodOrdinal));
             }
             break;
           }

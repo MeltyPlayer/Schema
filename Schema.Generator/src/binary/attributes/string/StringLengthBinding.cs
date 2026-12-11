@@ -30,14 +30,12 @@ internal sealed class StringLengthBinder
 internal sealed class RStringLengthBinder
     : BAttributeBinder<RStringLengthAttribute> {
   protected override object Bind(RStringLengthAttribute attribute,
-                                 MemberReferenceResolver resolver) {
-    resolver.AssertAttachedMemberIs<string>();
-    return new BoundStringLength(
+                                 MemberReferenceResolver resolver)
+    => new BoundStringLength(
         StringLengthType.OTHER_MEMBER,
         default,
         resolver.GetReadTimeOnlySourceRelativeToContainer(
             attribute.OtherMemberName),
         default);
-  }
 }
 

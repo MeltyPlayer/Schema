@@ -107,13 +107,14 @@ internal static class AccessChainUtil {
     var parentScopeHops = upDownStack.Count(n => n is IUpStackNode<string>);
 
     if (assertOrder) {
+      var rootDetail = nodeDetails[0];
       foreach (var detail in nodeDetails) {
         if (!detail.IsOrderValid && !detail.IsSkipped) {
           diagnosticReporter.ReportDiagnosticModel(
               DiagnosticModel.Create(
                   Rules.DependentMustComeAfterSource,
-                  detail.Location.ToLocation(),
-                  detail.MemberName));
+                  rootDetail.Location.ToLocation(),
+                  rootDetail.MemberName));
         }
       }
     }
@@ -199,8 +200,7 @@ internal static class AccessChainUtil {
           rootSymbol.Name,
           true,
           containerHasBinarySchema,
-          rootSymbol.Symbol.HasAttribute<IgnoreAttribute>() ||
-          rootSymbol.Symbol.HasAttribute<InjectAttribute>(),
+          IsMemberSkipped_(containerSymbol.TypedSymbol, rootSymbol.Symbol),
           LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault())));
 
       prevMemberName = thisMemberName;
@@ -252,9 +252,16 @@ internal static class AccessChainUtil {
         memberSymbol.Name,
         comesAfter,
         containerHasBinarySchema,
-        memberSymbol.Symbol.HasAttribute<IgnoreAttribute>() ||
-        memberSymbol.Symbol.HasAttribute<InjectAttribute>(),
+        IsMemberSkipped_(containerSymbol.TypedSymbol, memberSymbol.Symbol),
         LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault())));
+
+    // Asserts that we didn't ultimately reach the same member as this.
+    if (upDownStack.Count == 0 &&
+        currentMemberName == thisMemberName &&
+        !steppingIntoNewContainer) {
+      Asserts.Fail(
+          $"Expected to find '{currentMemberName}' relative to '{thisMemberName}' in '{containerSymbol.Name}', but they're the same!");
+    }
 
     if (currentMemberName == nameof(IChildOf<IBinaryConvertible>.Parent) &&
         containerSymbol.TypedSymbol.IsChild(out _)) {
@@ -287,13 +294,6 @@ internal static class AccessChainUtil {
     targetMemberTypeSymbol = memberTypeSymbol;
     targetMemberTypeInfo = memberTypeInfo;
 
-    // Asserts that we didn't ultimately reach the same member as this.
-    if (upDownStack.Count == 0 &&
-        currentMemberName == thisMemberName) {
-      Asserts.Fail(
-          $"Expected to find '{currentMemberName}' relative to '{thisMemberName}' in '{containerSymbol.Name}', but they're the same!");
-    }
-
     // Gathers the path to the node
     var totalPath = new StringBuilder();
     foreach (var node in upDownStack.Reverse()) {
@@ -308,6 +308,16 @@ internal static class AccessChainUtil {
 
     return totalPath.ToString();
   }
+
+  private static bool IsMemberSkipped_(
+      INamedTypeSymbol ownerType,
+      ISymbol symbol)
+    => symbol.HasAttribute<IgnoreAttribute>() ||
+       symbol.HasAttribute<InjectAttribute>() ||
+       (symbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
+        ownerType.IsChild(out _)) ||
+       (symbol.Name == nameof(IIndexed.Index) &&
+        ownerType.IsIndexed());
 
   public sealed record AccessChain(
       EquatableArray<IAccessChainNode> RootToTargetNodes,

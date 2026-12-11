@@ -104,7 +104,10 @@ public class BinarySchemaGenerator
                      }
 
                      return OrphanBinaryAttributeValidator
-                         .GetDiagnostics(typeDecl, symbol)
+                         .GetDiagnostics(
+                             typeDecl,
+                             symbol,
+                             ctx.SemanticModel.Compilation)
                          .ToEquatableArray();
                    })
                .Where(diags => !diags.IsEmpty);

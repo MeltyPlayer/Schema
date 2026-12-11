@@ -387,5 +387,117 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
             .BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE
             .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestNonSchemaBaseClassInheritedBySchemaSubtypeIsExempt() {
+    var containers = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public class BaseEntity {
+          [IntegerFormat(SchemaIntegerType.BYTE)]
+          public bool Flag { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class DerivedEntity : BaseEntity, IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+        """);
+    foreach (var c in containers) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+  }
+
+  [Test]
+  public void TestRwCounterpartSkipsManualBinaryConvertibleTarget() {
+    var containers = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class Wrapper : IBinaryConvertible {
+          [WSizeOfMember(nameof(Manual))]
+          private uint manualSize_;
+
+          public ManualChild Manual { get; } = new();
+        }
+
+        public sealed class ManualChild : IBinaryConvertible {
+          public void Read(IBinaryReader br) { }
+          public void Write(IBinaryWriter bw) { }
+        }
+        """);
+    foreach (var c in containers) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+  }
+
+  [Test]
+  public void TestStringBindingDiagnosticsFireCleanlyWithoutCrash() {
+    var wrongWLengthTarget = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadWLengthStr : IBinarySerializable {
+          [WLengthOfString(nameof(Number))]
+          private byte len_;
+
+          public int Number { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        wrongWLengthTarget.Diagnostics,
+        WLengthOfMustPointToTheCorrectTypeValidator
+            .WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE
+            .DiagnosticDescriptor);
+
+    var rStrOnInt = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadRStr : IBinaryDeserializable {
+          private byte len_;
+
+          [RStringLength(nameof(len_))]
+          public int NotAString { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        rStrOnInt.Diagnostics,
+        StringAttributesCanOnlyBeUsedOnStringsValidator
+            .RSTRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+            .DiagnosticDescriptor);
+
+    var ignoredAttr = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class IgnoredWithMismatch : IBinaryConvertible {
+          [Ignore]
+          [RPosition]
+          public int IgnoredPos { get; set; }
+        }
+        """);
+    Assert.IsEmpty(ignoredAttr.Diagnostics);
+  }
 }
 

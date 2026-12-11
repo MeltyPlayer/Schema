@@ -106,4 +106,57 @@ internal class SequenceDiagnosticsTests {
     BinarySchemaTestUtil.AssertDiagnostics(
         structure.Diagnostics);
   }
+
+  [Test]
+  public void TestAllowsOutOfOrderParentOrIndex() {
+    var structure = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Root : IBinaryConvertible {
+          [Ignore]
+          public byte ExpectedLen { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ChildItem : IBinaryDeserializable, IChildOf<Root>, IIndexed {
+          [RSequenceLength("Parent.ExpectedLen")]
+          public byte[] Data { get; set; } = [];
+
+          [Ignore]
+          public Root Parent { get; set; } = null!;
+
+          [Ignore]
+          public int Index { get; set; }
+        }
+        """);
+    // Ensure AccessChainUtil allows Parent even when declared after Data.
+    var all = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Root : IBinaryDeserializable {
+          [Ignore]
+          public byte ExpectedLen { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ChildItem : IBinaryDeserializable, IChildOf<Root>, IIndexed {
+          [RSequenceLength("Parent.ExpectedLen")]
+          public byte[] Data { get; set; } = [];
+
+          public Root Parent { get; set; } = null!;
+          public int Index { get; set; }
+        }
+        """);
+    Assert.IsEmpty(all[1].Diagnostics);
+  }
 }

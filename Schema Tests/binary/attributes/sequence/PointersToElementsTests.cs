@@ -418,5 +418,64 @@ internal class PointersToElementsTests {
     static System.Collections.Generic.IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> nonNullableNullPtrOrCheck(
         IBinarySchemaContainer c) => c.Diagnostics;
   }
+
+  [Test]
+  public void TestStringPointersWithOtherMemberLength() {
+    BinarySchemaTestUtil.AssertReaderGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class FixedLenStringPtrTable : IBinaryDeserializable {
+          public ulong ElemCharLen { get; private set; }
+
+          [SequenceLength(SchemaIntegerType.BYTE)]
+          [RPointersToElements(SchemaIntegerType.UINT32)]
+          [RStringLength(nameof(ElemCharLen))]
+          public string[] Names { get; set; } = [];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - ElemCharLen: 0x0<br/>
+        ///     - Names.Length: 0x8<br/>
+        ///     - Names: 0x9<br/>
+        /// </remarks>
+        public partial class FixedLenStringPtrTable;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class FixedLenStringPtrTable {
+          public void Read(IBinaryReader br) {
+            this.ElemCharLen = br.ReadUInt64();
+            {
+              var c = br.ReadByte();
+              this.Names = SequencesUtil.CloneAndResizeSequence(this.Names, c);
+            }
+            for (var i = 0; i < this.Names.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              br.ScopedReadAt(ptr, () => {
+                this.Names[i] = br.ReadString((long) this.ElemCharLen);
+              });
+            }
+          }
+        }
+
+        """);
+  }
 }
 

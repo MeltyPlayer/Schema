@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -10,8 +11,26 @@ using schema.util.diagnostics;
 namespace schema.util.symbols;
 
 public sealed class BetterSymbolCache {
-  private readonly Dictionary<ISymbol, IBetterSymbol> cacheBySymbol_ =
-      new(SymbolEqualityComparer.Default);
+  private readonly Dictionary<(ISymbol Symbol, object ScopeToken), IBetterSymbol>
+      cacheBySymbol_ = new(SymbolAndScopeComparer_.Instance);
+
+  private sealed class SymbolAndScopeComparer_
+      : IEqualityComparer<(ISymbol Symbol, object ScopeToken)> {
+    public static readonly SymbolAndScopeComparer_ Instance = new();
+
+    public bool Equals(
+        (ISymbol Symbol, object ScopeToken) x,
+        (ISymbol Symbol, object ScopeToken) y)
+      => ReferenceEquals(x.ScopeToken, y.ScopeToken) &&
+         SymbolEqualityComparer.Default.Equals(x.Symbol, y.Symbol);
+
+    public int GetHashCode((ISymbol Symbol, object ScopeToken) obj) {
+      unchecked {
+        return (SymbolEqualityComparer.Default.GetHashCode(obj.Symbol) * 397) ^
+               RuntimeHelpers.GetHashCode(obj.ScopeToken);
+      }
+    }
+  }
 
   public BetterSymbolCache(Compilation? compilation = null) {
     this.Compilation = compilation;
@@ -32,21 +51,15 @@ public sealed class BetterSymbolCache {
 
   public IBetterSymbol<INamedTypeSymbol> FromType(
       INamedTypeSymbol symbol,
-      SyntaxNodeAnalysisContext? context = null) {
-    lock (this.cacheBySymbol_) {
-      if (this.cacheBySymbol_.TryGetValue(symbol, out var betterSymbol)) {
-        return (betterSymbol as IBetterSymbol<INamedTypeSymbol>)!;
-      }
-
-      return BetterSymbol.CreateType_(this, symbol, context);
-    }
-  }
+      SyntaxNodeAnalysisContext? context = null)
+    => BetterSymbol.CreateType_(this, symbol, context);
 
   public IBetterSymbol<INamedTypeSymbol> FromType(
       INamedTypeSymbol symbol,
       IDiagnosticReporter diagnosticReporter) {
     lock (this.cacheBySymbol_) {
-      if (this.cacheBySymbol_.TryGetValue(symbol, out var betterSymbol)) {
+      var key = (symbol, (object) diagnosticReporter.DiagnosticModels);
+      if (this.cacheBySymbol_.TryGetValue(key, out var betterSymbol)) {
         return (betterSymbol as IBetterSymbol<INamedTypeSymbol>)!;
       }
 
@@ -58,7 +71,8 @@ public sealed class BetterSymbolCache {
       ISymbol symbol,
       IDiagnosticReporter diagnosticReporter) {
     lock (this.cacheBySymbol_) {
-      if (this.cacheBySymbol_.TryGetValue(symbol, out var betterSymbol)) {
+      var key = (symbol, (object) diagnosticReporter.DiagnosticModels);
+      if (this.cacheBySymbol_.TryGetValue(key, out var betterSymbol)) {
         return betterSymbol;
       }
 
@@ -66,8 +80,12 @@ public sealed class BetterSymbolCache {
     }
   }
 
-  internal void Register(ISymbol symbol, IBetterSymbol betterSymbol)
-    => this.cacheBySymbol_[symbol] = betterSymbol;
+  internal void Register(
+      ISymbol symbol,
+      IDiagnosticReporter diagnosticReporter,
+      IBetterSymbol betterSymbol)
+    => this.cacheBySymbol_[(symbol, diagnosticReporter.DiagnosticModels)] =
+        betterSymbol;
 }
 
 public static partial class BetterSymbol {
@@ -108,7 +126,7 @@ public static partial class BetterSymbol {
       this.Symbol = symbol;
       this.diagnosticReporter_ = diagnosticReporter;
 
-      cache.Register(symbol, this);
+      cache.Register(symbol, diagnosticReporter, this);
 
       this.InitAttributes_();
     }

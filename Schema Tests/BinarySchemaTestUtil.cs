@@ -152,7 +152,7 @@ internal static class BinarySchemaTestUtil {
       if (semanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol) {
         allDiags.AddRange(
             OrphanBinaryAttributeValidator
-                .GetDiagnostics(typeDecl, symbol)
+                .GetDiagnostics(typeDecl, symbol, compilation)
                 .Select(d => d.ToDiagnostic()));
       }
     }
@@ -258,6 +258,23 @@ internal static class BinarySchemaTestUtil {
                         actualReader.ReplaceLineEndings());
     AssertStringsEqual_(expectedWriter.ReplaceLineEndings(),
                         actualWriter.ReplaceLineEndings());
+  }
+
+  public static void AssertReaderGenerated(string src,
+                                           string expectedOffsets,
+                                           string expectedReader) {
+    ValidatorManager.EnsureInitialized();
+
+    var structure = BinarySchemaTestUtil.ParseFirst(src);
+    Assert.IsEmpty(structure.Diagnostics);
+
+    var actualOffsets = new BinarySchemaOffsetsGenerator().Generate(structure);
+    var actualReader = new BinarySchemaReaderGenerator().Generate(structure);
+
+    AssertStringsEqual_(expectedOffsets.ReplaceLineEndings(),
+                        actualOffsets.ReplaceLineEndings());
+    AssertStringsEqual_(expectedReader.ReplaceLineEndings(),
+                        actualReader.ReplaceLineEndings());
   }
 
   private static void AssertStringsEqual_(string expected, string actual) {
