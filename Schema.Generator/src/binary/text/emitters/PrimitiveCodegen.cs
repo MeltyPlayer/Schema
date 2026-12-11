@@ -1,0 +1,380 @@
+using System;
+using System.Linq;
+
+using schema.util.asserts;
+using schema.util.symbols;
+using schema.util.text;
+
+
+namespace schema.binary.text.emitters;
+
+internal static class PrimitiveCodegen {
+  private const string READER_ = BinarySchemaReaderGenerator.READER;
+
+  public static void EmitReadMember(
+      ISourceWriter sw,
+      ISchemaValueMember member) {
+    var primitiveType =
+        Asserts.CastNonnull(member.MemberType as IPrimitiveMemberType);
+    var memberName = member.Name.EscapeKeyword();
+
+    if (member.CaptureReadPosition) {
+      sw.WriteLine($"_pos_{member.Name.TrimStart('@')} = {READER_}.Position;");
+    }
+
+    if (!primitiveType.IsReadOnly) {
+      sw.WriteLine(
+          $"this.{memberName} = {GetReadOneViaMethodText(primitiveType)};");
+    } else {
+      sw.WriteLine(
+          $"{GetAssertOneViaMethodText(primitiveType, $"this.{memberName}")};");
+    }
+  }
+
+  public static void EmitWriteMember(
+      ISourceWriter sw,
+      ISchemaValueMember member,
+      string writerName) {
+    var primitiveMemberType = member.MemberType as IPrimitiveMemberType;
+    if (primitiveMemberType == null) {
+      Asserts.Fail();
+      return;
+    }
+
+    var useAltFormat = primitiveMemberType.UseAltFormat;
+    var altFormat = primitiveMemberType.AltFormat;
+    var primitiveType = primitiveMemberType.PrimitiveType;
+
+    EmitTrackedMember(
+        sw,
+        member,
+        writerName,
+        () => {
+          var memberName = member.Name.EscapeKeyword();
+          if (member.MemberType is IFloatMemberType {
+                  FixedPoint: { } fixedPoint
+              } floatMemberType) {
+            var target =
+                floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
+                    ? "Single"
+                    : "Double";
+            var valueAccess = member.MemberType.IsNullable
+                ? $"this.{memberName}.Value"
+                : $"this.{memberName}";
+            sw.WriteLine(
+                $"{GetWritePrimitiveText(
+                    SchemaPrimitiveType.UINT32,
+                    fixedPoint.IntegerType.AsNumberType(),
+                    $"BitLogic.Convert{target}ToFixedPoint({valueAccess}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
+                    writerName)};");
+            return;
+          }
+
+          var writeType = useAltFormat
+              ? altFormat.AsPrimitiveType()
+              : primitiveType;
+
+          var integerMemberType = primitiveMemberType as IIntegerMemberType;
+          var isNotDelayed = integerMemberType is null
+              or {
+                  SizeOfStream: false,
+                  AccessChainToSizeOf: null,
+                  PointerToAttribute: null,
+              };
+          if (isNotDelayed) {
+            var accessText = $"this.{memberName}";
+            if (member.MemberType.IsNullable) {
+              accessText = $"{accessText}.Value";
+            }
+
+            var lengthOfStringMembers =
+                integerMemberType?.LengthOfStringMembers ?? default;
+            var isLengthOfString = lengthOfStringMembers.Count > 0;
+            if (isLengthOfString) {
+              accessText = CodegenFormatting.GetStringLengthAccessor(
+                  lengthOfStringMembers[0],
+                  writerName);
+
+              if (lengthOfStringMembers.Count > 1) {
+                sw.WriteLine(
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(m => CodegenFormatting.GetStringLengthAccessor(m, writerName)))});");
+              }
+            }
+
+            var lengthOfSequenceMembers =
+                integerMemberType?.LengthOfSequenceMembers ?? default;
+            var isLengthOfSequence = lengthOfSequenceMembers.Count > 0;
+            if (isLengthOfSequence) {
+              accessText = CodegenFormatting.GetSequenceLengthAccessor(
+                  lengthOfSequenceMembers[0]);
+
+              if (lengthOfSequenceMembers.Count > 1) {
+                sw.WriteLine(
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(CodegenFormatting.GetSequenceLengthAccessor))});");
+              }
+            }
+
+            if ((isLengthOfString || isLengthOfSequence) &&
+                (useAltFormat || primitiveType != SchemaPrimitiveType.ENUM) &&
+                !writeType.AsIntegerType().CanAcceptAnInt32()) {
+              sw.WriteLine(
+                  $"{GetWritePrimitiveText(
+                      SchemaPrimitiveType.INT32,
+                      useAltFormat ? altFormat : primitiveType.AsNumberType(),
+                      accessText,
+                      writerName)};");
+            } else {
+              sw.WriteLine(
+                  $"{GetWritePrimitiveText(primitiveMemberType, accessText, writerName)};");
+            }
+            return;
+          }
+
+          var writeIntType = writeType.AsIntegerType();
+          var accessChainToSizeOf = integerMemberType?.AccessChainToSizeOf;
+          var pointerToAttribute = integerMemberType?.PointerToAttribute;
+          if (accessChainToSizeOf != null) {
+            var hopsArg = accessChainToSizeOf.ParentScopeHops > 0
+                ? $", {accessChainToSizeOf.ParentScopeHops}"
+                : "";
+            sw.WriteLine(
+                $"{writerName}.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg});");
+          } else if (pointerToAttribute != null) {
+            var accessChain = pointerToAttribute.AccessChainToOtherMember;
+            var targetHops = accessChain.ParentScopeHops;
+            var hopsArg = targetHops > 0 ? $", {targetHops}" : "";
+            string nonNullCall;
+            if (pointerToAttribute.SelfRelative) {
+              nonNullCall =
+                  $"{writerName}.WritePointerToMemberRelativeToSelf(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg});";
+            } else if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
+              nonNullCall =
+                  $"{writerName}.WritePointerToMemberRelativeToMember(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops});";
+            } else if (pointerToAttribute.BaseQueue is { } baseQueue) {
+              nonNullCall =
+                  $"{writerName}.WritePointerToMemberRelativeToQueue(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)});";
+            } else {
+              nonNullCall =
+                  $"{writerName}.WritePointerToMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg});";
+            }
+
+            if (pointerToAttribute.NullValue is { } nullValue) {
+              var escapedRawPath =
+                  CodegenFormatting.FormatEscapedMemberPath(accessChain.RawPath);
+              sw.EnterBlock($"if (this.{escapedRawPath} == null)");
+              sw.WriteLine(
+                  $"{GetNullWritePrimitiveText(writeIntType, nullValue, writerName)};");
+              sw.ExitBlock();
+              sw.EnterBlock("else");
+              sw.WriteLine(nonNullCall);
+              sw.ExitBlock();
+            } else {
+              sw.WriteLine(nonNullCall);
+            }
+          } else {
+            sw.WriteLine(
+                $"{writerName}.WriteSizeOfStream(SchemaIntegerType.{writeIntType});");
+          }
+        });
+  }
+
+  public static void EmitTrackedMember(
+      ISourceWriter sw,
+      ISchemaValueMember member,
+      string writerName,
+      Action handler) {
+    sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+    handler();
+    sw.WriteLine($"{writerName}.MarkEndOfMember();");
+  }
+
+  public static string GetReadOneViaMethodText(IMemberType memberType) {
+    if (memberType is IFloatMemberType {
+            FixedPoint: { } fixedPoint
+        } floatMemberType) {
+      var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
+          ? "Single"
+          : "Double";
+      var readIntegerText =
+          $"{READER_}.Read{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}()";
+      return
+          $"BitLogic.ConvertFixedPointTo{target}({readIntegerText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
+    }
+
+    var readLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
+    var readText = $"{READER_}.Read{readLabel}()";
+
+    var castText = "";
+    if (memberType is IPrimitiveMemberType primitiveMemberType) {
+      var primitiveType = primitiveMemberType.PrimitiveType;
+      var isBoolean = primitiveType == SchemaPrimitiveType.BOOLEAN;
+      if (isBoolean) {
+        readText += " != 0";
+      }
+
+      var altFormat = primitiveMemberType.AltFormat;
+      if (primitiveMemberType.UseAltFormat &&
+          !isBoolean &&
+          primitiveType !=
+          altFormat.AsPrimitiveType().GetUnderlyingPrimitiveType()) {
+        var castType = primitiveType == SchemaPrimitiveType.ENUM
+            ? primitiveMemberType.EnumQualifiedName
+            : SchemaGeneratorUtil.GetTypeName(
+                primitiveMemberType.PrimitiveType.AsNumberType());
+        castText = $"({castType}) ";
+      }
+    }
+
+    return $"{castText}{readText}";
+  }
+
+  public static string GetAssertOneViaMethodText(
+      IMemberType memberType,
+      string accessText) {
+    if (memberType is IFloatMemberType {
+            FixedPoint: { } fixedPoint
+        } floatMemberType) {
+      var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
+          ? "Single"
+          : "Double";
+      var assertIntegerText =
+          $"{READER_}.Assert{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}";
+      var valueExpr = floatMemberType.IsNullable ? $"{accessText}.Value" : accessText;
+      var convertedExpr =
+          $"BitLogic.Convert{target}ToFixedPoint({valueExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
+      var castPrefix = fixedPoint.IntegerType == SchemaIntegerType.UINT32
+          ? ""
+          : $"({SchemaGeneratorUtil.GetTypeName(fixedPoint.IntegerType.AsNumberType())}) ";
+      return $"{assertIntegerText}({castPrefix}{convertedExpr})";
+    }
+
+    var assertLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
+    var assertMethod = $"{READER_}.Assert{assertLabel}";
+
+    var castText = "";
+    if (memberType is IPrimitiveMemberType primitiveMemberType) {
+      var primitiveType = primitiveMemberType.PrimitiveType;
+      var altFormat = primitiveMemberType.AltFormat;
+
+      var assertType = primitiveMemberType.UseAltFormat
+          ? altFormat.AsPrimitiveType()
+          : primitiveType;
+
+      bool needToCast;
+      if (primitiveType == SchemaPrimitiveType.BOOLEAN) {
+        accessText += " ? 1 : 0";
+        needToCast = !assertType.AsIntegerType().CanAcceptAnInt32();
+        if (needToCast) {
+          accessText = $"({accessText})";
+        }
+      } else {
+        needToCast = primitiveMemberType.UseAltFormat &&
+                     primitiveType !=
+                     altFormat.AsPrimitiveType().GetUnderlyingPrimitiveType();
+      }
+
+      if (needToCast) {
+        var castType =
+            SchemaGeneratorUtil.GetTypeName(assertType.AsNumberType());
+        castText = $"({castType}) ";
+      }
+    }
+
+    return $"{assertMethod}({castText}{accessText})";
+  }
+
+  public static string GetNullWritePrimitiveText(
+      SchemaIntegerType intType,
+      long nullValue,
+      string writerName) {
+    var writeLabel = intType.GetIntLabel();
+    if (intType == SchemaIntegerType.INT64) {
+      return $"{writerName}.WriteInt64({nullValue}L)";
+    }
+
+    var castType = SchemaGeneratorUtil.GetTypeName(intType.AsNumberType());
+    var arg = nullValue < 0 && CodegenFormatting.IsUnsignedInteger(intType)
+        ? $"unchecked(({castType}) ({nullValue}L))"
+        : $"({castType}) ({nullValue}L)";
+    return $"{writerName}.Write{writeLabel}({arg})";
+  }
+
+  public static string GetWritePrimitiveText(
+      IPrimitiveMemberType primitiveMemberType,
+      string accessText,
+      string writerName)
+    => GetWritePrimitiveText(
+        primitiveMemberType.UseAltFormat,
+        primitiveMemberType.PrimitiveType,
+        primitiveMemberType.AltFormat.AsPrimitiveType(),
+        accessText,
+        writerName);
+
+  public static string GetWritePrimitiveText(
+      bool useAltFormat,
+      SchemaPrimitiveType primitiveType,
+      SchemaPrimitiveType altFormat,
+      string accessText,
+      string writerName) {
+    var writeType = useAltFormat ? altFormat : primitiveType;
+    var writeMethod =
+        $"{writerName}.Write{SchemaGeneratorUtil.GetPrimitiveLabel(writeType)}";
+
+    var needToCast = false;
+    if (primitiveType == SchemaPrimitiveType.BOOLEAN) {
+      accessText = $"{accessText} ? 1 : 0";
+      needToCast = !altFormat.AsIntegerType().CanAcceptAnInt32();
+      if (needToCast) {
+        accessText = $"({accessText})";
+      }
+    } else if (useAltFormat) {
+      needToCast = primitiveType != altFormat.GetUnderlyingPrimitiveType();
+      if (needToCast && accessText.Contains("??")) {
+        accessText = $"({accessText})";
+      }
+    }
+
+    var castText = "";
+    if (needToCast) {
+      var castType =
+          SchemaGeneratorUtil.GetTypeName(writeType.AsNumberType());
+      castText = $"({castType}) ";
+    }
+
+    return $"{writeMethod}({castText}{accessText})";
+  }
+
+  public static string GetWritePrimitiveText(
+      SchemaPrimitiveType srcType,
+      SchemaNumberType dstType,
+      string accessText,
+      string writerName) {
+    var dstPrimitiveType = dstType.AsPrimitiveType();
+    var writeType = SchemaGeneratorUtil.GetPrimitiveLabel(dstPrimitiveType);
+    var writeMethod = $"{writerName}.Write{writeType}";
+
+    bool needToCast;
+    if (srcType == SchemaPrimitiveType.BOOLEAN) {
+      accessText = $"{accessText} ? 1 : 0";
+      needToCast = !dstPrimitiveType.AsIntegerType().CanAcceptAnInt32();
+      if (needToCast) {
+        accessText = $"({accessText})";
+      }
+    } else {
+      needToCast = dstType.AsPrimitiveType() !=
+                   srcType.GetUnderlyingPrimitiveType();
+      if (needToCast && accessText.Contains("??")) {
+        accessText = $"({accessText})";
+      }
+    }
+
+    var castText = "";
+    if (needToCast) {
+      var castType = SchemaGeneratorUtil.GetTypeName(dstType);
+      castText = $"({castType}) ";
+    }
+
+    return $"{writeMethod}({castText}{accessText})";
+  }
+}
+

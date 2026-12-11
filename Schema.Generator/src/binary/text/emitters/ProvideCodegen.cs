@@ -2,9 +2,10 @@ using schema.binary.steps;
 using schema.util.symbols;
 using schema.util.text;
 
-namespace schema.binary.text;
 
-internal static class ProvideCodegenHelper {
+namespace schema.binary.text.emitters;
+
+internal static class ProvideCodegen {
   public static void WriteInjectAssignments(
       ISourceWriter sw,
       IBinarySchemaContainer container,

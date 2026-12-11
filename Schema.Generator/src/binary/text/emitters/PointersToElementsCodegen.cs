@@ -1,0 +1,207 @@
+using schema.util.symbols;
+using schema.util.text;
+
+
+namespace schema.binary.text.emitters;
+
+internal static class PointersToElementsCodegen {
+  private const string READER_ = BinarySchemaReaderGenerator.READER;
+  private const string WRITER_ = BinarySchemaWriterGenerator.WRITER;
+
+  public static void EmitReadArray(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ISchemaValueMember member,
+      PointersToElementsModel pointersToElements,
+      string targetAccessor,
+      string arrayLengthExpr) {
+    var ptrReadMethod =
+        SchemaGeneratorUtil.GetIntLabel(pointersToElements.PointerType);
+
+    var elementType = sequenceMemberType.ElementType;
+    if (elementType is IGenericMemberType genericElementType) {
+      elementType = genericElementType.ConstraintType;
+    }
+
+    sw.EnterBlock($"for (var i = 0; i < {arrayLengthExpr}; ++i)");
+    if (pointersToElements.SelfRelative) {
+      sw.WriteLine($"var _ptrPos = {READER_}.Position;");
+    }
+    sw.WriteLine($"var ptr = {READER_}.Read{ptrReadMethod}();");
+    if (pointersToElements.NullValue is { } nullValue) {
+      var nullValueExpr = CodegenFormatting.FormatNullSentinelLiteral(
+          pointersToElements.PointerType,
+          nullValue);
+      sw.EnterBlock($"if (ptr == {nullValueExpr})");
+      sw.WriteLine($"{targetAccessor}[i] = null;");
+      sw.WriteLine("continue;");
+      sw.ExitBlock();
+    }
+
+    string targetPosExpr;
+    if (pointersToElements.SelfRelative) {
+      targetPosExpr = "_ptrPos + ptr";
+    } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
+      targetPosExpr =
+          $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + ptr";
+    } else {
+      targetPosExpr = "ptr";
+    }
+
+    if (pointersToElements.PointerType == SchemaIntegerType.UINT64) {
+      targetPosExpr = $"(long) ({targetPosExpr})";
+    }
+
+    sw.EnterBlock($"{READER_}.ScopedReadAt({targetPosExpr}, () =>");
+    ElementCodegen.EmitReadPointerElement(
+        sw,
+        elementType,
+        sequenceMemberType.ElementNonNullableQualifiedName,
+        targetAccessor,
+        member.IsShared);
+    sw.ExitBlock(");");
+    sw.ExitBlock();
+  }
+
+  public static void EmitWriteArray(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ISchemaValueMember member,
+      PointersToElementsModel pointersToElements,
+      string writerName) {
+    var elementType = sequenceMemberType.ElementType;
+    if (elementType is IGenericMemberType genericElementType) {
+      elementType = genericElementType.ConstraintType;
+    }
+
+    var memberName = member.Name.EscapeKeyword();
+    var arrayLengthName = sequenceMemberType.LengthName;
+    var ptrIntType = pointersToElements.PointerType;
+    var isNullableElement =
+        pointersToElements.NullValue != null || (elementType?.IsNullable ?? false);
+    var isValueTypeElement =
+        elementType is IPrimitiveMemberType or IKnownStructMemberType
+            or IContainerMemberType { IsStruct: true };
+    var ptrsVar = $"_ptrs_{member.Name.TrimStart('@')}";
+
+    sw.EnterBlock();
+    sw.WriteLine(
+        $"var {ptrsVar} = new WriterLabel[this.{memberName}.{arrayLengthName}];");
+
+    void WritePointerForLabel() {
+      if (pointersToElements.SelfRelative) {
+        sw.WriteLine(
+            $"{writerName}.WritePointerToLabelRelativeToSelf(SchemaIntegerType.{ptrIntType}, _label);");
+      } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
+        sw.WriteLine(
+            $"{writerName}.WritePointerToLabelRelativeToMember(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops});");
+      } else if (pointersToElements.BaseQueue is { } ptrsBaseQueue) {
+        sw.WriteLine(
+            $"{writerName}.WritePointerToLabelRelativeToQueue(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)});");
+      } else {
+        sw.WriteLine(
+            $"{writerName}.WritePointerToLabel(SchemaIntegerType.{ptrIntType}, _label);");
+      }
+    }
+
+    sw.EnterBlock(
+        $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+    if (isNullableElement) {
+      var nullValue = pointersToElements.NullValue ?? 0L;
+      sw.EnterBlock($"if (this.{memberName}[i] == null)");
+      sw.WriteLine(
+          $"{PrimitiveCodegen.GetNullWritePrimitiveText(ptrIntType, nullValue, writerName)};");
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+      sw.WriteLine($"var _label = {writerName}.CreateLabel();");
+      sw.WriteLine($"{ptrsVar}[i] = _label;");
+      WritePointerForLabel();
+      sw.ExitBlock();
+    } else {
+      sw.WriteLine($"var _label = {writerName}.CreateLabel();");
+      sw.WriteLine($"{ptrsVar}[i] = _label;");
+      WritePointerForLabel();
+    }
+    sw.ExitBlock();
+
+    sw.EnterBlock(
+        $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+    if (isNullableElement && isValueTypeElement) {
+      sw.WriteLine($"var _nullableElem = this.{memberName}[i];");
+      sw.EnterBlock("if (_nullableElem == null)");
+      sw.WriteLine("continue;");
+      sw.ExitBlock();
+      sw.WriteLine("var e = _nullableElem.Value;");
+    } else {
+      sw.WriteLine($"var e = this.{memberName}[i];");
+      if (isNullableElement) {
+        sw.EnterBlock("if (e == null)");
+        sw.WriteLine("continue;");
+        sw.ExitBlock();
+      }
+    }
+
+    sw.WriteLine($"var _label = {ptrsVar}[i];");
+    var isIndexed = elementType is IContainerMemberType { IsIndexed: true };
+    var sectionName = member.SectionName;
+    var hasSection = sectionName != null;
+    if (hasSection && isIndexed) {
+      sw.WriteLine("var _idx = i;");
+    }
+
+    if (member.IsShared) {
+      sw.EnterBlock(
+          $"if ({writerName}.TryBeginSharedWrite(e, out var _shared))");
+    }
+
+    var elemWriterName = hasSection
+        ? CodegenFormatting.GetInnerWriterName(writerName, WRITER_)
+        : writerName;
+
+    if (hasSection) {
+      sw.EnterBlock(
+          $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(sectionName!)}, {elemWriterName} =>");
+      if (member.Endianness != null) {
+        sw.WriteLine(
+            $"{elemWriterName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(member.Endianness.Value)});");
+      }
+    }
+
+    if (member.IsShared) {
+      sw.WriteLine($"{elemWriterName}.BeginSharedWrite(_shared);");
+    }
+
+    sw.WriteLine($"{elemWriterName}.MarkLabel(_label);");
+
+    var idxExpr = hasSection ? "_idx" : "i";
+    ElementCodegen.EmitWriteElementValue(
+        sw,
+        elementType,
+        elemWriterName,
+        "e",
+        idxExpr,
+        stringDefaultUnspecifiedAsRaw: false);
+
+    if (member.IsShared) {
+      sw.WriteLine($"{elemWriterName}.EndSharedWrite(_shared);");
+    }
+
+    if (hasSection) {
+      if (member.Endianness != null) {
+        sw.WriteLine($"{elemWriterName}.PopEndianness();");
+      }
+      sw.ExitBlock(");");
+    }
+
+    if (member.IsShared) {
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+      sw.WriteLine($"{writerName}.AliasLabelToSharedStart(_label, _shared);");
+      sw.ExitBlock();
+    }
+
+    sw.ExitBlock();
+    sw.ExitBlock();
+  }
+}
+

@@ -1,0 +1,211 @@
+using System;
+
+using schema.binary.attributes;
+using schema.util.asserts;
+using schema.util.symbols;
+using schema.util.text;
+
+
+namespace schema.binary.text.emitters;
+
+internal static class StringCodegen {
+  private const string READER_ = BinarySchemaReaderGenerator.READER;
+
+  public static void EmitReadMember(
+      ISourceWriter sw,
+      ISchemaValueMember member,
+      bool inBlock) {
+    var stringType =
+        Asserts.CastNonnull(member.MemberType as IStringType);
+    var memberName = member.Name.EscapeKeyword();
+
+    var (encodingArg, encodingWithComma) =
+        CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
+
+    if (stringType.IsReadOnly) {
+      if (stringType.LengthSourceType == StringLengthType.NULL_TERMINATED) {
+        sw.WriteLine(
+            $"{READER_}.AssertStringNT({encodingWithComma}this.{memberName});");
+      } else if (stringType.LengthSourceType == StringLengthType.TERMINATED_BY) {
+        var charLiteral =
+            CodegenFormatting.FormatCharLiteral(stringType.Terminator);
+        sw.WriteLine(
+            $"{READER_}.AssertString(StringEncodingType.{stringType.EncodingType}, this.{memberName});");
+        sw.WriteLine(
+            $"{READER_}.AssertChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
+      } else {
+        sw.WriteLine(
+            $"{READER_}.AssertString({encodingWithComma}this.{memberName});");
+      }
+
+      return;
+    }
+
+    var readMethod = stringType.IsNullTerminated
+        ? "ReadStringNT"
+        : "ReadString";
+
+    void WriteAssignString(string valueExpr) {
+      if (member.IsShared) {
+        sw.WriteLine($"{READER_}.SetShared(_absPos, {valueExpr});");
+      }
+      sw.WriteLine($"this.{memberName} = {valueExpr};");
+    }
+
+    if (member.IsShared) {
+      if (!inBlock) {
+        sw.EnterBlock();
+      }
+      sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
+      sw.EnterBlock($"if ({READER_}.TryGetShared<string>(_absPos, out var _shared))");
+      sw.WriteLine($"this.{memberName} = _shared;");
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+    }
+
+    if (stringType.LengthSourceType == StringLengthType.NULL_TERMINATED) {
+      WriteAssignString($"{READER_}.ReadStringNT({encodingArg})");
+    } else if (stringType.LengthSourceType == StringLengthType.TERMINATED_BY) {
+      var charLiteral =
+          CodegenFormatting.FormatCharLiteral(stringType.Terminator);
+      WriteAssignString($"{READER_}.ReadUpTo({encodingWithComma}{charLiteral})");
+    } else if (stringType.LengthSourceType == StringLengthType.CONST) {
+      var constLength = stringType.ConstLength;
+      var readValue = constLength == 0
+          ? "\"\""
+          : $"{READER_}.{readMethod}({encodingWithComma}{constLength})";
+      WriteAssignString(readValue);
+    } else if (stringType.LengthSourceType == StringLengthType.IMMEDIATE_VALUE) {
+      var readType =
+          SchemaGeneratorUtil.GetIntLabel(stringType.ImmediateLengthType);
+      if (!inBlock && !member.IsShared) {
+        sw.EnterBlock();
+      }
+
+      sw.WriteLine($"var l = {READER_}.Read{readType}();");
+      WriteAssignString($"{READER_}.{readMethod}({encodingWithComma}l)");
+
+      if (!inBlock && !member.IsShared) {
+        sw.ExitBlock();
+      }
+    } else if (stringType.LengthSourceType == StringLengthType.OTHER_MEMBER) {
+      var lengthMember = stringType.LengthMember!;
+      var lengthName = lengthMember.Name.EscapeKeyword();
+      var castText = lengthMember.PrimitiveType == SchemaPrimitiveType.UINT64
+          ? "(long) "
+          : "";
+      WriteAssignString(
+          $"{READER_}.{readMethod}({encodingWithComma}{castText}{lengthName})");
+    } else {
+      throw new NotImplementedException();
+    }
+
+    if (member.IsShared) {
+      sw.ExitBlock();
+      if (!inBlock) {
+        sw.ExitBlock();
+      }
+    }
+  }
+
+  public static string EmitReadElementExpr(
+      ISourceWriter sw,
+      IStringType stringElementType,
+      bool includeOtherMemberLength) {
+    var (encodingArg, encodingWithComma) =
+        CodegenFormatting.GetEncodingArgs(stringElementType.EncodingType);
+    var readMethod = stringElementType.IsNullTerminated
+        ? "ReadStringNT"
+        : "ReadString";
+
+    if (stringElementType.LengthSourceType == StringLengthType.NULL_TERMINATED) {
+      return $"{READER_}.ReadStringNT({encodingArg})";
+    }
+
+    if (stringElementType.LengthSourceType == StringLengthType.TERMINATED_BY) {
+      var charLiteral =
+          CodegenFormatting.FormatCharLiteral(stringElementType.Terminator);
+      return $"{READER_}.ReadUpTo({encodingWithComma}{charLiteral})";
+    }
+
+    if (stringElementType.LengthSourceType == StringLengthType.CONST) {
+      return stringElementType.ConstLength == 0
+          ? "\"\""
+          : $"{READER_}.{readMethod}({encodingWithComma}{stringElementType.ConstLength})";
+    }
+
+    if (stringElementType.LengthSourceType == StringLengthType.IMMEDIATE_VALUE) {
+      var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
+          stringElementType.ImmediateLengthType);
+      sw.WriteLine($"var l = {READER_}.Read{lenReadMethod}();");
+      return $"{READER_}.{readMethod}({encodingWithComma}l)";
+    }
+
+    if (includeOtherMemberLength &&
+        stringElementType.LengthSourceType == StringLengthType.OTHER_MEMBER) {
+      var lenMember = stringElementType.LengthMember!;
+      var lenName = lenMember.Name.EscapeKeyword();
+      var castText = lenMember.PrimitiveType == SchemaPrimitiveType.UINT64
+          ? "(long) "
+          : "";
+      return $"{READER_}.{readMethod}({encodingWithComma}{castText}this.{lenName})";
+    }
+
+    return $"{READER_}.ReadStringNT({encodingArg})";
+  }
+
+  public static void EmitWriteMember(
+      ISourceWriter sw,
+      ISchemaValueMember member,
+      string writerName) {
+    PrimitiveCodegen.EmitTrackedMember(
+        sw,
+        member,
+        writerName,
+        () => EmitWriteStringValue(
+            sw,
+            Asserts.CastNonnull(member.MemberType as IStringType),
+            $"this.{member.Name.EscapeKeyword()}",
+            writerName,
+            defaultUnspecifiedAsRaw: true));
+  }
+
+  public static void EmitWriteStringValue(
+      ISourceWriter sw,
+      IStringType stringType,
+      string valueExpr,
+      string writerName,
+      bool defaultUnspecifiedAsRaw = false) {
+    var (_, encodingWithComma) =
+        CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
+
+    if (stringType.LengthSourceType == StringLengthType.NULL_TERMINATED ||
+        (!defaultUnspecifiedAsRaw &&
+         stringType.LengthSourceType == StringLengthType.UNSPECIFIED)) {
+      sw.WriteLine($"{writerName}.WriteStringNT({encodingWithComma}{valueExpr});");
+    } else if (stringType.LengthSourceType == StringLengthType.TERMINATED_BY) {
+      var charLiteral =
+          CodegenFormatting.FormatCharLiteral(stringType.Terminator);
+      sw.WriteLine(
+          $"{writerName}.WriteString(StringEncodingType.{stringType.EncodingType}, {valueExpr});");
+      sw.WriteLine(
+          $"{writerName}.WriteChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
+    } else if (stringType.LengthSourceType == StringLengthType.CONST) {
+      sw.WriteLine(
+          $"{writerName}.WriteStringWithExactLength({encodingWithComma}{valueExpr}, {stringType.ConstLength});");
+    } else if (stringType.LengthSourceType == StringLengthType.IMMEDIATE_VALUE) {
+      var immediateLengthType = stringType.ImmediateLengthType;
+      var castText = !immediateLengthType.CanAcceptAnInt32()
+          ? $"({immediateLengthType.GetTypeName()}) "
+          : "";
+      var accessText = stringType.EncodingType == StringEncodingType.ASCII
+          ? $"{valueExpr}.Length"
+          : $"StringEncodingType.{stringType.EncodingType}.GetByteCount({valueExpr}, {writerName}.Endianness)";
+      var writeType = immediateLengthType.GetIntLabel();
+      sw.WriteLine($"{writerName}.Write{writeType}({castText}{accessText});")
+        .WriteLine($"{writerName}.WriteString({encodingWithComma}{valueExpr});");
+    } else {
+      sw.WriteLine($"{writerName}.WriteString({encodingWithComma}{valueExpr});");
+    }
+  }
+}
