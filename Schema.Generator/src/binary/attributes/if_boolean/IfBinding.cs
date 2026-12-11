@@ -15,21 +15,3 @@ public sealed record BoundIf(
     SchemaIntegerType ImmediateBooleanType,
     IMemberReference? OtherMember) : IIfAttribute;
 
-internal sealed class IfBinder : BAttributeBinder<IfAttribute> {
-  protected override object Bind(IfAttribute attribute,
-                                 MemberReferenceResolver resolver)
-    => new BoundIf(IfSourceType.IMMEDIATE_VALUE,
-                   attribute.ImmediateBooleanType,
-                   null);
-}
-
-internal sealed class RIfBinder : BAttributeBinder<RIfAttribute> {
-  protected override object Bind(RIfAttribute attribute,
-                                 MemberReferenceResolver resolver)
-    => new BoundIf(
-        IfSourceType.OTHER_MEMBER,
-        default,
-        resolver.GetReadTimeOnlySourceRelativeToContainer(
-            attribute.OtherMemberName));
-}
-

@@ -35,7 +35,8 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     ValidateAtPositionBase_(memberSymbol, valueMember);
     ValidateWPointerToBase_(memberSymbol, typeInfo, valueMember);
     ValidatePointersToElementsBase_(memberSymbol, valueMember);
@@ -161,18 +162,22 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       string rawBasePath) {
     var currentType = memberSymbol.Symbol.ContainingType;
     ITypeInfo? targetTypeInfo = null;
+    var typeInfoParser = new TypeInfoParser();
     var segments = rawBasePath.Split('.');
     for (var i = 0; i < segments.Length; ++i) {
       if (currentType == null) {
         return;
       }
 
-      SymbolTypeUtil.GetMemberInContainer(
-          memberSymbol.SymbolCache.FromType(currentType),
-          segments[i],
-          out _,
-          out var segTypeSymbol,
-          out var segTypeInfo);
+      if (!memberSymbol.SymbolCache
+                       .FromType(currentType)
+                       .TryGetMember(segments[i], out var segMemberSymbol)) {
+        return;
+      }
+
+      typeInfoParser.ParseMember(segMemberSymbol.Symbol,
+                                 out var segTypeSymbol,
+                                 out var segTypeInfo);
 
       if (i == segments.Length - 1) {
         targetTypeInfo = segTypeInfo;

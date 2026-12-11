@@ -1,7 +1,6 @@
 using Microsoft.CodeAnalysis;
 
 using schema.binary.parser;
-using schema.util.asserts;
 using schema.util.diagnostics;
 using schema.util.symbols;
 
@@ -9,14 +8,8 @@ using schema.util.symbols;
 namespace schema.binary.attributes;
 
 /// <summary>
-///   Resolves member names that were passed into schema attributes, relative
+///   Resolves member names that were passed into schema attributes relative
 ///   to the container of the member that the attribute is attached to.
-///
-///   <para>
-///     This used to live on the attributes themselves (BMemberAttribute), but
-///     was moved to the generator so that the attributes don't need to depend
-///     on Roslyn.
-///   </para>
 /// </summary>
 internal sealed class MemberReferenceResolver {
   private readonly IDiagnosticReporter diagnosticReporter_;
@@ -32,124 +25,77 @@ internal sealed class MemberReferenceResolver {
     this.attachedMemberName_ = attachedMemberName;
   }
 
-  /// <summary>
-  ///   Asserts that the member the attribute is attached to is of type
-  ///   <typeparamref name="T"/>.
-  /// </summary>
-  public IMemberReference<T> AssertAttachedMemberIs<T>()
-    => this.GetMemberRelativeToContainer<T>(this.attachedMemberName_);
-
-  public IMemberReference GetMemberRelativeToContainer(string memberName) {
-    SymbolTypeUtil.GetMemberInContainer(
-        this.containerTypeSymbol_,
-        memberName,
-        out var memberSymbol,
-        out _,
-        out var memberTypeInfo);
-
-    return CreateReference_(memberName, memberSymbol, memberTypeInfo);
-  }
-
-  public IMemberReference GetWriteTargetRelativeToContainer(
-      string otherMemberPath) {
-    if (otherMemberPath.IndexOf('.') < 0) {
-      return this.GetMemberRelativeToContainer(otherMemberPath);
+  public bool TryGetWriteTargetRelativeToContainer(
+      string otherMemberPath,
+      out IMemberReference reference) {
+    if (!AccessChainUtil.TryGetAccessChainForRelativeMember(
+            this.diagnosticReporter_,
+            this.containerTypeSymbol_,
+            otherMemberPath,
+            this.attachedMemberName_,
+            assertOrder: false,
+            assertAllUseSchema: false,
+            out _,
+            out var memberSymbol,
+            out _,
+            out var memberTypeInfo)) {
+      reference = null!;
+      return false;
     }
 
-    AccessChainUtil.GetAccessChainForRelativeMember(
-        this.diagnosticReporter_,
-        this.containerTypeSymbol_,
-        otherMemberPath,
-        this.attachedMemberName_,
-        assertOrder: false,
-        assertAllUseSchema: false,
-        out var memberSymbol,
-        out _,
-        out var memberTypeInfo);
-
-    return CreateReference_(otherMemberPath, memberSymbol, memberTypeInfo);
+    reference = CreateReference_(otherMemberPath, memberSymbol, memberTypeInfo);
+    return true;
   }
 
-  public IMemberReference<T> GetWriteTargetRelativeToContainer<T>(
-      string otherMemberPath) {
-    if (otherMemberPath.IndexOf('.') < 0) {
-      return this.GetMemberRelativeToContainer<T>(otherMemberPath);
+  public bool TryGetOtherMemberRelativeToContainer(
+      string otherMemberName,
+      out IMemberReference reference) {
+    if (!SymbolTypeUtil.TryGetMemberRelativeToAnother(
+            this.diagnosticReporter_,
+            this.containerTypeSymbol_,
+            otherMemberName,
+            this.attachedMemberName_,
+            true,
+            out var memberSymbol,
+            out _,
+            out var memberTypeInfo)) {
+      reference = null!;
+      return false;
     }
 
-    AccessChainUtil.GetAccessChainForRelativeMember(
-        this.diagnosticReporter_,
-        this.containerTypeSymbol_,
-        otherMemberPath,
-        this.attachedMemberName_,
-        assertOrder: false,
-        assertAllUseSchema: false,
-        out var memberSymbol,
-        out _,
-        out var memberTypeInfo);
-
-    if (!memberTypeInfo.TypeSymbol.Implements<T>()) {
-      Asserts.Fail(
-          $"Type of member, {memberTypeInfo.TypeSymbol}, does not match expected type: {typeof(T)}");
-    }
-
-    return CreateTypedReference_<T>(otherMemberPath, memberSymbol, memberTypeInfo);
+    reference = CreateReference_(otherMemberName, memberSymbol, memberTypeInfo);
+    return true;
   }
 
-  public IMemberReference<T> GetMemberRelativeToContainer<T>(
-      string memberName) {
-    SymbolTypeUtil.GetMemberInContainer(
-        this.containerTypeSymbol_,
-        memberName,
-        out var memberSymbol,
-        out _,
-        out var memberTypeInfo);
-
-    if (!memberTypeInfo.TypeSymbol.Implements<T>()) {
-      Asserts.Fail(
-          $"Type of member, {memberTypeInfo.TypeSymbol}, does not match expected type: {typeof(T)}");
-    }
-
-    return CreateTypedReference_<T>(memberName, memberSymbol, memberTypeInfo);
-  }
-
-  public IMemberReference GetOtherMemberRelativeToContainer(
-      string otherMemberName) {
-    SymbolTypeUtil.GetMemberRelativeToAnother(
-        this.diagnosticReporter_,
-        this.containerTypeSymbol_,
-        otherMemberName,
-        this.attachedMemberName_,
-        true,
-        out var memberSymbol,
-        out _,
-        out var memberTypeInfo);
-
-    return CreateReference_(otherMemberName, memberSymbol, memberTypeInfo);
-  }
-
-  public IChain<IAccessChainNode> GetAccessChainRelativeToContainer(
+  public bool TryGetAccessChainRelativeToContainer(
       string otherMemberPath,
       bool assertOrder,
-      bool assertAllUseSchema = false)
-    => AccessChainUtil.GetAccessChainForRelativeMember(
+      bool assertAllUseSchema,
+      out IChain<IAccessChainNode> chain)
+    => AccessChainUtil.TryGetAccessChainForRelativeMember(
         this.diagnosticReporter_,
         this.containerTypeSymbol_,
         otherMemberPath,
         this.attachedMemberName_,
         assertOrder,
-        assertAllUseSchema);
+        assertAllUseSchema,
+        out chain);
 
-  public IMemberReference GetReadTimeOnlySourceRelativeToContainer(
-      string otherMemberName) {
-    SymbolTypeUtil.GetMemberRelativeToAnother(
-        this.diagnosticReporter_,
-        this.containerTypeSymbol_,
-        otherMemberName,
-        this.attachedMemberName_,
-        true,
-        out var memberSymbol,
-        out _,
-        out var memberTypeInfo);
+  public bool TryGetReadTimeOnlySourceRelativeToContainer(
+      string otherMemberName,
+      out IMemberReference reference) {
+    if (!SymbolTypeUtil.TryGetMemberRelativeToAnother(
+            this.diagnosticReporter_,
+            this.containerTypeSymbol_,
+            otherMemberName,
+            this.attachedMemberName_,
+            true,
+            out var memberSymbol,
+            out _,
+            out var memberTypeInfo)) {
+      reference = null!;
+      return false;
+    }
 
     if (!IsMemberWritePrivateOrSkipped_(memberSymbol.Symbol)) {
       this.diagnosticReporter_.ReportDiagnostic(
@@ -157,7 +103,8 @@ internal sealed class MemberReferenceResolver {
           Rules.SourceMustBePrivate);
     }
 
-    return CreateReference_(otherMemberName, memberSymbol, memberTypeInfo);
+    reference = CreateReference_(otherMemberName, memberSymbol, memberTypeInfo);
+    return true;
   }
 
   private static MemberReference CreateReference_(
@@ -186,32 +133,6 @@ internal sealed class MemberReferenceResolver {
                                sequenceLengthName);
   }
 
-  private static MemberReference<T> CreateTypedReference_<T>(
-      string name,
-      IBetterSymbol memberSymbol,
-      ITypeInfo memberTypeInfo) {
-    ExtractMetadata_(memberSymbol,
-                     memberTypeInfo,
-                     out var isInteger,
-                     out var isFloat,
-                     out var isBool,
-                     out var isSequence,
-                     out var isString,
-                     out var primitiveType,
-                     out var stringEncoding,
-                     out var sequenceLengthName);
-    return new MemberReference<T>(name,
-                                  memberTypeInfo.IsNullable,
-                                  isInteger,
-                                  isFloat,
-                                  isBool,
-                                  isSequence,
-                                  isString,
-                                  primitiveType,
-                                  stringEncoding,
-                                  sequenceLengthName);
-  }
-
   private static void ExtractMetadata_(
       IBetterSymbol memberSymbol,
       ITypeInfo memberTypeInfo,
@@ -224,20 +145,12 @@ internal sealed class MemberReferenceResolver {
       out StringEncodingType stringEncoding,
       out string sequenceLengthName) {
     isInteger = memberTypeInfo is IIntegerTypeInfo;
-    isFloat = memberTypeInfo is INumberTypeInfo {
-        NumberType: (SchemaNumberType.HALF
-                     or SchemaNumberType.SINGLE
-                     or SchemaNumberType.DOUBLE
-                     or SchemaNumberType.SN8
-                     or SchemaNumberType.SN16
-                     or SchemaNumberType.UN8
-                     or SchemaNumberType.UN16)
-    };
+    primitiveType = (memberTypeInfo as IPrimitiveTypeInfo)?.PrimitiveType ??
+                    SchemaPrimitiveType.UNDEFINED;
+    isFloat = SchemaTypeSpec.TryGet(primitiveType, out var spec) && spec.IsFloat;
     isBool = memberTypeInfo is IBoolTypeInfo;
     isSequence = memberTypeInfo is ISequenceTypeInfo;
     isString = memberTypeInfo is IStringTypeInfo;
-    primitiveType = (memberTypeInfo as IPrimitiveTypeInfo)?.PrimitiveType ??
-                    SchemaPrimitiveType.UNDEFINED;
     stringEncoding = GetStringEncoding_(memberSymbol.Symbol);
     sequenceLengthName =
         (memberTypeInfo as ISequenceTypeInfo)?.LengthName ?? "";

@@ -15,7 +15,8 @@ public sealed class RUntilEofCannotBeUsedOnTypeWithSize0Validator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (memberSymbol.HasAttribute<RUntilEofAttribute>() &&
         valueMember.MemberType is ISequenceMemberType { ElementType: var elementType } &&
         SizeUtil.TryGetSizeOfType(elementType, out var size) &&

@@ -7,12 +7,9 @@ namespace schema.binary.attributes;
 internal class WPointerToParser : IAttributeParser {
   public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                          ITypeInfo memberTypeInfo,
-                                         IMemberType memberType) {
-    var pointerToAttribute =
-        memberBetterSymbol
-            .GetBoundAttribute<WPointerToAttribute, IPointerToAttribute>() ??
-        memberBetterSymbol
-            .GetBoundAttribute<WPointerToOrNullAttribute, IPointerToAttribute>();
+                                         IMemberType memberType,
+                                         BoundMemberAttributes boundAttributes) {
+    var pointerToAttribute = boundAttributes.GetPointerTo();
     if (pointerToAttribute == null) {
       return memberType;
     }

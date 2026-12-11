@@ -13,7 +13,8 @@ public sealed class RequiredIntegerFormatAttributeValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind == SchemaTypeKind.BOOL) {
       if (!memberSymbol.HasAttribute<IntegerFormatAttribute>()) {
         memberSymbol.Report(BOOLEAN_NEEDS_INTEGER_FORMAT_RULE);

@@ -7,5 +7,6 @@ namespace schema.binary.attributes;
 internal interface IAttributeParser {
   IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                   ITypeInfo memberTypeInfo,
-                                  IMemberType memberType);
+                                  IMemberType memberType,
+                                  BoundMemberAttributes boundAttributes);
 }

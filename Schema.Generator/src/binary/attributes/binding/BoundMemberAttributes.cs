@@ -1,0 +1,289 @@
+using System.Collections.Generic;
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+
+using schema.util.symbols;
+
+
+namespace schema.binary.attributes;
+
+/// <summary>
+///   Lazily binds and caches schema attributes for a single non-skipped member
+///   within its container, deferring symbol resolution until after ignored
+///   members are skipped.
+/// </summary>
+public sealed class BoundMemberAttributes {
+  private readonly IBetterSymbol<INamedTypeSymbol> containerSymbol_;
+  private readonly IBetterSymbol memberSymbol_;
+  private MemberReferenceResolver? resolver_;
+
+  internal BoundMemberAttributes(
+      IBetterSymbol<INamedTypeSymbol> containerSymbol,
+      IBetterSymbol memberSymbol) {
+    this.containerSymbol_ = containerSymbol;
+    this.memberSymbol_ = memberSymbol;
+  }
+
+  private bool hasAlignStart_;
+  private BoundAlignStart? alignStart_;
+
+  private bool hasIf_;
+  private IIfAttribute? ifAttribute_;
+
+  private bool hasPointerTo_;
+  private IPointerToAttribute? pointerTo_;
+
+  private bool hasScopedSize_;
+  private IScopedSizeAttribute? scopedSize_;
+
+  private bool hasSizeOfMember_;
+  private BoundSizeOfMember? sizeOfMember_;
+
+  private bool hasSequenceLength_;
+  private ISequenceLengthAttribute? sequenceLength_;
+
+  private IReadOnlyList<BoundLengthOfSequence>? lengthOfSequences_;
+
+  private bool hasStringLength_;
+  private IStringLengthAttribute? stringLength_;
+
+  private IReadOnlyList<BoundLengthOfString>? lengthOfStrings_;
+
+  private MemberReferenceResolver Resolver
+    => this.resolver_ ??= new MemberReferenceResolver(
+        this.memberSymbol_,
+        this.containerSymbol_,
+        this.memberSymbol_.Name);
+
+  public BoundAlignStart? GetAlignStart() {
+    if (this.hasAlignStart_) {
+      return this.alignStart_;
+    }
+
+    this.hasAlignStart_ = true;
+    var attr = this.memberSymbol_.GetAttribute<AlignStartAttribute>();
+    if (attr == null) {
+      return null;
+    }
+
+    IMemberReference? otherMember = null;
+    if (attr.OtherMemberName != null &&
+        !this.Resolver.TryGetOtherMemberRelativeToContainer(
+            attr.OtherMemberName,
+            out otherMember)) {
+      return null;
+    }
+
+    return this.alignStart_ =
+        new BoundAlignStart(attr.Method, attr.ConstAlign, otherMember);
+  }
+
+  public IIfAttribute? GetIf() {
+    if (this.hasIf_) {
+      return this.ifAttribute_;
+    }
+
+    this.hasIf_ = true;
+    if (this.memberSymbol_.GetAttribute<IfAttribute>() is { } ifAttr) {
+      return this.ifAttribute_ = new BoundIf(
+          IfSourceType.IMMEDIATE_VALUE,
+          ifAttr.ImmediateBooleanType,
+          null);
+    }
+
+    if (this.memberSymbol_.GetAttribute<RIfAttribute>() is { } rIfAttr &&
+        this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+            rIfAttr.OtherMemberName,
+            out var otherMember)) {
+      return this.ifAttribute_ = new BoundIf(
+          IfSourceType.OTHER_MEMBER,
+          default,
+          otherMember);
+    }
+
+    return null;
+  }
+
+  public IPointerToAttribute? GetPointerTo() {
+    if (this.hasPointerTo_) {
+      return this.pointerTo_;
+    }
+
+    this.hasPointerTo_ = true;
+    var attr =
+        (IWPointerToAttribute?) this.memberSymbol_.GetAttribute<WPointerToAttribute>() ??
+        this.memberSymbol_.GetAttribute<WPointerToOrNullAttribute>();
+    if (attr == null) {
+      return null;
+    }
+
+    if (!this.Resolver.TryGetAccessChainRelativeToContainer(
+            attr.OtherMemberName,
+            false,
+            true,
+            out var accessChain)) {
+      return null;
+    }
+
+    IChain<IAccessChainNode>? baseChain = null;
+    if (!string.IsNullOrWhiteSpace(attr.Base) &&
+        !this.Resolver.TryGetAccessChainRelativeToContainer(
+            attr.Base!,
+            false,
+            true,
+            out baseChain)) {
+      return null;
+    }
+
+    var baseQueue = string.IsNullOrWhiteSpace(attr.BaseQueue)
+        ? null
+        : attr.BaseQueue;
+
+    return this.pointerTo_ = new BoundPointerTo(
+        accessChain,
+        attr.NullValue,
+        baseChain,
+        baseQueue,
+        attr.SelfRelative);
+  }
+
+  public IScopedSizeAttribute? GetScopedSize() {
+    if (this.hasScopedSize_) {
+      return this.scopedSize_;
+    }
+
+    this.hasScopedSize_ = true;
+    if (this.memberSymbol_.GetAttribute<ScopedSizeAttribute>() is { } attr) {
+      return this.scopedSize_ = new BoundScopedSize(
+          attr.Method,
+          attr.SizeType,
+          attr.ConstSize,
+          null,
+          attr.SizeOffset);
+    }
+
+    if (this.memberSymbol_.GetAttribute<RScopedSizeAttribute>() is { } rAttr &&
+        this.Resolver.TryGetOtherMemberRelativeToContainer(
+            rAttr.OtherMemberName,
+            out var otherMember)) {
+      return this.scopedSize_ = new BoundScopedSize(
+          rAttr.Method,
+          default,
+          default,
+          otherMember,
+          rAttr.SizeOffset);
+    }
+
+    return null;
+  }
+
+  public BoundSizeOfMember? GetSizeOfMember() {
+    if (this.hasSizeOfMember_) {
+      return this.sizeOfMember_;
+    }
+
+    this.hasSizeOfMember_ = true;
+    var attr = this.memberSymbol_.GetAttribute<WSizeOfMemberAttribute>();
+    if (attr == null ||
+        !this.Resolver.TryGetAccessChainRelativeToContainer(
+            attr.OtherMemberName,
+            false,
+            true,
+            out var chain)) {
+      return null;
+    }
+
+    return this.sizeOfMember_ = new BoundSizeOfMember(chain);
+  }
+
+  public ISequenceLengthAttribute? GetSequenceLength() {
+    if (this.hasSequenceLength_) {
+      return this.sequenceLength_;
+    }
+
+    this.hasSequenceLength_ = true;
+    if (this.memberSymbol_.GetAttribute<SequenceLengthAttribute>() is { } attr) {
+      return this.sequenceLength_ = new BoundSequenceLength(
+          attr.Method,
+          attr.LengthType,
+          null,
+          attr.ConstLength);
+    }
+
+    if (this.memberSymbol_.GetAttribute<RSequenceLengthAttribute>() is { } rAttr &&
+        this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+            rAttr.OtherMemberName,
+            out var otherMember)) {
+      return this.sequenceLength_ = new BoundSequenceLength(
+          SequenceLengthType.OTHER_MEMBER,
+          default,
+          otherMember,
+          default);
+    }
+
+    return null;
+  }
+
+  public IReadOnlyList<BoundLengthOfSequence> GetLengthOfSequences() {
+    if (this.lengthOfSequences_ != null) {
+      return this.lengthOfSequences_;
+    }
+
+    var results = new List<BoundLengthOfSequence>();
+    foreach (var attr in this.memberSymbol_.GetAttributes<WLengthOfSequenceAttribute>()) {
+      if (this.Resolver.TryGetWriteTargetRelativeToContainer(
+              attr.OtherMemberName,
+              out var otherMember)) {
+        results.Add(new BoundLengthOfSequence(otherMember));
+      }
+    }
+
+    return this.lengthOfSequences_ = results;
+  }
+
+  public IStringLengthAttribute? GetStringLength() {
+    if (this.hasStringLength_) {
+      return this.stringLength_;
+    }
+
+    this.hasStringLength_ = true;
+    if (this.memberSymbol_.GetAttribute<StringLengthAttribute>() is { } attr) {
+      return this.stringLength_ = new BoundStringLength(
+          attr.Method,
+          attr.ImmediateLengthType,
+          null,
+          attr.ConstLength);
+    }
+
+    if (this.memberSymbol_.GetAttribute<RStringLengthAttribute>() is { } rAttr &&
+        this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+            rAttr.OtherMemberName,
+            out var otherMember)) {
+      return this.stringLength_ = new BoundStringLength(
+          StringLengthType.OTHER_MEMBER,
+          default,
+          otherMember,
+          default);
+    }
+
+    return null;
+  }
+
+  public IReadOnlyList<BoundLengthOfString> GetLengthOfStrings() {
+    if (this.lengthOfStrings_ != null) {
+      return this.lengthOfStrings_;
+    }
+
+    var results = new List<BoundLengthOfString>();
+    foreach (var attr in this.memberSymbol_.GetAttributes<WLengthOfStringAttribute>()) {
+      if (this.Resolver.TryGetWriteTargetRelativeToContainer(
+              attr.OtherMemberName,
+              out var otherMember)) {
+        results.Add(new BoundLengthOfString(otherMember));
+      }
+    }
+
+    return this.lengthOfStrings_ = results;
+  }
+}

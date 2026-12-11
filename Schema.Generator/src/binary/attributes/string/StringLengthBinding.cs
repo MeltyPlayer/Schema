@@ -17,25 +17,3 @@ public sealed record BoundStringLength(
     IMemberReference? OtherMember,
     int ConstLength) : IStringLengthAttribute;
 
-internal sealed class StringLengthBinder
-    : BAttributeBinder<StringLengthAttribute> {
-  protected override object Bind(StringLengthAttribute attribute,
-                                 MemberReferenceResolver resolver)
-    => new BoundStringLength(attribute.Method,
-                             attribute.ImmediateLengthType,
-                             null,
-                             attribute.ConstLength);
-}
-
-internal sealed class RStringLengthBinder
-    : BAttributeBinder<RStringLengthAttribute> {
-  protected override object Bind(RStringLengthAttribute attribute,
-                                 MemberReferenceResolver resolver)
-    => new BoundStringLength(
-        StringLengthType.OTHER_MEMBER,
-        default,
-        resolver.GetReadTimeOnlySourceRelativeToContainer(
-            attribute.OtherMemberName),
-        default);
-}
-

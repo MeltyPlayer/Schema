@@ -13,7 +13,8 @@ public sealed class IfNeedsNullableValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (!(typeInfo?.IsNullable ?? false) &&
         (memberSymbol.HasAttribute<IfAttribute>() ||
          memberSymbol.HasAttribute<RIfAttribute>())) {

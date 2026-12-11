@@ -19,27 +19,3 @@ public sealed record BoundScopedSize(
     IMemberReference? OtherMember,
     int SizeOffset) : IScopedSizeAttribute;
 
-internal sealed class ScopedSizeBinder
-    : BAttributeBinder<ScopedSizeAttribute> {
-  protected override object Bind(ScopedSizeAttribute attribute,
-                                 MemberReferenceResolver resolver)
-    => new BoundScopedSize(
-        attribute.Method,
-        attribute.SizeType,
-        attribute.ConstSize,
-        null,
-        attribute.SizeOffset);
-}
-
-internal sealed class RScopedSizeBinder
-    : BAttributeBinder<RScopedSizeAttribute> {
-  protected override object Bind(RScopedSizeAttribute attribute,
-                                 MemberReferenceResolver resolver)
-    => new BoundScopedSize(
-        attribute.Method,
-        default,
-        default,
-        resolver.GetOtherMemberRelativeToContainer(attribute.OtherMemberName),
-        attribute.SizeOffset);
-}
-

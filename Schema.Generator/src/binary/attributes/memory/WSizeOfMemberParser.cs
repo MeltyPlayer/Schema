@@ -7,10 +7,9 @@ namespace schema.binary.attributes;
 internal class WSizeOfMemberParser : IAttributeParser {
   public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                          ITypeInfo memberTypeInfo,
-                                         IMemberType memberType) {
-    var sizeOfAttribute =
-        memberBetterSymbol.GetBoundAttribute<WSizeOfMemberAttribute,
-            BoundSizeOfMember>();
+                                         IMemberType memberType,
+                                         BoundMemberAttributes boundAttributes) {
+    var sizeOfAttribute = boundAttributes.GetSizeOfMember();
     if (sizeOfAttribute == null) {
       return memberType;
     }

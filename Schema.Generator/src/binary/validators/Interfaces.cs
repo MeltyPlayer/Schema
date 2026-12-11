@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 
+using schema.binary.attributes;
 using schema.binary.parser;
 using schema.util.symbols;
 
@@ -18,5 +19,6 @@ public interface IMethodMemberValidator : IValidator {
 public interface IValueMemberValidator : IValidator {
   void Validate(IBetterSymbol memberSymbol,
                 ITypeInfo? memberTypeInfo,
-                ISchemaValueMember valueMember);
+                ISchemaValueMember valueMember,
+                BoundMemberAttributes boundAttributes);
 }

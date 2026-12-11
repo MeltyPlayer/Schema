@@ -77,7 +77,8 @@ public sealed class UntilValidator : IValueMemberValidator {
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     var untilAttribute = memberSymbol.GetAttribute<UntilAttribute>();
     if (untilAttribute == null) {
       return;

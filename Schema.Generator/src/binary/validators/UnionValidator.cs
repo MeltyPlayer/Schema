@@ -40,7 +40,8 @@ public sealed class UnionValidator : IValueMemberValidator {
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     var hasSwitchOn = memberSymbol.HasAttribute<SwitchOnAttribute>();
     var hasUnionCaseAttr =
         memberSymbol.Symbol.GetAttributes()

@@ -7,7 +7,8 @@ namespace schema.binary.attributes;
 internal class FixedPointParser : IAttributeParser {
   public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                          ITypeInfo memberTypeInfo,
-                                         IMemberType memberType) {
+                                         IMemberType memberType,
+                                         BoundMemberAttributes boundAttributes) {
     var fixedPointAttribute
         = memberBetterSymbol.GetAttribute<FixedPointAttribute>();
     if (fixedPointAttribute == null) {

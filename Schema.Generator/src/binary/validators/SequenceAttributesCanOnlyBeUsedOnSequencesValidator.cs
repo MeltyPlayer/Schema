@@ -27,7 +27,8 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind == SchemaTypeKind.SEQUENCE) {
       return;
     }

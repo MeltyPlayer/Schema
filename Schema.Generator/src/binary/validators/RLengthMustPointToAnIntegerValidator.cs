@@ -20,17 +20,16 @@ public sealed class RLengthMustPointToAnIntegerValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
-    if (memberSymbol.GetBoundAttribute<RSequenceLengthAttribute,
-                ISequenceLengthAttribute>() is {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
+    if (boundAttributes.GetSequenceLength() is {
             OtherMember.IsInteger: false
         }) {
       memberSymbol.Report(
           RSEQUENCE_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE);
     }
 
-    if (memberSymbol.GetBoundAttribute<RStringLengthAttribute,
-                IStringLengthAttribute>() is {
+    if (boundAttributes.GetStringLength() is {
             OtherMember.IsInteger: false
         }) {
       memberSymbol.Report(

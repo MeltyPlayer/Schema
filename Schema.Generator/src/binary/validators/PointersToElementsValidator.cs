@@ -43,7 +43,8 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     var attributeCount =
         (memberSymbol.HasAttribute<PointersToElementsAttribute>() ? 1 : 0) +
         (memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ? 1 : 0) +

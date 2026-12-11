@@ -10,12 +10,10 @@ namespace schema.binary.attributes;
 internal class WLengthOfStringParser : IAttributeParser {
   public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                          ITypeInfo memberTypeInfo,
-                                         IMemberType memberType) {
-    var lengthOfStringAttributes =
-        memberBetterSymbol.GetBoundAttributes<WLengthOfStringAttribute,
-                              BoundLengthOfString>()
-                          .ToArray();
-    if (lengthOfStringAttributes.Length == 0) {
+                                         IMemberType memberType,
+                                         BoundMemberAttributes boundAttributes) {
+    var lengthOfStringAttributes = boundAttributes.GetLengthOfStrings();
+    if (lengthOfStringAttributes.Count == 0) {
       return memberType;
     }
 

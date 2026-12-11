@@ -18,7 +18,8 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind == SchemaTypeKind.INTEGER) {
       return;
     }

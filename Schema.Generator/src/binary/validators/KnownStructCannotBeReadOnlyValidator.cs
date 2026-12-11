@@ -1,3 +1,4 @@
+using schema.binary.attributes;
 using schema.binary.parser;
 using schema.util.symbols;
 
@@ -12,7 +13,8 @@ public sealed class KnownStructCannotBeReadOnlyValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     var memberType = valueMember.MemberType;
     if (memberType is IGenericMemberType genericMemberType) {
       memberType = genericMemberType.ConstraintType;

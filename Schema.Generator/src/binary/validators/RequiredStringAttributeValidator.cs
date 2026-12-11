@@ -23,7 +23,8 @@ public sealed class RequiredStringAttributeValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind != SchemaTypeKind.STRING) {
       return;
     }

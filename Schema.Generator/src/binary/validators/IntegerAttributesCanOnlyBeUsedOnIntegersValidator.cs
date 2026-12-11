@@ -13,7 +13,8 @@ public sealed class IntegerAttributesCanOnlyBeUsedOnIntegersValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind is SchemaTypeKind.BOOL
                           or SchemaTypeKind.INTEGER
                           or SchemaTypeKind.ENUM ||

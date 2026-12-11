@@ -51,7 +51,8 @@ public sealed class QueueValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (!memberSymbol.TryGetAttribute<WDeferToQueueAttribute>(out var queueAttr)) {
       return;
     }

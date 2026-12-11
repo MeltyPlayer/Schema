@@ -19,7 +19,8 @@ public sealed class ScopedSizeValidator : IValueMemberValidator {
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     var hasReadWrite = memberSymbol.HasAttribute<ScopedSizeAttribute>();
     var hasReadOnly = memberSymbol.HasAttribute<RScopedSizeAttribute>();
     if (hasReadWrite && hasReadOnly) {

@@ -22,16 +22,12 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
-    if (memberSymbol
-        .GetBoundAttributes<WLengthOfSequenceAttribute,
-            BoundLengthOfSequence>()
-        .Any(a => !a.OtherMember.IsSequence)) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
+    if (boundAttributes.GetLengthOfSequences().Any(a => !a.OtherMember.IsSequence)) {
       memberSymbol.Report(WLENGTH_OF_SEQUENCE_MUST_POINT_TO_A_SEQUENCE_RULE);
     }
-    if (memberSymbol
-        .GetBoundAttributes<WLengthOfStringAttribute, BoundLengthOfString>()
-        .Any(a => !a.OtherMember.IsString)) {
+    if (boundAttributes.GetLengthOfStrings().Any(a => !a.OtherMember.IsString)) {
       memberSymbol.Report(WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE);
     }
   }

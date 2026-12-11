@@ -28,16 +28,20 @@ internal static class UnionParser {
     }
 
     var containerTypeSymbol = containerBetterSymbol.TypedSymbol;
-    var accessChainToTag = AccessChainUtil.GetAccessChainForRelativeMember(
-        memberBetterSymbol,
-        containerBetterSymbol,
-        switchOnAttr.TagMemberName,
-        memberBetterSymbol.Name,
-        assertOrder: true,
-        assertAllUseSchema: false,
-        out _,
-        out var tagTypeSymbol,
-        out var tagTypeInfo);
+    if (!AccessChainUtil.TryGetAccessChainForRelativeMember(
+            memberBetterSymbol,
+            containerBetterSymbol,
+            switchOnAttr.TagMemberName,
+            memberBetterSymbol.Name,
+            assertOrder: true,
+            assertAllUseSchema: false,
+            out var accessChainToTag,
+            out _,
+            out var tagTypeSymbol,
+            out var tagTypeInfo)) {
+      unionMemberType = null;
+      return false;
+    }
 
     var parsedCases = new List<(ITypeSymbol? Type, UnionCaseModel Model)>();
     var declaredTargetNonNullableType = memberTypeInfo.TypeSymbol.AsNonNullable();

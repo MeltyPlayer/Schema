@@ -474,7 +474,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         typeInfoParser.ParseMembers(containerSymbol).ToArray();
 
     var membersWithSymbols =
-        new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo)>();
+        new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)>();
     var injectedMembers = new List<InjectMemberModel>();
     foreach (var parsedMember in parsedMembers) {
       var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
@@ -509,6 +509,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                                 methodSymbol.Parameters.Length == 1 &&
                                 methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>()),
               memberBetterSymbol,
+              null,
               null));
         }
 
@@ -535,12 +536,16 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           (containerSymbol.IsIndexed() &&
            memberSymbol.Name == nameof(IIndexed.Index));
 
+      var boundAttributes = !isSkipped
+          ? new BoundMemberAttributes(containerBetterSymbol, memberBetterSymbol)
+          : null;
       var field =
           !isSkipped
               ? this.ParseNonSkippedField_(
                   containerBetterSymbol,
                   containerSymbol,
                   memberBetterSymbol,
+                  boundAttributes!,
                   parsedMember,
                   memberProvides,
                   provideRequiresNullCheck)
@@ -552,12 +557,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                   provideRequiresNullCheck);
 
       if (field != null) {
-        membersWithSymbols.Add((field, memberBetterSymbol, memberTypeInfo));
+        membersWithSymbols.Add((field, memberBetterSymbol, memberTypeInfo, boundAttributes));
       }
     }
 
     var selfRelativeOffsetMemberNames = new HashSet<string>(System.StringComparer.Ordinal);
-    foreach (var (member, _, _) in membersWithSymbols) {
+    foreach (var (member, _, _, _) in membersWithSymbols) {
       if (member is ISchemaValueMember {
               Offset: {
                   SelfRelative: true,
@@ -577,7 +582,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           membersWithSymbols[i] = (
               valueMember with { CaptureReadPosition = true },
               entry.BetterSymbol,
-              entry.TypeInfo);
+              entry.TypeInfo,
+              entry.BoundAttributes);
         }
       }
     }
@@ -586,15 +592,22 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       validator.Validate(containerBetterSymbol);
     }
 
-    foreach (var (member, memberSymbol, memberTypeInfo) in membersWithSymbols) {
+    foreach (var (member, memberSymbol, memberTypeInfo, boundAttributes) in membersWithSymbols) {
       if (memberSymbol.HasAttribute<IgnoreAttribute>()) {
         continue;
       }
 
       switch (member) {
         case ISchemaValueMember valueMember: {
+          var validatorBoundAttributes =
+              boundAttributes ??
+              new BoundMemberAttributes(containerBetterSymbol, memberSymbol);
           foreach (var validator in ValidatorManager.AllValueMemberValidators) {
-            validator.Validate(memberSymbol, memberTypeInfo, valueMember);
+            validator.Validate(
+                memberSymbol,
+                memberTypeInfo,
+                valueMember,
+                validatorBoundAttributes);
           }
           break;
         }
@@ -691,6 +704,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       INamedTypeSymbol containerTypeSymbol,
       IBetterSymbol memberBetterSymbol,
+      BoundMemberAttributes boundAttributes,
       (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
           parsedMember,
       EquatableArray<ProvideModel> memberProvides,
@@ -754,13 +768,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       memberType = attributeParser.ParseIntoMemberType(
           memberBetterSymbol,
           memberTypeInfo!,
-          memberType);
+          memberType,
+          boundAttributes);
     }
 
     // Get attributes
-    var alignStart =
-        memberBetterSymbol
-            .GetBoundAttribute<AlignStartAttribute, BoundAlignStart>();
+    var alignStart = boundAttributes.GetAlignStart();
     var padStart = memberBetterSymbol.GetAttribute<PadStartAttribute>()?.Count;
 
     {
@@ -788,11 +801,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var ifAttribute =
-        memberBetterSymbol
-            .GetBoundAttribute<IfAttribute, IIfAttribute>() ??
-        memberBetterSymbol
-            .GetBoundAttribute<RIfAttribute, IIfAttribute>();
+    var ifAttribute = boundAttributes.GetIf();
 
     IOffset? offset = null;
     {
@@ -804,17 +813,18 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       if (atPositionAttribute != null) {
         IChain<IAccessChainNode>? baseChain = null;
         if (!string.IsNullOrWhiteSpace(atPositionAttribute.Base)) {
-          baseChain = AccessChainUtil.GetAccessChainForRelativeMember(
+          AccessChainUtil.TryGetAccessChainForRelativeMember(
               memberBetterSymbol,
               containerBetterSymbol,
               atPositionAttribute.Base!,
               memberSymbol.Name,
               assertOrder: true,
-              assertAllUseSchema: false);
+              assertAllUseSchema: false,
+              out baseChain);
         }
 
         if (atPositionAttribute.OffsetName is { } offsetName) {
-          SymbolTypeUtil.GetMemberRelativeToAnother(
+          SymbolTypeUtil.TryGetMemberRelativeToAnother(
               memberBetterSymbol,
               containerBetterSymbol,
               offsetName,
@@ -840,13 +850,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var scopedSizeAttribute =
-        memberBetterSymbol
-            .GetBoundAttribute<ScopedSizeAttribute,
-                IScopedSizeAttribute>() ??
-        memberBetterSymbol
-            .GetBoundAttribute<RScopedSizeAttribute,
-                IScopedSizeAttribute>();
+    var scopedSizeAttribute = boundAttributes.GetScopedSize();
     var sectionName =
         memberBetterSymbol.GetAttribute<WDeferToQueueAttribute>()?.Name;
 
@@ -945,13 +949,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     {
-      var stringLengthAttribute =
-          memberBetterSymbol
-              .GetBoundAttribute<StringLengthAttribute,
-                  IStringLengthAttribute>() ??
-          memberBetterSymbol
-              .GetBoundAttribute<RStringLengthAttribute,
-                  IStringLengthAttribute>();
+      var stringLengthAttribute = boundAttributes.GetStringLength();
       var isNullTerminated = memberBetterSymbol
           .HasAttribute<NullTerminatedAttribute>();
       var terminatedByAttribute = memberBetterSymbol
@@ -982,14 +980,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
         IChain<IAccessChainNode>? baseChain = null;
         if (!string.IsNullOrWhiteSpace(pointersToElementsAttr.Base)) {
-          baseChain = AccessChainUtil.GetAccessChainForRelativeMember(
+          AccessChainUtil.TryGetAccessChainForRelativeMember(
               memberBetterSymbol,
               containerBetterSymbol,
               pointersToElementsAttr.Base!,
               memberSymbol.Name,
               assertOrder: true,
               assertAllUseSchema: !isReadOnlyPtrs &&
-                                  containerTypeSymbol.Implements<IBinarySerializable>());
+                                  containerTypeSymbol.Implements<IBinarySerializable>(),
+              out baseChain);
         }
 
         var baseQueue = string.IsNullOrWhiteSpace(pointersToElementsAttr.BaseQueue)

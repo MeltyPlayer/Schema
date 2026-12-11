@@ -310,21 +310,7 @@ public static class SymbolTypeUtil {
   }
 
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static void GetMemberInContainer(
-      this IBetterSymbol<INamedTypeSymbol> containerSymbol,
-      string memberName,
-      out IBetterSymbol memberSymbol,
-      out ITypeSymbol memberTypeSymbol,
-      out ITypeInfo memberTypeInfo
-  ) {
-    memberSymbol = containerSymbol.GetMember(memberName);
-    new TypeInfoParser().ParseMember(memberSymbol.Symbol,
-                                     out memberTypeSymbol,
-                                     out memberTypeInfo);
-  }
-
-  internal static void GetMemberRelativeToAnother(
+  internal static bool TryGetMemberRelativeToAnother(
       IDiagnosticReporter diagnosticReporter,
       IBetterSymbol<INamedTypeSymbol> containerTypeSymbol,
       string otherMemberName,
@@ -332,17 +318,18 @@ public static class SymbolTypeUtil {
       bool assertOrder,
       out IBetterSymbol memberSymbol,
       out ITypeSymbol memberTypeSymbol,
-      out ITypeInfo memberTypeInfo) {
-    AccessChainUtil.GetAccessChainForRelativeMember(
+      out ITypeInfo memberTypeInfo)
+    => AccessChainUtil.TryGetAccessChainForRelativeMember(
         diagnosticReporter,
         containerTypeSymbol,
         otherMemberName,
         thisMemberNameForFirstPass,
         assertOrder,
+        false,
+        out _,
         out memberSymbol,
         out memberTypeSymbol,
         out memberTypeInfo);
-  }
 
   public static string EscapeKeyword(this string text)
     => !text.IsKeyword() ? text : $"@{text}";

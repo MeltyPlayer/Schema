@@ -20,21 +20,22 @@ public sealed class WPointerToNeedsToBeUsedOnRightNullabilityValidator
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
-                       ISchemaValueMember valueMember) {
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind != SchemaTypeKind.INTEGER) {
       return;
     }
 
-    if (memberSymbol.GetBoundAttribute<WPointerToAttribute,
-            IPointerToAttribute>() is { } wPointerTo &&
-        wPointerTo.AccessChainToOtherMember.Target.IsNullable) {
-      memberSymbol.Report(WPOINTER_TO_CAN_ONLY_BE_USED_ON_NON_NULLABLE_RULE);
-    }
+    if (boundAttributes.GetPointerTo() is { } pointerTo) {
+      var targetNullable = pointerTo.AccessChainToOtherMember.Target.IsNullable;
+      if (memberSymbol.HasAttribute<WPointerToAttribute>() && targetNullable) {
+        memberSymbol.Report(WPOINTER_TO_CAN_ONLY_BE_USED_ON_NON_NULLABLE_RULE);
+      }
 
-    if (memberSymbol.GetBoundAttribute<WPointerToOrNullAttribute,
-            IPointerToAttribute>() is { } wPointerToOrNull &&
-        !wPointerToOrNull.AccessChainToOtherMember.Target.IsNullable) {
-      memberSymbol.Report(WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_NULLABLE_RULE);
+      if (memberSymbol.HasAttribute<WPointerToOrNullAttribute>() &&
+          !targetNullable) {
+        memberSymbol.Report(WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_NULLABLE_RULE);
+      }
     }
   }
 }

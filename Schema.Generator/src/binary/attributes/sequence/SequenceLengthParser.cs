@@ -9,14 +9,9 @@ namespace schema.binary.attributes;
 internal class SequenceLengthParser : IAttributeParser {
   public IMemberType ParseIntoMemberType(IBetterSymbol memberBetterSymbol,
                                          ITypeInfo memberTypeInfo,
-                                         IMemberType memberType) {
-    var lengthAttribute =
-        memberBetterSymbol
-            .GetBoundAttribute<SequenceLengthAttribute,
-                ISequenceLengthAttribute>() ??
-        memberBetterSymbol
-            .GetBoundAttribute<RSequenceLengthAttribute,
-                ISequenceLengthAttribute>();
+                                         IMemberType memberType,
+                                         BoundMemberAttributes boundAttributes) {
+    var lengthAttribute = boundAttributes.GetSequenceLength();
     var untilEndOfStreamAttribute =
         memberBetterSymbol.GetAttribute<RUntilEofAttribute>();
 
