@@ -142,7 +142,7 @@ internal partial class PointerToTests {
   }
 
   [BinarySchema]
-  [PositionScope]
+  [PositionOrigin]
   public partial class InnerLocalSpace : IBinarySerializable {
     [WPointerTo(nameof(Data))]
     public byte InnerPtr { get; private set; }
@@ -205,7 +205,7 @@ internal partial class PointerToTests {
   }
 
   [BinarySchema]
-  [WEmitQueueAtEnd("DeferredChildren")]
+  [WEmitDeferredAtEnd("DeferredChildren")]
   public partial class ArrayAndQueueParent : IBinarySerializable {
     [WSizeOfMember(nameof(Items))]
     public byte ItemsSize { get; private set; }
@@ -213,7 +213,7 @@ internal partial class PointerToTests {
     [ElementCount(SchemaIntegerType.Byte)]
     public ArrayChild[] Items { get; set; } = [];
 
-    [WDeferToQueue("DeferredChildren")]
+    [WDeferWithin("DeferredChildren")]
     public DeferredChild? Deferred { get; set; }
 
     public byte Footer { get; set; }

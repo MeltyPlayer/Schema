@@ -18,7 +18,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPositionOrNull(nameof(Offset))]
+          [RAtPointerOrNull(nameof(Offset))]
           public byte Primitive { get; set; }
         }
         """,
@@ -100,7 +100,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
       
-          [RAtPositionOrNull(nameof(Offset))]
+          [RAtPointerOrNull(nameof(Offset))]
           public A Class { get; set; }
         }
         """,
@@ -182,7 +182,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPositionOrNull(nameof(Offset))]
+          [RAtPointerOrNull(nameof(Offset))]
           public A Struct { get; set; }
         }
         """,
@@ -266,7 +266,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPositionOrNull(nameof(Offset))]
+          [RAtPointerOrNull(nameof(Offset))]
           [ElementCount((uint) 3)]
           public byte[] Array { get; set; }
         }
@@ -349,7 +349,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPositionOrNull(nameof(Offset))]
+          [RAtPointerOrNull(nameof(Offset))]
           [ElementCount(SchemaIntegerType.UInt32)]
           public byte[] ImmediateArray { get; set; }
         }
@@ -436,7 +436,7 @@ internal class RAtPositionOrNullGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable, IChildOf<Parent> {
           public Parent Parent { get; set; }
         
-          [RAtPositionOrNull(nameof(Parent.Offset))]
+          [RAtPointerOrNull(nameof(Parent.Offset))]
           public byte? Field { get; set; }
         }
 
@@ -519,7 +519,7 @@ internal class RAtPositionOrNullGeneratorTests {
           [WPointerToOrNull(nameof(Value), -1)]
           public uint Offset { get; private set; }
 
-          [RAtPositionOrNull(nameof(Offset), -1)]
+          [RAtPointerOrNull(nameof(Offset), -1)]
           public byte? Value { get; set; }
         }
         """,

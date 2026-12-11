@@ -27,22 +27,22 @@ internal partial class DeclarativeSlice1Tests {
     [Ignore]
     public byte ExtraTag { get; set; }
 
-    [ReadLogic]
+    [RLogic]
     private void ReadExtra_(IBinaryReader br) => this.ExtraTag = br.ReadByte();
 
-    [WriteLogic]
+    [WLogic]
     private void WriteExtra_(IBinaryWriter bw) => bw.WriteByte(this.ExtraTag);
   }
 
   [BinarySchema]
-  [PositionScope]
+  [PositionOrigin]
   public partial class ConstantOffsetHeader : IBinaryDeserializable {
     public uint Magic { get; set; }
 
-    [RAtPosition(0x10)]
+    [RAtPointer(0x10)]
     public int ValueAt0x10 { get; set; }
 
-    [RAtPosition(0x04)]
+    [RAtPointer(0x04)]
     public short ValueAt0x04 { get; set; }
   }
 

@@ -10,28 +10,28 @@ namespace schema.binary.validators;
 public sealed class UnionValidator : IValueMemberValidator {
   public static readonly Rule SWITCH_ON_REQUIRES_UNION_CASE_RULE
       = new(
-          $"{nameof(SwitchOnAttribute)} requires at least one {nameof(UnionCaseAttribute)}",
-          $"Member '{{0}}' has {nameof(SwitchOnAttribute)} but no {nameof(UnionCaseAttribute)} entries.");
+          $"{nameof(SwitchOnAttribute)} requires at least one {nameof(SwitchCaseAttribute)}",
+          $"Member '{{0}}' has {nameof(SwitchOnAttribute)} but no {nameof(SwitchCaseAttribute)} entries.");
 
   public static readonly Rule UNION_CASE_REQUIRES_SWITCH_ON_RULE
       = new(
-          $"{nameof(UnionCaseAttribute)} requires {nameof(SwitchOnAttribute)}",
-          $"Member '{{0}}' has {nameof(UnionCaseAttribute)} without {nameof(SwitchOnAttribute)}.");
+          $"{nameof(SwitchCaseAttribute)} requires {nameof(SwitchOnAttribute)}",
+          $"Member '{{0}}' has {nameof(SwitchCaseAttribute)} without {nameof(SwitchOnAttribute)}.");
 
   public static readonly Rule UNION_DUPLICATE_TAG_RULE
       = new(
-          $"Duplicate {nameof(UnionCaseAttribute)} tag value",
-          $"Member '{{0}}' defines multiple {nameof(UnionCaseAttribute)} cases for the same tag value.");
+          $"Duplicate {nameof(SwitchCaseAttribute)} tag value",
+          $"Member '{{0}}' defines multiple {nameof(SwitchCaseAttribute)} cases for the same tag value.");
 
   public static readonly Rule UNION_CASE_TARGET_TYPE_INVALID_RULE
       = new(
-          $"Invalid {nameof(UnionCaseAttribute)} target type",
-          $"Member '{{0}}' has a {nameof(UnionCaseAttribute)} whose target type is not an instantiable compatible binary schema type.");
+          $"Invalid {nameof(SwitchCaseAttribute)} target type",
+          $"Member '{{0}}' has a {nameof(SwitchCaseAttribute)} whose target type is not an instantiable compatible binary schema type.");
 
   public static readonly Rule UNION_NULL_CASE_REQUIRES_NULLABLE_MEMBER_RULE
       = new(
-          $"Null {nameof(UnionCaseAttribute)} requires a nullable member",
-          $"Member '{{0}}' must be nullable to use a null {nameof(UnionCaseAttribute)}.");
+          $"Null {nameof(SwitchCaseAttribute)} requires a nullable member",
+          $"Member '{{0}}' must be nullable to use a null {nameof(SwitchCaseAttribute)}.");
 
   public static readonly Rule UNION_TAG_MUST_BE_WRITABLE_FOR_WRITE_RULE
       = new(
@@ -45,7 +45,7 @@ public sealed class UnionValidator : IValueMemberValidator {
     var hasSwitchOn = memberSymbol.HasAttribute<SwitchOnAttribute>();
     var hasUnionCaseAttr =
         memberSymbol.Symbol.GetAttributes()
-                    .Any(a => a.AttributeClass?.IsType<UnionCaseAttribute>() == true);
+                    .Any(a => a.AttributeClass?.IsType<SwitchCaseAttribute>() == true);
 
     if (hasUnionCaseAttr && !hasSwitchOn) {
       memberSymbol.Report(UNION_CASE_REQUIRES_SWITCH_ON_RULE);

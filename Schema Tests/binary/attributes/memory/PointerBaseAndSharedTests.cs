@@ -24,7 +24,7 @@ internal class PointerBaseAndSharedTests {
 
           public byte Prefix { get; set; }
 
-          [RAtPosition(nameof(PayloadOffset), Base = nameof(DataBase))]
+          [RAtPointer(nameof(PayloadOffset), Base = nameof(DataBase))]
           public byte Payload { get; set; }
         }
         """,
@@ -112,7 +112,7 @@ internal class PointerBaseAndSharedTests {
 
           public byte Padding { get; set; }
 
-          [RAtPosition(nameof(Offset), SelfRelative = true)]
+          [RAtPointer(nameof(Offset), SelfRelative = true)]
           public byte Payload { get; set; }
         }
         """,
@@ -199,14 +199,14 @@ internal class PointerBaseAndSharedTests {
         }
 
         [BinarySchema]
-        [WEmitQueueAtEnd("Pool")]
+        [WEmitDeferredAtEnd("Pool")]
         public sealed partial class SharedOwner : IBinaryConvertible {
           [WPointerTo(nameof(Node))]
           public uint NodeOffset { get; private set; }
 
-          [RAtPosition(nameof(NodeOffset))]
-          [Shared]
-          [WDeferToQueue("Pool")]
+          [RAtPointer(nameof(NodeOffset))]
+          [SharedReference]
+          [WDeferWithin("Pool")]
           public SharedItem Node { get; set; } = new();
         }
         """,
@@ -329,7 +329,7 @@ internal class PointerBaseAndSharedTests {
 
           public byte Anchor { get; set; }
 
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           public byte Data { get; set; }
         }
         """);
@@ -354,7 +354,7 @@ internal class PointerBaseAndSharedTests {
           [WPointerTo(nameof(Data), BaseQueue = "MissingSec")]
           public uint Offset { get; private set; }
 
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           public byte Data { get; set; }
         }
         """);
@@ -381,7 +381,7 @@ internal class PointerBaseAndSharedTests {
         public sealed partial class CrossContainerSelfRel : IBinaryDeserializable {
           public Header Head { get; } = new();
 
-          [RAtPosition(nameof(Head) + "." + nameof(Header.Offset), SelfRelative = true)]
+          [RAtPointer(nameof(Head) + "." + nameof(Header.Offset), SelfRelative = true)]
           public byte Data { get; set; }
         }
         """);
@@ -411,7 +411,7 @@ internal class PointerBaseAndSharedTests {
           public AnchorBox Anchor { get; } = new();
           public uint Offset { get; set; }
 
-          [RAtPosition(nameof(Offset), Base = nameof(Anchor))]
+          [RAtPointer(nameof(Offset), Base = nameof(Anchor))]
           public byte Data { get; set; }
         }
         """);
@@ -438,7 +438,7 @@ internal class PointerBaseAndSharedTests {
 
         [BinarySchema]
         public sealed partial class InvalidSharedInline : IBinaryConvertible {
-          [Shared]
+          [SharedReference]
           public Box Item { get; set; } = new();
         }
         """);
@@ -463,8 +463,8 @@ internal class PointerBaseAndSharedTests {
           [WPointerTo(nameof(Val))]
           public uint Offset { get; private set; }
 
-          [RAtPosition(nameof(Offset))]
-          [Shared]
+          [RAtPointer(nameof(Offset))]
+          [SharedReference]
           public int Val { get; set; }
         }
         """);

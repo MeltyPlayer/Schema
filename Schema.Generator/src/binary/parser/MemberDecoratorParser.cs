@@ -42,8 +42,8 @@ internal static class MemberDecoratorParser {
         memberBetterSymbol);
     var scopedSizeAttribute = boundAttributes.GetScopedSize();
     var queueName =
-        memberBetterSymbol.GetAttribute<WDeferToQueueAttribute>()?.Name;
-    var isShared = memberBetterSymbol.HasAttribute<SharedAttribute>();
+        memberBetterSymbol.GetAttribute<WDeferWithinAttribute>()?.Name;
+    var isShared = memberBetterSymbol.HasAttribute<SharedReferenceAttribute>();
     var endianness =
         new EndiannessParser().GetEndianness(memberBetterSymbol);
 
@@ -63,9 +63,9 @@ internal static class MemberDecoratorParser {
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       IBetterSymbol memberBetterSymbol) {
     var atPositionAttribute =
-        (IAtPositionAttribute?) memberBetterSymbol
-            .GetAttribute<RAtPositionAttribute>() ??
-        memberBetterSymbol.GetAttribute<RAtPositionOrNullAttribute>();
+        (IAtPointerAttribute?) memberBetterSymbol
+            .GetAttribute<RAtPointerAttribute>() ??
+        memberBetterSymbol.GetAttribute<RAtPointerOrNullAttribute>();
     if (atPositionAttribute == null) {
       return null;
     }

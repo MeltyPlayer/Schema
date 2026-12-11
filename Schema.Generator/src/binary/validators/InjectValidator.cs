@@ -47,7 +47,7 @@ public sealed class InjectValidator : IContainerValidator {
       if (memberBetter.HasAttribute<IgnoreAttribute>() ||
           ProvideValidator.GetProvideExportedTypes_(member).Any() ||
           memberBetter.HasAttribute<RPositionAttribute>() ||
-          memberBetter.HasAttribute<WDeferToQueueAttribute>() ||
+          memberBetter.HasAttribute<WDeferWithinAttribute>() ||
           memberBetter.HasAttribute<SwitchOnAttribute>() ||
           memberBetter.HasAttribute<IfAttribute>() ||
           memberBetter.HasAttribute<RIfAttribute>()) {

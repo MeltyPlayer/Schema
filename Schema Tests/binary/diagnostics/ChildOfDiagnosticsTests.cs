@@ -108,7 +108,7 @@ internal class ChildOfDiagnosticsTests {
           public byte Tag { get; private set; }
 
           [SwitchOn(nameof(Tag))]
-          [UnionCase((byte) 1, typeof(UnionSharedChild))]
+          [SwitchCase((byte) 1, typeof(UnionSharedChild))]
           public ICasePayload Payload { get; set; }
         }
 

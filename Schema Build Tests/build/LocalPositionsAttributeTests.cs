@@ -17,12 +17,12 @@ internal partial class PositionScopeAttributeTests {
   }
 
   [BinarySchema]
-  [PositionScope]
+  [PositionOrigin]
   public partial class Child : IBinaryConvertible {
     [WPointerTo(nameof(Field))]
     private byte fieldPointer_ = 1;
 
-    [RAtPosition(nameof(fieldPointer_))]
+    [RAtPointer(nameof(fieldPointer_))]
     public uint Field { get; set; } = 3;
   }
 

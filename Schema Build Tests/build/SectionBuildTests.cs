@@ -12,9 +12,9 @@ namespace build;
 
 internal partial class SectionBuildTests {
   [BinarySchema]
-  [PositionScope]
-  [WEmitQueueAtEnd("Data")]
-  [WEmitQueueAtEnd("Strings")]
+  [PositionOrigin]
+  [WEmitDeferredAtEnd("Data")]
+  [WEmitDeferredAtEnd("Strings")]
   [AlignEnd(16)]
   public sealed partial class OutOfLineHeaderContainer : IBinaryConvertible {
     [WPointerTo(nameof(Title))]
@@ -26,28 +26,28 @@ internal partial class SectionBuildTests {
     [WElementCountOf(nameof(Values))]
     public uint InlineCount { get; private set; }
 
-    [RAtPosition(nameof(TitleOffset))]
+    [RAtPointer(nameof(TitleOffset))]
     [NullTerminated]
-    [WDeferToQueue("Strings")]
+    [WDeferWithin("Strings")]
     public string Title { get; set; } = "";
 
-    [RAtPosition(nameof(ValuesOffset))]
+    [RAtPointer(nameof(ValuesOffset))]
     [RElementCount(nameof(InlineCount))]
-    [WDeferToQueue("Data")]
+    [WDeferWithin("Data")]
     public ushort[] Values { get; set; } = [];
   }
 
   [BinarySchema]
-  [WEmitQueueAtEnd("Strings")]
+  [WEmitDeferredAtEnd("Strings")]
   public sealed partial class NullableSectionPacket : IBinaryConvertible {
     public ushort HeaderId { get; set; }
 
     [WPointerToOrNull(nameof(OptionalLabel), 0)]
     public uint LabelPtr { get; private set; }
 
-    [RAtPositionOrNull(nameof(LabelPtr), 0)]
+    [RAtPointerOrNull(nameof(LabelPtr), 0)]
     [NullTerminated]
-    [WDeferToQueue("Strings")]
+    [WDeferWithin("Strings")]
     public string? OptionalLabel { get; set; }
   }
 
@@ -60,7 +60,7 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
-  [WEmitQueueAtEnd("Payloads")]
+  [WEmitDeferredAtEnd("Payloads")]
   public sealed partial class SectionedUnionEnvelope : IBinaryConvertible {
     public byte Kind { get; private set; }
 
@@ -70,11 +70,11 @@ internal partial class SectionBuildTests {
     [WPointerTo(nameof(Payload))]
     public uint PayloadOffset { get; private set; }
 
-    [RAtPosition(nameof(PayloadOffset))]
+    [RAtPointer(nameof(PayloadOffset))]
     [RScopedSize(nameof(PayloadSize))]
-    [WDeferToQueue("Payloads")]
+    [WDeferWithin("Payloads")]
     [SwitchOn(nameof(Kind))]
-    [UnionCase(3, typeof(TextPayload))]
+    [SwitchCase(3, typeof(TextPayload))]
     public ISectionUnionPayload Payload { get; set; } = new TextPayload();
   }
 
@@ -86,17 +86,17 @@ internal partial class SectionBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    // Write 4 leading bytes before container to verify [PositionScope] works across sections.
+    // Write 4 leading bytes before container to verify [PositionOrigin] works across sections.
     bw.WriteUInt32(0xDEADBEEF);
     bw.PushPositionScope();
     src.Write(bw);
     bw.PopPositionScope();
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
-    // Header inside [PositionScope] is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12.
+    // Header inside [PositionOrigin] is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12.
     // "Data" writes 3 ushorts = 6 bytes -> local 18.
     // "Strings" writes "Hi\0" (3 bytes) -> local 21.
-    // [AlignEnd(16)] aligns relative to [PositionScope] (21 -> 32), so 4 + 32 = 36 total bytes.
+    // [AlignEnd(16)] aligns relative to [PositionOrigin] (21 -> 32), so 4 + 32 = 36 total bytes.
     Assert.AreEqual(36, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
@@ -181,15 +181,15 @@ internal partial class SectionBuildTests {
 
     public byte Tag { get; set; }
 
-    [RAtPosition(nameof(NameOffset))]
+    [RAtPointer(nameof(NameOffset))]
     [NullTerminated]
-    [WDeferToQueue("Strings")]
+    [WDeferWithin("Strings")]
     public string Name { get; set; } = "";
   }
 
   [BinarySchema]
-  [PositionScope]
-  [WEmitQueueAtEnd("Strings")]
+  [PositionOrigin]
+  [WEmitDeferredAtEnd("Strings")]
   public sealed partial class PooledStringEntriesContainer : IBinaryConvertible {
     public ushort Header { get; set; }
 
@@ -208,7 +208,7 @@ internal partial class SectionBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0xCAFEBABE); // outer offset 4 to test [PositionScope]
+    bw.WriteUInt32(0xCAFEBABE); // outer offset 4 to test [PositionOrigin]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
@@ -237,22 +237,22 @@ internal partial class SectionBuildTests {
     [WPointerTo(nameof(Data))]
     public uint DataOffset { get; private set; }
 
-    [RAtPosition(nameof(DataOffset))]
-    [WDeferToQueue("Data")]
+    [RAtPointer(nameof(DataOffset))]
+    [WDeferWithin("Data")]
     public ushort Data { get; set; }
   }
 
   [BinarySchema]
-  [WEmitQueueAtEnd("Payloads")]
-  [WEmitQueueAtEnd("Data")]
-  [WEmitQueueAtEnd("Strings")]
+  [WEmitDeferredAtEnd("Payloads")]
+  [WEmitDeferredAtEnd("Data")]
+  [WEmitDeferredAtEnd("Strings")]
   public sealed partial class MultiLevelEndianArchive : IBinaryConvertible {
     public byte Kind { get; set; }
 
     [ScopedSize(SchemaIntegerType.UInt32)]
     public EntryWithSectionedName Middle { get; set; } = new();
 
-    [WDeferToQueue("Payloads")]
+    [WDeferWithin("Payloads")]
     public BigEndianGrandChild Inner { get; set; } = new();
   }
 

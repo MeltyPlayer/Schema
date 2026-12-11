@@ -32,8 +32,8 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
   public static readonly Rule
       POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE
           = new(
-              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(UntilAttribute)}",
-              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(UntilAttribute)}.");
+              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(UntilSentinelAttribute)} or {nameof(UntilPredicateAttribute)}",
+              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(UntilSentinelAttribute)} or {nameof(UntilPredicateAttribute)}.");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE
@@ -77,7 +77,8 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
 
     if (sequenceMemberType.LengthSourceType ==
         SequenceLengthType.UntilSentinel ||
-        memberSymbol.HasAttribute<UntilAttribute>()) {
+        memberSymbol.HasAttribute<UntilSentinelAttribute>() ||
+        memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
       memberSymbol.Report(POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE);
     }
 

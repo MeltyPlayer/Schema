@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -15,7 +15,7 @@ internal partial class PointerToOrNullPrimitiveTests {
   public partial class ParentImpl : IBinaryConvertible {
     public Child Child { get; } = new();
 
-    [RAtPositionOrNull(nameof(Child.FieldPointer), 123)]
+    [RAtPointerOrNull(nameof(Child.FieldPointer), 123)]
     public int? Field { get; set; }
   }
 

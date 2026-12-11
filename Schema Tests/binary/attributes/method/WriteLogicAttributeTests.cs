@@ -20,10 +20,10 @@ internal class WriteLogicAttributeTests {
         public partial class Wrapper : IBinaryConvertible {
           public byte Field1 { get; set; }
 
-          [ReadLogic]
+          [RLogic]
           public void ReadCustom(IBinaryReader br) {}
 
-          [WriteLogic]
+          [WLogic]
           public void WriteCustom(IBinaryWriter bw) {}
 
           public byte Field2 { get; set; }
@@ -98,7 +98,7 @@ internal class WriteLogicAttributeTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [WriteLogic]
+          [WLogic]
           public void BadWrite(int invalid) {}
         }
         """);

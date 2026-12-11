@@ -36,49 +36,50 @@ public static class UntilHelper {
     WRONG_TYPE,
   }
 
-  public static UntilModel ParseUntilModel(
-      UntilAttribute untilAttribute,
+  public static UntilModel ParseUntilPredicateModel(
+      UntilPredicateAttribute untilPredicateAttribute,
       INamedTypeSymbol containerTypeSymbol,
-      ITypeSymbol elementTypeSymbol,
-      IMemberType elementMemberType) {
-    if (untilAttribute.HasPredicate) {
-      var predicateName = untilAttribute.PredicateName ?? "";
-      TryResolvePredicate(
+      ITypeSymbol elementTypeSymbol) {
+    var predicateName = untilPredicateAttribute.PredicateName ?? "";
+    TryResolvePredicate(
+        containerTypeSymbol,
+        elementTypeSymbol,
+        predicateName,
+        out var isPredicateStatic,
+        out var isPredicateByIn,
+        out _);
+
+    var hasTerminator = !string.IsNullOrEmpty(untilPredicateAttribute.Terminator);
+    var terminatorName = hasTerminator ? untilPredicateAttribute.Terminator : null;
+    var isTerminatorStatic = false;
+    var isTerminatorMethod = false;
+    if (terminatorName != null) {
+      TryResolveTerminator(
           containerTypeSymbol,
           elementTypeSymbol,
-          predicateName,
-          out var isPredicateStatic,
-          out var isPredicateByIn,
+          terminatorName,
+          out isTerminatorStatic,
+          out isTerminatorMethod,
           out _);
-
-      var hasTerminator = !string.IsNullOrEmpty(untilAttribute.Terminator);
-      var terminatorName = hasTerminator ? untilAttribute.Terminator : null;
-      var isTerminatorStatic = false;
-      var isTerminatorMethod = false;
-      if (terminatorName != null) {
-        TryResolveTerminator(
-            containerTypeSymbol,
-            elementTypeSymbol,
-            terminatorName,
-            out isTerminatorStatic,
-            out isTerminatorMethod,
-            out _);
-      }
-
-      return new UntilModel(
-          IsPredicate: true,
-          PredicateName: predicateName,
-          IsPredicateStatic: isPredicateStatic,
-          IsPredicateByIn: isPredicateByIn,
-          SentinelLiteral: null,
-          IncludeTerminator: untilAttribute.IncludeTerminator,
-          TerminatorName: terminatorName,
-          IsTerminatorStatic: isTerminatorStatic,
-          IsTerminatorMethod: isTerminatorMethod);
     }
 
+    return new UntilModel(
+        IsPredicate: true,
+        PredicateName: predicateName,
+        IsPredicateStatic: isPredicateStatic,
+        IsPredicateByIn: isPredicateByIn,
+        SentinelLiteral: null,
+        IncludeTerminator: untilPredicateAttribute.IncludeTerminator,
+        TerminatorName: terminatorName,
+        IsTerminatorStatic: isTerminatorStatic,
+        IsTerminatorMethod: isTerminatorMethod);
+  }
+
+  public static UntilModel ParseUntilSentinelModel(
+      UntilSentinelAttribute untilSentinelAttribute,
+      IMemberType elementMemberType) {
     TryFormatSentinelLiteral(
-        untilAttribute.SentinelValue,
+        untilSentinelAttribute.SentinelValue,
         elementMemberType,
         out var sentinelLiteral,
         out _);
@@ -89,7 +90,7 @@ public static class UntilHelper {
         IsPredicateStatic: false,
         IsPredicateByIn: false,
         SentinelLiteral: sentinelLiteral,
-        IncludeTerminator: untilAttribute.IncludeTerminator,
+        IncludeTerminator: untilSentinelAttribute.IncludeTerminator,
         TerminatorName: null,
         IsTerminatorStatic: false,
         IsTerminatorMethod: false);

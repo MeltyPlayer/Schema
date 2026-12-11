@@ -9,7 +9,7 @@ public sealed class ReadLogicValidator : IMethodMemberValidator {
   public static readonly Rule
       READ_LOGIC_MUST_BE_USED_ON_A_METHOD_WITH_CORRECT_ARG
           = new(
-              $"{nameof(ReadLogicAttribute)} must be used on a method with a single {nameof(IBinaryReader)} parameter",
+              $"{nameof(RLogicAttribute)} must be used on a method with a single {nameof(IBinaryReader)} parameter",
               $"Member '{{0}}' must be a method with just a single {nameof(IBinaryReader)} parameter.");
 
   public void Validate(IBetterSymbol memberSymbol,
@@ -22,7 +22,7 @@ public sealed class ReadLogicValidator : IMethodMemberValidator {
                       .Type.IsType<IBinaryReader>();
 
     if (!(isMethod && hasCorrectParameters) &&
-        memberSymbol.HasAttribute<ReadLogicAttribute>()) {
+        memberSymbol.HasAttribute<RLogicAttribute>()) {
       memberSymbol.Report(
           READ_LOGIC_MUST_BE_USED_ON_A_METHOD_WITH_CORRECT_ARG);
     }

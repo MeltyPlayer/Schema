@@ -37,20 +37,20 @@ internal partial class PointersToElementsBuildTests {
   }
 
   [BinarySchema]
-  [PositionScope]
-  [WEmitQueueAtEnd("Entries")]
-  [WEmitQueueAtEnd("Names")]
+  [PositionOrigin]
+  [WEmitDeferredAtEnd("Entries")]
+  [WEmitDeferredAtEnd("Names")]
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
     [ElementCount(SchemaIntegerType.UInt16)]
     [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
-    [WDeferToQueue("Entries")]
+    [WDeferWithin("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
     [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [NullTerminated]
-    [WDeferToQueue("Names")]
+    [WDeferWithin("Names")]
     public string?[] Names { get; } = new string?[3];
 
     public byte HeaderEnd { get; set; }
@@ -107,7 +107,7 @@ internal partial class PointersToElementsBuildTests {
     src.Names[2] = "Two";
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0x11223344); // outer offset 4 to test [PositionScope]
+    bw.WriteUInt32(0x11223344); // outer offset 4 to test [PositionOrigin]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
@@ -153,14 +153,14 @@ internal partial class PointersToElementsBuildTests {
   }
 
   [BinarySchema]
-  [WEmitQueueAtEnd("strings")]
+  [WEmitDeferredAtEnd("strings")]
   public partial class StringTable : IBinaryConvertible {
     [WElementCountOf(nameof(Values))]
     private uint count_;
 
     [RElementCount(nameof(count_))]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferToQueue("strings")]
+    [WDeferWithin("strings")]
     [NullTerminated]
     public string[] Values { get; set; } = [];
 
@@ -169,7 +169,7 @@ internal partial class PointersToElementsBuildTests {
 
     [RElementCount(nameof(listCount_))]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferToQueue("strings")]
+    [WDeferWithin("strings")]
     [NullTerminated]
     public List<string> ListValues { get; set; } = [];
   }

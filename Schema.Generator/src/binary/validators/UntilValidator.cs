@@ -12,75 +12,72 @@ public sealed class UntilValidator : IValueMemberValidator {
   public static readonly Rule
       UNTIL_NOT_SUPPORTED_ON_READONLY_SEQUENCE_RULE
           = new(
-              $"{nameof(UntilAttribute)} cannot be used on fixed-size or read-only sequence",
-              $"Member '{{0}}' has a fixed-size or read-only sequence type, which cannot be resized for [{nameof(UntilAttribute)}]. Use an array or List<T> with a setter or mutable list instead.");
+              $"{nameof(UntilSentinelAttribute)}/{nameof(UntilPredicateAttribute)} cannot be used on fixed-size or read-only sequence",
+              $"Member '{{0}}' has a fixed-size or read-only sequence type, which cannot be resized for [{nameof(UntilSentinelAttribute)}] or [{nameof(UntilPredicateAttribute)}]. Use an array or List<T> with a setter or mutable list instead.");
 
   public static readonly Rule
       UNTIL_NOT_SUPPORTED_ON_ISEQUENCE_RULE
           = new(
-              $"{nameof(UntilAttribute)} is not supported on IElements types",
-              $"Member '{{0}}' is an IElements type, which is not supported with [{nameof(UntilAttribute)}].");
+              $"{nameof(UntilSentinelAttribute)}/{nameof(UntilPredicateAttribute)} is not supported on IElements types",
+              $"Member '{{0}}' is an IElements type, which is not supported with [{nameof(UntilSentinelAttribute)}] or [{nameof(UntilPredicateAttribute)}].");
 
   public static readonly Rule
       UNTIL_PREDICATE_NOT_FOUND_RULE
           = new(
-              $"{nameof(UntilAttribute)} predicate method not found",
-              $"Member '{{0}}' specifies an [{nameof(UntilAttribute)}] predicate method that was not found on the containing type.");
+              $"{nameof(UntilPredicateAttribute)} method not found",
+              $"Member '{{0}}' specifies an [{nameof(UntilPredicateAttribute)}] method that was not found on the containing type.");
 
   public static readonly Rule
       UNTIL_PREDICATE_INVALID_SIGNATURE_RULE
           = new(
-              $"{nameof(UntilAttribute)} predicate method has invalid signature",
-              $"Member '{{0}}' specifies an [{nameof(UntilAttribute)}] predicate method that must take one element parameter and return bool.");
+              $"{nameof(UntilPredicateAttribute)} method has invalid signature",
+              $"Member '{{0}}' specifies an [{nameof(UntilPredicateAttribute)}] method that must take one element parameter and return bool.");
 
   public static readonly Rule
       UNTIL_PREDICATE_REQUIRES_TERMINATOR_FOR_WRITE_RULE
           = new(
-              $"{nameof(UntilAttribute)} predicate requires Terminator on IBinaryConvertible",
-              $"Member '{{0}}' uses predicate [{nameof(UntilAttribute)}] on an IBinaryConvertible type with IncludeTerminator = false, so Terminator = nameof(...) must be specified for writing.");
+              $"{nameof(UntilPredicateAttribute)} requires Terminator on IBinaryConvertible",
+              $"Member '{{0}}' uses [{nameof(UntilPredicateAttribute)}] on an IBinaryConvertible type with IncludeTerminator = false, so Terminator = nameof(...) must be specified for writing.");
 
   public static readonly Rule
       UNTIL_TERMINATOR_NOT_ALLOWED_WITH_INCLUDE_TERMINATOR_RULE
           = new(
-              $"{nameof(UntilAttribute)}.Terminator cannot be used with IncludeTerminator = true",
-              $"Member '{{0}}' sets both Terminator and IncludeTerminator = true on [{nameof(UntilAttribute)}]; remove Terminator because the terminator is already included as the last element.");
-
-  public static readonly Rule
-      UNTIL_TERMINATOR_ONLY_VALID_FOR_PREDICATE_RULE
-          = new(
-              $"{nameof(UntilAttribute)}.Terminator is only valid for predicate mode",
-              $"Member '{{0}}' sets Terminator on a constant-sentinel [{nameof(UntilAttribute)}]; Terminator is only used with predicate [{nameof(UntilAttribute)}].");
+              $"{nameof(UntilPredicateAttribute)}.Terminator cannot be used with IncludeTerminator = true",
+              $"Member '{{0}}' sets both Terminator and IncludeTerminator = true on [{nameof(UntilPredicateAttribute)}]; remove Terminator because the terminator is already included as the last element.");
 
   public static readonly Rule
       UNTIL_TERMINATOR_INVALID_RULE
           = new(
-              $"{nameof(UntilAttribute)}.Terminator member not found or incompatible type",
-              $"Member '{{0}}' specifies an [{nameof(UntilAttribute)}].Terminator member that does not exist or does not return a compatible element type.");
+              $"{nameof(UntilPredicateAttribute)}.Terminator member not found or incompatible type",
+              $"Member '{{0}}' specifies an [{nameof(UntilPredicateAttribute)}].Terminator member that does not exist or does not return a compatible element type.");
 
   public static readonly Rule
       UNTIL_SENTINEL_UNSUPPORTED_ELEMENT_TYPE_RULE
           = new(
-              $"{nameof(UntilAttribute)} constant sentinel requires primitive or enum element type",
-              $"Member '{{0}}' uses a constant sentinel in [{nameof(UntilAttribute)}] on a non-primitive element type; use a predicate method [Until(nameof(...))] instead.");
+              $"{nameof(UntilSentinelAttribute)} requires primitive or enum element type",
+              $"Member '{{0}}' uses [{nameof(UntilSentinelAttribute)}] on a non-primitive element type; use [{nameof(UntilPredicateAttribute)}(nameof(...))] instead.");
 
   public static readonly Rule
       UNTIL_SENTINEL_INVALID_VALUE_RULE
           = new(
-              $"{nameof(UntilAttribute)} sentinel value is incompatible with element type",
-              $"Member '{{0}}' has an [{nameof(UntilAttribute)}] sentinel value whose type is incompatible with the sequence element type.");
+              $"{nameof(UntilSentinelAttribute)} value is incompatible with element type",
+              $"Member '{{0}}' has an [{nameof(UntilSentinelAttribute)}] value whose type is incompatible with the sequence element type.");
 
   public static readonly Rule
       UNTIL_SENTINEL_OUT_OF_RANGE_RULE
           = new(
-              $"{nameof(UntilAttribute)} sentinel value is out of range for element type",
-              $"Member '{{0}}' has an [{nameof(UntilAttribute)}] sentinel value that overflows the range of the sequence element type.");
+              $"{nameof(UntilSentinelAttribute)} value is out of range for element type",
+              $"Member '{{0}}' has an [{nameof(UntilSentinelAttribute)}] value that overflows the range of the sequence element type.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    var untilAttribute = memberSymbol.GetAttribute<UntilAttribute>();
-    if (untilAttribute == null) {
+    var untilPredicateAttribute =
+        memberSymbol.GetAttribute<UntilPredicateAttribute>();
+    var untilSentinelAttribute =
+        memberSymbol.GetAttribute<UntilSentinelAttribute>();
+    if (untilPredicateAttribute == null && untilSentinelAttribute == null) {
       return;
     }
 
@@ -102,11 +99,11 @@ public sealed class UntilValidator : IValueMemberValidator {
     var containerTypeSymbol = memberSymbol.Symbol.ContainingType;
     var elementTypeSymbol = sequenceTypeInfo.ElementTypeInfo.TypeSymbol;
 
-    if (untilAttribute.HasPredicate) {
+    if (untilPredicateAttribute != null) {
       if (!UntilHelper.TryResolvePredicate(
               containerTypeSymbol,
               elementTypeSymbol,
-              untilAttribute.PredicateName ?? "",
+              untilPredicateAttribute.PredicateName ?? "",
               out _,
               out _,
               out var predicateStatus)) {
@@ -120,14 +117,14 @@ public sealed class UntilValidator : IValueMemberValidator {
         }
       }
 
-      if (!string.IsNullOrEmpty(untilAttribute.Terminator)) {
-        if (untilAttribute.IncludeTerminator) {
+      if (!string.IsNullOrEmpty(untilPredicateAttribute.Terminator)) {
+        if (untilPredicateAttribute.IncludeTerminator) {
           memberSymbol.Report(
               UNTIL_TERMINATOR_NOT_ALLOWED_WITH_INCLUDE_TERMINATOR_RULE);
         } else if (!UntilHelper.TryResolveTerminator(
                        containerTypeSymbol,
                        elementTypeSymbol,
-                       untilAttribute.Terminator!,
+                       untilPredicateAttribute.Terminator!,
                        out _,
                        out _,
                        out _)) {
@@ -137,7 +134,7 @@ public sealed class UntilValidator : IValueMemberValidator {
         var needsWrite =
             containerTypeSymbol.Implements<IBinarySerializable>() &&
             containerTypeSymbol.MemberNames.All(m => m != "Write");
-        if (needsWrite && !untilAttribute.IncludeTerminator) {
+        if (needsWrite && !untilPredicateAttribute.IncludeTerminator) {
           memberSymbol.Report(UNTIL_PREDICATE_REQUIRES_TERMINATOR_FOR_WRITE_RULE);
         }
       }
@@ -145,12 +142,8 @@ public sealed class UntilValidator : IValueMemberValidator {
       return;
     }
 
-    if (!string.IsNullOrEmpty(untilAttribute.Terminator)) {
-      memberSymbol.Report(UNTIL_TERMINATOR_ONLY_VALID_FOR_PREDICATE_RULE);
-    }
-
     if (!UntilHelper.TryFormatSentinelLiteral(
-            untilAttribute.SentinelValue,
+            untilSentinelAttribute!.SentinelValue,
             sequenceMemberType.ElementType,
             out _,
             out var sentinelStatus)) {

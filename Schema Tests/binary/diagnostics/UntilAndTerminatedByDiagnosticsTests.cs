@@ -57,7 +57,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
-        [Until(0)]
+        [UntilSentinel(0)]
         public int Value { get; set; }
       }
       """);
@@ -77,7 +77,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
-        [Until(0)]
+        [UntilSentinel(0)]
         [ElementCount(3)]
         public int[] Values { get; set; }
       }
@@ -99,7 +99,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryDeserializable {
-        [Until(0)]
+        [UntilSentinel(0)]
         [RPointersToElements(SchemaIntegerType.UInt32)]
         public uint[] Values { get; set; }
       }
@@ -120,7 +120,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
-        [Until(0)]
+        [UntilSentinel(0)]
         public readonly int[] Values = new int[4];
       }
       """);
@@ -141,7 +141,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryDeserializable {
-        [Until("DoesNotExist")]
+        [UntilPredicate("DoesNotExist")]
         public int[] Values { get; set; }
       }
       """);
@@ -162,7 +162,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
       public partial class Bad : IBinaryDeserializable {
         private int IsEnd_(int x) => x;
 
-        [Until(nameof(IsEnd_))]
+        [UntilPredicate(nameof(IsEnd_))]
         public int[] Values { get; set; }
       }
       """);
@@ -184,7 +184,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
       public partial class Bad : IBinaryConvertible {
         private static bool IsEnd_(int x) => x == 0;
 
-        [Until(nameof(IsEnd_))]
+        [UntilPredicate(nameof(IsEnd_))]
         public int[] Values { get; set; }
       }
       """);
@@ -208,7 +208,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
         private static bool IsEnd_(int x) => x == 0;
         private static int End_ => 0;
 
-        [Until(nameof(IsEnd_), IncludeTerminator = true, Terminator = nameof(End_))]
+        [UntilPredicate(nameof(IsEnd_), IncludeTerminator = true, Terminator = nameof(End_))]
         public int[] Values { get; set; }
       }
       """);
@@ -220,7 +220,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
   }
 
   [Test]
-  public void TestUntilTerminatorWithConstSentinelDisallowed() {
+  public void TestUntilSentinelAndPredicateConflictDisallowed() {
     var structure = BinarySchemaTestUtil.ParseFirst("""
       using schema.binary;
       using schema.binary.attributes;
@@ -229,16 +229,17 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
-        private static int End_ => 0;
+        private static bool IsEnd_(int x) => x == 0;
 
-        [Until(0, Terminator = nameof(End_))]
+        [UntilSentinel(0)]
+        [UntilPredicate(nameof(IsEnd_), IncludeTerminator = true)]
         public int[] Values { get; set; }
       }
       """);
     BinarySchemaTestUtil.AssertDiagnostics(
         structure.Diagnostics,
-        UntilValidator
-            .UNTIL_TERMINATOR_ONLY_VALID_FOR_PREDICATE_RULE
+        RequiredSequenceAttributeValidator
+            .SEQUENCE_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE
             .DiagnosticDescriptor);
   }
 
@@ -252,7 +253,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
-        [Until(300)]
+        [UntilSentinel(300)]
         public byte[] Values { get; set; }
       }
       """);
@@ -269,7 +270,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad2 : IBinaryConvertible {
-        [Until(true)]
+        [UntilSentinel(true)]
         public int[] Values { get; set; }
       }
       """);
@@ -290,7 +291,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryConvertible {
-        [Until(0)]
+        [UntilSentinel(0)]
         public SequenceImpl<int> Values { get; set; }
       }
 

@@ -163,7 +163,7 @@ internal partial class IChildOfBuildTests {
     public byte Tag { get; private set; }
 
     [SwitchOn(nameof(Tag))]
-    [UnionCase((byte) 1, typeof(ReusableUnionChild))]
+    [SwitchCase((byte) 1, typeof(ReusableUnionChild))]
     public IPolyUnionChild Payload { get; set; } = null!;
 
     public InterfaceParentB SetCount(byte value) {

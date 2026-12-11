@@ -38,10 +38,10 @@ internal partial class UntilAndTerminatedByBuildTests {
     [WSizeOfMember(nameof(Tags))]
     public uint TagsByteCount { get; private set; }
 
-    [Until(PacketTag.EOF)]
+    [UntilSentinel(PacketTag.EOF)]
     public PacketTag[] Tags { get; set; }
 
-    [Until((byte)0xFF, IncludeTerminator = true)]
+    [UntilSentinel((byte)0xFF, IncludeTerminator = true)]
     public List<byte> Bytes { get; } = new();
   }
 
@@ -67,7 +67,7 @@ internal partial class UntilAndTerminatedByBuildTests {
     private static bool IsChildEnd_(ChildEntry entry) => entry.IsEndTag;
     private ChildEntry CreateEnd_() => new() { Tag = 0xFF, Value = 0 };
 
-    [Until(nameof(IsChildEnd_), Terminator = nameof(CreateEnd_))]
+    [UntilPredicate(nameof(IsChildEnd_), Terminator = nameof(CreateEnd_))]
     public List<ChildEntry> Entries { get; } = new();
   }
 
@@ -75,7 +75,7 @@ internal partial class UntilAndTerminatedByBuildTests {
   public partial class InclusiveContainer : IBinaryConvertible {
     private bool IsEnd_(SimpleEntry entry) => entry.Tag == 0;
 
-    [Until(nameof(IsEnd_), IncludeTerminator = true)]
+    [UntilPredicate(nameof(IsEnd_), IncludeTerminator = true)]
     public SimpleEntry[] Entries { get; set; }
   }
 
@@ -188,7 +188,7 @@ internal partial class UntilAndTerminatedByBuildTests {
     private static bool IsEnd_(in StructEntry entry) => entry.Kind == 0xFF;
     private static StructEntry EndEntry_ => new() { Kind = 0xFF, Value = 0 };
 
-    [Until(nameof(IsEnd_), Terminator = nameof(EndEntry_))]
+    [UntilPredicate(nameof(IsEnd_), Terminator = nameof(EndEntry_))]
     public StructEntry[] Items { get; set; }
   }
 

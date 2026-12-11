@@ -8,22 +8,22 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
   public static readonly Rule SEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
           $"{nameof(ElementCountAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(ElementCountAttribute)}.");
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(ElementCountAttribute)}.");
 
   public static readonly Rule RSEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
           $"{nameof(RElementCountAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RElementCountAttribute)}.");
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(RElementCountAttribute)}.");
 
   public static readonly Rule RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
           $"{nameof(RUntilEofAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(RUntilEofAttribute)}.");
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(RUntilEofAttribute)}.");
 
   public static readonly Rule UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
-          $"{nameof(UntilAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(UntilAttribute)}.");
+          $"{nameof(UntilSentinelAttribute)}/{nameof(UntilPredicateAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(UntilSentinelAttribute)} or {nameof(UntilPredicateAttribute)}.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -42,7 +42,8 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
     if (memberSymbol.HasAttribute<RUntilEofAttribute>()) {
       memberSymbol.Report(RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
-    if (memberSymbol.HasAttribute<UntilAttribute>()) {
+    if (memberSymbol.HasAttribute<UntilSentinelAttribute>() ||
+        memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
       memberSymbol.Report(UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
   }

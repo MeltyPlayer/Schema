@@ -24,8 +24,8 @@ internal class SwitchOnUnionTests {
           public string Magic { get; private set; } = "";
 
           [SwitchOn(nameof(Magic))]
-          [UnionCase("IMGE", typeof(ImageSection))]
-          [UnionCase("SOND", typeof(SoundSection))]
+          [SwitchCase("IMGE", typeof(ImageSection))]
+          [SwitchCase("SOND", typeof(SoundSection))]
           public ISection Section { get; set; } = new ImageSection();
         }
 
@@ -158,7 +158,7 @@ internal class SwitchOnUnionTests {
 
         [BinarySchema]
         public sealed partial class MissingSwitch : IBinaryDeserializable {
-          [UnionCase(1, typeof(ImplSection))]
+          [SwitchCase(1, typeof(ImplSection))]
           public ISection Section { get; set; }
         }
 
@@ -186,7 +186,7 @@ internal class SwitchOnUnionTests {
           public byte Tag { get; }
 
           [SwitchOn(nameof(Tag))]
-          [UnionCase(1, typeof(ImplSection))]
+          [SwitchCase(1, typeof(ImplSection))]
           public ISection Section { get; set; }
         }
 
@@ -215,7 +215,7 @@ internal class SwitchOnUnionTests {
           public byte Tag { get; set; }
 
           [SwitchOn(nameof(Tag))]
-          [UnionCase(0, null)]
+          [SwitchCase(0, null)]
           public ISection Section { get; set; }
         }
         """);
@@ -240,7 +240,7 @@ internal class SwitchOnUnionTests {
           public byte Tag { get; set; }
 
           [SwitchOn(nameof(Tag))]
-          [UnionCase((byte) 1, typeof(Vector3))]
+          [SwitchCase((byte) 1, typeof(Vector3))]
           public object Value { get; set; }
         }
         """);

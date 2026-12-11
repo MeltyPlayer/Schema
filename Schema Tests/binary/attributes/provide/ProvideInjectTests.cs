@@ -310,7 +310,7 @@ internal class ProvideInjectTests {
 
   [Test]
   public void TestProvideAndInjectGraphDiagnostics() {
-    // Missing [ProvideFromContext] reported on root container (and crosses [PositionScope] cleanly when present).
+    // Missing [ProvideFromContext] reported on root container (and crosses [PositionOrigin] cleanly when present).
     var missingProvider = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -322,12 +322,12 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class UnprovidedRoot : IBinaryConvertible {
-          [PositionScope]
+          [PositionOrigin]
           public Mid Middle { get; } = new();
         }
 
         [BinarySchema]
-        [PositionScope]
+        [PositionOrigin]
         public sealed partial class Mid : IBinaryConvertible {
           public Consumer Leaf { get; } = new();
         }
@@ -342,7 +342,7 @@ internal class ProvideInjectTests {
         missingProvider[0].Diagnostics,
         ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
 
-    // Crossing [PositionScope] WITH [ProvideFromContext] on Root succeeds with 0 diagnostics.
+    // Crossing [PositionOrigin] WITH [ProvideFromContext] on Root succeeds with 0 diagnostics.
     var validAcrossPositionScope = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -362,7 +362,7 @@ internal class ProvideInjectTests {
         }
 
         [BinarySchema]
-        [PositionScope]
+        [PositionOrigin]
         public sealed partial class Mid : IBinaryConvertible {
           public Consumer Leaf { get; } = new();
         }
@@ -452,10 +452,10 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitQueueAtEnd("Data")]
+        [WEmitDeferredAtEnd("Data")]
         public sealed partial class BadSectionProvide : IBinaryConvertible {
           [ProvideFromContext]
-          [WDeferToQueue("Data")]
+          [WDeferWithin("Data")]
           public int Value { get; set; }
         }
         """);
@@ -540,7 +540,7 @@ internal class ProvideInjectTests {
         public sealed partial class SelfProvider : IBinaryConvertible, IHasVersion {
           public byte Version { get; set; }
 
-          [ReadLogic]
+          [RLogic]
           private void OnRead(IBinaryReader br) {
             _ = br.GetProvided<IHasVersion>().Version;
           }

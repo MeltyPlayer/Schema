@@ -107,7 +107,7 @@ internal partial class GeneratorBugFixTests {
   }
 
   [BinarySchema]
-  [WEmitQueueAtEnd("data")]
+  [WEmitDeferredAtEnd("data")]
   public partial class Uint64AndKeywordContainer : IBinaryConvertible {
     [WElementCountOf(nameof(@object))]
     [IntegerFormat(SchemaIntegerType.UInt24)]
@@ -115,7 +115,7 @@ internal partial class GeneratorBugFixTests {
 
     [RElementCount(nameof(@new))]
     [PointersToElements(SchemaIntegerType.UInt64)]
-    [WDeferToQueue("data")]
+    [WDeferWithin("data")]
     public List<string> @object { get; set; } = [];
 
     [WCharCountOf(nameof(NullableText))]
@@ -128,8 +128,8 @@ internal partial class GeneratorBugFixTests {
     [WPointerToOrNull(nameof(UlongTarget), -1)]
     public uint NegativeUIntPtr { get; private set; }
 
-    [RAtPositionOrNull(nameof(NegativeUIntPtr), -1)]
-    [WDeferToQueue("data")]
+    [RAtPointerOrNull(nameof(NegativeUIntPtr), -1)]
+    [WDeferWithin("data")]
     public uint? UlongTarget { get; set; }
 
     [WSizeOfMember(nameof(UlongScoped))]

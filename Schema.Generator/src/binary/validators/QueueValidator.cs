@@ -14,26 +14,26 @@ public sealed class QueueValidator
     : IContainerValidator, IValueMemberValidator {
   public static readonly Rule QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE
       = new(
-          $"{nameof(WDeferToQueueAttribute)} name must not be empty",
+          $"{nameof(WDeferWithinAttribute)} name must not be empty",
           $"Member or container '{{0}}' has a queue attribute with an empty name.");
 
   public static readonly Rule DUPLICATE_EMIT_QUEUE_RULE
       = new(
-          $"Duplicate {nameof(WEmitQueueAtEndAttribute)}",
-          $"Container declares duplicate {nameof(WEmitQueueAtEndAttribute)} entries for the same queue.");
+          $"Duplicate {nameof(WEmitDeferredAtEndAttribute)}",
+          $"Container declares duplicate {nameof(WEmitDeferredAtEndAttribute)} entries for the same queue.");
 
   public static readonly Rule EMIT_QUEUE_NOT_USED_RULE
       = new(
-          $"{nameof(WEmitQueueAtEndAttribute)} references an unused queue",
-          $"Container '{{0}}' has {nameof(WEmitQueueAtEndAttribute)}(\"{{1}}\"), which is not used by it or any reachable child within its position scope.");
+          $"{nameof(WEmitDeferredAtEndAttribute)} references an unused queue",
+          $"Container '{{0}}' has {nameof(WEmitDeferredAtEndAttribute)}(\"{{1}}\"), which is not used by it or any reachable child within its position scope.");
 
   public static readonly Rule MISSING_EMIT_QUEUE_RULE
       = new(
-          $"Missing {nameof(WEmitQueueAtEndAttribute)} for queue",
-          $"Container '{{0}}' can reach queue '{{1}}' (from '{{2}}') without an enclosing {nameof(WEmitQueueAtEndAttribute)}.");
+          $"Missing {nameof(WEmitDeferredAtEndAttribute)} for queue",
+          $"Container '{{0}}' can reach queue '{{1}}' (from '{{2}}') without an enclosing {nameof(WEmitDeferredAtEndAttribute)}.");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
-    var emitAttrs = containerSymbol.GetAttributes<WEmitQueueAtEndAttribute>()
+    var emitAttrs = containerSymbol.GetAttributes<WEmitDeferredAtEndAttribute>()
                                    .ToArray();
 
     var seenEmitQueues = new HashSet<string>(StringComparer.Ordinal);
@@ -53,7 +53,7 @@ public sealed class QueueValidator
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (!memberSymbol.TryGetAttribute<WDeferToQueueAttribute>(out var queueAttr)) {
+    if (!memberSymbol.TryGetAttribute<WDeferWithinAttribute>(out var queueAttr)) {
       return;
     }
 

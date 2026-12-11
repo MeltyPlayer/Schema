@@ -105,10 +105,10 @@ internal static class SchemaTypeGraphExtractor {
     var rwEntries = new List<RwRoleEntry>();
     var deferredMembers = new HashSet<string>(StringComparer.Ordinal);
     var hasLocalSpaceBoundary =
-        HasAttributeByType_(symbol, typeof(PositionScopeAttribute));
+        HasAttributeByType_(symbol, typeof(PositionOriginAttribute));
 
     foreach (var attrData in symbol.GetAttributes()) {
-      if (attrData.AttributeClass?.IsType<WEmitQueueAtEndAttribute>() == true &&
+      if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
           attrData.ConstructorArguments.Length >= 1 &&
           attrData.ConstructorArguments[0].Value is string name &&
           !string.IsNullOrWhiteSpace(name) &&
@@ -193,7 +193,7 @@ internal static class SchemaTypeGraphExtractor {
 
       var memberUnionCases = new List<ITypeSymbol>();
       foreach (var attrData in member.GetAttributes()) {
-        if (attrData.AttributeClass?.IsType<WDeferToQueueAttribute>() == true) {
+        if (attrData.AttributeClass?.IsType<WDeferWithinAttribute>() == true) {
           deferredMembers.Add(member.Name);
           if (attrData.ConstructorArguments.Length >= 1 &&
               attrData.ConstructorArguments[0].Value is string secName &&
@@ -213,7 +213,7 @@ internal static class SchemaTypeGraphExtractor {
               usedSections.Add(baseSecName);
             }
           }
-        } else if (attrData.AttributeClass?.IsType<UnionCaseAttribute>() == true &&
+        } else if (attrData.AttributeClass?.IsType<SwitchCaseAttribute>() == true &&
                    attrData.ConstructorArguments.Length == 2 &&
                    attrData.ConstructorArguments[1].Value is ITypeSymbol unionTarget) {
           memberUnionCases.Add(unionTarget);
@@ -504,7 +504,7 @@ internal static class SchemaTypeGraphExtractor {
   }
 
   private static bool IsReadOrReadLogicMethod_(IMethodSymbol methodSymbol) {
-    if (HasAttributeByType_(methodSymbol, typeof(ReadLogicAttribute))) {
+    if (HasAttributeByType_(methodSymbol, typeof(RLogicAttribute))) {
       return true;
     }
 
@@ -514,7 +514,7 @@ internal static class SchemaTypeGraphExtractor {
   }
 
   private static bool IsWriteOrWriteLogicMethod_(IMethodSymbol methodSymbol) {
-    if (HasAttributeByType_(methodSymbol, typeof(WriteLogicAttribute))) {
+    if (HasAttributeByType_(methodSymbol, typeof(WLogicAttribute))) {
       return true;
     }
 
@@ -591,15 +591,15 @@ internal static class SchemaTypeGraphExtractor {
     } else if (attrClass.IsType<WCharCountOfAttribute>()) {
       role = RwRoleKind.W_LENGTH_OF_STRING;
       attrDisplayName = "WCharCountOf";
-    } else if (attrClass.IsType<RAtPositionAttribute>()) {
+    } else if (attrClass.IsType<RAtPointerAttribute>()) {
       role = RwRoleKind.R_AT_POSITION;
-      attrDisplayName = "RAtPosition";
+      attrDisplayName = "RAtPointer";
     } else if (attrClass.IsType<WPointerToAttribute>()) {
       role = RwRoleKind.W_POINTER_TO;
       attrDisplayName = "WPointerTo";
-    } else if (attrClass.IsType<RAtPositionOrNullAttribute>()) {
+    } else if (attrClass.IsType<RAtPointerOrNullAttribute>()) {
       role = RwRoleKind.R_AT_POSITION_OR_NULL;
-      attrDisplayName = "RAtPositionOrNull";
+      attrDisplayName = "RAtPointerOrNull";
     } else if (attrClass.IsType<WPointerToOrNullAttribute>()) {
       role = RwRoleKind.W_POINTER_TO_OR_NULL;
       attrDisplayName = "WPointerToOrNull";

@@ -9,7 +9,7 @@ public sealed class WriteLogicValidator : IMethodMemberValidator {
   public static readonly Rule
       WRITE_LOGIC_MUST_BE_USED_ON_A_METHOD_WITH_CORRECT_ARG
           = new(
-              $"{nameof(WriteLogicAttribute)} must be used on a method with a single {nameof(IBinaryWriter)} parameter",
+              $"{nameof(WLogicAttribute)} must be used on a method with a single {nameof(IBinaryWriter)} parameter",
               $"Member '{{0}}' must be a method with just a single {nameof(IBinaryWriter)} parameter.");
 
   public void Validate(IBetterSymbol memberSymbol,
@@ -22,7 +22,7 @@ public sealed class WriteLogicValidator : IMethodMemberValidator {
                       .Type.IsType<IBinaryWriter>();
 
     if (!(isMethod && hasCorrectParameters) &&
-        memberSymbol.HasAttribute<WriteLogicAttribute>()) {
+        memberSymbol.HasAttribute<WLogicAttribute>()) {
       memberSymbol.Report(
           WRITE_LOGIC_MUST_BE_USED_ON_A_METHOD_WITH_CORRECT_ARG);
     }

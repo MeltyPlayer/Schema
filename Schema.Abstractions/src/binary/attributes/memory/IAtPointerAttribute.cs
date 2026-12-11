@@ -1,6 +1,6 @@
-﻿namespace schema.binary.attributes;
+namespace schema.binary.attributes;
 
-public interface IAtPositionAttribute {
+public interface IAtPointerAttribute {
   string? OffsetName { get; }
   long? ConstOffset { get; }
   long? NullValue { get; }

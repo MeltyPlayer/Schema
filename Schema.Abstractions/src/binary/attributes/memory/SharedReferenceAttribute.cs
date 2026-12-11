@@ -9,5 +9,5 @@ namespace schema.binary.attributes;
 ///   reference instances are serialized once and aliased on write.
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class SharedAttribute : Attribute;
+public sealed class SharedReferenceAttribute : Attribute;
 

@@ -27,7 +27,7 @@ internal partial class ScopedSizeBuildTests {
     [ScopedSize(SchemaIntegerType.UInt32)]
     public StreamTailPayload Payload { get; } = new();
 
-    [RAtPosition(nameof(TrailerOffset))]
+    [RAtPointer(nameof(TrailerOffset))]
     public uint Trailer { get; set; }
   }
 
@@ -59,7 +59,7 @@ internal partial class ScopedSizeBuildTests {
 
     [RScopedSize(nameof(Size))]
     [SwitchOn(nameof(Magic))]
-    [UnionCase("MESH", typeof(MeshBody))]
+    [SwitchCase("MESH", typeof(MeshBody))]
     public ISizedSectionBody Body { get; set; } = new MeshBody();
 
     public byte EndMarker { get; set; }
@@ -181,7 +181,7 @@ internal partial class ScopedSizeBuildTests {
   }
 
   [BinarySchema]
-  [PositionScope]
+  [PositionOrigin]
   [Endianness(Endianness.BigEndian)]
   public sealed partial class NestedLocalBigEndianEnvelope : IBinaryConvertible {
     [WPointerTo(nameof(OuterTrailer))]
@@ -190,7 +190,7 @@ internal partial class ScopedSizeBuildTests {
     [ScopedSize(SchemaIntegerType.UInt32)]
     public ImmediateSizedPacket Nested { get; } = new();
 
-    [RAtPosition(nameof(OuterTrailerOffset))]
+    [RAtPointer(nameof(OuterTrailerOffset))]
     public ushort OuterTrailer { get; set; }
   }
 
@@ -208,7 +208,7 @@ internal partial class ScopedSizeBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [PositionScope]
+    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [PositionOrigin]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 

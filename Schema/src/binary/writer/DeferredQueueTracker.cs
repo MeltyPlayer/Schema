@@ -186,7 +186,7 @@ internal sealed class DeferredQueueTracker {
     if (unemitted.Count > 0) {
       var list = string.Join(", ", unemitted.Select(n => $"'{n}'"));
       throw new InvalidOperationException(
-          $"Queue(s) {list} had items deferred via WDeferToQueue/DeferToQueue but were never emitted.");
+          $"Queue(s) {list} had items deferred via WDeferWithin/DeferToQueue but were never emitted.");
     }
   }
 }

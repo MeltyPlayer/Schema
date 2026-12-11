@@ -18,7 +18,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           public byte Primitive { get; set; }
         }
         """,
@@ -97,7 +97,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
       
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           public A Class { get; set; }
         }
         """,
@@ -176,7 +176,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           public A Struct { get; set; }
         }
         """,
@@ -257,7 +257,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           [ElementCount((uint) 3)]
           public byte[] Array { get; set; }
         }
@@ -337,7 +337,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           [ElementCount(SchemaIntegerType.UInt32)]
           public byte[] ImmediateArray { get; set; }
         }
@@ -421,7 +421,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable {
           public uint Offset { get; set; }
         
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           [RUntilEof]
           public byte[] EndOfStreamArray { get; set; }
         }
@@ -500,7 +500,7 @@ internal class RAtPositionGeneratorTests {
         public partial class OffsetWrapper : IBinaryDeserializable, IChildOf<Parent> {
           public Parent Parent { get; set; }
         
-          [RAtPosition(nameof(Parent.Offset))]
+          [RAtPointer(nameof(Parent.Offset))]
           public byte Field { get; set; }
         }
 
@@ -578,7 +578,7 @@ internal class RAtPositionGeneratorTests {
         public partial class ConstantOffsetWrapper : IBinaryDeserializable {
           public uint Header { get; set; }
 
-          [RAtPosition(0x18)]
+          [RAtPointer(0x18)]
           public int Value { get; set; }
         }
         """,

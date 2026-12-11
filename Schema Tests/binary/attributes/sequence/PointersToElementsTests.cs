@@ -121,12 +121,12 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitQueueAtEnd("Strings")]
+        [WEmitDeferredAtEnd("Strings")]
         public sealed partial class StringTable : IBinaryConvertible {
           [ElementCount(SchemaIntegerType.Byte)]
           [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
           [NullTerminated]
-          [WDeferToQueue("Strings")]
+          [WDeferWithin("Strings")]
           public string?[] Names { get; set; } = [];
         }
         """,

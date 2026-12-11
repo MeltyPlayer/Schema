@@ -70,9 +70,9 @@ internal static class RwCounterpartGraphValidator {
             RwRoleKind.R_STRING_LENGTH => (true, RwRoleKind.W_LENGTH_OF_STRING, "WCharCountOf"),
             RwRoleKind.W_LENGTH_OF_STRING => (false, RwRoleKind.R_STRING_LENGTH, "RCharCount"),
             RwRoleKind.R_AT_POSITION => (true, RwRoleKind.W_POINTER_TO, "WPointerTo"),
-            RwRoleKind.W_POINTER_TO => (false, RwRoleKind.R_AT_POSITION, "RAtPosition"),
+            RwRoleKind.W_POINTER_TO => (false, RwRoleKind.R_AT_POSITION, "RAtPointer"),
             RwRoleKind.R_AT_POSITION_OR_NULL => (true, RwRoleKind.W_POINTER_TO_OR_NULL, "WPointerToOrNull"),
-            RwRoleKind.W_POINTER_TO_OR_NULL => (false, RwRoleKind.R_AT_POSITION_OR_NULL, "RAtPositionOrNull"),
+            RwRoleKind.W_POINTER_TO_OR_NULL => (false, RwRoleKind.R_AT_POSITION_OR_NULL, "RAtPointerOrNull"),
             RwRoleKind.R_SCOPED_SIZE => (true, RwRoleKind.W_SIZE_OF_MEMBER, "WSizeOfMember"),
             _ => default,
         };

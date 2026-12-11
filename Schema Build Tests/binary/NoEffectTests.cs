@@ -16,7 +16,7 @@ public partial class NoEffectTests {
     [Ignore]
     private readonly int position_ = 0;
 
-    [RAtPositionOrNull(nameof(position_))]
+    [RAtPointerOrNull(nameof(position_))]
     [ElementCount(1)]
     public byte[]? Values { get; set; }
   }

@@ -1,15 +1,15 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class RAtPositionAttribute : Attribute, IAtPositionAttribute {
-  public RAtPositionAttribute(string offsetName) {
+public class RAtPointerAttribute : Attribute, IAtPointerAttribute {
+  public RAtPointerAttribute(string offsetName) {
     this.OffsetName = offsetName;
   }
 
-  public RAtPositionAttribute(long offset) {
+  public RAtPointerAttribute(long offset) {
     this.ConstOffset = offset;
   }
 

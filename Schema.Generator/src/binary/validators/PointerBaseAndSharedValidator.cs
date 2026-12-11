@@ -15,7 +15,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
   public static readonly Rule SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE
       = new(
-          "SelfRelative RAtPosition offset must be local to the same container",
+          "SelfRelative RAtPointer offset must be local to the same container",
           "Member '{0}' uses SelfRelative = true with a cross-container offset path. Use a local offset member or capture [RPosition] and pass Base instead.");
 
   public static readonly Rule AT_POSITION_BASE_MUST_BE_INTEGER_RULE
@@ -25,13 +25,13 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
   public static readonly Rule SHARED_REQUIRES_POINTER_OR_POSITION_RULE
       = new(
-          "[Shared] requires an out-of-line or section attribute",
-          "Member '{0}' uses [Shared], which can only be combined with [RAtPosition], [RAtPositionOrNull], [PointersToElements*], or [WDeferToQueue].");
+          "[SharedReference] requires an out-of-line or section attribute",
+          "Member '{0}' uses [SharedReference], which can only be combined with [RAtPointer], [RAtPointerOrNull], [PointersToElements*], or [WDeferWithin].");
 
   public static readonly Rule SHARED_REQUIRES_REFERENCE_TYPE_RULE
       = new(
-          "[Shared] can only be used on reference types",
-          "Member '{0}' uses [Shared], which requires a class container or string (or sequence of class containers/strings), not value types.");
+          "[SharedReference] can only be used on reference types",
+          "Member '{0}' uses [SharedReference], which requires a class container or string (or sequence of class containers/strings), not value types.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -47,8 +47,8 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       IBetterSymbol memberSymbol,
       ISchemaValueMember valueMember) {
     var atPos =
-        (IAtPositionAttribute?) memberSymbol.GetAttribute<RAtPositionAttribute>() ??
-        memberSymbol.GetAttribute<RAtPositionOrNullAttribute>();
+        (IAtPointerAttribute?) memberSymbol.GetAttribute<RAtPointerAttribute>() ??
+        memberSymbol.GetAttribute<RAtPointerOrNullAttribute>();
     if (atPos == null) {
       return;
     }
@@ -119,18 +119,18 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   private static void ValidateShared_(
       IBetterSymbol memberSymbol,
       ISchemaValueMember valueMember) {
-    if (!memberSymbol.HasAttribute<SharedAttribute>()) {
+    if (!memberSymbol.HasAttribute<SharedReferenceAttribute>()) {
       return;
     }
 
     var hasSupportedAttr =
-        memberSymbol.HasAttribute<RAtPositionAttribute>() ||
-        memberSymbol.HasAttribute<RAtPositionOrNullAttribute>() ||
+        memberSymbol.HasAttribute<RAtPointerAttribute>() ||
+        memberSymbol.HasAttribute<RAtPointerOrNullAttribute>() ||
         memberSymbol.HasAttribute<PointersToElementsAttribute>() ||
         memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>() ||
-        memberSymbol.HasAttribute<WDeferToQueueAttribute>();
+        memberSymbol.HasAttribute<WDeferWithinAttribute>();
     if (!hasSupportedAttr) {
       memberSymbol.Report(SHARED_REQUIRES_POINTER_OR_POSITION_RULE);
       return;

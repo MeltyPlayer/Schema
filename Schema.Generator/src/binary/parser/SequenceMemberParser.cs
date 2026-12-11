@@ -68,12 +68,25 @@ internal static class SequenceMemberParser {
       };
     }
 
-    var untilAttribute = memberBetterSymbol.GetAttribute<UntilAttribute>();
-    if (untilAttribute != null) {
-      var untilModel = UntilHelper.ParseUntilModel(
-          untilAttribute,
+    var untilPredicateAttribute =
+        memberBetterSymbol.GetAttribute<UntilPredicateAttribute>();
+    var untilSentinelAttribute =
+        memberBetterSymbol.GetAttribute<UntilSentinelAttribute>();
+    if (untilPredicateAttribute != null) {
+      var untilModel = UntilHelper.ParseUntilPredicateModel(
+          untilPredicateAttribute,
           containerTypeSymbol,
-          seqTypeInfo.ElementTypeInfo.TypeSymbol,
+          seqTypeInfo.ElementTypeInfo.TypeSymbol);
+      sequenceMemberType = sequenceMemberType with {
+          LengthSourceType =
+          sequenceMemberType.LengthSourceType == SequenceLengthType.Unspecified
+              ? SequenceLengthType.UntilSentinel
+              : sequenceMemberType.LengthSourceType,
+          Until = untilModel,
+      };
+    } else if (untilSentinelAttribute != null) {
+      var untilModel = UntilHelper.ParseUntilSentinelModel(
+          untilSentinelAttribute,
           sequenceMemberType.ElementType);
       sequenceMemberType = sequenceMemberType with {
           LengthSourceType =

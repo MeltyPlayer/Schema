@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -18,7 +18,7 @@ internal class ReadLogicAttributeTests {
         public partial class Wrapper : IBinaryConvertible {
           public byte Field1 { get; set; }
       
-          [ReadLogic]
+          [RLogic]
           public void Method(IBinaryReader br) {}
       
           public byte Field2 { get; set; }

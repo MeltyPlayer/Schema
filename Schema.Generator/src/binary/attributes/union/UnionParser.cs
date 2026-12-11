@@ -50,7 +50,7 @@ internal static class UnionParser {
 
     foreach (var attributeData in memberBetterSymbol.Symbol.GetAttributes()) {
       if (attributeData.AttributeClass == null ||
-          !attributeData.AttributeClass.IsType<UnionCaseAttribute>()) {
+          !attributeData.AttributeClass.IsType<SwitchCaseAttribute>()) {
         continue;
       }
 

@@ -50,7 +50,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     var localPositions =
-        containerSymbol.HasAttribute<PositionScopeAttribute>();
+        containerSymbol.HasAttribute<PositionOriginAttribute>();
     var containerEndianness =
         new EndiannessParser().GetEndianness(containerBetterSymbol);
     var alignEndAttribute = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
@@ -58,7 +58,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ? new AlignEndModel(alignEndAttribute.Method, alignEndAttribute.ConstAlign)
         : null;
     var emitSections = containerBetterSymbol
-                       .GetAttributes<WEmitQueueAtEndAttribute>()
+                       .GetAttributes<WEmitDeferredAtEndAttribute>()
                        .Select(a => a.Name)
                        .ToEquatableArray();
 
@@ -85,9 +85,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
       if (memberSymbol is IMethodSymbol methodSymbol) {
         var hasRunAtReadTimeAttribute =
-            memberBetterSymbol.HasAttribute<ReadLogicAttribute>();
+            memberBetterSymbol.HasAttribute<RLogicAttribute>();
         var hasRunAtWriteTimeAttribute =
-            memberBetterSymbol.HasAttribute<WriteLogicAttribute>();
+            memberBetterSymbol.HasAttribute<WLogicAttribute>();
         if (hasRunAtReadTimeAttribute || hasRunAtWriteTimeAttribute) {
           membersWithSymbols.Add((
               new SchemaMethodMember(

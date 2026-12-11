@@ -110,7 +110,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         public sealed partial class UnpairedAtPos : IBinaryConvertible {
           public uint Offset { get; set; }
 
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           public byte Payload { get; set; }
         }
         """);
@@ -126,12 +126,12 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [WEmitQueueAtEnd("q")]
+        [WEmitDeferredAtEnd("q")]
         public sealed partial class UnpairedPtr : IBinaryConvertible {
           [WPointerTo(nameof(Payload))]
           public uint Offset { get; private set; }
 
-          [WDeferToQueue("q")]
+          [WDeferWithin("q")]
           public byte Payload { get; set; }
         }
         """);
@@ -169,7 +169,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           [WPointerToOrNull(nameof(Payload))]
           public uint Offset { get; private set; }
 
-          [RAtPosition(nameof(Offset))]
+          [RAtPointer(nameof(Offset))]
           [NullTerminated]
           public string? Payload { get; set; }
         }
@@ -253,7 +253,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           [WSizeOfMember(nameof(FixedTrailer))]
           public byte TrailerSize { get; private set; }
 
-          [RAtPosition(0x10)]
+          [RAtPointer(0x10)]
           public uint ConstAtPos { get; set; }
 
           public uint FixedTrailer { get; set; }
@@ -285,9 +285,9 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         namespace foo.bar;
 
-        [PositionScope]
+        [PositionOrigin]
         public sealed partial class ForgotBinarySchema : IBinaryConvertible {
-          [WDeferToQueue("Data")]
+          [WDeferWithin("Data")]
           public int Value { get; set; }
         }
         """);
@@ -339,9 +339,9 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
                 public int Offset { get; set; }
               }
 
-              [PositionScope]
+              [PositionOrigin]
               public sealed partial class SplitPartial {
-                [RAtPosition(nameof(Offset))]
+                [RAtPointer(nameof(Offset))]
                 public byte Payload { get; set; }
               }
               """;
@@ -364,7 +364,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
               namespace foo.e2e;
 
-              [PositionScope]
+              [PositionOrigin]
               public sealed class MissingAttrOnType {
                 [RPosition]
                 public long Pos { get; set; }

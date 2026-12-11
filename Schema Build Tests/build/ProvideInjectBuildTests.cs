@@ -28,8 +28,8 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [PositionScope]
-  [WEmitQueueAtEnd("Payloads")]
+  [PositionOrigin]
+  [WEmitDeferredAtEnd("Payloads")]
   [ProvideFromContext]
   public sealed partial class ArchiveRoot
       : IBinaryConvertible, IModelHeader {
@@ -59,8 +59,8 @@ internal partial class ProvideInjectBuildTests {
     [WPointerTo(nameof(Leaf))]
     public uint LeafPtr { get; private set; }
 
-    [RAtPosition(nameof(LeafPtr))]
-    [WDeferToQueue("Payloads")]
+    [RAtPointer(nameof(LeafPtr))]
+    [WDeferWithin("Payloads")]
     public DeepLeaf Leaf { get; } = new();
   }
 
@@ -219,12 +219,12 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [PositionScope]
+  [PositionOrigin]
   public sealed partial class LocalSpaceMiddle : IBinaryConvertible {
     [WPointerTo(nameof(Leaf))]
     public uint LeafOffset { get; private set; }
 
-    [RAtPosition(nameof(LeafOffset))]
+    [RAtPointer(nameof(LeafOffset))]
     public LocalSpaceLeaf Leaf { get; } = new();
   }
 

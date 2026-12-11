@@ -15,7 +15,7 @@ internal class PositionScopeGeneratorTests {
         namespace foo.bar;
         
         [BinarySchema]
-        [PositionScope]
+        [PositionOrigin]
         public partial class PositionScopeWrapper : IBinaryConvertible {
           public byte Value { get; set; }
         }

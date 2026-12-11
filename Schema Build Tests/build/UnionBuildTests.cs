@@ -41,8 +41,8 @@ internal partial class UnionBuildTests {
     public string Magic { get; set; } = "INIT";
 
     [SwitchOn(nameof(Magic))]
-    [UnionCase("IMGE", typeof(ImageSection))]
-    [UnionCase("SOND", typeof(SoundSection))]
+    [SwitchCase("IMGE", typeof(ImageSection))]
+    [SwitchCase("SOND", typeof(SoundSection))]
     public ISection Section { get; set; } = new ImageSection();
   }
 
@@ -51,10 +51,10 @@ internal partial class UnionBuildTests {
     public byte Tag { get; set; }
 
     [SwitchOn(nameof(Tag))]
-    [UnionCase(0, null)]
-    [UnionCase(1, typeof(ChildSection))]
-    [UnionCase(0x3b, typeof(FallbackSection))]
-    [UnionCase(0x3e, typeof(FallbackSection))]
+    [SwitchCase(0, null)]
+    [SwitchCase(1, typeof(ChildSection))]
+    [SwitchCase(0x3b, typeof(FallbackSection))]
+    [SwitchCase(0x3e, typeof(FallbackSection))]
     public ISection? Payload { get; set; }
   }
 
@@ -74,8 +74,8 @@ internal partial class UnionBuildTests {
     public NestedTagHeader Header { get; } = new();
 
     [SwitchOn(nameof(Header) + "." + nameof(NestedTagHeader.Format))]
-    [UnionCase(PayloadFormat.IMAGE, typeof(ImageSection))]
-    [UnionCase(PayloadFormat.SOUND, typeof(SoundSection))]
+    [SwitchCase(PayloadFormat.IMAGE, typeof(ImageSection))]
+    [SwitchCase(PayloadFormat.SOUND, typeof(SoundSection))]
     public ISection Body { get; set; } = new SoundSection();
   }
 
@@ -177,8 +177,8 @@ internal partial class UnionBuildTests {
     public string Tag { get; set; } = "";
 
     [SwitchOn(nameof(Tag))]
-    [UnionCase("}", typeof(BaseUnionPayload))]
-    [UnionCase("+", typeof(DerivedUnionPayload))]
+    [SwitchCase("}", typeof(BaseUnionPayload))]
+    [SwitchCase("+", typeof(DerivedUnionPayload))]
     public BaseUnionPayload Payload { get; set; } = null!;
   }
 
@@ -193,8 +193,8 @@ internal partial class UnionBuildTests {
       public ParentTagHost Parent { get; set; } = null!;
 
       [SwitchOn("Parent.Tag")]
-      [UnionCase("}", typeof(BaseUnionPayload))]
-      [UnionCase("+", typeof(DerivedUnionPayload))]
+      [SwitchCase("}", typeof(BaseUnionPayload))]
+      [SwitchCase("+", typeof(DerivedUnionPayload))]
       public BaseUnionPayload Payload { get; set; } = null!;
     }
   }

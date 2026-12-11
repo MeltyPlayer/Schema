@@ -15,7 +15,7 @@ internal class UntilAttributeTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [Until(0)]
+          [UntilSentinel(0)]
           public ushort[] Values { get; set; }
         }
         """,
@@ -92,7 +92,7 @@ internal class UntilAttributeTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [Until((byte)0xFF, IncludeTerminator = true)]
+          [UntilSentinel((byte)0xFF, IncludeTerminator = true)]
           public List<byte> Values { get; } = new();
         }
         """,
@@ -175,7 +175,7 @@ internal class UntilAttributeTests {
           private static bool IsEnd_(Item item) => item.Kind == 0xFF;
           private static Item CreateEnd_() => new() { Kind = 0xFF };
 
-          [Until(nameof(IsEnd_), Terminator = nameof(CreateEnd_))]
+          [UntilPredicate(nameof(IsEnd_), Terminator = nameof(CreateEnd_))]
           public Item[] Items { get; set; }
         }
 
@@ -266,7 +266,7 @@ internal class UntilAttributeTests {
         public partial class Wrapper : IBinaryConvertible {
           private bool IsEnd_(Item item) => item.Kind == 0;
 
-          [Until(nameof(IsEnd_), IncludeTerminator = true)]
+          [UntilPredicate(nameof(IsEnd_), IncludeTerminator = true)]
           public List<Item> Items { get; } = new();
         }
 

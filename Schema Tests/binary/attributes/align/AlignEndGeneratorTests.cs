@@ -309,7 +309,7 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [PositionScope]
+        [PositionOrigin]
         [AlignEnd(0x4)]
         public partial class LocalAlignWrapper : IBinaryConvertible {
           public byte Field { get; set; }
