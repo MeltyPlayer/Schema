@@ -210,9 +210,9 @@ public class BinarySchemaReaderGenerator {
 
         break;
       }
-      case LocalSpaceBinaryStep localSpaceBinaryStep: {
+      case PositionScopeBinaryStep positionScopeBinaryStep: {
         sw.WriteLine($"{READER}.PushPositionScope();");
-        HandleSteps_(sw, localSpaceBinaryStep.Children, inBlock);
+        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock);
         sw.WriteLine($"{READER}.PopPositionScope();");
         break;
       }
@@ -252,7 +252,7 @@ public class BinarySchemaReaderGenerator {
                     : "subSize";
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
-            sw.WriteLine("});");
+            sw.ExitBlock(");");
             sw.ExitBlock();
             break;
           }
@@ -265,24 +265,24 @@ public class BinarySchemaReaderGenerator {
                     : $"this.{otherMemberName}";
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
-            sw.WriteLine("});");
+            sw.ExitBlock(");");
             break;
           }
           case ScopedSizeType.CONST_SIZE: {
             sw.EnterBlock($"{READER}.ScopedRead({attr.ConstSize}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
-            sw.WriteLine("});");
+            sw.ExitBlock(");");
             break;
           }
           default: throw new ArgumentOutOfRangeException();
         }
         break;
       }
-      case SectionBinaryStep sectionBinaryStep: {
-        HandleSteps_(sw, sectionBinaryStep.Children, inBlock);
+      case QueueBinaryStep queueBinaryStep: {
+        HandleSteps_(sw, queueBinaryStep.Children, inBlock);
         break;
       }
-      case PushSectionScopeBinaryStep or EmitSectionBinaryStep: {
+      case PushQueueScopeBinaryStep or EmitQueueBinaryStep: {
         break;
       }
       case MemberBinaryStep memberBinaryStep: {
@@ -1399,7 +1399,7 @@ public class BinarySchemaReaderGenerator {
         throw new NotImplementedException();
       }
     }
-    sw.WriteLine("});");
+    sw.ExitBlock(");");
     sw.ExitBlock();
   }
 

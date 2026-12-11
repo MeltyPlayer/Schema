@@ -226,7 +226,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         unusedEmitSection.Diagnostics,
-        SectionValidator.EMIT_SECTION_NOT_USED_RULE.DiagnosticDescriptor);
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
 
     var duplicateEmit = BinarySchemaTestUtil.ParseFirst(
         """
@@ -247,7 +247,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         duplicateEmit.Diagnostics,
-        SectionValidator.DUPLICATE_EMIT_SECTION_RULE.DiagnosticDescriptor);
+        QueueValidator.DUPLICATE_EMIT_QUEUE_RULE.DiagnosticDescriptor);
 
     var invalidMemberSection = BinarySchemaTestUtil.ParseFirst(
         """
@@ -265,7 +265,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         invalidMemberSection.Diagnostics,
-        SectionValidator.SECTION_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
+        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
   }
 
   [Test]
@@ -335,7 +335,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         standalone.Diagnostics,
-        SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
+        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
 
     // Multi-parent: GoodParent emits "Strings", BadParent omits it -> error attached to BadParent (not Child)
     var multiParent = BinarySchemaTestUtil.ParseAll(
@@ -371,7 +371,7 @@ internal class SectionAttributeTests {
     Assert.IsEmpty(byName["GoodParent"].Diagnostics);
     BinarySchemaTestUtil.AssertDiagnostics(
         byName["BadParent"].Diagnostics,
-        SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
+        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
   }
 
   [Test]
@@ -404,10 +404,10 @@ internal class SectionAttributeTests {
     }
     BinarySchemaTestUtil.AssertDiagnostics(
         attrMap["Parent"].Diagnostics,
-        SectionValidator.EMIT_SECTION_NOT_USED_RULE.DiagnosticDescriptor);
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
     BinarySchemaTestUtil.AssertDiagnostics(
         attrMap["LocalChild"].Diagnostics,
-        SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
+        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
 
     // Manual IBinarySerializable with PushPositionScope() acts as leaf boundary too!
     var manualLocalBoundary = BinarySchemaTestUtil.ParseAll(
@@ -447,8 +447,8 @@ internal class SectionAttributeTests {
     // Root has EMIT_SECTION_NOT_USED_RULE + orphan diagnostic attached to first container (Root) for ManualLocalWrapper
     BinarySchemaTestUtil.AssertDiagnostics(
         manualMap["Root"].Diagnostics,
-        SectionValidator.EMIT_SECTION_NOT_USED_RULE.DiagnosticDescriptor,
-        SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor,
+        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(manualMap["SectionChild"].Diagnostics);
 
     // Downward tracking through manual IBinarySerializable without PushPositionScope works cleanly
@@ -514,7 +514,7 @@ internal class SectionAttributeTests {
     }
     BinarySchemaTestUtil.AssertDiagnostics(
         shadowMap["Parent"].Diagnostics,
-        SectionValidator.EMIT_SECTION_NOT_USED_RULE.DiagnosticDescriptor);
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(shadowMap["Middle"].Diagnostics);
     Assert.IsEmpty(shadowMap["Child"].Diagnostics);
 
@@ -546,7 +546,7 @@ internal class SectionAttributeTests {
             c => System.Linq.Enumerable.Any(
                 c.Diagnostics,
                 d => d.Descriptor.Equals(
-                    SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor))));
+                    QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor))));
   }
 
   [Test]

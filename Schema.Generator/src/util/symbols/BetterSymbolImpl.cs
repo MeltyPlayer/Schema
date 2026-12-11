@@ -3,7 +3,6 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 using schema.util.diagnostics;
 
@@ -49,10 +48,8 @@ public sealed class BetterSymbolCache {
   public INamedTypeSymbol? BinarySerializableTypeSymbol { get; }
   public INamedTypeSymbol? BinaryDeserializableTypeSymbol { get; }
 
-  public IBetterSymbol<INamedTypeSymbol> FromType(
-      INamedTypeSymbol symbol,
-      SyntaxNodeAnalysisContext? context = null)
-    => BetterSymbol.CreateType_(this, symbol, context);
+  public IBetterSymbol<INamedTypeSymbol> FromType(INamedTypeSymbol symbol)
+    => BetterSymbol.CreateType_(this, symbol);
 
   public IBetterSymbol<INamedTypeSymbol> FromType(
       INamedTypeSymbol symbol,
@@ -91,9 +88,8 @@ public sealed class BetterSymbolCache {
 public static partial class BetterSymbol {
   internal static IBetterSymbol<INamedTypeSymbol> CreateType_(
       BetterSymbolCache cache,
-      INamedTypeSymbol symbol,
-      SyntaxNodeAnalysisContext? context = null)
-    => new BetterSymbolImpl<INamedTypeSymbol>(cache, symbol, context);
+      INamedTypeSymbol symbol)
+    => new BetterSymbolImpl<INamedTypeSymbol>(cache, symbol);
 
   internal static IBetterSymbol<INamedTypeSymbol> CreateType_(
       BetterSymbolCache cache,
@@ -112,12 +108,8 @@ public static partial class BetterSymbol {
 
 
   private partial class BetterSymbolImpl : IBetterSymbol {
-    public BetterSymbolImpl(BetterSymbolCache cache,
-                            ISymbol symbol,
-                            SyntaxNodeAnalysisContext? context = null) : this(
-        cache,
-        symbol,
-        new DiagnosticReporter(symbol, context)) { }
+    public BetterSymbolImpl(BetterSymbolCache cache, ISymbol symbol)
+        : this(cache, symbol, new DiagnosticReporter(symbol)) { }
 
     public BetterSymbolImpl(BetterSymbolCache cache,
                             ISymbol symbol,
@@ -156,13 +148,8 @@ public static partial class BetterSymbol {
       : BetterSymbolImpl,
         IBetterSymbol<TSymbol>
       where TSymbol : ISymbol {
-    public BetterSymbolImpl(
-        BetterSymbolCache cache,
-        TSymbol symbol,
-        SyntaxNodeAnalysisContext? context = null) : base(
-        cache,
-        symbol,
-        context) {
+    public BetterSymbolImpl(BetterSymbolCache cache, TSymbol symbol)
+        : base(cache, symbol) {
       this.TypedSymbol = symbol;
     }
 

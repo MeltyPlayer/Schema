@@ -360,7 +360,7 @@ internal class PointerBaseAndSharedTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         parsed[0].Diagnostics,
-        SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor);
+        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
   }
 
   [Test]

@@ -4,7 +4,7 @@ using schema.util.generators;
 
 namespace schema.binary.steps;
 
-public sealed record LocalSpaceBinaryStep : IGroupBinaryStep {
+public sealed record PositionScopeBinaryStep : IGroupBinaryStep {
   public required EquatableArray<IBinaryStep> Children { get; init; }
   IReadOnlyList<IBinaryStep> IGroupBinaryStep.Children => this.Children;
 }

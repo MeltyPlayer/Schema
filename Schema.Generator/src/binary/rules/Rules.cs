@@ -2,7 +2,6 @@
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 
 namespace schema.binary;
@@ -37,11 +36,6 @@ public static partial class Rules {
           = Rules.CreateDiagnosticDescriptor(
               "Child type can only be contained in parent",
               "Type '{0}' is defined as a child of a different type than the one it is contained in.");
-
-  public static readonly DiagnosticDescriptor FormatOnNonNumber
-      = Rules.CreateDiagnosticDescriptor(
-          "Format attribute on non-numerical member",
-          "A Format attribute is applied to the non-numerical member '{0}', which is unsupported.");
 
   public static DiagnosticDescriptor
       ContainerMemberBinaryConvertabilityNeedsToSatisfyParent { get; } =
@@ -90,13 +84,6 @@ public static partial class Rules {
         symbol.Locations.FirstOrDefault() ?? Location.None,
         symbol.Name);
 
-  public static void ReportDiagnostic(
-      SyntaxNodeAnalysisContext? context,
-      ISymbol symbol,
-      DiagnosticDescriptor descriptor)
-    => context?.ReportDiagnostic(
-        Rules.CreateDiagnostic(symbol, descriptor));
-
   public static Diagnostic CreateExceptionDiagnostic(
       ISymbol symbol,
       Exception exception)
@@ -113,12 +100,4 @@ public static partial class Rules {
         null,
         exception.Message,
         exception.StackTrace?.Replace("\r\n", "").Replace("\n", "") ?? "");
-
-
-  public static void ReportExceptionDiagnostic(
-      SyntaxNodeAnalysisContext? context,
-      ISymbol symbol,
-      Exception exception)
-    => context?.ReportDiagnostic(
-        Rules.CreateExceptionDiagnostic(symbol, exception));
 }

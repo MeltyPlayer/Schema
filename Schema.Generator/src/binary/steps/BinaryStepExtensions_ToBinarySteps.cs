@@ -84,9 +84,9 @@ public static partial class BinaryStepExtensions {
                 PointersToElements: not null
             }) {
           memberSteps = [
-              new SectionBinaryStep {
+              new QueueBinaryStep {
                   Member = valueMember,
-                  SectionName = sectionName,
+                  QueueName = sectionName,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
@@ -134,7 +134,7 @@ public static partial class BinaryStepExtensions {
     }
 
     if (container.LocalPositions) {
-      steps = [new LocalSpaceBinaryStep { Children = steps.ToEquatableArray() }];
+      steps = [new PositionScopeBinaryStep { Children = steps.ToEquatableArray() }];
     }
 
     return steps.ToEquatableArray();
@@ -150,7 +150,7 @@ public static partial class BinaryStepExtensions {
       }
 
       if (pushedNames.Add(sectionName)) {
-        steps.Add(new PushSectionScopeBinaryStep { SectionName = sectionName });
+        steps.Add(new PushQueueScopeBinaryStep { QueueName = sectionName });
       }
     }
   }
@@ -165,7 +165,7 @@ public static partial class BinaryStepExtensions {
       }
 
       if (emittedNames.Add(sectionName)) {
-        steps.Add(new EmitSectionBinaryStep { SectionName = sectionName });
+        steps.Add(new EmitQueueBinaryStep { QueueName = sectionName });
       }
     }
   }

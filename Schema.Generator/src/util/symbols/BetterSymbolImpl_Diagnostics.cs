@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 using schema.binary;
 using schema.util.diagnostics;
@@ -13,9 +12,6 @@ namespace schema.util.symbols;
 public partial class BetterSymbol {
   private partial class BetterSymbolImpl {
     private readonly IDiagnosticReporter diagnosticReporter_;
-
-    public void WithContext(SyntaxNodeAnalysisContext context)
-      => this.diagnosticReporter_.WithContext(context);
 
     public IDiagnosticReporter GetSubReporter(ISymbol childSymbol)
       => this.diagnosticReporter_.GetSubReporter(childSymbol);

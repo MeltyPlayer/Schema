@@ -345,7 +345,7 @@ public static class SectionGraphAnalyzer {
                 TargetTypeKey: failingKey,
                 TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
                 Diagnostic: DiagnosticModel.Create(
-                    SectionValidator.MISSING_EMIT_SECTION_RULE.DiagnosticDescriptor,
+                    QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor,
                     failingNode.Location.ToLocation(),
                     failingNode.DisplayName,
                     sectionName,
@@ -453,7 +453,7 @@ public static class SectionGraphAnalyzer {
               TargetTypeKey: node.TypeKey,
               TargetHasBinarySchema: node.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
-                  SectionValidator.EMIT_SECTION_NOT_USED_RULE.DiagnosticDescriptor,
+                  QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor,
                   node.Location.ToLocation(),
                   node.DisplayName,
                   sectionName)));

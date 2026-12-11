@@ -6,12 +6,13 @@ namespace schema.util.text;
 
 public interface ISourceWriter : IDisposable {
   ISourceWriter Write(string text);
+  ISourceWriter EnterBlock(string prefix = "");
+  ISourceWriter ExitBlock(string suffix = "");
 }
 
 public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
   private int indentLevel_;
   private bool hasIndentedOnCurrentLine_;
-  private bool inVerbatimString_;
 
   ~SourceWriter() => this.ReleaseUnmanagedResources_();
 
@@ -24,6 +25,30 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
     impl.Dispose();
   }
 
+  public ISourceWriter EnterBlock(string prefix = "") {
+    if (prefix.Length > 0) {
+      this.Write(prefix);
+      this.Write(" ");
+    }
+
+    this.Write("{\n");
+    ++this.indentLevel_;
+    return this;
+  }
+
+  public ISourceWriter ExitBlock(string suffix = "") {
+    if (--this.indentLevel_ < 0) {
+      throw new Exception("Exited an extra block!");
+    }
+
+    this.Write("}");
+    if (suffix.Length > 0) {
+      this.Write(suffix);
+    }
+
+    return this.Write("\n");
+  }
+
   public ISourceWriter Write(string text) {
     var lines = text.Split('\n');
     for (var i = 0; i < lines.Length; ++i) {
@@ -34,17 +59,6 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
         break;
       }
 
-      CountBracesOutsideLiterals_(
-          line,
-          ref this.inVerbatimString_,
-          out var openCount,
-          out var closeCount);
-
-      this.indentLevel_ -= closeCount;
-      if (this.indentLevel_ < 0) {
-        throw new Exception("Exited an extra block!");
-      }
-
       if (!isLastLine) {
         this.TryToPrintIndent_();
         impl.WriteLine(line);
@@ -53,74 +67,9 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
         this.TryToPrintIndent_();
         impl.Write(line);
       }
-
-      this.indentLevel_ += openCount;
     }
 
     return this;
-  }
-
-  private static void CountBracesOutsideLiterals_(
-      string text,
-      ref bool inVerbatimString,
-      out int openCount,
-      out int closeCount) {
-    openCount = 0;
-    closeCount = 0;
-
-    var inString = false;
-    var inChar = false;
-    var escaped = false;
-
-    for (var i = 0; i < text.Length; ++i) {
-      var c = text[i];
-
-      if (inVerbatimString) {
-        if (c == '"') {
-          if (i + 1 < text.Length && text[i + 1] == '"') {
-            ++i;
-          } else {
-            inVerbatimString = false;
-          }
-        }
-        continue;
-      }
-
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (c == '\\') {
-          escaped = true;
-        } else if (c == '"') {
-          inString = false;
-        }
-        continue;
-      }
-
-      if (inChar) {
-        if (escaped) {
-          escaped = false;
-        } else if (c == '\\') {
-          escaped = true;
-        } else if (c == '\'') {
-          inChar = false;
-        }
-        continue;
-      }
-
-      if (c == '@' && i + 1 < text.Length && text[i + 1] == '"') {
-        inVerbatimString = true;
-        ++i;
-      } else if (c == '"') {
-        inString = true;
-      } else if (c == '\'') {
-        inChar = true;
-      } else if (c == '{') {
-        ++openCount;
-      } else if (c == '}') {
-        ++closeCount;
-      }
-    }
   }
 
   private void TryToPrintIndent_() {

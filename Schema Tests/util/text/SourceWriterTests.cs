@@ -32,5 +32,29 @@ internal class SourceWriterTests {
 
             """.Replace("\r\n", "\n")));
   }
+
+  [Test]
+  public void TestExitBlockSuffixAndMultiLineLiterals() {
+    using var stringWriter = new StringWriter();
+    using var sw = new SourceWriter(stringWriter);
+
+    sw.EnterBlock("Call(() =>");
+    sw.WriteLine("var s = \"{\";");
+    sw.WriteLine("var multi = @\"line1 {\nline2 }\";");
+    sw.ExitBlock(");");
+
+    var text = stringWriter.ToString().Replace("\r\n", "\n");
+    Assert.That(
+        text,
+        Is.EqualTo(
+            """
+            Call(() => {
+              var s = "{";
+              var multi = @"line1 {
+              line2 }";
+            });
+
+            """.Replace("\r\n", "\n")));
+  }
 }
 

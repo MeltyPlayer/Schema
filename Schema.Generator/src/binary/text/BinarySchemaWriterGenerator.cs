@@ -149,9 +149,9 @@ public class BinarySchemaWriterGenerator {
 
         break;
       }
-      case LocalSpaceBinaryStep localSpaceBinaryStep: {
+      case PositionScopeBinaryStep positionScopeBinaryStep: {
         sw.WriteLine($"{writerName}.PushPositionScope();");
-        HandleSteps_(sw, localSpaceBinaryStep.Children, writerName);
+        HandleSteps_(sw, positionScopeBinaryStep.Children, writerName);
         sw.WriteLine($"{writerName}.PopPositionScope();");
         break;
       }
@@ -175,14 +175,14 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"{writerName}.PopEndianness();");
         break;
       }
-      case PushSectionScopeBinaryStep pushSectionScopeBinaryStep: {
+      case PushQueueScopeBinaryStep pushQueueScopeBinaryStep: {
         sw.WriteLine(
-            $"{writerName}.PushQueueScope({FormatStringLiteral_(pushSectionScopeBinaryStep.SectionName)});");
+            $"{writerName}.PushQueueScope({FormatStringLiteral_(pushQueueScopeBinaryStep.QueueName)});");
         break;
       }
-      case SectionBinaryStep sectionBinaryStep: {
-        var sectionNameLit = FormatStringLiteral_(sectionBinaryStep.SectionName);
-        var member = sectionBinaryStep.Member;
+      case QueueBinaryStep queueBinaryStep: {
+        var queueNameLit = FormatStringLiteral_(queueBinaryStep.QueueName);
+        var member = queueBinaryStep.Member;
         var memberName = member.Name.EscapeKeyword();
         var needsNullGuard = member.MemberType.IsNullable &&
                              member.If == null;
@@ -197,9 +197,9 @@ public class BinarySchemaWriterGenerator {
         }
 
         var innerWriterName = GetInnerSectionWriterName_(writerName);
-        sw.EnterBlock($"{writerName}.DeferToQueue({sectionNameLit}, {innerWriterName} =>");
-        HandleSteps_(sw, sectionBinaryStep.Children, innerWriterName);
-        sw.WriteLine("});");
+        sw.EnterBlock($"{writerName}.DeferToQueue({queueNameLit}, {innerWriterName} =>");
+        HandleSteps_(sw, queueBinaryStep.Children, innerWriterName);
+        sw.ExitBlock(");");
 
         if (member.IsShared) {
           sw.ExitBlock();
@@ -214,9 +214,9 @@ public class BinarySchemaWriterGenerator {
         }
         break;
       }
-      case EmitSectionBinaryStep emitSectionBinaryStep: {
+      case EmitQueueBinaryStep emitQueueBinaryStep: {
         sw.WriteLine(
-            $"{writerName}.PopAndEmitQueueScope({FormatStringLiteral_(emitSectionBinaryStep.SectionName)});");
+            $"{writerName}.PopAndEmitQueueScope({FormatStringLiteral_(emitQueueBinaryStep.QueueName)});");
         break;
       }
       case ScopedSizeBinaryStep scopedSizeBinaryStep: {
@@ -235,7 +235,7 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock(
               $"var {subSizeVar} = {writerName}.ScopedWrite(() =>");
           HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
-          sw.WriteLine("});");
+          sw.ExitBlock(");");
           sw.WriteLine(
               $"{writerName}.ResolvePatch({sizePatchVar}, {resolvedExpr});");
           sw.ExitBlock();
@@ -245,7 +245,7 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock(
               $"var {subSizeVar} = {writerName}.ScopedWrite(() =>");
           HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
-          sw.WriteLine("});");
+          sw.ExitBlock(");");
           sw.WriteLine($"Asserts.True({subSizeVar} <= {attr.ConstSize});");
           sw.EnterBlock($"if ({subSizeVar} < {attr.ConstSize})");
           sw.WriteLine(
@@ -730,7 +730,7 @@ public class BinarySchemaWriterGenerator {
 
       sw.WriteLine(
           $"_ => throw new InvalidOperationException(\"Unsupported union value '\" + this.{memberName} + \"' for member '{member.Name}'.\"),");
-      sw.WriteLine("};");
+      sw.ExitBlock(";");
 
       if (needsNullGuard) {
         sw.ExitBlock();
@@ -1199,7 +1199,7 @@ public class BinarySchemaWriterGenerator {
       if (member.Endianness != null) {
         sw.WriteLine($"{elemWriterName}.PopEndianness();");
       }
-      sw.WriteLine("});");
+      sw.ExitBlock(");");
     }
 
     if (member.IsShared) {

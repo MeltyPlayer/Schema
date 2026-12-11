@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 using schema.binary;
 
@@ -10,8 +9,6 @@ using schema.binary;
 namespace schema.util.diagnostics;
 
 public interface IDiagnosticReporter {
-  void WithContext(SyntaxNodeAnalysisContext context);
-
   IDiagnosticReporter GetSubReporter(ISymbol childSymbol);
 
   void ReportDiagnostic(DiagnosticDescriptor diagnosticDescriptor);
