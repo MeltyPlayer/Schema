@@ -42,5 +42,19 @@ internal class StringWriterTests {
     Assert.AreEqual(largeAscii, br.ReadString(2048));
     Assert.AreEqual(largeUtf8, br.ReadString(StringEncodingType.UTF8, 2048));
   }
+
+  [Test]
+  public async Task TestWriteStringWithExactLengthSmallerThanFirstScalarAndUtf32Be() {
+    var bw = new SchemaBinaryWriter(Endianness.BigEndian);
+    bw.WriteStringWithExactLength(StringEncodingType.UTF8, "😀", 1);
+    bw.WriteStringNT(StringEncodingType.UTF32, "hi");
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    Assert.AreEqual(0, bytes[0]);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.BigEndian);
+    br.AssertByte(0);
+    Assert.AreEqual("hi", br.ReadStringNT(StringEncodingType.UTF32));
+  }
 }
 

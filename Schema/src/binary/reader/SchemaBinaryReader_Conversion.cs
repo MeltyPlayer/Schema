@@ -15,9 +15,14 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static int ConvertInt24_(ReadOnlySpan<byte> buffer, int i) {
-    var value = (buffer[3 * i + 2] << 16) |
-                (buffer[3 * i + 1] << 8) |
-                buffer[3 * i];
+    var baseIdx = 3 * i;
+    var value = BitConverter.IsLittleEndian
+        ? (buffer[baseIdx + 2] << 16) |
+          (buffer[baseIdx + 1] << 8) |
+          buffer[baseIdx]
+        : (buffer[baseIdx] << 16) |
+          (buffer[baseIdx + 1] << 8) |
+          buffer[baseIdx + 2];
 
     const int bitMask = -16777216;
 
@@ -35,10 +40,16 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static uint ConvertUInt24_(ReadOnlySpan<byte> buffer, int i)
-    => (uint) ((buffer[3 * i + 2] << 16) |
-               (buffer[3 * i + 1] << 8) |
-               buffer[3 * i]);
+  private static uint ConvertUInt24_(ReadOnlySpan<byte> buffer, int i) {
+    var baseIdx = 3 * i;
+    return (uint) (BitConverter.IsLittleEndian
+        ? (buffer[baseIdx + 2] << 16) |
+          (buffer[baseIdx + 1] << 8) |
+          buffer[baseIdx]
+        : (buffer[baseIdx] << 16) |
+          (buffer[baseIdx + 1] << 8) |
+          buffer[baseIdx + 2]);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertHalf_(ushort value)

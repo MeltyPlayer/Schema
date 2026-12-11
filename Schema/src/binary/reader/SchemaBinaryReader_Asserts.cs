@@ -24,7 +24,12 @@ public sealed partial class SchemaBinaryReader {
   private static void AssertAlmost_(double expectedValue,
                                     double actualValue,
                                     double delta = .01) {
-    if (Math.Abs(expectedValue - actualValue) > delta) {
+    if (expectedValue == actualValue ||
+        (double.IsNaN(expectedValue) && double.IsNaN(actualValue))) {
+      return;
+    }
+
+    if (!(Math.Abs(expectedValue - actualValue) <= delta)) {
       throw new SchemaAssertionException(
           $"Expected {actualValue} to be {expectedValue}");
     }

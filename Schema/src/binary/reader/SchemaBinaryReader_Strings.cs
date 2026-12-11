@@ -144,6 +144,57 @@ public sealed partial class SchemaBinaryReader {
   }
 
 
+  private unsafe int ReadNextScalarChars_(Encoding encoding, Span<char> dst) {
+    var basePosition = this.Position;
+    var remaining = this.Length - basePosition;
+    var maxByteCount = encoding.GetMaxByteCount(dst.Length);
+
+    byte[]? rented = null;
+    Span<byte> buffer = maxByteCount <= MAX_STACKALLOC_COUNT_
+        ? stackalloc byte[maxByteCount]
+        : (rented = ArrayPool<byte>.Shared.Rent(maxByteCount)).AsSpan(
+            0,
+            maxByteCount);
+
+    try {
+      var bytesRead = this.TryToReadIntoBuffer(buffer);
+      if (bytesRead == 0) {
+        this.Position = basePosition;
+        return 0;
+      }
+
+      var isAtStreamEnd = bytesRead == remaining;
+      var decoder = encoding.GetDecoder();
+      fixed (byte* bufferPtr = buffer)
+      fixed (char* dstPtr = dst) {
+        for (var i = 0; i < bytesRead; ++i) {
+          var isLastAvailableByte = isAtStreamEnd && i == bytesRead - 1;
+          decoder.Convert(
+              bufferPtr + i,
+              1,
+              dstPtr,
+              dst.Length,
+              isLastAvailableByte,
+              out _,
+              out var charsUsed,
+              out _);
+          if (charsUsed > 0) {
+            this.Position = basePosition + i + 1;
+            return charsUsed;
+          }
+        }
+      }
+
+      this.Position = basePosition + bytesRead;
+      return 0;
+    } finally {
+      if (rented != null) {
+        ArrayPool<byte>.Shared.Return(rented);
+      }
+    }
+  }
+
+
   // Read Up To
   public string ReadUpTo(char endToken) {
     var remainingCharacters = this.Length - this.Position;
@@ -163,13 +214,16 @@ public sealed partial class SchemaBinaryReader {
 
   public string ReadUpTo(Encoding encoding, char endToken) {
     using var sb = new ValueStringBuilder();
-    while (!this.Eof) {
-      var c = this.ReadChar(encoding);
-      if (c == endToken) {
+    Span<char> scalar = stackalloc char[2];
+    int count;
+    while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
+      if (count == 1 && scalar[0] == endToken) {
         break;
       }
 
-      sb.Append(c);
+      for (var i = 0; i < count; ++i) {
+        sb.Append(scalar[i]);
+      }
     }
 
     return sb.ToString();
@@ -182,13 +236,16 @@ public sealed partial class SchemaBinaryReader {
 
   public string ReadUpTo(Encoding encoding, ReadOnlySpan<char> endTokens) {
     using var sb = new ValueStringBuilder();
-    while (!this.Eof) {
-      var c = this.ReadChar(encoding);
-      if (endTokens.IndexOf(c) != -1) {
+    Span<char> scalar = stackalloc char[2];
+    int count;
+    while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
+      if (count == 1 && endTokens.IndexOf(scalar[0]) != -1) {
         break;
       }
 
-      sb.Append(c);
+      for (var i = 0; i < count; ++i) {
+        sb.Append(scalar[i]);
+      }
     }
 
     return sb.ToString();
@@ -245,28 +302,64 @@ public sealed partial class SchemaBinaryReader {
 
   public string ReadUpTo(Encoding encoding, ReadOnlySpan<string> endTokens) {
     using var sb = new ValueStringBuilder();
-    while (!this.Eof) {
-      var firstC = this.ReadChar(encoding);
+    Span<char> scalar = stackalloc char[2];
+    Span<char> nextScalar = stackalloc char[2];
+    int count;
+    while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
       var originalOffset = this.Position;
 
       foreach (var endToken in endTokens) {
-        if (endToken.Length > 0 && firstC == endToken[0]) {
-          var matched = true;
-          for (var i = 1; i < endToken.Length; ++i) {
-            if (this.Eof || this.ReadChar(encoding) != endToken[i]) {
-              this.Position = originalOffset;
+        if (endToken.Length < count) {
+          continue;
+        }
+
+        var prefixMatches = true;
+        for (var i = 0; i < count; ++i) {
+          if (scalar[i] != endToken[i]) {
+            prefixMatches = false;
+            break;
+          }
+        }
+
+        if (!prefixMatches) {
+          continue;
+        }
+
+        var matched = true;
+        var posInToken = count;
+        while (posInToken < endToken.Length) {
+          var nextCount = !this.Eof
+              ? this.ReadNextScalarChars_(encoding, nextScalar)
+              : 0;
+          if (nextCount == 0 || posInToken + nextCount > endToken.Length) {
+            matched = false;
+            break;
+          }
+
+          for (var i = 0; i < nextCount; ++i) {
+            if (nextScalar[i] != endToken[posInToken + i]) {
               matched = false;
               break;
             }
           }
 
-          if (matched) {
-            goto Done;
+          if (!matched) {
+            break;
           }
+
+          posInToken += nextCount;
         }
+
+        if (matched) {
+          goto Done;
+        }
+
+        this.Position = originalOffset;
       }
 
-      sb.Append(firstC);
+      for (var i = 0; i < count; ++i) {
+        sb.Append(scalar[i]);
+      }
     }
 
     Done:

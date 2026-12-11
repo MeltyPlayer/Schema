@@ -81,7 +81,7 @@ public sealed partial class SchemaBinaryWriter {
                                        value,
                                        length);
 
-  public unsafe void WriteStringWithExactLength(
+  public void WriteStringWithExactLength(
       StringEncodingType encodingType,
       string value,
       int length) {
@@ -98,23 +98,22 @@ public sealed partial class SchemaBinaryWriter {
             length);
 
     try {
-      int bytesUsed;
-      if (value.Length == 0) {
-        bytesUsed = 0;
-      } else {
-        var encoder = encoding.GetEncoder();
-        fixed (char* valuePtr = value)
-        fixed (byte* bufferPtr = buffer) {
-          encoder.Convert(
-              valuePtr,
-              value.Length,
-              bufferPtr,
-              length,
-              true,
-              out _,
-              out bytesUsed,
-              out _);
+      var bytesUsed = 0;
+      var charIndex = 0;
+      while (charIndex < value.Length) {
+        var charCount =
+            charIndex + 1 < value.Length &&
+            char.IsSurrogatePair(value[charIndex], value[charIndex + 1])
+                ? 2
+                : 1;
+        var scalarSpan = value.AsSpan(charIndex, charCount);
+        var neededBytes = encoding.GetByteCount(scalarSpan);
+        if (bytesUsed + neededBytes > length) {
+          break;
         }
+
+        bytesUsed += encoding.GetBytes(scalarSpan, buffer.Slice(bytesUsed));
+        charIndex += charCount;
       }
 
       if (bytesUsed < length) {

@@ -20,27 +20,32 @@ public partial class SchemaBinaryReader {
 
   public void ScopedReadAt(long position, long len, Action scopedRead) {
     var tempPos = this.Position;
+    var pmi = this.positionManagerImpl_;
+    var pushed = false;
 
-    {
+    try {
       this.MaybeAssertAlreadyAtPosition_(position);
       this.Position = position;
 
-      var pmi = this.positionManagerImpl_;
-      pmi.PushScopedRead(position, pmi.BaseOffset + len);
+      pmi.PushScopedRead(pmi.BaseOffset + position, len);
+      pushed = true;
       scopedRead();
-      pmi.PopScopedRead();
+    } finally {
+      if (pushed) {
+        pmi.PopScopedRead();
+      }
+      this.Position = tempPos;
     }
-
-    this.Position = tempPos;
   }
 
   public void ScopedReadAt(long position, Action scopedRead) {
     var tempPos = this.Position;
-    {
+    try {
       this.Position = position;
       scopedRead();
+    } finally {
+      this.Position = tempPos;
     }
-    this.Position = tempPos;
   }
 
 

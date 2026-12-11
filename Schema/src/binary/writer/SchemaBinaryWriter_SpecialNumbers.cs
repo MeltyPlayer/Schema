@@ -8,33 +8,47 @@ namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public unsafe void WriteInt24(int value) {
-    var ptr = &value;
-    this.WriteInt24s(new Span<int>(ptr, 1));
-  }
+  public void WriteInt24(int value)
+    => this.WriteUInt24((uint) value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public unsafe void WriteInt24s(ReadOnlySpan<int> values) {
+  public void WriteInt24s(ReadOnlySpan<int> values) {
+    Span<byte> bytes = stackalloc byte[3];
+    var isLittleEndian = this.Endianness == Endianness.LittleEndian;
     foreach (var value in values) {
-      var ptr = &value;
-      Span<byte> bytes = new Span<int>(ptr, 1).AsBytes().Slice(0, 3);
-      this.impl_.WriteBytesAndFlip(bytes, 3);
+      WriteInt24Bytes_((uint) value, isLittleEndian, bytes);
+      this.impl_.WriteBytes(bytes);
     }
   }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public unsafe void WriteUInt24(uint value) {
-    var ptr = &value;
-    this.WriteUInt24s(new Span<uint>(ptr, 1));
+  public void WriteUInt24(uint value) {
+    Span<byte> bytes = stackalloc byte[3];
+    WriteInt24Bytes_(value, this.Endianness == Endianness.LittleEndian, bytes);
+    this.impl_.WriteBytes(bytes);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public unsafe void WriteUInt24s(ReadOnlySpan<uint> values) {
+  public void WriteUInt24s(ReadOnlySpan<uint> values) {
+    Span<byte> bytes = stackalloc byte[3];
+    var isLittleEndian = this.Endianness == Endianness.LittleEndian;
     foreach (var value in values) {
-      var ptr = &value;
-      Span<byte> bytes = new Span<int>(ptr, 1).AsBytes().Slice(0, 3);
-      this.impl_.WriteBytesAndFlip(bytes, 3);
+      WriteInt24Bytes_(value, isLittleEndian, bytes);
+      this.impl_.WriteBytes(bytes);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static void WriteInt24Bytes_(uint value, bool isLittleEndian, Span<byte> bytes) {
+    if (isLittleEndian) {
+      bytes[0] = (byte) value;
+      bytes[1] = (byte) (value >> 8);
+      bytes[2] = (byte) (value >> 16);
+    } else {
+      bytes[0] = (byte) (value >> 16);
+      bytes[1] = (byte) (value >> 8);
+      bytes[2] = (byte) value;
     }
   }
 
@@ -60,7 +74,8 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUn8(float value) {
-    var un8 = (byte) (value * 255f);
+    var clamped = Math.Min(Math.Max(value, 0f), 1f);
+    var un8 = (byte) Math.Round(clamped * 255f);
     this.WriteByte(un8);
   }
 
@@ -75,7 +90,7 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSn8(float value) {
     var clamped = Math.Min(Math.Max(value, -1f), 1f);
-    var sn8 = (byte) (sbyte) (clamped * 127f);
+    var sn8 = (byte) (sbyte) Math.Round(clamped * 127f);
     this.WriteByte(sn8);
   }
 
@@ -89,7 +104,8 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUn16(float value) {
-    var un16 = (ushort) (value * 65535f);
+    var clamped = Math.Min(Math.Max(value, 0f), 1f);
+    var un16 = (ushort) Math.Round(clamped * 65535f);
     this.WriteUInt16(un16);
   }
 
@@ -104,7 +120,7 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSn16(float value) {
     var clamped = Math.Min(Math.Max(value, -1f), 1f);
-    var sn16 = (short) (clamped * 32767f);
+    var sn16 = (short) Math.Round(clamped * 32767f);
     this.WriteInt16(sn16);
   }
 

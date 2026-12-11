@@ -21,7 +21,10 @@ public sealed partial class SchemaBinaryReader {
   byte IReadableStream.ReadByte() => this.ReadByte();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public byte ReadByte() => this.bufferedStream_.ReadByte();
+  public byte ReadByte() {
+    this.AssertCanReadBytes_(sizeof(byte));
+    return this.bufferedStream_.ReadByte();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public byte[] ReadBytes(long count) {
@@ -57,7 +60,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadInt16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public short ReadInt16() => this.bufferedStream_.Read<short>();
+  public short ReadInt16() {
+    this.AssertCanReadBytes_(sizeof(short));
+    return this.bufferedStream_.Read<short>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public short[] ReadInt16s(long count) {
@@ -67,8 +73,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadInt16s(Span<short> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadInt16s(Span<short> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(short));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -76,7 +84,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadUInt16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public ushort ReadUInt16() => this.bufferedStream_.Read<ushort>();
+  public ushort ReadUInt16() {
+    this.AssertCanReadBytes_(sizeof(ushort));
+    return this.bufferedStream_.Read<ushort>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public ushort[] ReadUInt16s(long count) {
@@ -86,8 +97,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUInt16s(Span<ushort> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadUInt16s(Span<ushort> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(ushort));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -95,7 +108,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadInt32());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public int ReadInt32() => this.bufferedStream_.Read<int>();
+  public int ReadInt32() {
+    this.AssertCanReadBytes_(sizeof(int));
+    return this.bufferedStream_.Read<int>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int[] ReadInt32s(long count) {
@@ -105,8 +121,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadInt32s(Span<int> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadInt32s(Span<int> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(int));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -114,7 +132,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadUInt32());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public uint ReadUInt32() => this.bufferedStream_.Read<uint>();
+  public uint ReadUInt32() {
+    this.AssertCanReadBytes_(sizeof(uint));
+    return this.bufferedStream_.Read<uint>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public uint[] ReadUInt32s(long count) {
@@ -124,8 +145,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUInt32s(Span<uint> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadUInt32s(Span<uint> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(uint));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -133,7 +156,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadInt64());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public long ReadInt64() => this.bufferedStream_.Read<long>();
+  public long ReadInt64() {
+    this.AssertCanReadBytes_(sizeof(long));
+    return this.bufferedStream_.Read<long>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long[] ReadInt64s(long count) {
@@ -143,8 +169,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadInt64s(Span<long> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadInt64s(Span<long> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(long));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -152,7 +180,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadUInt64());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public ulong ReadUInt64() => this.bufferedStream_.Read<ulong>();
+  public ulong ReadUInt64() {
+    this.AssertCanReadBytes_(sizeof(ulong));
+    return this.bufferedStream_.Read<ulong>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public ulong[] ReadUInt64s(long count) {
@@ -162,8 +193,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUInt64s(Span<ulong> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadUInt64s(Span<ulong> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(ulong));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -171,7 +204,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadSingle());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadSingle() => this.bufferedStream_.Read<float>();
+  public float ReadSingle() {
+    this.AssertCanReadBytes_(sizeof(float));
+    return this.bufferedStream_.Read<float>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadSingles(long count) {
@@ -181,8 +217,10 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadSingles(Span<float> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadSingles(Span<float> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(float));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -190,7 +228,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadDouble());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public double ReadDouble() => this.bufferedStream_.Read<double>();
+  public double ReadDouble() {
+    this.AssertCanReadBytes_(sizeof(double));
+    return this.bufferedStream_.Read<double>();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public double[] ReadDoubles(long count) {
@@ -200,6 +241,8 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadDoubles(Span<double> dst)
-    => this.bufferedStream_.FillBufferAndReverse(dst);
+  public void ReadDoubles(Span<double> dst) {
+    this.AssertCanReadBytes_((long) dst.Length * sizeof(double));
+    this.bufferedStream_.FillBufferAndReverse(dst);
+  }
 }

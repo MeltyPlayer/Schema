@@ -178,4 +178,29 @@ internal class ScopedReadTests {
       });
     });
   }
+
+  [Test]
+  public void TestScopedReadAtEnforcesPrimitiveBoundsAndRestoresOnException() {
+    var data = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+    using var br = new SchemaBinaryReader(new MemoryStream(data), Endianness.LittleEndian);
+
+    br.Position = 1;
+    Assert.Throws<Asserts.AssertionException>(() => {
+      br.ScopedReadAt(2, 2, () => {
+        br.ReadInt32(); // tries to read 4 bytes in a 2-byte scope
+      });
+    });
+
+    Assert.AreEqual(1, br.Position);
+    Assert.AreEqual(8, br.Length);
+
+    br.Position = 5;
+    br.PushPositionScope();
+    br.ScopedReadAt(-3, 2, () => {
+      Assert.AreEqual(-3, br.Position);
+      Assert.AreEqual(-1, br.Length);
+      Assert.AreEqual(0x0403, br.ReadUInt16());
+    });
+    br.PopPositionScope();
+  }
 }

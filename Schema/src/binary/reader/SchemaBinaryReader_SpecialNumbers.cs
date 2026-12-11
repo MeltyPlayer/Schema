@@ -5,6 +5,8 @@ using System.Runtime.CompilerServices;
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryReader {
+  private const int MAX_SPECIAL_CHUNK_COUNT_ = 128;
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertInt24(int expectedValue)
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadInt24());
@@ -65,7 +67,7 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertHalf(float expectedValue)
-    => SchemaBinaryReader.Assert_(expectedValue, this.ReadHalf());
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadHalf());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float ReadHalf()
@@ -80,11 +82,15 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadHalfs(Span<float> dst) {
-    Span<ushort> values = stackalloc ushort[dst.Length];
-    this.ReadUInt16s(values);
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertHalf_(values[i]);
+    Span<ushort> values =
+        stackalloc ushort[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
+    for (var offset = 0; offset < dst.Length; offset += values.Length) {
+      var chunkLen = Math.Min(values.Length, dst.Length - offset);
+      var chunk = values.Slice(0, chunkLen);
+      this.ReadUInt16s(chunk);
+      for (var i = 0; i < chunkLen; ++i) {
+        dst[offset + i] = SchemaBinaryReader.ConvertHalf_(chunk[i]);
+      }
     }
   }
 
@@ -162,11 +168,15 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadSn16s(Span<float> dst) {
-    Span<short> values = stackalloc short[dst.Length];
-    this.ReadInt16s(values);
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertSn16_(values[i]);
+    Span<short> values =
+        stackalloc short[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
+    for (var offset = 0; offset < dst.Length; offset += values.Length) {
+      var chunkLen = Math.Min(values.Length, dst.Length - offset);
+      var chunk = values.Slice(0, chunkLen);
+      this.ReadInt16s(chunk);
+      for (var i = 0; i < chunkLen; ++i) {
+        dst[offset + i] = SchemaBinaryReader.ConvertSn16_(chunk[i]);
+      }
     }
   }
 
@@ -188,11 +198,15 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadUn16s(Span<float> dst) {
-    Span<ushort> values = stackalloc ushort[dst.Length];
-    this.ReadUInt16s(values);
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertUn16_(values[i]);
+    Span<ushort> values =
+        stackalloc ushort[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
+    for (var offset = 0; offset < dst.Length; offset += values.Length) {
+      var chunkLen = Math.Min(values.Length, dst.Length - offset);
+      var chunk = values.Slice(0, chunkLen);
+      this.ReadUInt16s(chunk);
+      for (var i = 0; i < chunkLen; ++i) {
+        dst[offset + i] = SchemaBinaryReader.ConvertUn16_(chunk[i]);
+      }
     }
   }
 }

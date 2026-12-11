@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Threading.Tasks;
 
 using schema.util.asserts;
@@ -54,8 +55,12 @@ public static class BinarySchemaAssert {
 
     if (assertExactLength) {
       Asserts.Equal(expectedReadLength, actualBytes.Length);
+      Asserts.Equal(expectedBytes, actualBytes);
+    } else {
+      var commonLength = Math.Min(expectedBytes.Length, actualBytes.Length);
+      Asserts.Equal<byte>(
+          expectedBytes.AsSpan(0, commonLength),
+          actualBytes.AsSpan(0, commonLength));
     }
-
-    Asserts.Equal(expectedBytes, actualBytes);
   }
 }

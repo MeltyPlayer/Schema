@@ -688,4 +688,26 @@ public class NumbersTests {
                         br.ReadUn16s,
                         br.ReadUn16s);
   }
+
+  [Test]
+  public void TestLargeHalfAndNormalizedReadsUseBoundedStackAndAssertHalfAndNaN() {
+    const int count = 1024;
+    var raw = new byte[count * 2];
+    using var br = new SchemaBinaryReader(raw, Endianness.LittleEndian);
+    Assert.AreEqual(count, br.ReadHalfs(count).Length);
+    br.Position = 0;
+    Assert.AreEqual(count, br.ReadSn16s(count).Length);
+    br.Position = 0;
+    Assert.AreEqual(count, br.ReadUn16s(count).Length);
+
+    using var assertBr = new SchemaBinaryReader(
+        new byte[] { 0x00, 0x3C, 0x00, 0x00, 0xC0, 0x7F, 0x00, 0x00, 0x80, 0x3F },
+        Endianness.LittleEndian);
+    Assert.DoesNotThrow(() => assertBr.AssertHalf(1.001f));
+    Assert.DoesNotThrow(() => assertBr.AssertSingle(float.NaN));
+    assertBr.Position = 2;
+    Assert.That(() => assertBr.AssertSingle(1.0f), Throws.Exception);
+    assertBr.Position = 6;
+    Assert.That(() => assertBr.AssertSingle(float.NaN), Throws.Exception);
+  }
 }

@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 
 using schema.binary;
+using schema.binary.attributes;
 using schema.binary.testing;
+using schema.util.asserts;
 
 
 namespace schema.binary.writer;
@@ -187,5 +189,92 @@ public sealed class SchemaBinaryWriterContextTests {
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     // ScopedWrite only measured 0x11 (length 1); 0x22 wrote to outer Tail!
     CollectionAssert.AreEqual(new byte[] { 1, 0x11, 0x22 }, bytes);
+  }
+
+  [Test]
+  public async Task TestMarkSharedMemberResolvesDeferredScopeNode() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushQueueScope("Deferred");
+
+    bw.PushContainerScope();
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UINT32,
+        "SecondRef.Inner");
+
+    var sharedKey = new object();
+    Asserts.True(bw.TryBeginSharedWrite(sharedKey, out var handle));
+    bw.DeferToQueue("Deferred", _bw => {
+      _bw.BeginSharedWrite(handle);
+      _bw.MarkStartOfMember("Payload");
+      _bw.PushContainerScope();
+      _bw.WriteByte(0x11);
+      _bw.MarkStartOfMember("Inner");
+      _bw.WriteByte(0x22);
+      _bw.MarkEndOfMember();
+      _bw.PopContainerScope();
+      _bw.MarkEndOfMember();
+      _bw.EndSharedWrite(handle);
+    });
+    bw.MarkSharedMember("FirstRef", handle);
+
+    Asserts.False(bw.TryBeginSharedWrite(sharedKey, out var secondHandle));
+    bw.MarkSharedMember("SecondRef", secondHandle);
+    bw.PopContainerScope();
+
+    bw.PopAndEmitQueueScope("Deferred");
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    // Pointer (4 bytes) -> 0x11 at offset 4 -> Inner (0x22) at offset 5
+    CollectionAssert.AreEqual(new byte[] { 5, 0, 0, 0, 0x11, 0x22 }, bytes);
+  }
+
+  [Test]
+  public void TestDefaultWriterHandlesAreInvalid() {
+    WriterLabel defaultLabel = default;
+    WriterPatch defaultPatch = default;
+    SharedWriteHandle defaultShared = default;
+
+    Assert.IsFalse(defaultLabel.IsValid);
+    Assert.AreEqual(-1, defaultLabel.Id);
+    Assert.AreEqual(WriterLabel.Invalid, defaultLabel);
+
+    Assert.IsFalse(defaultPatch.IsValid);
+    Assert.AreEqual(-1, defaultPatch.Id);
+    Assert.AreEqual(WriterPatch.Invalid, defaultPatch);
+
+    Assert.IsFalse(defaultShared.IsValid);
+    Assert.AreEqual(-1, defaultShared.Id);
+    Assert.AreEqual(SharedWriteHandle.Invalid, defaultShared);
+
+    Assert.IsTrue(new WriterLabel(0).IsValid);
+    Assert.IsTrue(new WriterPatch(0).IsValid);
+    Assert.IsTrue(new SharedWriteHandle(0).IsValid);
+  }
+
+  [Test]
+  public async Task TestBinarySchemaAssertPartialLengthAndAssertsMessages() {
+    var ex = Assert.Throws<Asserts.AssertionException>(
+        () => Asserts.Equal([1, 2], [1, 3]));
+    StringAssert.Contains("at index 1.", ex!.Message);
+    Assert.IsNotNull(new Asserts.AssertionException("x").StackTrace);
+
+    var partialBytes = new byte[] { 1, 2, 0, 0 };
+    await BinarySchemaAssert.ReadsAndWritesIdentically(
+        new SchemaBinaryReader(partialBytes),
+        new DummyTrailingWriter(),
+        assertExactLength: false);
+  }
+
+  private sealed class DummyTrailingWriter : IBinaryConvertible {
+    public void Read(IBinaryReader br) {
+      br.AssertByte(1);
+      br.AssertByte(2);
+    }
+
+    public void Write(IBinaryWriter bw) {
+      bw.WriteByte(1);
+      bw.WriteByte(2);
+      bw.WriteByte(99);
+    }
   }
 }

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.IO;
 using System.Runtime.CompilerServices;
 
@@ -29,10 +30,15 @@ public static class StreamExtensions {
       return;
     }
 
-    Span<byte> buffer = stackalloc byte[DEFAULT_COPY_BUFFER_SIZE];
-    int bytesRead;
-    while ((bytesRead = me.TryToReadIntoBuffer(buffer)) != 0) {
-      other.Write(buffer.Slice(0, bytesRead));
+    var rented = ArrayPool<byte>.Shared.Rent(DEFAULT_COPY_BUFFER_SIZE);
+    try {
+      var buffer = rented.AsSpan(0, DEFAULT_COPY_BUFFER_SIZE);
+      int bytesRead;
+      while ((bytesRead = me.TryToReadIntoBuffer(buffer)) != 0) {
+        other.Write(buffer.Slice(0, bytesRead));
+      }
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
     }
   }
 
@@ -43,10 +49,15 @@ public static class StreamExtensions {
       return;
     }
 
-    Span<byte> buffer = stackalloc byte[DEFAULT_COPY_BUFFER_SIZE];
-    int bytesRead;
-    while ((bytesRead = me.TryToReadIntoBuffer(buffer)) != 0) {
-      other.Write(buffer.Slice(0, bytesRead));
+    var rented = ArrayPool<byte>.Shared.Rent(DEFAULT_COPY_BUFFER_SIZE);
+    try {
+      var buffer = rented.AsSpan(0, DEFAULT_COPY_BUFFER_SIZE);
+      int bytesRead;
+      while ((bytesRead = me.TryToReadIntoBuffer(buffer)) != 0) {
+        other.Write(buffer.Slice(0, bytesRead));
+      }
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
     }
   }
 
@@ -56,10 +67,15 @@ public static class StreamExtensions {
       return;
     }
 
-    Span<byte> buffer = stackalloc byte[DEFAULT_COPY_BUFFER_SIZE];
-    int bytesRead;
-    while ((bytesRead = me.Read(buffer)) != 0) {
-      other.Write(buffer.Slice(0, bytesRead));
+    var rented = ArrayPool<byte>.Shared.Rent(DEFAULT_COPY_BUFFER_SIZE);
+    try {
+      var buffer = rented.AsSpan(0, DEFAULT_COPY_BUFFER_SIZE);
+      int bytesRead;
+      while ((bytesRead = me.Read(buffer)) != 0) {
+        other.Write(buffer.Slice(0, bytesRead));
+      }
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
     }
   }
 }

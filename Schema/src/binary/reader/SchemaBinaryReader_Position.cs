@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Runtime.CompilerServices;
 
 
@@ -46,9 +47,21 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt) {
-    var offs = amt - (this.Position % amt);
-    if (offs != amt) {
-      this.Position += offs;
+    if (amt == 0) {
+      throw new ArgumentOutOfRangeException(nameof(amt));
+    }
+
+    if (amt == 1) {
+      return;
+    }
+
+    var rem = this.Position % amt;
+    if (rem < 0) {
+      rem += amt;
+    }
+
+    if (rem != 0) {
+      this.Position += amt - rem;
     }
   }
 }

@@ -64,20 +64,34 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void FillBuffer(Span<byte> data, int stride)
-    => this.bufferedStream_.FillBuffer(data, stride);
+  private void AssertCanReadBytes_(long byteCount) {
+    if (byteCount <= 0) {
+      return;
+    }
+
+    var remaining = this.Length - this.Position;
+    if (byteCount > remaining) {
+      Asserts.True(
+          false,
+          $"Attempted to read {byteCount} byte(s) at position {this.Position}, but only {Math.Max(0, remaining)} byte(s) remain in current scope (length {this.Length}).");
+    }
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private void FillBuffer_(long count, int? optStride = null)
-    => this.bufferedStream_.FillBuffer(count, optStride);
+  public void FillBuffer(Span<byte> data, int stride) {
+    this.AssertCanReadBytes_(data.Length);
+    this.bufferedStream_.FillBuffer(data, stride);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void FillBuffer_(long count, int? optStride = null) {
+    this.AssertCanReadBytes_(count);
+    this.bufferedStream_.FillBuffer(count, optStride);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadIntoBuffer(Span<byte> dst) {
-    var remaining = this.Length - this.Position;
-    if (dst.Length > remaining) {
-      Asserts.Equal(dst.Length, (int) Math.Max(0, remaining));
-    }
-
+    this.AssertCanReadBytes_(dst.Length);
     this.BaseStream_.ReadIntoBuffer(dst);
   }
 

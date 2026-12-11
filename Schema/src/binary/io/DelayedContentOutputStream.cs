@@ -20,6 +20,7 @@ public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
   long ScopedWrite(Action scopedWrite);
 
   void Align(uint amount);
+  void WriteZeros(long count);
 
   void WriteByte(byte value);
   void WriteBytes(ReadOnlySpan<byte> bytes);
@@ -103,16 +104,25 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   public void Align(uint amount) {
     this.AssertNotCompleted_();
-    if (amount <= 1) {
+    if (amount == 0) {
+      throw new ArgumentOutOfRangeException(nameof(amount));
+    }
+
+    if (amount == 1) {
       return;
     }
 
     var delta = GetAlign_(this.totalBytesWritten_, amount);
-    if (delta == 0) {
+    this.WriteZeros(delta);
+  }
+
+  public void WriteZeros(long count) {
+    this.AssertNotCompleted_();
+    if (count <= 0) {
       return;
     }
 
-    var remaining = delta;
+    var remaining = count;
     while (remaining > 0) {
       var chunkIndex = this.EnsureWriteChunk_((int) Math.Min(remaining, this.nextChunkSize_));
       var chunk = this.chunks_[chunkIndex];

@@ -40,6 +40,7 @@ internal sealed class WriteContext {
     public WriterLabel StartLabel;
     public WriterLabel EndLabel;
     public int AliasedTargetNodeId;
+    public int AliasedSharedEntryId;
   }
 
   private enum FixupKind {
@@ -120,6 +121,7 @@ internal sealed class WriteContext {
             StartLabel = WriterLabel.Invalid,
             EndLabel = WriterLabel.Invalid,
             AliasedTargetNodeId = -1,
+            AliasedSharedEntryId = -1,
         });
     this.containerStack_.Push(0);
     this.currentNodeId_ = 0;
@@ -181,6 +183,7 @@ internal sealed class WriteContext {
             StartLabel = WriterLabel.Invalid,
             EndLabel = WriterLabel.Invalid,
             AliasedTargetNodeId = -1,
+            AliasedSharedEntryId = -1,
         });
     this.containerStack_.Push(nodeId);
     this.currentNodeId_ = nodeId;
@@ -211,6 +214,7 @@ internal sealed class WriteContext {
               StartLabel = this.CreateLabel(),
               EndLabel = this.CreateLabel(),
               AliasedTargetNodeId = -1,
+              AliasedSharedEntryId = -1,
           });
     }
 
@@ -442,6 +446,7 @@ internal sealed class WriteContext {
             StartLabel = entry.StartLabel,
             EndLabel = entry.EndLabel,
             AliasedTargetNodeId = entry.ScopeNodeId,
+            AliasedSharedEntryId = handle.Id,
         });
   }
 
@@ -708,8 +713,15 @@ internal sealed class WriteContext {
         pathSpan = pathSpan.Slice(dotIndex + 1);
       }
 
-      if (this.nodes_[currentId].AliasedTargetNodeId >= 0) {
-        currentId = this.nodes_[currentId].AliasedTargetNodeId;
+      var currentNode = this.nodes_[currentId];
+      if (currentNode.AliasedTargetNodeId >= 0) {
+        currentId = currentNode.AliasedTargetNodeId;
+      } else if (currentNode.AliasedSharedEntryId >= 0) {
+        var targetNodeId =
+            this.sharedEntries_[currentNode.AliasedSharedEntryId].ScopeNodeId;
+        if (targetNodeId >= 0) {
+          currentId = targetNodeId;
+        }
       }
 
       var matchedChildId = this.FindNamedDescendantInsideContainers_(currentId, segment);

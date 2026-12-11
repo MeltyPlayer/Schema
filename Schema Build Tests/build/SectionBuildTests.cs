@@ -93,12 +93,11 @@ internal partial class SectionBuildTests {
     bw.PopPositionScope();
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
-    // Header inside local space is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12 (local).
-    // Note bw total stream position before "Data" align(8): 4 + 12 = 16 -> Align(8) stays at local 12 (stream 16).
-    // "Data" writes 3 ushorts = 6 bytes -> local 18 (stream 22).
-    // "Strings" Align(4) -> stream 24 (local 20), writes "Hi\0" (3 bytes) -> local 23 (stream 27).
-    // AlignEnd(16) -> stream 32 (total bytes = 32).
-    Assert.AreEqual(32, bytes.Length);
+    // Header inside [PositionScope] is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12.
+    // "Data" writes 3 ushorts = 6 bytes -> local 18.
+    // "Strings" writes "Hi\0" (3 bytes) -> local 21.
+    // [AlignEnd(16)] aligns relative to [PositionScope] (21 -> 32), so 4 + 32 = 36 total bytes.
+    Assert.AreEqual(36, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     Assert.AreEqual(0xDEADBEEFu, br.ReadUInt32());
@@ -106,6 +105,7 @@ internal partial class SectionBuildTests {
     var dst = br.ReadNew<OutOfLineHeaderContainer>();
     br.PopPositionScope();
 
+    Assert.AreEqual(20, br.Position);
     Assert.AreEqual("Hi", dst.Title);
     CollectionAssert.AreEqual(new ushort[] { 0x1111, 0x2222, 0x3333 }, dst.Values);
     Assert.IsTrue(dst.ValuesOffset < dst.TitleOffset);

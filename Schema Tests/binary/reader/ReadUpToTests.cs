@@ -3,6 +3,8 @@ using System.Text;
 
 using NUnit.Framework;
 
+using schema.binary.attributes;
+
 
 namespace schema.binary;
 
@@ -43,6 +45,19 @@ internal class ReadUpToTests {
 
     Assert.AreEqual("line\r1--", br.ReadUpTo(Encoding.UTF8, ["\r\n", "END_"]));
     Assert.AreEqual("tail\r", br.ReadUpTo(Encoding.UTF8, ["\r\n", "END_"]));
+  }
+
+  [Test]
+  public void TestReadUpToSupportsNonBmpSurrogatePairsAndUtf32Endianness() {
+    var utf8Data = Encoding.UTF8.GetBytes("hi😀!next\0tail😀\r\nmore");
+    using var utf8Br = new SchemaBinaryReader(new MemoryStream(utf8Data));
+    Assert.AreEqual("hi😀!next", utf8Br.ReadStringNT(StringEncodingType.UTF8));
+    Assert.AreEqual("tail😀", utf8Br.ReadUpTo(Encoding.UTF8, ["\r\n"]));
+
+    var utf32BeData = new UTF32Encoding(true, false).GetBytes("A😀Z\0");
+    using var utf32Br =
+        new SchemaBinaryReader(new MemoryStream(utf32BeData), Endianness.BigEndian);
+    Assert.AreEqual("A😀Z", utf32Br.ReadStringNT(StringEncodingType.UTF32));
   }
 }
 

@@ -67,5 +67,28 @@ internal class NormalizedNumberTests {
     var read = br.ReadSn16();
     Assert.That(read, Is.InRange(-1f, 1f));
   }
+
+  [Test]
+  public async Task TestWriteUn8AndUn16ClampAndRound() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteUn8(-0.25f);
+    bw.WriteUn8(1.5f);
+    bw.WriteUn8(0.998f / 255f * 100f); // ~100.0 / 255 -> rounds to 100 instead of 99!
+    bw.WriteUn16(-0.5f);
+    bw.WriteUn16(2.0f);
+    bw.WriteUn16(99.9f / 65535f); // rounds to 100
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(
+        new byte[] {
+            0x00,
+            0xFF,
+            100,
+            0x00, 0x00,
+            0xFF, 0xFF,
+            100, 0x00,
+        },
+        bytes);
+  }
 }
 

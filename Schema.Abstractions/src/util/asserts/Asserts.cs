@@ -18,8 +18,13 @@ public sealed class Asserts {
 
     public override string StackTrace {
       get {
+        var raw = base.StackTrace;
+        if (raw == null || raw.Length == 0) {
+          return string.Empty;
+        }
+
         List<string> stackTrace = [];
-        stackTrace.AddRange(base.StackTrace!.Split(
+        stackTrace.AddRange(raw.Split(
                                 [Environment.NewLine],
                                 StringSplitOptions.None));
 
@@ -87,7 +92,7 @@ public sealed class Asserts {
       var currentB = enumeratorB.Current;
 
       if (!Equals(currentA, currentB)) {
-        Fail($"Expected {currentA} to equal {currentB} at index ${index}.");
+        Fail($"Expected {currentA} to equal {currentB} at index {index}.");
       }
 
       index++;
@@ -110,7 +115,7 @@ public sealed class Asserts {
       var currentB = spanB[i];
 
       if (!currentA.Equals(currentB)) {
-        Fail($"Expected {currentA} to equal {currentB} at index ${i}.");
+        Fail($"Expected {currentA} to equal {currentB} at index {i}.");
       }
     }
   }

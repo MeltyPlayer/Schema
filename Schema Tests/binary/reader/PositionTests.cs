@@ -1,6 +1,10 @@
+using System;
 using System.IO;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
+
+using schema.binary.testing;
 
 
 namespace schema.binary;
@@ -109,5 +113,36 @@ public class PositionTests {
   public void TestAssertEofThrowsPastEnd() {
     using var br = new SchemaBinaryReader(new MemoryStream());
     Assert.That(br.AssertNotEof, Throws.Exception);
+  }
+
+  [Test]
+  public void TestAlignThrowsOnZeroAndNormalizesNegativePosition() {
+    var ms = new MemoryStream(new byte[32]);
+    using var br = new SchemaBinaryReader(ms);
+
+    Assert.Throws<ArgumentOutOfRangeException>(() => br.Align(0));
+
+    br.Position = 10;
+    br.PushPositionScope();
+    br.Position = -3; // absolute 7
+    br.Align(4);      // aligns local -3 -> 0 (absolute 10)
+    Assert.AreEqual(0, br.Position);
+    Assert.AreEqual(10, br.GetAbsolutePosition());
+  }
+
+  [Test]
+  public async Task TestWriterAlignRespectsPositionScope() {
+    var bw = new SchemaBinaryWriter();
+    bw.WriteByte(0xAA); // absolute 1
+    bw.PushPositionScope();
+    bw.WriteByte(0xBB); // local 1, absolute 2
+    bw.Align(4);        // local 1 -> 4, writes 3 zero bytes
+    Assert.AreEqual(4, bw.GetLocalPosition());
+    Assert.Throws<ArgumentOutOfRangeException>(() => bw.Align(0));
+    bw.WriteByte(0xCC);
+    bw.PopPositionScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB, 0, 0, 0, 0xCC }, bytes);
   }
 }
