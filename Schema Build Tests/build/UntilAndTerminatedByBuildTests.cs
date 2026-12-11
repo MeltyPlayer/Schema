@@ -213,4 +213,16 @@ internal partial class UntilAndTerminatedByBuildTests {
     Assert.AreEqual(2, dst.Items[1].Kind);
     Assert.AreEqual(84, dst.Items[1].Value);
   }
+
+  [BinarySchema]
+  public partial class BraceLiteralSchema : IBinaryConvertible {
+    [TerminatedBy('}')]
+    public string Body { get; set; } = "";
+  }
+
+  [Test]
+  public async Task TestTerminatedByRightBraceRoundTrip() {
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new BraceLiteralSchema { Body = "hello" });
+  }
 }

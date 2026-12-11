@@ -51,6 +51,59 @@ public static class SequencesUtil {
     }
   }
 
+  public static string[] CloneAndResizeSequence(string[]? list, int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+
+    if (list != null && list.Length == length) {
+      return list;
+    }
+
+    var result = new string[length];
+    var copyCount = list != null ? Math.Min(list.Length, length) : 0;
+    if (list != null && copyCount > 0) {
+      Array.Copy(list, result, copyCount);
+    }
+
+    for (var i = copyCount; i < length; ++i) {
+      result[i] = "";
+    }
+
+    return result;
+  }
+
+  public static ImmutableArray<string> CloneAndResizeSequence(
+      ImmutableArray<string>? list,
+      int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+
+    if (list != null && list.Value.Length == length) {
+      return list.Value;
+    }
+
+    var builder = ImmutableArray.CreateBuilder<string>(length);
+    var copyCount = list != null ? Math.Min(list.Value.Length, length) : 0;
+    for (var i = 0; i < copyCount; ++i) {
+      builder.Add(list!.Value[i]);
+    }
+
+    for (var i = copyCount; i < length; ++i) {
+      builder.Add("");
+    }
+
+    return builder.MoveToImmutable();
+  }
+
+  public static void ResizeSequenceInPlace(IList<string> list, int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    while (list.Count > length) {
+      list.RemoveAt(list.Count - 1);
+    }
+
+    while (list.Count < length) {
+      list.Add("");
+    }
+  }
+
   public static IList<T> CloneAndResizeSequence<T>(IList<T>? list, int length)
       where T : new() {
     SequencesUtil.AssertLengthNonnegative_(length);

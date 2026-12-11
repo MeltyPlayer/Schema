@@ -151,5 +151,45 @@ internal partial class PointersToElementsBuildTests {
     Assert.IsNull(dst.Numbers[1]);
     Assert.AreEqual(-99, dst.Numbers[2]);
   }
+
+  [BinarySchema]
+  [WEmitQueueAtEnd("strings")]
+  public partial class StringTable : IBinaryConvertible {
+    [WLengthOfSequence(nameof(Values))]
+    private uint count_;
+
+    [RSequenceLength(nameof(count_))]
+    [PointersToElements(SchemaIntegerType.UINT32)]
+    [WDeferToQueue("strings")]
+    [NullTerminated]
+    public string[] Values { get; set; } = [];
+
+    [WLengthOfSequence(nameof(ListValues))]
+    private uint listCount_;
+
+    [RSequenceLength(nameof(listCount_))]
+    [PointersToElements(SchemaIntegerType.UINT32)]
+    [WDeferToQueue("strings")]
+    [NullTerminated]
+    public List<string> ListValues { get; set; } = [];
+  }
+
+  [Test]
+  public void TestPointersToStringSequencesRoundTrip() {
+    var value = new StringTable {
+        Values = ["alpha", "beta", "gamma"],
+        ListValues = ["one", "two"],
+    };
+    var ms = new MemoryStream();
+    var bw = new SchemaBinaryWriter();
+    value.Write(bw);
+    bw.CompleteAndCopyTo(ms);
+    ms.Position = 0;
+
+    var br = new SchemaBinaryReader(ms);
+    var parsed = br.ReadNew<StringTable>();
+    Assert.That(parsed.Values, Is.EqualTo(value.Values));
+    Assert.That(parsed.ListValues, Is.EqualTo(value.ListValues));
+  }
 }
 

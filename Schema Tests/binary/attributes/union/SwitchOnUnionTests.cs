@@ -224,4 +224,28 @@ internal class SwitchOnUnionTests {
         UnionValidator
             .UNION_NULL_CASE_REQUIRES_NULLABLE_MEMBER_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestUnionCaseRejectsKnownStruct() {
+    var structure = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Wrapper : IBinaryConvertible {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [UnionCase((byte) 1, typeof(Vector3))]
+          public object Value { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        structure.Diagnostics,
+        UnionValidator.UNION_CASE_TARGET_TYPE_INVALID_RULE.DiagnosticDescriptor);
+  }
 }

@@ -11,6 +11,7 @@ public interface ISourceWriter : IDisposable {
 public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
   private int indentLevel_;
   private bool hasIndentedOnCurrentLine_;
+  private bool inVerbatimString_;
 
   ~SourceWriter() => this.ReleaseUnmanagedResources_();
 
@@ -33,7 +34,13 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
         break;
       }
 
-      this.indentLevel_ -= CountChar_(line, '}');
+      CountBracesOutsideLiterals_(
+          line,
+          ref this.inVerbatimString_,
+          out var openCount,
+          out var closeCount);
+
+      this.indentLevel_ -= closeCount;
       if (this.indentLevel_ < 0) {
         throw new Exception("Exited an extra block!");
       }
@@ -47,21 +54,73 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
         impl.Write(line);
       }
 
-      this.indentLevel_ += CountChar_(line, '{');
+      this.indentLevel_ += openCount;
     }
 
     return this;
   }
 
-  private static int CountChar_(string text, char target) {
-    var count = 0;
+  private static void CountBracesOutsideLiterals_(
+      string text,
+      ref bool inVerbatimString,
+      out int openCount,
+      out int closeCount) {
+    openCount = 0;
+    closeCount = 0;
+
+    var inString = false;
+    var inChar = false;
+    var escaped = false;
+
     for (var i = 0; i < text.Length; ++i) {
-      if (text[i] == target) {
-        ++count;
+      var c = text[i];
+
+      if (inVerbatimString) {
+        if (c == '"') {
+          if (i + 1 < text.Length && text[i + 1] == '"') {
+            ++i;
+          } else {
+            inVerbatimString = false;
+          }
+        }
+        continue;
+      }
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c == '\\') {
+          escaped = true;
+        } else if (c == '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (inChar) {
+        if (escaped) {
+          escaped = false;
+        } else if (c == '\\') {
+          escaped = true;
+        } else if (c == '\'') {
+          inChar = false;
+        }
+        continue;
+      }
+
+      if (c == '@' && i + 1 < text.Length && text[i + 1] == '"') {
+        inVerbatimString = true;
+        ++i;
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '\'') {
+        inChar = true;
+      } else if (c == '{') {
+        ++openCount;
+      } else if (c == '}') {
+        ++closeCount;
       }
     }
-
-    return count;
   }
 
   private void TryToPrintIndent_() {

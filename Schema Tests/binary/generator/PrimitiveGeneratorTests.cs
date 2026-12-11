@@ -77,7 +77,7 @@ internal class PrimitiveGeneratorTests {
 
   [Test]
   [TestCase("int", "Int24", 3, false)]
-  [TestCase("float", "Half", 2, true)]
+  [TestCase("float", "Half", 2, false)]
   public void TestSpecialPrimitive(string primitiveType,
                                    string primitiveLabel,
                                    int size,
@@ -164,5 +164,37 @@ internal class PrimitiveGeneratorTests {
           }
 
           """);
+  }
+
+  [Test]
+  public void TestInt24AndUInt24Capabilities() {
+    Assert.That(SchemaIntegerType.INT24.CanAcceptAnInt32(), Is.False);
+    Assert.That(SchemaIntegerType.UINT24.CanBeStoredInAnInt32(), Is.True);
+  }
+
+  [Test]
+  public void TestHalfUnderlyingPrimitiveTypeAndGetTypeName() {
+    Assert.That(
+        SchemaPrimitiveType.HALF.GetUnderlyingPrimitiveType(),
+        Is.EqualTo(SchemaPrimitiveType.SINGLE));
+
+    Assert.That(
+        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.INT24),
+        Is.EqualTo("int"));
+    Assert.That(
+        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.UINT24),
+        Is.EqualTo("uint"));
+    Assert.That(
+        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.SN8),
+        Is.EqualTo("float"));
+    Assert.That(
+        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.UN8),
+        Is.EqualTo("float"));
+    Assert.That(
+        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.SN16),
+        Is.EqualTo("float"));
+    Assert.That(
+        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.UN16),
+        Is.EqualTo("float"));
   }
 }

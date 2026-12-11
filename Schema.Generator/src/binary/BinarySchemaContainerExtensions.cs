@@ -42,7 +42,12 @@ public static class BinarySchemaContainerExtensions {
             return true;
           }
 
-          checkedTypeSymbols.Add(elementType);
+          if (checkedTypeSymbols.Add(elementType) &&
+              sequenceTypeInfo.ElementTypeInfo is IContainerTypeInfo &&
+              !MemberReferenceUtil.IsKnownStruct(elementType, out _) &&
+              elementType is INamedTypeSymbol elemNamedTypeSymbol) {
+            containerQueue.Enqueue(elemNamedTypeSymbol);
+          }
         }
 
         if (memberTypeInfo is IContainerTypeInfo &&

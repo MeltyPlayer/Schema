@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 
 using NUnit.Framework;
 
@@ -295,5 +297,58 @@ public partial class RUntilEofAttributeTests {
     var er = new SchemaBinaryReader(ms, Endianness.LittleEndian);
     var actualSw = er.ReadNew<Int24ArraySequenceWrapper>();
     Assert.AreEqual(expectedSw, actualSw);
+  }
+
+  [BinarySchema]
+  public partial class UntilEofKnownStructAndStringContainer : IBinaryDeserializable {
+    [ScopedSize(SchemaIntegerType.UINT32)]
+    public InnerVecs Vecs { get; set; } = new();
+
+    [ScopedSize(SchemaIntegerType.UINT32)]
+    public InnerStrings Strings { get; set; } = new();
+
+    [BinarySchema]
+    public partial class InnerVecs : IBinaryConvertible {
+      [RUntilEof]
+      public List<Vector3> Points { get; set; } = [];
+    }
+
+    [BinarySchema]
+    public partial class InnerStrings : IBinaryDeserializable {
+      [RUntilEof]
+      public string[] Names { get; set; } = [];
+    }
+  }
+
+  [Test]
+  public void TestUntilEofKnownStructAndStringRead() {
+    var vecs = new UntilEofKnownStructAndStringContainer.InnerVecs {
+        Points = [new Vector3(1, 2, 3), new Vector3(4, 5, 6)],
+    };
+    var vecBytes = new MemoryStream();
+    var vbw = new SchemaBinaryWriter();
+    vecs.Write(vbw);
+    vbw.CompleteAndCopyTo(vecBytes);
+
+    var ms = new MemoryStream();
+    var bw = new SchemaBinaryWriter();
+    bw.WriteUInt32((uint) vecBytes.Length);
+    bw.WriteBytes(vecBytes.ToArray());
+
+    var strPayload = new MemoryStream();
+    var sbw = new SchemaBinaryWriter();
+    sbw.WriteStringNT("foo");
+    sbw.WriteStringNT("bar");
+    sbw.CompleteAndCopyTo(strPayload);
+
+    bw.WriteUInt32((uint) strPayload.Length);
+    bw.WriteBytes(strPayload.ToArray());
+    bw.CompleteAndCopyTo(ms);
+    ms.Position = 0;
+
+    var br = new SchemaBinaryReader(ms);
+    var parsed = br.ReadNew<UntilEofKnownStructAndStringContainer>();
+    Assert.That(parsed.Vecs.Points, Is.EqualTo(vecs.Points));
+    Assert.That(parsed.Strings.Names, Is.EqualTo(new[] { "foo", "bar" }));
   }
 }

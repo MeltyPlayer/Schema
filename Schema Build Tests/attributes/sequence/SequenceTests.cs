@@ -1,10 +1,13 @@
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
 using schema.binary;
 using schema.binary.attributes;
+using schema.binary.testing;
 
 
 namespace build;
@@ -153,5 +156,22 @@ public partial class SequenceTests {
     var er = new SchemaBinaryReader(ms, endianness);
     var actualSw = er.ReadNew<Uint64LengthSequenceWrapper>();
     Assert.AreEqual(expectedSw, actualSw);
+  }
+
+  [BinarySchema]
+  public partial class ImmutableArrayContainer : IBinaryConvertible {
+    [SequenceLength(3)]
+    public ImmutableArray<int> Ints { get; set; }
+
+    public ImmutableArray<ushort> ReadOnlyShorts { get; } =
+      ImmutableArray.Create((ushort) 11, (ushort) 22);
+  }
+
+  [Test]
+  public async Task TestImmutableArrayRoundTrip() {
+    var value = new ImmutableArrayContainer {
+        Ints = ImmutableArray.Create(10, 20, 30),
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(value);
   }
 }

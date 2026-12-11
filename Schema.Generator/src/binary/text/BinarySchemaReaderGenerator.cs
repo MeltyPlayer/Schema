@@ -298,8 +298,13 @@ public class BinarySchemaReaderGenerator {
               sw.WriteLine($"this.{memberName} = default;");
               break;
             }
-            case ISequenceMemberType: {
-              ResizeArray_(sw, member, "0");
+            case ISequenceMemberType clearSeqType: {
+              if (clearSeqType.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
+                sw.WriteLine(
+                    $"this.{memberName} = System.Collections.Immutable.ImmutableArray<{clearSeqType.ElementQualifiedName}>.Empty;");
+              } else {
+                ResizeArray_(sw, member, "0");
+              }
               break;
             }
           }
@@ -605,7 +610,7 @@ public class BinarySchemaReaderGenerator {
       IUnionMemberType unionMemberType,
       ISchemaValueMember member) {
     var memberName = member.Name.EscapeKeyword();
-    var tagAccessor = FormatEscapedMemberPath_(unionMemberType.AccessChainToTag.Path);
+    var tagAccessor = FormatEscapedMemberPath_(unionMemberType.AccessChainToTag.RawPath);
 
     sw.EnterBlock($"switch (this.{tagAccessor})");
     foreach (var unionCase in unionMemberType.Cases) {
@@ -658,7 +663,10 @@ public class BinarySchemaReaderGenerator {
     var sequenceType = arrayType.SequenceType;
     var memberName = member.Name.EscapeKeyword();
 
-    if (arrayType is { IsNullable: true, SequenceType: not SequenceType.MUTABLE_ARRAY }) {
+    if (arrayType is {
+            IsNullable: true,
+            SequenceType: not (SequenceType.MUTABLE_ARRAY or SequenceType.IMMUTABLE_ARRAY)
+        }) {
       sw.WriteLine(
           $"this.{memberName} = new {arrayType.NonNullableQualifiedName}();");
     }
@@ -670,7 +678,9 @@ public class BinarySchemaReaderGenerator {
 
       var memberAccessor = $"this.{memberName}";
 
-      var isArray = sequenceType == SequenceType.MUTABLE_ARRAY;
+      var isMutableArray = sequenceType == SequenceType.MUTABLE_ARRAY;
+      var isImmutableArray = sequenceType == SequenceType.IMMUTABLE_ARRAY;
+      var isArray = isMutableArray || isImmutableArray;
       {
         if (isArray &&
             SizeUtil.TryGetSizeOfType(arrayType.ElementType, out var size)) {
@@ -696,16 +706,29 @@ public class BinarySchemaReaderGenerator {
           if (SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
                   elementType!,
                   out var label)) {
-            sw.WriteLine(
-                $"{memberAccessor} = {READER}.Read{label}s({readCountAccessor});");
+            if (isImmutableArray) {
+              sw.WriteLine(
+                  $"{memberAccessor} = System.Collections.Immutable.ImmutableArray.Create({READER}.Read{label}s({readCountAccessor}));");
+            } else {
+              sw.WriteLine(
+                  $"{memberAccessor} = {READER}.Read{label}s({readCountAccessor});");
+            }
           } else {
-            sw.WriteLine(
-                  $"{memberAccessor} = new {qualifiedElementName}[{readCountAccessor}];")
-              .EnterBlock(
-                  $"for (var i = 0; i < {memberAccessor}.Length; ++i)");
+            var tempArrTarget = isImmutableArray ? "_arr" : memberAccessor;
+            if (isImmutableArray) {
+              sw.EnterBlock();
+              sw.WriteLine(
+                  $"var _arr = new {qualifiedElementName}[{readCountAccessor}];");
+            } else {
+              sw.WriteLine(
+                  $"{memberAccessor} = new {qualifiedElementName}[{readCountAccessor}];");
+            }
+
+            sw.EnterBlock(
+                $"for (var i = 0; i < {tempArrTarget}.Length; ++i)");
 
             if (elementType is IPrimitiveMemberType primitiveElementType) {
-              sw.WriteLine($"{memberAccessor}[i] = {GetReadOneViaMethodText_(primitiveElementType)};");
+              sw.WriteLine($"{tempArrTarget}[i] = {GetReadOneViaMethodText_(primitiveElementType)};");
             } else if (elementType is IContainerMemberType containerElementType) {
               sw.WriteLine(
                   $"var e = new {arrayType.ElementNonNullableQualifiedName}();");
@@ -719,9 +742,15 @@ public class BinarySchemaReaderGenerator {
               }
 
               sw.WriteLine($"e.Read({READER});");
-              sw.WriteLine($"{memberAccessor}[i] = e;");
+              sw.WriteLine($"{tempArrTarget}[i] = e;");
             }
             sw.ExitBlock();
+
+            if (isImmutableArray) {
+              sw.WriteLine(
+                  $"{memberAccessor} = System.Collections.Immutable.ImmutableArray.Create(_arr);");
+              sw.ExitBlock();
+            }
           }
 
           return;
@@ -756,6 +785,11 @@ public class BinarySchemaReaderGenerator {
           if (elementType is IPrimitiveMemberType primitiveElementType) {
             sw.WriteLine(
                 $"{target}.Add({GetReadOneViaMethodText_(primitiveElementType)});");
+          } else if (elementType is IKnownStructMemberType knownStructElementType) {
+            sw.WriteLine(
+                $"{target}.Add({GetReadOneViaMethodText_(knownStructElementType)});");
+          } else if (elementType is IStringType stringElementType) {
+            EmitAddStringToTarget_(sw, stringElementType, $"{target}.Add(");
           } else if
               (elementType is IContainerMemberType containerElementType) {
             sw.WriteLine(
@@ -776,8 +810,11 @@ public class BinarySchemaReaderGenerator {
         sw.ExitBlock();
       }
 
-      if (isArray) {
+      if (isMutableArray) {
         sw.WriteLine($"this.{memberName} = {target}.ToArray();");
+      } else if (isImmutableArray) {
+        sw.WriteLine(
+            $"this.{memberName} = System.Collections.Immutable.ImmutableArray.CreateRange({target});");
       }
 
       sw.ExitBlock();
@@ -789,7 +826,9 @@ public class BinarySchemaReaderGenerator {
         arrayType.Until is { } until) {
       var qualifiedElementName = arrayType.ElementQualifiedName;
       var memberAccessor = $"this.{memberName}";
-      var isArray = sequenceType == SequenceType.MUTABLE_ARRAY;
+      var isMutableArray = sequenceType == SequenceType.MUTABLE_ARRAY;
+      var isImmutableArray = sequenceType == SequenceType.IMMUTABLE_ARRAY;
+      var isArray = isMutableArray || isImmutableArray;
 
       sw.EnterBlock();
       if (!isArray) {
@@ -876,15 +915,25 @@ public class BinarySchemaReaderGenerator {
       }
       sw.ExitBlock();
 
-      if (isArray) {
+      if (isMutableArray) {
         sw.WriteLine($"this.{memberName} = {target}.ToArray();");
+      } else if (isImmutableArray) {
+        sw.WriteLine(
+            $"this.{memberName} = System.Collections.Immutable.ImmutableArray.CreateRange({target});");
       }
 
       sw.ExitBlock();
       return;
     }
 
-    var falseHandler = () => ResizeArray_(sw, member, "0");
+    var falseHandler = () => {
+      if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+        sw.WriteLine(
+            $"this.{memberName} = System.Collections.Immutable.ImmutableArray<{arrayType.ElementQualifiedName}>.Empty;");
+      } else {
+        ResizeArray_(sw, member, "0");
+      }
+    };
 
     var hasConstLength = arrayType.LengthSourceType ==
                          SequenceLengthType.CONST_LENGTH;
@@ -903,6 +952,38 @@ public class BinarySchemaReaderGenerator {
           SequenceLengthType.READ_ONLY =>
               $"this.{memberName}.{arrayType.LengthName}"
       };
+
+      var needsImmutableTemp =
+          sequenceType == SequenceType.IMMUTABLE_ARRAY &&
+          arrayType.LengthSourceType != SequenceLengthType.READ_ONLY;
+
+      if (needsImmutableTemp) {
+        var castText = "";
+        if ((isImmediate &&
+             !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
+            (arrayType.LengthSourceType ==
+             SequenceLengthType.OTHER_MEMBER &&
+             !arrayType.LengthMember!.PrimitiveType
+              .AsIntegerType()
+              .CanBeStoredInAnInt32())) {
+          castText = "(int) ";
+        }
+
+        sw.EnterBlock();
+        if (isImmediate) {
+          var readType = SchemaGeneratorUtil.GetIntLabel(
+              arrayType.ImmediateLengthType);
+          sw.WriteLine($"var {lengthName} = {READER}.Read{readType}();");
+        }
+
+        sw.WriteLine(
+            $"var _arr = new {arrayType.ElementQualifiedName}[{castText}{lengthName}];");
+        ReadIntoArray_(sw, member, targetAccessor: "_arr", arrayLengthExpr: "_arr.Length");
+        sw.WriteLine(
+            $"this.{memberName} = System.Collections.Immutable.ImmutableArray.Create(_arr);");
+        sw.ExitBlock();
+        return;
+      }
 
       if (arrayType.LengthSourceType !=
           SequenceLengthType.READ_ONLY) {
@@ -937,6 +1018,44 @@ public class BinarySchemaReaderGenerator {
     }
   }
 
+  private static void EmitAddStringToTarget_(
+      ISourceWriter sw,
+      IStringType stringElementType,
+      string prefixWithParen) {
+    var encodingType = stringElementType.EncodingType != StringEncodingType.ASCII
+        ? $"StringEncodingType.{stringElementType.EncodingType}"
+        : "";
+    var encodingTypeWithComma =
+        encodingType.Length > 0 ? $"{encodingType}, " : "";
+    var readMethod = stringElementType.IsNullTerminated
+        ? "ReadStringNT"
+        : "ReadString";
+    string readExpr;
+    if (stringElementType.LengthSourceType ==
+        StringLengthType.TERMINATED_BY) {
+      var charLiteral =
+          Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(
+              stringElementType.Terminator,
+              true);
+      readExpr = $"{READER}.ReadUpTo({encodingTypeWithComma}{charLiteral})";
+    } else if (stringElementType.LengthSourceType ==
+               StringLengthType.CONST) {
+      readExpr = stringElementType.ConstLength == 0
+          ? "\"\""
+          : $"{READER}.{readMethod}({encodingTypeWithComma}{stringElementType.ConstLength})";
+    } else if (stringElementType.LengthSourceType ==
+               StringLengthType.IMMEDIATE_VALUE) {
+      var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
+          stringElementType.ImmediateLengthType);
+      sw.WriteLine($"var l = {READER}.Read{lenReadMethod}();");
+      readExpr = $"{READER}.{readMethod}({encodingTypeWithComma}l)";
+    } else {
+      readExpr = $"{READER}.ReadStringNT({encodingType})";
+    }
+
+    sw.WriteLine($"{prefixWithParen}{readExpr});");
+  }
+
   private static void ResizeArray_(
       ISourceWriter sw,
       ISchemaValueMember member,
@@ -958,14 +1077,18 @@ public class BinarySchemaReaderGenerator {
 
   private static void ReadIntoArray_(
       ISourceWriter sw,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string? targetAccessor = null,
+      string? arrayLengthExpr = null) {
     var sequenceMemberType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     var sequenceType = sequenceMemberType.SequenceType;
     var memberName = member.Name.EscapeKeyword();
+    var target = targetAccessor ?? $"this.{memberName}";
+    var lengthExpr = arrayLengthExpr ?? $"{target}.{sequenceMemberType.LengthName}";
 
     if (sequenceType.IsISequence()) {
-      sw.WriteLine($"this.{memberName}.Read({READER});");
+      sw.WriteLine($"{target}.Read({READER});");
       return;
     }
 
@@ -974,7 +1097,9 @@ public class BinarySchemaReaderGenerator {
           sw,
           sequenceMemberType,
           member,
-          pointersToElements);
+          pointersToElements,
+          target,
+          lengthExpr);
       return;
     }
 
@@ -985,30 +1110,69 @@ public class BinarySchemaReaderGenerator {
           genericElementType.ConstraintType;
     }
 
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY &&
+        targetAccessor == null) {
+      if (elementType is IPrimitiveMemberType readonlyPrimType) {
+        sw.EnterBlock($"foreach (var e in {target})")
+          .WriteLine($"{GetAssertOneViaMethodText_(readonlyPrimType, "e")};")
+          .ExitBlock();
+      } else if (elementType is IKnownStructMemberType readonlyKnownStructType) {
+        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
+            readonlyKnownStructType.KnownStruct);
+        sw.EnterBlock($"foreach (var e in {target})")
+          .WriteLine($"{READER}.Assert{knownStructName}(e);")
+          .ExitBlock();
+      } else if (elementType is IContainerMemberType readonlyContainerType) {
+        sw.EnterBlock($"foreach (var e in {target})");
+        if (readonlyContainerType.IsChild) {
+          sw.WriteLine("e.Parent = this;");
+        }
+        sw.WriteLine($"e.Read({READER});");
+        sw.ExitBlock();
+      } else {
+        throw new NotImplementedException();
+      }
+      return;
+    }
+
     if (TryToReadManyIntoArrayViaMethod_(sw,
                                          sequenceMemberType,
-                                         member)) {
+                                         member,
+                                         targetAccessor)) {
       return;
     }
 
     if (elementType is IPrimitiveMemberType primitiveElementType) {
       // Primitives that *do* need to be cast have to be read individually.
-      if (!primitiveElementType.IsReadOnly) {
-        var arrayLengthName = sequenceMemberType.LengthName;
-
+      if (!primitiveElementType.IsReadOnly || targetAccessor != null) {
         sw.EnterBlock(
-              $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)")
+              $"for (var i = 0; i < {lengthExpr}; ++i)")
           .WriteLine(
-              $"this.{memberName}[i] = {GetReadOneViaMethodText_(primitiveElementType)};")
+              $"{target}[i] = {GetReadOneViaMethodText_(primitiveElementType)};")
           .ExitBlock();
       } else {
         sw.EnterBlock(
-              $"foreach (var e in this.{memberName})")
+              $"foreach (var e in {target})")
           .WriteLine(
               $"{GetAssertOneViaMethodText_(primitiveElementType, "e")};")
           .ExitBlock();
       }
 
+      return;
+    }
+
+    if (elementType is IKnownStructMemberType knownStructElemType) {
+      var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
+          knownStructElemType.KnownStruct);
+      if (knownStructElemType.IsReadOnly && targetAccessor == null) {
+        sw.EnterBlock($"foreach (var e in {target})")
+          .WriteLine($"{READER}.Assert{knownStructName}(e);")
+          .ExitBlock();
+      } else {
+        sw.EnterBlock($"for (var i = 0; i < {lengthExpr}; ++i)")
+          .WriteLine($"{target}[i] = {READER}.Read{knownStructName}();")
+          .ExitBlock();
+      }
       return;
     }
 
@@ -1018,7 +1182,7 @@ public class BinarySchemaReaderGenerator {
       var isChild = containerElementType.IsChild;
 
       if (!isStruct && !isIndexed) {
-        sw.EnterBlock($"foreach (var e in this.{memberName})");
+        sw.EnterBlock($"foreach (var e in {target})");
 
         if (isChild) {
           sw.WriteLine("e.Parent = this;");
@@ -1027,11 +1191,10 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"e.Read({READER});");
         sw.ExitBlock();
       } else {
-        var arrayLengthName = sequenceMemberType.LengthName;
         sw.EnterBlock(
-            $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+            $"for (var i = 0; i < {lengthExpr}; ++i)");
         sw.WriteLine(
-            $"var e = this.{memberName}[i];");
+            $"var e = {target}[i];");
 
         if (isChild) {
           sw.WriteLine("e.Parent = this;");
@@ -1044,7 +1207,7 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"e.Read({READER});");
 
         if (isStruct) {
-          sw.WriteLine($"this.{memberName}[i] = e;");
+          sw.WriteLine($"{target}[i] = e;");
         }
 
         sw.ExitBlock();
@@ -1061,9 +1224,9 @@ public class BinarySchemaReaderGenerator {
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
-      PointersToElementsModel pointersToElements) {
-    var memberName = member.Name.EscapeKeyword();
-    var arrayLengthName = sequenceMemberType.LengthName;
+      PointersToElementsModel pointersToElements,
+      string targetAccessor,
+      string arrayLengthExpr) {
     var ptrReadMethod =
         SchemaGeneratorUtil.GetIntLabel(pointersToElements.PointerType);
 
@@ -1073,7 +1236,7 @@ public class BinarySchemaReaderGenerator {
     }
 
     sw.EnterBlock(
-        $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+        $"for (var i = 0; i < {arrayLengthExpr}; ++i)");
     if (pointersToElements.SelfRelative) {
       sw.WriteLine($"var _ptrPos = {READER}.Position;");
     }
@@ -1088,7 +1251,7 @@ public class BinarySchemaReaderGenerator {
           ? $"unchecked(({SchemaGeneratorUtil.GetTypeName(pointersToElements.PointerType.AsNumberType())}) ({nullValue}L))"
           : $"{nullValue}";
       sw.EnterBlock($"if (ptr == {nullValueExpr})");
-      sw.WriteLine($"this.{memberName}[i] = null;");
+      sw.WriteLine($"{targetAccessor}[i] = null;");
       sw.WriteLine("continue;");
       sw.ExitBlock();
     }
@@ -1107,14 +1270,14 @@ public class BinarySchemaReaderGenerator {
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
         sw.WriteLine(
-            $"this.{memberName}[i] = {GetReadOneViaMethodText_(primitiveElementType)};");
+            $"{targetAccessor}[i] = {GetReadOneViaMethodText_(primitiveElementType)};");
         break;
       }
       case IKnownStructMemberType knownStructElementType: {
         var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
             knownStructElementType.KnownStruct);
         sw.WriteLine(
-            $"this.{memberName}[i] = {READER}.Read{knownStructName}();");
+            $"{targetAccessor}[i] = {READER}.Read{knownStructName}();");
         break;
       }
       case IStringType stringElementType: {
@@ -1156,15 +1319,15 @@ public class BinarySchemaReaderGenerator {
         if (member.IsShared) {
           sw.WriteLine($"var _absPos = {READER}.GetAbsolutePosition();");
           sw.EnterBlock($"if ({READER}.TryGetShared<string>(_absPos, out var _shared))");
-          sw.WriteLine($"this.{memberName}[i] = _shared;");
+          sw.WriteLine($"{targetAccessor}[i] = _shared;");
           sw.ExitBlock();
           sw.EnterBlock("else");
           sw.WriteLine($"var _str = {readExpr};");
           sw.WriteLine($"{READER}.SetShared(_absPos, _str);");
-          sw.WriteLine($"this.{memberName}[i] = _str;");
+          sw.WriteLine($"{targetAccessor}[i] = _str;");
           sw.ExitBlock();
         } else {
-          sw.WriteLine($"this.{memberName}[i] = {readExpr};");
+          sw.WriteLine($"{targetAccessor}[i] = {readExpr};");
         }
         break;
       }
@@ -1173,7 +1336,7 @@ public class BinarySchemaReaderGenerator {
         if (member.IsShared) {
           sw.WriteLine($"var _absPos = {READER}.GetAbsolutePosition();");
           sw.EnterBlock($"if ({READER}.TryGetShared<{elemTypeName}>(_absPos, out var _shared))");
-          sw.WriteLine($"this.{memberName}[i] = _shared;");
+          sw.WriteLine($"{targetAccessor}[i] = _shared;");
           sw.ExitBlock();
           sw.EnterBlock("else");
           sw.WriteLine($"var e = new {elemTypeName}();");
@@ -1185,7 +1348,7 @@ public class BinarySchemaReaderGenerator {
             sw.WriteLine("e.Index = i;");
           }
           sw.WriteLine($"e.Read({READER});");
-          sw.WriteLine($"this.{memberName}[i] = e;");
+          sw.WriteLine($"{targetAccessor}[i] = e;");
           sw.ExitBlock();
         } else {
           sw.WriteLine($"var e = new {elemTypeName}();");
@@ -1196,7 +1359,7 @@ public class BinarySchemaReaderGenerator {
             sw.WriteLine("e.Index = i;");
           }
           sw.WriteLine($"e.Read({READER});");
-          sw.WriteLine($"this.{memberName}[i] = e;");
+          sw.WriteLine($"{targetAccessor}[i] = e;");
         }
         break;
       }
@@ -1211,10 +1374,14 @@ public class BinarySchemaReaderGenerator {
   private static bool TryToReadManyIntoArrayViaMethod_(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
-      ISchemaValueMember member) {
-    if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(sequenceMemberType,
-                                                    member,
-                                                    out var spanText)) {
+      ISchemaValueMember member,
+      string? targetAccessor = null) {
+    string spanText;
+    if (targetAccessor != null) {
+      spanText = targetAccessor;
+    } else if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(sequenceMemberType,
+                                                           member,
+                                                           out spanText)) {
       return false;
     }
 
@@ -1223,14 +1390,17 @@ public class BinarySchemaReaderGenerator {
       elementType = genericElementType.ConstraintType;
     }
 
+    if (targetAccessor == null && elementType!.IsReadOnly) {
+      return false;
+    }
+
     if (!SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
             elementType!,
             out var label)) {
       return false;
     }
 
-    sw.WriteLine(
-        $"{READER}.{(elementType.IsReadOnly ? "Assert" : "Read")}{label}s({spanText});");
+    sw.WriteLine($"{READER}.Read{label}s({spanText});");
     return true;
   }
 

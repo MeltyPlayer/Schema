@@ -72,4 +72,80 @@ internal class ContainerTypeTests {
 
           """);
   }
+
+  [Test]
+  public void TestMutualSequenceRecursion() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class NodeA : IBinaryConvertible {
+          public int Value { get; set; }
+          public readonly NodeB[] Children = new NodeB[1];
+        }
+
+        [BinarySchema]
+        public partial class NodeB : IBinaryConvertible {
+          public readonly NodeA[] BackRefs = new NodeA[1];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Value: 0x0<br/>
+        ///     - Children: 0x4<br/>
+        /// </remarks>
+        public partial class NodeA;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class NodeA {
+          public void Read(IBinaryReader br) {
+            this.Value = br.ReadInt32();
+            foreach (var e in this.Children) {
+              e.Read(br);
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class NodeA {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Value");
+              bw.WriteInt32(this.Value);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Children");
+              foreach (var e in this.Children) {
+                e.Write(bw);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }

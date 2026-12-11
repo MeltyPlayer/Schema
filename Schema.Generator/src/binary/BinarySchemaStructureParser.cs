@@ -142,7 +142,8 @@ public sealed record UnionCaseModel(
     string NonNullableTargetQualifiedName,
     bool IsTargetChild,
     bool IsTargetStruct,
-    bool IsTargetValid);
+    bool IsTargetValid,
+    int WriteOrderIndex = 0);
 
 public interface IUnionMemberType : IMemberType {
   IChain<IAccessChainNode> AccessChainToTag { get; }

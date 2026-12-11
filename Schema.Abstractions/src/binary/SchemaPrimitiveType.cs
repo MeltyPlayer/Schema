@@ -120,6 +120,7 @@ public static class SchemaPrimitiveTypeExtensions {
     => type switch {
         SchemaPrimitiveType.INT24  => SchemaPrimitiveType.INT32,
         SchemaPrimitiveType.UINT24 => SchemaPrimitiveType.UINT32,
+        SchemaPrimitiveType.HALF   => SchemaPrimitiveType.SINGLE,
         SchemaPrimitiveType.SN8    => SchemaPrimitiveType.SINGLE,
         SchemaPrimitiveType.UN8    => SchemaPrimitiveType.SINGLE,
         SchemaPrimitiveType.UN16   => SchemaPrimitiveType.SINGLE,

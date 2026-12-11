@@ -670,7 +670,7 @@ public class BinarySchemaWriterGenerator {
 
       var memberName = member.Name.EscapeKeyword();
       var tagAccessor =
-          $"this.{FormatEscapedMemberPath_(unionMemberType.AccessChainToTag.Path)}";
+          $"this.{FormatEscapedMemberPath_(unionMemberType.AccessChainToTag.RawPath)}";
       var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
       var needsNullGuard = member.MemberType.IsNullable && !hasNullCase;
 
@@ -683,7 +683,8 @@ public class BinarySchemaWriterGenerator {
       foreach (var group in unionMemberType.Cases
                                            .Where(c => !c.IsNullCase)
                                            .GroupBy(
-                                               c => c.NonNullableTargetQualifiedName)) {
+                                               c => c.NonNullableTargetQualifiedName)
+                                           .OrderBy(g => g.Min(c => c.WriteOrderIndex))) {
         var tags = group.Select(g => g.TagLiteral).ToArray();
         if (tags.Length == 1) {
           sw.WriteLine($"{group.Key} => {tags[0]},");
@@ -734,6 +735,7 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock($"switch (this.{memberName})");
           foreach (var unionCase in unionMemberType.Cases
                                                  .Where(c => !c.IsNullCase)
+                                                 .OrderBy(c => c.WriteOrderIndex)
                                                  .GroupBy(
                                                      c => c.NonNullableTargetQualifiedName)
                                                  .Select(g => g.First())) {
@@ -1220,7 +1222,8 @@ public class BinarySchemaWriterGenerator {
       string writerName) {
     if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(sequenceMemberType,
                                                     member,
-                                                    out var spanText)) {
+                                                    out var spanText,
+                                                    forWrite: true)) {
       return false;
     }
 

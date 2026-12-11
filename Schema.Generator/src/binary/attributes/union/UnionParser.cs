@@ -39,7 +39,7 @@ internal static class UnionParser {
         out var tagTypeSymbol,
         out var tagTypeInfo);
 
-    var cases = new List<UnionCaseModel>();
+    var parsedCases = new List<(ITypeSymbol? Type, UnionCaseModel Model)>();
     var declaredTargetNonNullableType = memberTypeInfo.TypeSymbol.AsNonNullable();
     var declaredIsObject =
         declaredTargetNonNullableType.SpecialType == SpecialType.System_Object;
@@ -63,13 +63,13 @@ internal static class UnionParser {
                                          containerTypeSymbol);
 
       if (targetConstant.IsNull || targetConstant.Value == null) {
-        cases.Add(new UnionCaseModel(
+        parsedCases.Add((null, new UnionCaseModel(
             TagLiteral: tagLiteral,
             IsNullCase: true,
             NonNullableTargetQualifiedName: "",
             IsTargetChild: false,
             IsTargetStruct: false,
-            IsTargetValid: true));
+            IsTargetValid: true)));
         continue;
       }
 
@@ -81,6 +81,7 @@ internal static class UnionParser {
       var isTargetValid =
           nonNullableTargetSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
           !nonNullableTargetSymbol.IsAbstract &&
+          !nonNullableTargetSymbol.IsKnownStruct(out _) &&
           nonNullableTargetSymbol.IsAtLeastAsBinaryConvertibleAs(
               containerTypeSymbol) &&
           (declaredIsObject ||
@@ -101,14 +102,16 @@ internal static class UnionParser {
           containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
               nonNullableTargetSymbol);
 
-      cases.Add(new UnionCaseModel(
+      parsedCases.Add((nonNullableTargetSymbol, new UnionCaseModel(
           TagLiteral: tagLiteral,
           IsNullCase: false,
           NonNullableTargetQualifiedName: qualifiedName,
           IsTargetChild: isTargetChild,
           IsTargetStruct: nonNullableTargetSymbol.IsStruct(),
-          IsTargetValid: isTargetValid));
+          IsTargetValid: isTargetValid)));
     }
+
+    var cases = ComputeWriteOrders_(parsedCases);
 
     unionMemberType = new UnionMemberType(
         IsReadOnly: isReadOnly,
@@ -118,6 +121,68 @@ internal static class UnionParser {
         IsTagNullable: tagTypeInfo.IsNullable,
         Cases: cases.ToEquatableArray());
     return true;
+  }
+
+  private static UnionCaseModel[] ComputeWriteOrders_(
+      IReadOnlyList<(ITypeSymbol? Type, UnionCaseModel Model)> parsedCases) {
+    var count = parsedCases.Count;
+    var writeOrders = new int[count];
+    var placed = new bool[count];
+    var nextOrder = 0;
+
+    while (nextOrder < count) {
+      var chosenIndex = -1;
+      for (var i = 0; i < count; ++i) {
+        if (placed[i]) {
+          continue;
+        }
+
+        var candidateType = parsedCases[i].Type;
+        if (candidateType == null) {
+          chosenIndex = i;
+          break;
+        }
+
+        // Choose the first unplaced case that has no unplaced derived subtype.
+        var hasDerived = false;
+        for (var j = 0; j < count; ++j) {
+          if (i == j || placed[j]) {
+            continue;
+          }
+
+          var otherType = parsedCases[j].Type;
+          if (otherType != null &&
+              !SymbolEqualityComparer.Default.Equals(otherType, candidateType) &&
+              IsAssignableTo_(otherType, candidateType)) {
+            hasDerived = true;
+            break;
+          }
+        }
+
+        if (!hasDerived) {
+          chosenIndex = i;
+          break;
+        }
+      }
+
+      if (chosenIndex == -1) {
+        for (var i = 0; i < count; ++i) {
+          if (!placed[i]) {
+            chosenIndex = i;
+            break;
+          }
+        }
+      }
+
+      placed[chosenIndex] = true;
+      writeOrders[chosenIndex] = nextOrder++;
+    }
+
+    var result = new UnionCaseModel[count];
+    for (var i = 0; i < count; ++i) {
+      result[i] = parsedCases[i].Model with { WriteOrderIndex = writeOrders[i] };
+    }
+    return result;
   }
 
   private static bool IsAssignableTo_(

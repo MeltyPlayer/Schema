@@ -80,6 +80,8 @@ public static class SchemaGeneratorUtil {
         SchemaNumberType.BYTE => "byte",
         SchemaNumberType.INT16 => "short",
         SchemaNumberType.UINT16 => "ushort",
+        SchemaNumberType.INT24 => "int",
+        SchemaNumberType.UINT24 => "uint",
         SchemaNumberType.INT32 => "int",
         SchemaNumberType.UINT32 => "uint",
         SchemaNumberType.INT64 => "long",
@@ -87,6 +89,10 @@ public static class SchemaGeneratorUtil {
         SchemaNumberType.HALF => "float",
         SchemaNumberType.SINGLE => "float",
         SchemaNumberType.DOUBLE => "double",
+        SchemaNumberType.SN8 => "float",
+        SchemaNumberType.UN8 => "float",
+        SchemaNumberType.SN16 => "float",
+        SchemaNumberType.UN16 => "float",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
@@ -114,10 +120,19 @@ public static class SchemaGeneratorUtil {
   public static bool TryToGetSequenceAsSpan(
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
-      out string text) {
+      out string text,
+      bool forWrite = false) {
     switch (sequenceMemberType.SequenceType) {
-      case SequenceType.MUTABLE_ARRAY or SequenceType.IMMUTABLE_ARRAY: {
+      case SequenceType.MUTABLE_ARRAY: {
         text = $"this.{member.Name.EscapeKeyword()}";
+        return true;
+      }
+      case SequenceType.IMMUTABLE_ARRAY: {
+        if (!forWrite) {
+          text = "";
+          return false;
+        }
+        text = $"this.{member.Name.EscapeKeyword()}.AsSpan()";
         return true;
       }
       case SequenceType.MUTABLE_LIST: {

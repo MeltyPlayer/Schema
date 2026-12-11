@@ -160,5 +160,81 @@ internal partial class UnionBuildTests {
     Assert.AreEqual(640, image.Width);
     Assert.AreEqual(480, image.Height);
   }
+
+  [BinarySchema]
+  public partial class BaseUnionPayload : IBinaryConvertible {
+    public byte A { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class DerivedUnionPayload : BaseUnionPayload {
+    public byte B { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class SameContainerUnion : IBinaryConvertible {
+    [NullTerminated]
+    public string Tag { get; set; } = "";
+
+    [SwitchOn(nameof(Tag))]
+    [UnionCase("}", typeof(BaseUnionPayload))]
+    [UnionCase("+", typeof(DerivedUnionPayload))]
+    public BaseUnionPayload Payload { get; set; } = null!;
+  }
+
+  [BinarySchema]
+  public partial class ParentTagHost : IBinaryConvertible {
+    [NullTerminated]
+    public string Tag { get; set; } = "}";
+    public ChildUnionChild Child { get; set; } = new();
+
+    [BinarySchema]
+    public partial class ChildUnionChild : IBinaryConvertible, IChildOf<ParentTagHost> {
+      public ParentTagHost Parent { get; set; } = null!;
+
+      [SwitchOn("Parent.Tag")]
+      [UnionCase("}", typeof(BaseUnionPayload))]
+      [UnionCase("+", typeof(DerivedUnionPayload))]
+      public BaseUnionPayload Payload { get; set; } = null!;
+    }
+  }
+
+  [Test]
+  public void TestSwitchOnParentTagAndDerivedBeforeBaseOrder() {
+    var host = new ParentTagHost {
+        Tag = "+",
+        Child = new ParentTagHost.ChildUnionChild {
+            Payload = new DerivedUnionPayload { A = 1, B = 2 },
+        },
+    };
+
+    var ms = new MemoryStream();
+    var bw = new SchemaBinaryWriter();
+    host.Write(bw);
+    bw.CompleteAndCopyTo(ms);
+    ms.Position = 0;
+
+    var br = new SchemaBinaryReader(ms);
+    var parsedHost = br.ReadNew<ParentTagHost>();
+    Assert.That(parsedHost.Tag, Is.EqualTo("+"));
+    Assert.That(parsedHost.Child.Payload, Is.TypeOf<DerivedUnionPayload>());
+    var derived = (DerivedUnionPayload) parsedHost.Child.Payload;
+    Assert.That(derived.A, Is.EqualTo(1));
+    Assert.That(derived.B, Is.EqualTo(2));
+
+    var same = new SameContainerUnion {
+        Payload = new DerivedUnionPayload { A = 3, B = 4 },
+    };
+    var ms2 = new MemoryStream();
+    var bw2 = new SchemaBinaryWriter();
+    same.Write(bw2);
+    bw2.CompleteAndCopyTo(ms2);
+    ms2.Position = 0;
+
+    var br2 = new SchemaBinaryReader(ms2);
+    var parsedSame = br2.ReadNew<SameContainerUnion>();
+    Assert.That(parsedSame.Tag, Is.EqualTo("+"));
+    Assert.That(parsedSame.Payload, Is.TypeOf<DerivedUnionPayload>());
+  }
 }
 
