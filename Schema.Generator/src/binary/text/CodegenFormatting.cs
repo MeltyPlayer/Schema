@@ -22,11 +22,11 @@ internal static class CodegenFormatting {
         quote: true);
 
   public static bool IsUnsignedInteger(SchemaIntegerType intType)
-    => intType is SchemaIntegerType.BYTE
-        or SchemaIntegerType.UINT16
-        or SchemaIntegerType.UINT24
-        or SchemaIntegerType.UINT32
-        or SchemaIntegerType.UINT64;
+    => intType is SchemaIntegerType.Byte
+        or SchemaIntegerType.UInt16
+        or SchemaIntegerType.UInt24
+        or SchemaIntegerType.UInt32
+        or SchemaIntegerType.UInt64;
 
   public static string FormatNullSentinelLiteral(
       SchemaIntegerType intType,
@@ -41,7 +41,7 @@ internal static class CodegenFormatting {
 
   public static (string EncodingArg, string EncodingArgWithComma) GetEncodingArgs(
       StringEncodingType encodingType) {
-    var encodingArg = encodingType != StringEncodingType.ASCII
+    var encodingArg = encodingType != StringEncodingType.Ascii
         ? $"StringEncodingType.{encodingType}"
         : "";
     var withComma = encodingArg.Length > 0 ? $"{encodingArg}, " : "";
@@ -78,7 +78,7 @@ internal static class CodegenFormatting {
       string writerName) {
     var encodingType = member.StringEncoding;
     var memberName = FormatEscapedMemberPath(member.Name);
-    if (encodingType == StringEncodingType.ASCII) {
+    if (encodingType == StringEncodingType.Ascii) {
       return member.IsNullable
           ? $"{memberName}?.Length ?? 0"
           : $"{memberName}.Length";

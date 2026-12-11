@@ -28,7 +28,7 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    CollectionAssert.AreEqual(str, br.ReadChars(StringEncodingType.SHIFT_JIS, str.Length));
+    CollectionAssert.AreEqual(str, br.ReadChars(StringEncodingType.ShiftJis, str.Length));
   }
 
   [Test]
@@ -42,7 +42,7 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual(str, br.ReadString(StringEncodingType.SHIFT_JIS, this.shiftJis_.GetByteCount(str)));
+    Assert.AreEqual(str, br.ReadString(StringEncodingType.ShiftJis, this.shiftJis_.GetByteCount(str)));
   }
 
   [Test]
@@ -56,9 +56,9 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual("string 1", br.ReadStringNT(StringEncodingType.SHIFT_JIS));
-    Assert.AreEqual("string 2", br.ReadStringNT(StringEncodingType.SHIFT_JIS));
-    Assert.AreEqual("string 3", br.ReadStringNT(StringEncodingType.SHIFT_JIS));
+    Assert.AreEqual("string 1", br.ReadStringNT(StringEncodingType.ShiftJis));
+    Assert.AreEqual("string 2", br.ReadStringNT(StringEncodingType.ShiftJis));
+    Assert.AreEqual("string 3", br.ReadStringNT(StringEncodingType.ShiftJis));
     Assert.AreEqual(str.Length, ms.Position);
   }
 }

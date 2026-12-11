@@ -62,7 +62,7 @@ internal class SizeOfMemberGeneratorTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("FooSize");
-              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo");
+              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Foo");
               bw.WriteByte(this.Foo);
@@ -140,7 +140,7 @@ internal class SizeOfMemberGeneratorTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("FooBarSize");
-              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo.Bar");
+              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo.Bar");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Foo");
               this.Foo.Write(bw);
@@ -205,7 +205,7 @@ internal class SizeOfMemberGeneratorTests {
              bw.PushContainerScope();
              try {
                bw.MarkStartOfMember("FooSize");
-               bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo", 1);
+               bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo", 1);
                bw.MarkEndOfMember();
              }
              finally {

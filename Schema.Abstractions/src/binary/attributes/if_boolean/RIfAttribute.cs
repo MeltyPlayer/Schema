@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary.attributes;
@@ -8,7 +8,7 @@ public class RIfAttribute : Attribute {
     this.OtherMemberName = otherMemberName;
   }
 
-  public IfSourceType SourceType => IfSourceType.OTHER_MEMBER;
+  public IfSourceType SourceType => IfSourceType.OtherMember;
   public string OtherMemberName { get; }
 }
 

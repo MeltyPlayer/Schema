@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 using schema.binary.attributes;
 
@@ -51,7 +51,7 @@ public static partial class BinaryStepExtensions {
         case IfBinarySteps ifStep: {
           var ifAttribute = ifStep.Attribute;
           if (ifAttribute.SourceType is IfSourceType
-                  .IMMEDIATE_VALUE) {
+                  .ImmediateValue) {
             stepOffsets.Add(new LabelledOffset {
                 Text = "If (Immediate)",
                 Offset = containerSize
@@ -114,7 +114,7 @@ public static partial class BinaryStepExtensions {
         }
         case ScopedSizeBinaryStep scopedSizeStep: {
           var scopedSizeAttr = scopedSizeStep.Attribute;
-          if (scopedSizeAttr.Method == ScopedSizeType.IMMEDIATE_VALUE) {
+          if (scopedSizeAttr.Method == ScopedSizeType.ImmediateValue) {
             stepOffsets.Add(new LabelledOffset {
                 Text = $"{scopedSizeStep.MemberName}.Size",
                 Offset = containerSize
@@ -128,7 +128,7 @@ public static partial class BinaryStepExtensions {
               stepOffsets,
               ref containerSize);
 
-          if (scopedSizeAttr.Method == ScopedSizeType.CONST_SIZE) {
+          if (scopedSizeAttr.Method == ScopedSizeType.ConstSize) {
             containerSize = startBeforeChildren != null
                 ? startBeforeChildren.Value + (int) scopedSizeAttr.ConstSize
                 : null;
@@ -141,7 +141,7 @@ public static partial class BinaryStepExtensions {
           var valueMember = memberBinaryStep.Member as ISchemaValueMember;
 
           if (valueMember?.MemberType is IStringType {
-                  LengthSourceType: StringLengthType.IMMEDIATE_VALUE,
+                  LengthSourceType: StringLengthType.ImmediateValue,
                   ImmediateLengthType: var immediateStringLengthType,
               }) {
             stepOffsets.Add(new LabelledOffset {
@@ -151,7 +151,7 @@ public static partial class BinaryStepExtensions {
             containerSize += SizeUtil.GetSize(immediateStringLengthType);
           }
           if (valueMember?.MemberType is ISequenceMemberType {
-                  LengthSourceType: SequenceLengthType.IMMEDIATE_VALUE,
+                  LengthSourceType: SequenceLengthType.ImmediateValue,
                   ImmediateLengthType: var immediateSequenceLengthType,
               }) {
             stepOffsets.Add(new LabelledOffset {

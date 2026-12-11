@@ -76,7 +76,7 @@ internal class PointerBaseAndSharedTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("PayloadOffset");
-              bw.WritePointerToMemberRelativeToMember(SchemaIntegerType.UINT32, "Payload", 0, "DataBase", 0);
+              bw.WritePointerToMemberRelativeToMember(SchemaIntegerType.UInt32, "Payload", 0, "DataBase", 0);
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("DataBase");
               bw.MarkEndOfMember();
@@ -164,7 +164,7 @@ internal class PointerBaseAndSharedTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
-              bw.WritePointerToMemberRelativeToSelf(SchemaIntegerType.INT32, "Payload");
+              bw.WritePointerToMemberRelativeToSelf(SchemaIntegerType.Int32, "Payload");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Padding");
               bw.WriteByte(this.Padding);
@@ -288,7 +288,7 @@ internal class PointerBaseAndSharedTests {
              try {
                bw.PushQueueScope("Pool");
                bw.MarkStartOfMember("NodeOffset");
-               bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Node");
+               bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Node");
                bw.MarkEndOfMember();
                if (bw.TryBeginSharedWrite(this.Node, out var _shared_Node)) {
                  bw.DeferToQueue("Pool", _bw => {

@@ -20,7 +20,7 @@ namespace build;
 public partial class ISequenceTests {
   [BinarySchema]
   public partial class MutableSequenceWrapper1 : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.UInt32)]
     public MutableSequenceImpl<IntWrapper> Sequence { get; } = new();
 
     public override bool Equals(object? otherObj) {
@@ -213,10 +213,10 @@ public partial class ISequenceTests {
 
   [BinarySchema]
   public partial class ConstLengthSeqWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     public ConstLengthSeqImpl Sequence { get; set; } = new();
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     public ReadOnlySeqImpl ReadOnlySequence { get; set; } = new();
   }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -26,7 +26,7 @@ internal static class MemberReferenceUtil {
         var primitiveTypeInfo =
             Asserts.CastNonnull(memberTypeInfo as IPrimitiveTypeInfo);
         var enumQualifiedName =
-            primitiveTypeInfo.PrimitiveType == SchemaPrimitiveType.ENUM
+            primitiveTypeInfo.PrimitiveType == SchemaPrimitiveType.Enum
                 ? sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
                     primitiveTypeInfo.TypeSymbol)
                 : "";
@@ -161,12 +161,12 @@ internal static class MemberReferenceUtil {
             ElementNonNullableQualifiedName: elementNonNullableQualifiedName,
             LengthSourceType:
             sequenceTypeInfo.IsLengthConst
-                ? SequenceLengthType.READ_ONLY
+                ? SequenceLengthType.ReadOnly
                 : sequenceTypeInfo
                   .TypeSymbol
                   .HasAttribute<RUntilEofAttribute>()
-                    ? SequenceLengthType.UNTIL_END_OF_STREAM
-                    : SequenceLengthType.UNSPECIFIED,
+                    ? SequenceLengthType.UntilEndOfStream
+                    : SequenceLengthType.Unspecified,
             ImmediateLengthType: default,
             LengthMember: null,
             ConstLength: 0,

@@ -1,4 +1,4 @@
-﻿using schema.binary.attributes;
+using schema.binary.attributes;
 
 
 namespace schema.binary.types.data;
@@ -39,7 +39,7 @@ public partial class PassThruUInt32SizedSection<T> : ISizedSection<T>
     bw.PushContainerScope();
     try {
       bw.MarkStartOfMember(nameof(this.size_));
-      var patch = bw.ReservePatch(SchemaIntegerType.UINT32);
+      var patch = bw.ReservePatch(SchemaIntegerType.UInt32);
       bw.MarkEndOfMember();
 
       bw.MarkStartOfMember(nameof(this.Data));

@@ -16,7 +16,7 @@ internal class EncodedNullTerminatedAttributeTests {
         
         [BinarySchema]
         public partial class intsWrapper : IBinaryConvertible {
-          [StringEncoding(StringEncodingType.UTF8)]
+          [StringEncoding(StringEncodingType.Utf8)]
           [NullTerminated]
           public string Field { get; set; }
         }
@@ -42,7 +42,7 @@ internal class EncodedNullTerminatedAttributeTests {
         
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
-            this.Field = br.ReadStringNT(StringEncodingType.UTF8);
+            this.Field = br.ReadStringNT(StringEncodingType.Utf8);
           }
         }
 
@@ -59,7 +59,7 @@ internal class EncodedNullTerminatedAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              bw.WriteStringNT(StringEncodingType.UTF8, this.Field);
+              bw.WriteStringNT(StringEncodingType.Utf8, this.Field);
               bw.MarkEndOfMember();
             }
             finally {

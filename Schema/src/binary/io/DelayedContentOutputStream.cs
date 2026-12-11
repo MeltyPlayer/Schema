@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -335,11 +335,11 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   private static int GetIntegerByteCount_(SchemaIntegerType integerType)
     => integerType switch {
-        SchemaIntegerType.BYTE or SchemaIntegerType.SBYTE => 1,
-        SchemaIntegerType.INT16 or SchemaIntegerType.UINT16 => 2,
-        SchemaIntegerType.INT24 or SchemaIntegerType.UINT24 => 3,
-        SchemaIntegerType.INT32 or SchemaIntegerType.UINT32 => 4,
-        SchemaIntegerType.INT64 or SchemaIntegerType.UINT64 => 8,
+        SchemaIntegerType.Byte or SchemaIntegerType.SByte => 1,
+        SchemaIntegerType.Int16 or SchemaIntegerType.UInt16 => 2,
+        SchemaIntegerType.Int24 or SchemaIntegerType.UInt24 => 3,
+        SchemaIntegerType.Int32 or SchemaIntegerType.UInt32 => 4,
+        SchemaIntegerType.Int64 or SchemaIntegerType.UInt64 => 8,
         _ => throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null),
     };
 
@@ -349,15 +349,15 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       bool isOppositeEndianness,
       long value) {
     switch (integerType) {
-      case SchemaIntegerType.BYTE: {
+      case SchemaIntegerType.Byte: {
         dst[0] = (byte) value;
         return;
       }
-      case SchemaIntegerType.SBYTE: {
+      case SchemaIntegerType.SByte: {
         dst[0] = unchecked((byte) (sbyte) value);
         return;
       }
-      case SchemaIntegerType.INT16: {
+      case SchemaIntegerType.Int16: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteInt16LittleEndian(dst, (short) value);
         } else {
@@ -365,7 +365,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UINT16: {
+      case SchemaIntegerType.UInt16: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteUInt16LittleEndian(dst, (ushort) value);
         } else {
@@ -373,8 +373,8 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.INT24:
-      case SchemaIntegerType.UINT24: {
+      case SchemaIntegerType.Int24:
+      case SchemaIntegerType.UInt24: {
         var raw = unchecked((uint) value);
         if (BitConverter.IsLittleEndian) {
           dst[0] = (byte) raw;
@@ -387,7 +387,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.INT32: {
+      case SchemaIntegerType.Int32: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteInt32LittleEndian(dst, (int) value);
         } else {
@@ -395,7 +395,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UINT32: {
+      case SchemaIntegerType.UInt32: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteUInt32LittleEndian(dst, (uint) value);
         } else {
@@ -403,7 +403,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.INT64: {
+      case SchemaIntegerType.Int64: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteInt64LittleEndian(dst, value);
         } else {
@@ -411,7 +411,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UINT64: {
+      case SchemaIntegerType.UInt64: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteUInt64LittleEndian(dst, unchecked((ulong) value));
         } else {

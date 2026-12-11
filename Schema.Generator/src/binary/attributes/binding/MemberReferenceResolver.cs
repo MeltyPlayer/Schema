@@ -146,7 +146,7 @@ internal sealed class MemberReferenceResolver {
       out string sequenceLengthName) {
     isInteger = memberTypeInfo is IIntegerTypeInfo;
     primitiveType = (memberTypeInfo as IPrimitiveTypeInfo)?.PrimitiveType ??
-                    SchemaPrimitiveType.UNDEFINED;
+                    SchemaPrimitiveType.Undefined;
     isFloat = SchemaTypeSpec.TryGet(primitiveType, out var spec) && spec.IsFloat;
     isBool = memberTypeInfo is IBoolTypeInfo;
     isSequence = memberTypeInfo is ISequenceTypeInfo;
@@ -166,7 +166,7 @@ internal sealed class MemberReferenceResolver {
       }
     }
 
-    return StringEncodingType.ASCII;
+    return StringEncodingType.Ascii;
   }
 
   private static bool IsMemberWritePrivateOrSkipped_(ISymbol symbol)

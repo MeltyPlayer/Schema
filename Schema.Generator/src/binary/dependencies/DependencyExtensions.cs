@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 
 using schema.binary.attributes;
 
@@ -12,8 +12,8 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.MemberType is ISequenceMemberType {
-           LengthSourceType: not (SequenceLengthType.UNTIL_END_OF_STREAM
-               or SequenceLengthType.UNTIL_SENTINEL),
+           LengthSourceType: not (SequenceLengthType.UntilEndOfStream
+               or SequenceLengthType.UntilSentinel),
            IsLengthConst: false,
        });
 
@@ -24,26 +24,26 @@ public static class DependencyExtensions {
        .OfType<ISchemaValueMember>()
        .Any(member =>
                 member.MemberType is IStringType {
-                    LengthSourceType: StringLengthType.TERMINATED_BY,
+                    LengthSourceType: StringLengthType.TerminatedBy,
                 } ||
                 member.MemberType is IStringType {
-                    EncodingType: not StringEncodingType.ASCII,
+                    EncodingType: not StringEncodingType.Ascii,
                 } ||
                 member.MemberType is ISequenceMemberType {
                     ElementType: IStringType {
-                        LengthSourceType: StringLengthType.TERMINATED_BY,
+                        LengthSourceType: StringLengthType.TerminatedBy,
                     },
                 } ||
                 member.MemberType is ISequenceMemberType {
                     ElementType: IStringType {
-                        EncodingType: not StringEncodingType.ASCII,
+                        EncodingType: not StringEncodingType.Ascii,
                     },
                 } ||
                 (member.MemberType is IIntegerMemberType {
                      LengthOfStringMembers: var strMembers
                  } &&
                  strMembers.Any(
-                     m => m.StringEncoding != StringEncodingType.ASCII)));
+                     m => m.StringEncoding != StringEncodingType.Ascii)));
 
   public static bool DependsOnSchemaUtil(this IBinarySchemaContainer container)
     => container
@@ -60,13 +60,13 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.ScopedSize is {
-                          Method: ScopedSizeType.CONST_SIZE,
+                          Method: ScopedSizeType.ConstSize,
                       } ||
                       member.MemberType is
                 IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
                 or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
                 or ISequenceMemberType {
-                    LengthSourceType: SequenceLengthType.UNTIL_SENTINEL,
+                    LengthSourceType: SequenceLengthType.UntilSentinel,
                     Until.IncludeTerminator: true,
                 });
 
@@ -80,8 +80,8 @@ public static class DependencyExtensions {
            member => member is {
                                    MemberType: ISequenceMemberType {
                                        LengthSourceType:
-                                       SequenceLengthType.UNTIL_END_OF_STREAM
-                                       or SequenceLengthType.UNTIL_SENTINEL
+                                       SequenceLengthType.UntilEndOfStream
+                                       or SequenceLengthType.UntilSentinel
                                    }
                                }
                                or {

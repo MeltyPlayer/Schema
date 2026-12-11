@@ -219,8 +219,8 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class ReadPtrsOnConvertible : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.BYTE)]
-          [RPointersToElements(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.Byte)]
+          [RPointersToElements(SchemaIntegerType.UInt32)]
           public byte[] Items { get; set; } = [];
         }
         """);
@@ -398,7 +398,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         namespace foo.bar;
 
         public class BaseEntity {
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           public bool Flag { get; set; }
         }
 

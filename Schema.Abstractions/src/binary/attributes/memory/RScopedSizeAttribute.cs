@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace schema.binary.attributes;
 
@@ -6,7 +6,7 @@ namespace schema.binary.attributes;
 public sealed class RScopedSizeAttribute(
     string otherMemberName,
     int sizeOffset = 0) : Attribute {
-  public ScopedSizeType Method => ScopedSizeType.OTHER_MEMBER;
+  public ScopedSizeType Method => ScopedSizeType.OtherMember;
   public string OtherMemberName { get; } = otherMemberName;
   public int SizeOffset { get; } = sizeOffset;
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary.attributes;
@@ -9,7 +9,7 @@ public class SequenceLengthAttribute : Attribute {
   ///   Parses an integer length with the given format immediately before the array.
   /// </summary>
   public SequenceLengthAttribute(SchemaIntegerType lengthType) {
-    this.Method = SequenceLengthType.IMMEDIATE_VALUE;
+    this.Method = SequenceLengthType.ImmediateValue;
     this.LengthType = lengthType;
   }
 
@@ -17,7 +17,7 @@ public class SequenceLengthAttribute : Attribute {
   ///   Uses a constant integer for the length.
   /// </summary>
   public SequenceLengthAttribute(uint constLength) {
-    this.Method = SequenceLengthType.CONST_LENGTH;
+    this.Method = SequenceLengthType.ConstLength;
     this.ConstLength = constLength;
   }
 

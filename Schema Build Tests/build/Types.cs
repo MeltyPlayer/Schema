@@ -8,52 +8,52 @@ namespace build;
 
 [BinarySchema]
 public partial class ClassWithInt16Bools : IBinaryConvertible {
-  [IntegerFormat(SchemaIntegerType.INT16)]
+  [IntegerFormat(SchemaIntegerType.Int16)]
   public bool Bool { get; private set; }
 
-  [IntegerFormat(SchemaIntegerType.INT16)]
+  [IntegerFormat(SchemaIntegerType.Int16)]
   public bool ReadonlyBool { get; }
 
   [SequenceLength(4)]
-  [IntegerFormat(SchemaIntegerType.INT16)]
+  [IntegerFormat(SchemaIntegerType.Int16)]
   public bool[] Bools { get; set; }
 
   [SequenceLength(4)]
-  [IntegerFormat(SchemaIntegerType.INT16)]
+  [IntegerFormat(SchemaIntegerType.Int16)]
   public bool[] ReadonlyBools { get; set; }
 }
 
 [BinarySchema]
 public partial class ClassWithInt32Bools : IBinaryConvertible {
-  [IntegerFormat(SchemaIntegerType.INT32)]
+  [IntegerFormat(SchemaIntegerType.Int32)]
   public bool Bool { get; private set; }
 
-  [IntegerFormat(SchemaIntegerType.INT32)]
+  [IntegerFormat(SchemaIntegerType.Int32)]
   public bool ReadonlyBool { get; }
 
   [SequenceLength(4)]
-  [IntegerFormat(SchemaIntegerType.INT32)]
+  [IntegerFormat(SchemaIntegerType.Int32)]
   public bool[] Bools { get; set; }
 
   [SequenceLength(4)]
-  [IntegerFormat(SchemaIntegerType.INT32)]
+  [IntegerFormat(SchemaIntegerType.Int32)]
   public bool[] ReadonlyBools { get; set; }
 }
 
 [BinarySchema]
 public partial class ClassWithInt64Bools : IBinaryConvertible {
-  [IntegerFormat(SchemaIntegerType.INT64)]
+  [IntegerFormat(SchemaIntegerType.Int64)]
   public bool Bool { get; private set; }
 
-  [IntegerFormat(SchemaIntegerType.INT64)]
+  [IntegerFormat(SchemaIntegerType.Int64)]
   public bool ReadonlyBool { get; }
 
   [SequenceLength(4)]
-  [IntegerFormat(SchemaIntegerType.INT64)]
+  [IntegerFormat(SchemaIntegerType.Int64)]
   public bool[] Bools { get; set; }
 
   [SequenceLength(4)]
-  [IntegerFormat(SchemaIntegerType.INT64)]
+  [IntegerFormat(SchemaIntegerType.Int64)]
   public bool[] ReadonlyBools { get; set; }
 }
 

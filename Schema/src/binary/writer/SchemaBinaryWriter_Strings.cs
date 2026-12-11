@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -13,11 +13,11 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteChar(char value)
-    => this.WriteChar(StringEncodingType.ASCII, value);
+    => this.WriteChar(StringEncodingType.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteChars(ReadOnlySpan<char> values)
-    => this.WriteChars(StringEncodingType.ASCII, values);
+    => this.WriteChars(StringEncodingType.Ascii, values);
 
   public unsafe void WriteChar(StringEncodingType encodingType, char value) {
     var ptr = &value;
@@ -59,7 +59,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteString(string value)
-    => this.WriteString(StringEncodingType.ASCII, value);
+    => this.WriteString(StringEncodingType.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteString(StringEncodingType encodingType, string value)
@@ -68,7 +68,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringNT(string value)
-    => this.WriteStringNT(StringEncodingType.ASCII, value);
+    => this.WriteStringNT(StringEncodingType.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringNT(StringEncodingType encodingType, string value) {
@@ -77,7 +77,7 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   public void WriteStringWithExactLength(string value, int length)
-    => this.WriteStringWithExactLength(StringEncodingType.ASCII,
+    => this.WriteStringWithExactLength(StringEncodingType.Ascii,
                                        value,
                                        length);
 

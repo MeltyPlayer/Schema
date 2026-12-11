@@ -256,18 +256,18 @@ internal static class UnionParser {
     }
 
     return primitiveTypeInfo.PrimitiveType switch {
-        SchemaPrimitiveType.SBYTE  => $"(sbyte) {wrappedText}",
-        SchemaPrimitiveType.BYTE   => $"(byte) {wrappedText}",
-        SchemaPrimitiveType.INT16  => $"(short) {wrappedText}",
-        SchemaPrimitiveType.UINT16 => $"(ushort) {wrappedText}",
-        SchemaPrimitiveType.INT32  => text,
-        SchemaPrimitiveType.UINT32 => $"(uint) {wrappedText}",
-        SchemaPrimitiveType.INT64  => $"(long) {wrappedText}",
-        SchemaPrimitiveType.UINT64 => $"(ulong) {wrappedText}",
-        SchemaPrimitiveType.SINGLE => value is float f
+        SchemaPrimitiveType.SByte  => $"(sbyte) {wrappedText}",
+        SchemaPrimitiveType.Byte   => $"(byte) {wrappedText}",
+        SchemaPrimitiveType.Int16  => $"(short) {wrappedText}",
+        SchemaPrimitiveType.UInt16 => $"(ushort) {wrappedText}",
+        SchemaPrimitiveType.Int32  => text,
+        SchemaPrimitiveType.UInt32 => $"(uint) {wrappedText}",
+        SchemaPrimitiveType.Int64  => $"(long) {wrappedText}",
+        SchemaPrimitiveType.UInt64 => $"(ulong) {wrappedText}",
+        SchemaPrimitiveType.Single => value is float f
             ? $"{f.ToString("R", CultureInfo.InvariantCulture)}f"
             : $"(float) {wrappedText}",
-        SchemaPrimitiveType.DOUBLE => value is double d
+        SchemaPrimitiveType.Double => value is double d
             ? d.ToString("R", CultureInfo.InvariantCulture)
             : $"(double) {wrappedText}",
         _ => text,

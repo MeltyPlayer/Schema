@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace schema.binary.attributes;
 
@@ -6,13 +6,13 @@ namespace schema.binary.attributes;
 public sealed class ScopedSizeAttribute : Attribute {
   public ScopedSizeAttribute(SchemaIntegerType sizeType,
                              int sizeOffset = 0) {
-    this.Method = ScopedSizeType.IMMEDIATE_VALUE;
+    this.Method = ScopedSizeType.ImmediateValue;
     this.SizeType = sizeType;
     this.SizeOffset = sizeOffset;
   }
 
   public ScopedSizeAttribute(uint constSize) {
-    this.Method = ScopedSizeType.CONST_SIZE;
+    this.Method = ScopedSizeType.ConstSize;
     this.ConstSize = constSize;
   }
 

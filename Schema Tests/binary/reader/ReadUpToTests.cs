@@ -51,13 +51,13 @@ internal class ReadUpToTests {
   public void TestReadUpToSupportsNonBmpSurrogatePairsAndUtf32Endianness() {
     var utf8Data = Encoding.UTF8.GetBytes("hi😀!next\0tail😀\r\nmore");
     using var utf8Br = new SchemaBinaryReader(new MemoryStream(utf8Data));
-    Assert.AreEqual("hi😀!next", utf8Br.ReadStringNT(StringEncodingType.UTF8));
+    Assert.AreEqual("hi😀!next", utf8Br.ReadStringNT(StringEncodingType.Utf8));
     Assert.AreEqual("tail😀", utf8Br.ReadUpTo(Encoding.UTF8, ["\r\n"]));
 
     var utf32BeData = new UTF32Encoding(true, false).GetBytes("A😀Z\0");
     using var utf32Br =
         new SchemaBinaryReader(new MemoryStream(utf32BeData), Endianness.BigEndian);
-    Assert.AreEqual("A😀Z", utf32Br.ReadStringNT(StringEncodingType.UTF32));
+    Assert.AreEqual("A😀Z", utf32Br.ReadStringNT(StringEncodingType.Utf32));
   }
 }
 

@@ -39,13 +39,13 @@ internal static class PrimitiveMemberParser {
       IBetterSymbol memberBetterSymbol,
       ITypeInfo targetTypeInfo,
       IMemberType targetMemberType) {
-    var targetPrimitiveType = SchemaPrimitiveType.UNDEFINED;
+    var targetPrimitiveType = SchemaPrimitiveType.Undefined;
     if (targetMemberType is IPrimitiveMemberType primitiveType) {
       targetPrimitiveType = primitiveType.PrimitiveType;
     }
 
-    var formatNumberType = SchemaNumberType.UNDEFINED;
-    var formatIntegerType = SchemaIntegerType.UNDEFINED;
+    var formatNumberType = SchemaNumberType.Undefined;
+    var formatIntegerType = SchemaIntegerType.Undefined;
 
     if (targetTypeInfo.TypeSymbol.IsEnum(out var underlyingType)) {
       formatIntegerType = underlyingType;
@@ -73,12 +73,12 @@ internal static class PrimitiveMemberParser {
       }
     }
 
-    if (formatNumberType == SchemaNumberType.UNDEFINED &&
-        formatIntegerType != SchemaIntegerType.UNDEFINED) {
+    if (formatNumberType == SchemaNumberType.Undefined &&
+        formatIntegerType != SchemaIntegerType.Undefined) {
       formatNumberType = formatIntegerType.AsNumberType();
     }
 
-    if (formatNumberType == SchemaNumberType.UNDEFINED) {
+    if (formatNumberType == SchemaNumberType.Undefined) {
       return targetMemberType;
     }
 

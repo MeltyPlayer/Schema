@@ -55,7 +55,7 @@ internal static class PrimitiveCodegen {
                   FixedPoint: { } fixedPoint
               } floatMemberType) {
             var target =
-                floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
+                floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
                     ? "Single"
                     : "Double";
             var valueAccess = member.MemberType.IsNullable
@@ -63,7 +63,7 @@ internal static class PrimitiveCodegen {
                 : $"this.{memberName}";
             sw.WriteLine(
                 $"{GetWritePrimitiveText(
-                    SchemaPrimitiveType.UINT32,
+                    SchemaPrimitiveType.UInt32,
                     fixedPoint.IntegerType.AsNumberType(),
                     $"BitLogic.Convert{target}ToFixedPoint({valueAccess}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
                     writerName)};");
@@ -115,11 +115,11 @@ internal static class PrimitiveCodegen {
             }
 
             if ((isLengthOfString || isLengthOfSequence) &&
-                (useAltFormat || primitiveType != SchemaPrimitiveType.ENUM) &&
+                (useAltFormat || primitiveType != SchemaPrimitiveType.Enum) &&
                 !writeType.AsIntegerType().CanAcceptAnInt32()) {
               sw.WriteLine(
                   $"{GetWritePrimitiveText(
-                      SchemaPrimitiveType.INT32,
+                      SchemaPrimitiveType.Int32,
                       useAltFormat ? altFormat : primitiveType.AsNumberType(),
                       accessText,
                       writerName)};");
@@ -192,7 +192,7 @@ internal static class PrimitiveCodegen {
     if (memberType is IFloatMemberType {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
-      var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
+      var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
           ? "Single"
           : "Double";
       var readIntegerText =
@@ -207,7 +207,7 @@ internal static class PrimitiveCodegen {
     var castText = "";
     if (memberType is IPrimitiveMemberType primitiveMemberType) {
       var primitiveType = primitiveMemberType.PrimitiveType;
-      var isBoolean = primitiveType == SchemaPrimitiveType.BOOLEAN;
+      var isBoolean = primitiveType == SchemaPrimitiveType.Boolean;
       if (isBoolean) {
         readText += " != 0";
       }
@@ -217,7 +217,7 @@ internal static class PrimitiveCodegen {
           !isBoolean &&
           primitiveType !=
           altFormat.AsPrimitiveType().GetUnderlyingPrimitiveType()) {
-        var castType = primitiveType == SchemaPrimitiveType.ENUM
+        var castType = primitiveType == SchemaPrimitiveType.Enum
             ? primitiveMemberType.EnumQualifiedName
             : SchemaGeneratorUtil.GetTypeName(
                 primitiveMemberType.PrimitiveType.AsNumberType());
@@ -234,7 +234,7 @@ internal static class PrimitiveCodegen {
     if (memberType is IFloatMemberType {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
-      var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
+      var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
           ? "Single"
           : "Double";
       var assertIntegerText =
@@ -242,7 +242,7 @@ internal static class PrimitiveCodegen {
       var valueExpr = floatMemberType.IsNullable ? $"{accessText}.Value" : accessText;
       var convertedExpr =
           $"BitLogic.Convert{target}ToFixedPoint({valueExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
-      var castPrefix = fixedPoint.IntegerType == SchemaIntegerType.UINT32
+      var castPrefix = fixedPoint.IntegerType == SchemaIntegerType.UInt32
           ? ""
           : $"({SchemaGeneratorUtil.GetTypeName(fixedPoint.IntegerType.AsNumberType())}) ";
       return $"{assertIntegerText}({castPrefix}{convertedExpr})";
@@ -261,7 +261,7 @@ internal static class PrimitiveCodegen {
           : primitiveType;
 
       bool needToCast;
-      if (primitiveType == SchemaPrimitiveType.BOOLEAN) {
+      if (primitiveType == SchemaPrimitiveType.Boolean) {
         accessText += " ? 1 : 0";
         needToCast = !assertType.AsIntegerType().CanAcceptAnInt32();
         if (needToCast) {
@@ -288,7 +288,7 @@ internal static class PrimitiveCodegen {
       long nullValue,
       string writerName) {
     var writeLabel = intType.GetIntLabel();
-    if (intType == SchemaIntegerType.INT64) {
+    if (intType == SchemaIntegerType.Int64) {
       return $"{writerName}.WriteInt64({nullValue}L)";
     }
 
@@ -321,7 +321,7 @@ internal static class PrimitiveCodegen {
         $"{writerName}.Write{SchemaGeneratorUtil.GetPrimitiveLabel(writeType)}";
 
     var needToCast = false;
-    if (primitiveType == SchemaPrimitiveType.BOOLEAN) {
+    if (primitiveType == SchemaPrimitiveType.Boolean) {
       accessText = $"{accessText} ? 1 : 0";
       needToCast = !altFormat.AsIntegerType().CanAcceptAnInt32();
       if (needToCast) {
@@ -354,7 +354,7 @@ internal static class PrimitiveCodegen {
     var writeMethod = $"{writerName}.Write{writeType}";
 
     bool needToCast;
-    if (srcType == SchemaPrimitiveType.BOOLEAN) {
+    if (srcType == SchemaPrimitiveType.Boolean) {
       accessText = $"{accessText} ? 1 : 0";
       needToCast = !dstPrimitiveType.AsIntegerType().CanAcceptAnInt32();
       if (needToCast) {

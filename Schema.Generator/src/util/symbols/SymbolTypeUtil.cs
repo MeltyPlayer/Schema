@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -175,18 +175,18 @@ public static class SymbolTypeUtil {
         !referencedSymbol.IsEnum(out _)) {
       // TODO: Is there a built-in for this?
       return primitiveType switch {
-          SchemaPrimitiveType.BOOLEAN => "bool",
-          SchemaPrimitiveType.SBYTE   => "sbyte",
-          SchemaPrimitiveType.BYTE    => "byte",
-          SchemaPrimitiveType.INT16   => "short",
-          SchemaPrimitiveType.UINT16  => "ushort",
-          SchemaPrimitiveType.INT32   => "int",
-          SchemaPrimitiveType.UINT32  => "uint",
-          SchemaPrimitiveType.INT64   => "long",
-          SchemaPrimitiveType.UINT64  => "ulong",
-          SchemaPrimitiveType.SINGLE  => "float",
-          SchemaPrimitiveType.DOUBLE  => "double",
-          SchemaPrimitiveType.CHAR    => "char",
+          SchemaPrimitiveType.Boolean => "bool",
+          SchemaPrimitiveType.SByte   => "sbyte",
+          SchemaPrimitiveType.Byte    => "byte",
+          SchemaPrimitiveType.Int16   => "short",
+          SchemaPrimitiveType.UInt16  => "ushort",
+          SchemaPrimitiveType.Int32   => "int",
+          SchemaPrimitiveType.UInt32  => "uint",
+          SchemaPrimitiveType.Int64   => "long",
+          SchemaPrimitiveType.UInt64  => "ulong",
+          SchemaPrimitiveType.Single  => "float",
+          SchemaPrimitiveType.Double  => "double",
+          SchemaPrimitiveType.Char    => "char",
       };
     }
 

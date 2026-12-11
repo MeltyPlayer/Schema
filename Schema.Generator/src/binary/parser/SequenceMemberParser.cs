@@ -1,4 +1,4 @@
-using Microsoft.CodeAnalysis;
+﻿using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
 using schema.util.symbols;
@@ -77,8 +77,8 @@ internal static class SequenceMemberParser {
           sequenceMemberType.ElementType);
       sequenceMemberType = sequenceMemberType with {
           LengthSourceType =
-          sequenceMemberType.LengthSourceType == SequenceLengthType.UNSPECIFIED
-              ? SequenceLengthType.UNTIL_SENTINEL
+          sequenceMemberType.LengthSourceType == SequenceLengthType.Unspecified
+              ? SequenceLengthType.UntilSentinel
               : sequenceMemberType.LengthSourceType,
           Until = untilModel,
       };

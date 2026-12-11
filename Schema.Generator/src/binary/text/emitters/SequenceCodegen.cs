@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using schema.util.asserts;
 using schema.util.symbols;
@@ -46,12 +46,12 @@ internal static class SequenceCodegen {
           $"this.{memberName} = new {arrayType.NonNullableQualifiedName}();");
     }
 
-    if (arrayType.LengthSourceType == SequenceLengthType.UNTIL_END_OF_STREAM) {
+    if (arrayType.LengthSourceType == SequenceLengthType.UntilEndOfStream) {
       EmitReadUntilEof_(sw, arrayType, memberName);
       return;
     }
 
-    if (arrayType.LengthSourceType == SequenceLengthType.UNTIL_SENTINEL &&
+    if (arrayType.LengthSourceType == SequenceLengthType.UntilSentinel &&
         arrayType.Until is { } until) {
       EmitReadUntilSentinel_(sw, arrayType, memberName, until);
       return;
@@ -67,27 +67,27 @@ internal static class SequenceCodegen {
     };
 
     var hasConstLength = arrayType.LengthSourceType ==
-                         SequenceLengthType.CONST_LENGTH;
+                         SequenceLengthType.ConstLength;
     if (hasConstLength && arrayType.ConstLength == 0) {
       falseHandler();
       return;
     }
 
     var isImmediate =
-        arrayType.LengthSourceType == SequenceLengthType.IMMEDIATE_VALUE;
+        arrayType.LengthSourceType == SequenceLengthType.ImmediateValue;
     var lengthName = arrayType.LengthSourceType switch {
-        SequenceLengthType.IMMEDIATE_VALUE => "c",
-        SequenceLengthType.OTHER_MEMBER =>
+        SequenceLengthType.ImmediateValue => "c",
+        SequenceLengthType.OtherMember =>
             $"this.{arrayType.LengthMember!.Name.EscapeKeyword()}",
-        SequenceLengthType.CONST_LENGTH =>
+        SequenceLengthType.ConstLength =>
             $"{arrayType.ConstLength}",
-        SequenceLengthType.READ_ONLY =>
+        SequenceLengthType.ReadOnly =>
             $"this.{memberName}.{arrayType.LengthName}"
     };
 
     var needsImmutableTemp =
         sequenceType == SequenceType.IMMUTABLE_ARRAY &&
-        arrayType.LengthSourceType != SequenceLengthType.READ_ONLY;
+        arrayType.LengthSourceType != SequenceLengthType.ReadOnly;
 
     if (needsImmutableTemp) {
       var castText = GetSequenceLengthCastText_(arrayType, isImmediate);
@@ -108,7 +108,7 @@ internal static class SequenceCodegen {
       return;
     }
 
-    if (arrayType.LengthSourceType != SequenceLengthType.READ_ONLY) {
+    if (arrayType.LengthSourceType != SequenceLengthType.ReadOnly) {
       var castText = GetSequenceLengthCastText_(arrayType, isImmediate);
 
       if (isImmediate) {
@@ -134,15 +134,15 @@ internal static class SequenceCodegen {
       string writerName) {
     var sequenceMemberType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
-    if (sequenceMemberType.LengthSourceType != SequenceLengthType.READ_ONLY) {
+    if (sequenceMemberType.LengthSourceType != SequenceLengthType.ReadOnly) {
       if (sequenceMemberType.LengthSourceType ==
-          SequenceLengthType.IMMEDIATE_VALUE) {
+          SequenceLengthType.ImmediateValue) {
         var arrayLengthName = sequenceMemberType.LengthName;
         var arrayLengthAccessor =
             $"this.{member.Name.EscapeKeyword()}.{arrayLengthName}";
 
         sw.WriteLine(
-            $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.INT32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor, writerName)};");
+            $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Int32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor, writerName)};");
       }
     }
 
@@ -154,7 +154,7 @@ internal static class SequenceCodegen {
       bool isImmediate) {
     if ((isImmediate &&
          !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
-        (arrayType.LengthSourceType == SequenceLengthType.OTHER_MEMBER &&
+        (arrayType.LengthSourceType == SequenceLengthType.OtherMember &&
          !arrayType.LengthMember!.PrimitiveType
           .AsIntegerType()
           .CanBeStoredInAnInt32())) {

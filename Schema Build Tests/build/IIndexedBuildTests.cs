@@ -19,7 +19,7 @@ internal partial class IIndexedBuildTests {
 
   [BinarySchema]
   public partial class IndexedWrapper : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     public IndexedImpl[] Field { get; set; }
   }
 

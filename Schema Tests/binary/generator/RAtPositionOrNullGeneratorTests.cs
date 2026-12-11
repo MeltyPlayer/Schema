@@ -350,7 +350,7 @@ internal class RAtPositionOrNullGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPositionOrNull(nameof(Offset))]
-          [SequenceLength(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UInt32)]
           public byte[] ImmediateArray { get; set; }
         }
         """,
@@ -574,7 +574,7 @@ internal class RAtPositionOrNullGeneratorTests {
                 bw.WriteUInt32(unchecked((uint) (-1L)));
               }
               else {
-                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Value");
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Value");
               }
               bw.MarkEndOfMember();
               if (this.Value != null) {

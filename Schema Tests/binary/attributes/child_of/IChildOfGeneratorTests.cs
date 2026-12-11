@@ -308,7 +308,7 @@ internal class IChildOfGeneratorTests {
 
         [BinarySchema]
         public partial class Parent : IBinaryConvertible {
-          [If(SchemaIntegerType.BYTE)]
+          [If(SchemaIntegerType.Byte)]
           public ChildOfWrapper? Child { get; set; }
         }
 
@@ -474,7 +474,7 @@ internal class IChildOfGeneratorTests {
 
         [BinarySchema]
         public partial class Parent : IBinaryConvertible {
-          [SequenceLength(SchemaIntegerType.BYTE)]
+          [SequenceLength(SchemaIntegerType.Byte)]
           public ChildStruct[] Children { get; set; }
         }
 

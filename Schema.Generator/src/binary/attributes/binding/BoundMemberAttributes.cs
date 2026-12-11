@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -87,7 +87,7 @@ public sealed class BoundMemberAttributes {
     this.hasIf_ = true;
     if (this.memberSymbol_.GetAttribute<IfAttribute>() is { } ifAttr) {
       return this.ifAttribute_ = new BoundIf(
-          IfSourceType.IMMEDIATE_VALUE,
+          IfSourceType.ImmediateValue,
           ifAttr.ImmediateBooleanType,
           null);
     }
@@ -97,7 +97,7 @@ public sealed class BoundMemberAttributes {
             rIfAttr.OtherMemberName,
             out var otherMember)) {
       return this.ifAttribute_ = new BoundIf(
-          IfSourceType.OTHER_MEMBER,
+          IfSourceType.OtherMember,
           default,
           otherMember);
     }
@@ -216,7 +216,7 @@ public sealed class BoundMemberAttributes {
             rAttr.OtherMemberName,
             out var otherMember)) {
       return this.sequenceLength_ = new BoundSequenceLength(
-          SequenceLengthType.OTHER_MEMBER,
+          SequenceLengthType.OtherMember,
           default,
           otherMember,
           default);
@@ -261,7 +261,7 @@ public sealed class BoundMemberAttributes {
             rAttr.OtherMemberName,
             out var otherMember)) {
       return this.stringLength_ = new BoundStringLength(
-          StringLengthType.OTHER_MEMBER,
+          StringLengthType.OtherMember,
           default,
           otherMember,
           default);

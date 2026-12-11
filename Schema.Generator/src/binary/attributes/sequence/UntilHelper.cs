@@ -262,7 +262,7 @@ public static class UntilHelper {
     }
 
     switch (primitive.PrimitiveType) {
-      case SchemaPrimitiveType.BOOLEAN: {
+      case SchemaPrimitiveType.Boolean: {
         if (sentinelValue is bool b) {
           literal = b ? "true" : "false";
           status = SentinelParseStatus.OK;
@@ -271,7 +271,7 @@ public static class UntilHelper {
         status = SentinelParseStatus.INVALID_VALUE;
         return false;
       }
-      case SchemaPrimitiveType.CHAR: {
+      case SchemaPrimitiveType.Char: {
         if (sentinelValue is char ch) {
           literal = SymbolDisplay.FormatLiteral(ch, true);
           status = SentinelParseStatus.OK;
@@ -280,11 +280,11 @@ public static class UntilHelper {
         status = SentinelParseStatus.INVALID_VALUE;
         return false;
       }
-      case SchemaPrimitiveType.SINGLE:
-      case SchemaPrimitiveType.DOUBLE: {
+      case SchemaPrimitiveType.Single:
+      case SchemaPrimitiveType.Double: {
         return TryFormatFloat_(
             sentinelValue,
-            primitive.PrimitiveType == SchemaPrimitiveType.DOUBLE,
+            primitive.PrimitiveType == SchemaPrimitiveType.Double,
             out literal,
             out status);
       }
@@ -429,31 +429,31 @@ public static class UntilHelper {
       SchemaNumberType numberType) {
     if (isUnsignedInput) {
       return numberType switch {
-          SchemaNumberType.SBYTE  => uVal <= (ulong) sbyte.MaxValue,
-          SchemaNumberType.BYTE   => uVal <= byte.MaxValue,
-          SchemaNumberType.INT16  => uVal <= (ulong) short.MaxValue,
-          SchemaNumberType.UINT16 => uVal <= ushort.MaxValue,
-          SchemaNumberType.INT24  => uVal <= 8388607UL,
-          SchemaNumberType.UINT24 => uVal <= 16777215UL,
-          SchemaNumberType.INT32  => uVal <= int.MaxValue,
-          SchemaNumberType.UINT32 => uVal <= uint.MaxValue,
-          SchemaNumberType.INT64  => uVal <= long.MaxValue,
-          SchemaNumberType.UINT64 => true,
+          SchemaNumberType.SByte  => uVal <= (ulong) sbyte.MaxValue,
+          SchemaNumberType.Byte   => uVal <= byte.MaxValue,
+          SchemaNumberType.Int16  => uVal <= (ulong) short.MaxValue,
+          SchemaNumberType.UInt16 => uVal <= ushort.MaxValue,
+          SchemaNumberType.Int24  => uVal <= 8388607UL,
+          SchemaNumberType.UInt24 => uVal <= 16777215UL,
+          SchemaNumberType.Int32  => uVal <= int.MaxValue,
+          SchemaNumberType.UInt32 => uVal <= uint.MaxValue,
+          SchemaNumberType.Int64  => uVal <= long.MaxValue,
+          SchemaNumberType.UInt64 => true,
           _                       => false,
       };
     }
 
     return numberType switch {
-        SchemaNumberType.SBYTE  => sVal is >= sbyte.MinValue and <= sbyte.MaxValue,
-        SchemaNumberType.BYTE   => sVal is >= byte.MinValue and <= byte.MaxValue,
-        SchemaNumberType.INT16  => sVal is >= short.MinValue and <= short.MaxValue,
-        SchemaNumberType.UINT16 => sVal is >= ushort.MinValue and <= ushort.MaxValue,
-        SchemaNumberType.INT24  => sVal is >= -8388608L and <= 8388607L,
-        SchemaNumberType.UINT24 => sVal is >= 0L and <= 16777215L,
-        SchemaNumberType.INT32  => sVal is >= int.MinValue and <= int.MaxValue,
-        SchemaNumberType.UINT32 => sVal is >= 0L and <= uint.MaxValue,
-        SchemaNumberType.INT64  => true,
-        SchemaNumberType.UINT64 => sVal >= 0,
+        SchemaNumberType.SByte  => sVal is >= sbyte.MinValue and <= sbyte.MaxValue,
+        SchemaNumberType.Byte   => sVal is >= byte.MinValue and <= byte.MaxValue,
+        SchemaNumberType.Int16  => sVal is >= short.MinValue and <= short.MaxValue,
+        SchemaNumberType.UInt16 => sVal is >= ushort.MinValue and <= ushort.MaxValue,
+        SchemaNumberType.Int24  => sVal is >= -8388608L and <= 8388607L,
+        SchemaNumberType.UInt24 => sVal is >= 0L and <= 16777215L,
+        SchemaNumberType.Int32  => sVal is >= int.MinValue and <= int.MaxValue,
+        SchemaNumberType.UInt32 => sVal is >= 0L and <= uint.MaxValue,
+        SchemaNumberType.Int64  => true,
+        SchemaNumberType.UInt64 => sVal >= 0,
         _                       => false,
     };
   }
@@ -463,25 +463,25 @@ public static class UntilHelper {
       long sVal,
       ulong uVal,
       SchemaNumberType csharpNumberType) {
-    if (csharpNumberType == SchemaNumberType.UINT64) {
+    if (csharpNumberType == SchemaNumberType.UInt64) {
       var v = isUnsignedInput ? uVal : (ulong) sVal;
       return $"{v.ToString(CultureInfo.InvariantCulture)}UL";
     }
 
-    if (csharpNumberType == SchemaNumberType.INT64) {
+    if (csharpNumberType == SchemaNumberType.Int64) {
       var v = isUnsignedInput ? (long) uVal : sVal;
       return v == long.MinValue
           ? "unchecked((long)0x8000000000000000UL)"
           : $"{v.ToString(CultureInfo.InvariantCulture)}L";
     }
 
-    if (csharpNumberType is SchemaNumberType.UINT32 or SchemaNumberType.UINT24) {
+    if (csharpNumberType is SchemaNumberType.UInt32 or SchemaNumberType.UInt24) {
       var v = isUnsignedInput ? (uint) uVal : (uint) sVal;
       return $"{v.ToString(CultureInfo.InvariantCulture)}U";
     }
 
     var signed = isUnsignedInput ? (long) uVal : sVal;
-    if (csharpNumberType == SchemaNumberType.INT32 && signed == int.MinValue) {
+    if (csharpNumberType == SchemaNumberType.Int32 && signed == int.MinValue) {
       return "int.MinValue";
     }
 

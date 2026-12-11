@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -16,7 +16,7 @@ internal class NullableGeneratorTests {
 
         [BinarySchema]
         public partial class NullableWrapper : IBinaryConvertible {
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           public bool? Field1 { get; set; }
           public int? Field2 { get; set; }
         }

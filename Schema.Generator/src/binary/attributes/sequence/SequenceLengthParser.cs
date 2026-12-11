@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using schema.binary.parser;
 using schema.util.symbols;
@@ -16,20 +16,20 @@ internal class SequenceLengthParser : IAttributeParser {
         memberBetterSymbol.GetAttribute<RUntilEofAttribute>();
 
     if (memberType is SequenceMemberType {
-            LengthSourceType: SequenceLengthType.UNSPECIFIED
+            LengthSourceType: SequenceLengthType.Unspecified
         } sequenceMemberType) {
       if (lengthAttribute != null) {
         return lengthAttribute.Method switch {
-            SequenceLengthType.IMMEDIATE_VALUE => sequenceMemberType with {
-                LengthSourceType = SequenceLengthType.IMMEDIATE_VALUE,
+            SequenceLengthType.ImmediateValue => sequenceMemberType with {
+                LengthSourceType = SequenceLengthType.ImmediateValue,
                 ImmediateLengthType = lengthAttribute.LengthType,
             },
-            SequenceLengthType.OTHER_MEMBER => sequenceMemberType with {
-                LengthSourceType = SequenceLengthType.OTHER_MEMBER,
+            SequenceLengthType.OtherMember => sequenceMemberType with {
+                LengthSourceType = SequenceLengthType.OtherMember,
                 LengthMember = lengthAttribute.OtherMember,
             },
-            SequenceLengthType.CONST_LENGTH => sequenceMemberType with {
-                LengthSourceType = SequenceLengthType.CONST_LENGTH,
+            SequenceLengthType.ConstLength => sequenceMemberType with {
+                LengthSourceType = SequenceLengthType.ConstLength,
                 ConstLength = lengthAttribute.ConstLength,
             },
             _ => throw new NotImplementedException(),
@@ -38,7 +38,7 @@ internal class SequenceLengthParser : IAttributeParser {
 
       if (untilEndOfStreamAttribute != null) {
         return sequenceMemberType with {
-            LengthSourceType = SequenceLengthType.UNTIL_END_OF_STREAM,
+            LengthSourceType = SequenceLengthType.UntilEndOfStream,
         };
       }
     }

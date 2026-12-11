@@ -30,7 +30,7 @@ public static class SizeUtil {
         return true;
       }
       case IStringType stringType: {
-        if (stringType.LengthSourceType is StringLengthType.CONST &&
+        if (stringType.LengthSourceType is StringLengthType.Const &&
             TryGetEncodingCharLength(
                 stringType.EncodingType,
                 out var charSize)) {
@@ -43,7 +43,7 @@ public static class SizeUtil {
       case ISequenceMemberType sequenceType: {
         if (sequenceType.PointersToElements is { } pointersToElements) {
           if (sequenceType.LengthSourceType is SequenceLengthType
-                  .CONST_LENGTH) {
+                  .ConstLength) {
             size = (int) sequenceType.ConstLength *
                    GetSize(pointersToElements.PointerType);
             return true;
@@ -53,7 +53,7 @@ public static class SizeUtil {
         }
 
         if (sequenceType.LengthSourceType is SequenceLengthType
-                .CONST_LENGTH) {
+                .ConstLength) {
           if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize)) {
             size = (int) sequenceType.ConstLength * elementSize;
             return true;
@@ -87,8 +87,8 @@ public static class SizeUtil {
 
   public static bool TryGetSize(SchemaPrimitiveType primitiveType,
                                 out int size) {
-    if (primitiveType is SchemaPrimitiveType.CHAR) {
-      return TryGetEncodingCharLength(StringEncodingType.ASCII, out size);
+    if (primitiveType is SchemaPrimitiveType.Char) {
+      return TryGetEncodingCharLength(StringEncodingType.Ascii, out size);
     }
 
     if (SchemaTypeSpec.TryGet(primitiveType, out var spec) &&
@@ -104,7 +104,7 @@ public static class SizeUtil {
   public static bool TryGetEncodingCharLength(
       StringEncodingType encodingType,
       out int charSize) {
-    if (encodingType is StringEncodingType.ASCII) {
+    if (encodingType is StringEncodingType.Ascii) {
       charSize = 1;
       return true;
     }

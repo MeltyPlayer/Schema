@@ -1,12 +1,12 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary;
 
 public enum EndiannessSource {
-  STREAM,
-  CONTAINER,
-  MEMBER
+  Stream,
+  Container,
+  Member
 }
 
 public enum Endianness {

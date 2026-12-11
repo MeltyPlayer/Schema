@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary.attributes;
@@ -13,7 +13,7 @@ public class RStringLengthAttribute : Attribute {
     this.OtherMemberName = otherMemberName;
   }
 
-  public StringLengthType Method => StringLengthType.OTHER_MEMBER;
+  public StringLengthType Method => StringLengthType.OtherMember;
 
   public string OtherMemberName { get; }
 }

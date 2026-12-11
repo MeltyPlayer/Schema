@@ -100,7 +100,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
       [BinarySchema]
       public partial class Bad : IBinaryDeserializable {
         [Until(0)]
-        [RPointersToElements(SchemaIntegerType.UINT32)]
+        [RPointersToElements(SchemaIntegerType.UInt32)]
         public uint[] Values { get; set; }
       }
       """);

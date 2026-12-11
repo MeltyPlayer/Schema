@@ -128,21 +128,21 @@ public class TypeInfoParser {
 
     if (typeSymbol.IsPrimitive(out var primitiveType)) {
       switch (primitiveType) {
-        case SchemaPrimitiveType.BOOLEAN: {
+        case SchemaPrimitiveType.Boolean: {
           typeInfo = new BoolTypeInfo(
               typeSymbol,
               isReadonly,
               isNullable);
           return ParseStatus.SUCCESS;
         }
-        case SchemaPrimitiveType.BYTE:
-        case SchemaPrimitiveType.SBYTE:
-        case SchemaPrimitiveType.INT16:
-        case SchemaPrimitiveType.UINT16:
-        case SchemaPrimitiveType.INT32:
-        case SchemaPrimitiveType.UINT32:
-        case SchemaPrimitiveType.INT64:
-        case SchemaPrimitiveType.UINT64: {
+        case SchemaPrimitiveType.Byte:
+        case SchemaPrimitiveType.SByte:
+        case SchemaPrimitiveType.Int16:
+        case SchemaPrimitiveType.UInt16:
+        case SchemaPrimitiveType.Int32:
+        case SchemaPrimitiveType.UInt32:
+        case SchemaPrimitiveType.Int64:
+        case SchemaPrimitiveType.UInt64: {
           typeInfo = new IntegerTypeInfo(
               typeSymbol,
               SchemaTypeKind.INTEGER,
@@ -151,12 +151,12 @@ public class TypeInfoParser {
               isNullable);
           return ParseStatus.SUCCESS;
         }
-        case SchemaPrimitiveType.SN8:
-        case SchemaPrimitiveType.UN8:
-        case SchemaPrimitiveType.SN16:
-        case SchemaPrimitiveType.UN16:
-        case SchemaPrimitiveType.SINGLE:
-        case SchemaPrimitiveType.DOUBLE: {
+        case SchemaPrimitiveType.SNorm8:
+        case SchemaPrimitiveType.UNorm8:
+        case SchemaPrimitiveType.SNorm16:
+        case SchemaPrimitiveType.UNorm16:
+        case SchemaPrimitiveType.Single:
+        case SchemaPrimitiveType.Double: {
           typeInfo = new FloatTypeInfo(
               typeSymbol,
               SchemaTypeKind.FLOAT,
@@ -165,14 +165,14 @@ public class TypeInfoParser {
               isNullable);
           return ParseStatus.SUCCESS;
         }
-        case SchemaPrimitiveType.CHAR: {
+        case SchemaPrimitiveType.Char: {
           typeInfo = new CharTypeInfo(
               typeSymbol,
               isReadonly,
               isNullable);
           return ParseStatus.SUCCESS;
         }
-        case SchemaPrimitiveType.ENUM: {
+        case SchemaPrimitiveType.Enum: {
           typeInfo = new EnumTypeInfo(
               typeSymbol,
               isReadonly,
@@ -306,7 +306,7 @@ public class TypeInfoParser {
       bool IsNullable) : IBoolTypeInfo {
     public ITypeSymbol TypeSymbol { get; } = TypeSymbol;
 
-    public SchemaPrimitiveType PrimitiveType => SchemaPrimitiveType.BOOLEAN;
+    public SchemaPrimitiveType PrimitiveType => SchemaPrimitiveType.Boolean;
     public SchemaTypeKind Kind => SchemaTypeKind.BOOL;
 
     public bool IsReadOnly { get; } = IsReadOnly;
@@ -355,7 +355,7 @@ public class TypeInfoParser {
       ITypeSymbol TypeSymbol,
       bool IsReadOnly,
       bool IsNullable) : ICharTypeInfo {
-    public SchemaPrimitiveType PrimitiveType => SchemaPrimitiveType.CHAR;
+    public SchemaPrimitiveType PrimitiveType => SchemaPrimitiveType.Char;
     public SchemaTypeKind Kind => SchemaTypeKind.CHAR;
 
     public ITypeSymbol TypeSymbol { get; } = TypeSymbol;
@@ -381,7 +381,7 @@ public class TypeInfoParser {
       bool isReadonly,
       bool isNullable)
       : IEnumTypeInfo {
-    public SchemaPrimitiveType PrimitiveType => SchemaPrimitiveType.ENUM;
+    public SchemaPrimitiveType PrimitiveType => SchemaPrimitiveType.Enum;
     public SchemaTypeKind Kind => SchemaTypeKind.ENUM;
 
     public ITypeSymbol TypeSymbol { get; } = typeSymbol;

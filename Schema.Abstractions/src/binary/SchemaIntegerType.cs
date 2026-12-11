@@ -1,37 +1,37 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary;
 
 public enum SchemaIntegerType {
-  UNDEFINED,
+  Undefined,
 
-  BYTE,
-  SBYTE,
-  INT16,
-  UINT16,
-  INT24,
-  UINT24,
-  INT32,
-  UINT32,
-  INT64,
-  UINT64
+  Byte,
+  SByte,
+  Int16,
+  UInt16,
+  Int24,
+  UInt24,
+  Int32,
+  UInt32,
+  Int64,
+  UInt64
 }
 
 public static class SchemaIntegerTypeExtensions {
   public static SchemaNumberType AsNumberType(this SchemaIntegerType type)
     => type switch {
-        SchemaIntegerType.SBYTE => SchemaNumberType.SBYTE,
-        SchemaIntegerType.BYTE => SchemaNumberType.BYTE,
-        SchemaIntegerType.INT16 => SchemaNumberType.INT16,
-        SchemaIntegerType.UINT16 => SchemaNumberType.UINT16,
-        SchemaIntegerType.INT24 => SchemaNumberType.INT24,
-        SchemaIntegerType.UINT24 => SchemaNumberType.UINT24,
-        SchemaIntegerType.INT32 => SchemaNumberType.INT32,
-        SchemaIntegerType.UINT32 => SchemaNumberType.UINT32,
-        SchemaIntegerType.INT64 => SchemaNumberType.INT64,
-        SchemaIntegerType.UINT64 => SchemaNumberType.UINT64,
-        SchemaIntegerType.UNDEFINED => SchemaNumberType.UNDEFINED,
+        SchemaIntegerType.SByte => SchemaNumberType.SByte,
+        SchemaIntegerType.Byte => SchemaNumberType.Byte,
+        SchemaIntegerType.Int16 => SchemaNumberType.Int16,
+        SchemaIntegerType.UInt16 => SchemaNumberType.UInt16,
+        SchemaIntegerType.Int24 => SchemaNumberType.Int24,
+        SchemaIntegerType.UInt24 => SchemaNumberType.UInt24,
+        SchemaIntegerType.Int32 => SchemaNumberType.Int32,
+        SchemaIntegerType.UInt32 => SchemaNumberType.UInt32,
+        SchemaIntegerType.Int64 => SchemaNumberType.Int64,
+        SchemaIntegerType.UInt64 => SchemaNumberType.UInt64,
+        SchemaIntegerType.Undefined => SchemaNumberType.Undefined,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
@@ -41,31 +41,31 @@ public static class SchemaIntegerTypeExtensions {
 
   public static bool CanAcceptAnInt32(this SchemaIntegerType type)
     => type switch {
-        SchemaIntegerType.BYTE   => false,
-        SchemaIntegerType.SBYTE  => false,
-        SchemaIntegerType.INT16  => false,
-        SchemaIntegerType.UINT16 => false,
-        SchemaIntegerType.INT24  => false,
-        SchemaIntegerType.UINT24 => true,
-        SchemaIntegerType.INT32  => true,
-        SchemaIntegerType.UINT32 => false,
-        SchemaIntegerType.INT64  => true,
-        SchemaIntegerType.UINT64 => false,
+        SchemaIntegerType.Byte   => false,
+        SchemaIntegerType.SByte  => false,
+        SchemaIntegerType.Int16  => false,
+        SchemaIntegerType.UInt16 => false,
+        SchemaIntegerType.Int24  => false,
+        SchemaIntegerType.UInt24 => true,
+        SchemaIntegerType.Int32  => true,
+        SchemaIntegerType.UInt32 => false,
+        SchemaIntegerType.Int64  => true,
+        SchemaIntegerType.UInt64 => false,
         _                        => false,
     };
 
   public static bool CanBeStoredInAnInt32(this SchemaIntegerType type)
     => type switch {
-        SchemaIntegerType.BYTE   => true,
-        SchemaIntegerType.SBYTE  => true,
-        SchemaIntegerType.INT16  => true,
-        SchemaIntegerType.UINT16 => true,
-        SchemaIntegerType.INT24  => false,
-        SchemaIntegerType.UINT24 => true,
-        SchemaIntegerType.INT32  => true,
-        SchemaIntegerType.UINT32 => false,
-        SchemaIntegerType.INT64  => false,
-        SchemaIntegerType.UINT64 => false,
+        SchemaIntegerType.Byte   => true,
+        SchemaIntegerType.SByte  => true,
+        SchemaIntegerType.Int16  => true,
+        SchemaIntegerType.UInt16 => true,
+        SchemaIntegerType.Int24  => false,
+        SchemaIntegerType.UInt24 => true,
+        SchemaIntegerType.Int32  => true,
+        SchemaIntegerType.UInt32 => false,
+        SchemaIntegerType.Int64  => false,
+        SchemaIntegerType.UInt64 => false,
         _                        => false,
     };
 }

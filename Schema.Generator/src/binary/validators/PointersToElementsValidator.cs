@@ -1,4 +1,4 @@
-using schema.binary.attributes;
+﻿using schema.binary.attributes;
 using schema.binary.parser;
 using schema.util.symbols;
 
@@ -70,13 +70,13 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
     }
 
     if (sequenceMemberType.LengthSourceType ==
-        SequenceLengthType.UNTIL_END_OF_STREAM) {
+        SequenceLengthType.UntilEndOfStream) {
       memberSymbol.Report(
           POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE);
     }
 
     if (sequenceMemberType.LengthSourceType ==
-        SequenceLengthType.UNTIL_SENTINEL ||
+        SequenceLengthType.UntilSentinel ||
         memberSymbol.HasAttribute<UntilAttribute>()) {
       memberSymbol.Report(POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE);
     }

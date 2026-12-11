@@ -62,27 +62,27 @@ public class DelayedContentOutputStreamTests {
     var impl = new DelayedContentOutputStream(null);
 
     var pos1 = impl.Position;
-    var patch1 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var patch1 = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
     impl.PatchIntegerSlot(patch1, pos1);
 
     impl.WriteByte(1);
     impl.WriteBytes([2, 3]);
 
     var pos2 = impl.Position;
-    var patch2 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var patch2 = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
     impl.PatchIntegerSlot(patch2, pos2);
 
     impl.WriteBytes([4, 5, 6, 7]);
 
     var pos3 = impl.Position;
-    var patch3 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var patch3 = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
     impl.PatchIntegerSlot(patch3, pos3);
 
     impl.WriteByte(8);
     impl.WriteBytes([9, 10]);
 
     var pos4 = impl.Position;
-    var patch4 = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var patch4 = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
     impl.PatchIntegerSlot(patch4, pos4);
 
     var actualBytes = ToBytes_(impl);
@@ -94,7 +94,7 @@ public class DelayedContentOutputStreamTests {
   public void TestForwardPatchAtTotalLength() {
     var impl = new DelayedContentOutputStream(null);
 
-    var lengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var lengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
 
     impl.WriteByte(1);
     impl.WriteBytes([2, 3]);
@@ -114,10 +114,10 @@ public class DelayedContentOutputStreamTests {
   public void TestPatchEndiannessAndInt24AcrossChunks() {
     var impl = new DelayedContentOutputStream(Endianness.BigEndian);
     var bigUInt32Patch = impl.ReserveIntegerSlot(
-        SchemaIntegerType.UINT32,
+        SchemaIntegerType.UInt32,
         impl.IsOppositeEndiannessOfSystem);
     var bigUInt24Patch = impl.ReserveIntegerSlot(
-        SchemaIntegerType.UINT24,
+        SchemaIntegerType.UInt24,
         impl.IsOppositeEndiannessOfSystem);
 
     var payload = new byte[5000];
@@ -136,7 +136,7 @@ public class DelayedContentOutputStreamTests {
   [Test]
   public async Task TestAlignWithNonZeroInitialStreamPositionAndAsyncCopy() {
     var impl = new DelayedContentOutputStream(null);
-    var totalLengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var totalLengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
 
     impl.WriteByte(0x11);
     impl.Align(4);
@@ -184,16 +184,16 @@ public class DelayedContentOutputStreamTests {
   [Test]
   public void TestScopedWriteMeasuresNestedAndAlignedLengths() {
     var impl = new DelayedContentOutputStream(null);
-    var totalLengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+    var totalLengthPatch = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
 
     var outerLen = impl.ScopedWrite(() => {
-      var outerLenPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+      var outerLenPatch = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
       var outerStart = impl.Position - 1; // offset 1
       impl.WriteByte((byte) outerStart);
 
       var innerStart = impl.Position;
       var innerLen = impl.ScopedWrite(() => {
-        var innerLenPatch = impl.ReserveIntegerSlot(SchemaIntegerType.BYTE, false);
+        var innerLenPatch = impl.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
         impl.WriteByte((byte) (impl.Position - innerStart));
         impl.WriteByte(0xAB);
         impl.PatchIntegerSlot(innerLenPatch, impl.Position - innerStart);

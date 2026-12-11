@@ -1,10 +1,10 @@
-namespace schema.binary.attributes;
+﻿namespace schema.binary.attributes;
 
 public enum StringEncodingType {
-  ASCII,
-  UTF8,
-  UTF16,
-  UTF32,
-  SHIFT_JIS,
+  Ascii,
+  Utf8,
+  Utf16,
+  Utf32,
+  ShiftJis,
 }
 

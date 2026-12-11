@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -169,7 +169,7 @@ internal class FixedPointTests {
           public float ReadonlyByteField { get; }
 
           [FixedPoint(1, 7, 8)]
-          [If(SchemaIntegerType.BYTE)]
+          [If(SchemaIntegerType.Byte)]
           public float? NullableFloat { get; set; }
         }
         """,

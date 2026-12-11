@@ -400,7 +400,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class VarElem : IBinaryConvertible, IIndexed {
           public int Index { get; set; }
-          [StringLength(SchemaIntegerType.BYTE)]
+          [StringLength(SchemaIntegerType.Byte)]
           public string Value { get; set; }
         }
         """,

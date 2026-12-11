@@ -16,7 +16,7 @@ internal partial class StringLengthAttributeTests {
         
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [StringLength(SchemaIntegerType.UINT32)]
+          [StringLength(SchemaIntegerType.UInt32)]
           public string Field { get; set; }
         }
         """,
@@ -85,7 +85,7 @@ internal partial class StringLengthAttributeTests {
         
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [StringLength(SchemaIntegerType.BYTE)]
+          [StringLength(SchemaIntegerType.Byte)]
           public string Field { get; set; }
         }
         """,

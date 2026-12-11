@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 
 namespace schema.binary.attributes;
@@ -18,17 +18,17 @@ public static class StringEncodingTypeExtensions {
       this StringEncodingType stringEncodingType,
       Endianness endianness)
     => stringEncodingType switch {
-        StringEncodingType.ASCII => Encoding.ASCII,
-        StringEncodingType.UTF8  => Encoding.UTF8,
-        StringEncodingType.UTF16 => endianness switch {
+        StringEncodingType.Ascii => Encoding.ASCII,
+        StringEncodingType.Utf8  => Encoding.UTF8,
+        StringEncodingType.Utf16 => endianness switch {
             Endianness.BigEndian    => Encoding.BigEndianUnicode,
             Endianness.LittleEndian => Encoding.Unicode,
         },
-        StringEncodingType.UTF32 => endianness switch {
+        StringEncodingType.Utf32 => endianness switch {
             Endianness.BigEndian    => BIG_ENDIAN_UTF32_,
             Endianness.LittleEndian => Encoding.UTF32,
         },
-        StringEncodingType.SHIFT_JIS => SHIFT_JIS_,
+        StringEncodingType.ShiftJis => SHIFT_JIS_,
     };
 
   public static int GetByteCount(

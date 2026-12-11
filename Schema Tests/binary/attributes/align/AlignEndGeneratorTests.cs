@@ -236,7 +236,7 @@ internal class AlignEndGeneratorTests {
         [BinarySchema]
         public partial class AlignWrapper : IBinaryConvertible {
           [AlignStart(0x2)]
-          [SequenceLength(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UInt32)]
           public int[] Field { get; set; }
         }
         """,

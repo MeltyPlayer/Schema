@@ -66,7 +66,7 @@ internal class WPointerToGeneratorOrNullTests {
                 bw.WriteUInt32((uint) (123L));
               }
               else {
-                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo");
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo");
               }
               bw.MarkEndOfMember();
               if (this.Foo != null) {
@@ -151,7 +151,7 @@ internal class WPointerToGeneratorOrNullTests {
                 bw.WriteUInt32((uint) (0L));
               }
               else {
-                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo.Bar");
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo.Bar");
               }
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Foo");
@@ -221,7 +221,7 @@ internal class WPointerToGeneratorOrNullTests {
                  bw.WriteUInt32((uint) (0L));
                }
                else {
-                 bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo", 1);
+                 bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo", 1);
                }
                bw.MarkEndOfMember();
              }

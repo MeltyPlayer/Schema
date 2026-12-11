@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 
 namespace schema.binary;
@@ -30,10 +30,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.BYTE, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -62,10 +62,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.SBYTE, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.SByte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -94,10 +94,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.INT16, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Int16, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -116,7 +116,7 @@ public partial class SchemaStructureParserTests {
                                                     
                                                       [BinarySchema]
                                                       public partial class EnumWrapper {
-                                                        [IntegerFormat(SchemaIntegerType.UINT16)]
+                                                        [IntegerFormat(SchemaIntegerType.UInt16)]
                                                         public ValueType field;
                                                       }
                                                     }
@@ -134,10 +134,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.ENUM, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Enum, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(true, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UINT16, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.UInt16, primitiveType.AltFormat);
   }
 
   [Test]
@@ -161,14 +161,14 @@ public partial class SchemaStructureParserTests {
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
                     arrayType.SequenceType);
-    Assert.AreEqual(SequenceLengthType.READ_ONLY,
+    Assert.AreEqual(SequenceLengthType.ReadOnly,
                     arrayType.LengthSourceType);
 
     var primitiveType = (arrayType.ElementType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.INT32, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Int32, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -192,14 +192,14 @@ public partial class SchemaStructureParserTests {
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
                     arrayType.SequenceType);
-    Assert.AreEqual(SequenceLengthType.READ_ONLY,
+    Assert.AreEqual(SequenceLengthType.ReadOnly,
                     arrayType.LengthSourceType);
 
     var primitiveType = (arrayType.ElementType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.CHAR, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Char, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -228,10 +228,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.BYTE, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -260,10 +260,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.BYTE, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -292,10 +292,10 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.BYTE, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(true, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -324,9 +324,9 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.BYTE, primitiveType.PrimitiveType);
+    Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(true, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UNDEFINED, primitiveType.AltFormat);
+    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
   }
 }

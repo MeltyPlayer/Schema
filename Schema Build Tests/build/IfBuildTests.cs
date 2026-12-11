@@ -18,11 +18,11 @@ internal partial class IfBuildTests {
 
   [BinarySchema]
   public partial class AlignWithIfWrapper : IBinaryConvertible {
-    [If(SchemaIntegerType.BYTE)]
+    [If(SchemaIntegerType.Byte)]
     [AlignStart(4)]
     public AlignedContainer? AlignedImmediate { get; set; }
 
-    [IntegerFormat(SchemaIntegerType.BYTE)]
+    [IntegerFormat(SchemaIntegerType.Byte)]
     public bool Flag { get; private set; }
 
     public AlignWithIfWrapper SetFlag(bool value) {

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -20,7 +20,7 @@ public static class IsExtensions {
     }
 
     var returnStatus = underlyingSymbol.IsPrimitive(out var primitiveType) &&
-                       primitiveType != SchemaPrimitiveType.UNDEFINED;
+                       primitiveType != SchemaPrimitiveType.Undefined;
     underlyingType = primitiveType.AsIntegerType();
     return returnStatus;
   }
@@ -30,26 +30,26 @@ public static class IsExtensions {
     var typeSymbol = symbol as ITypeSymbol;
 
     if (typeSymbol?.TypeKind == TypeKind.Enum) {
-      primitiveType = SchemaPrimitiveType.ENUM;
+      primitiveType = SchemaPrimitiveType.Enum;
       return true;
     }
 
     primitiveType = typeSymbol?.SpecialType switch {
-        SpecialType.System_Boolean => SchemaPrimitiveType.BOOLEAN,
-        SpecialType.System_Char    => SchemaPrimitiveType.CHAR,
-        SpecialType.System_SByte   => SchemaPrimitiveType.SBYTE,
-        SpecialType.System_Byte    => SchemaPrimitiveType.BYTE,
-        SpecialType.System_Int16   => SchemaPrimitiveType.INT16,
-        SpecialType.System_UInt16  => SchemaPrimitiveType.UINT16,
-        SpecialType.System_Int32   => SchemaPrimitiveType.INT32,
-        SpecialType.System_UInt32  => SchemaPrimitiveType.UINT32,
-        SpecialType.System_Int64   => SchemaPrimitiveType.INT64,
-        SpecialType.System_UInt64  => SchemaPrimitiveType.UINT64,
-        SpecialType.System_Single  => SchemaPrimitiveType.SINGLE,
-        SpecialType.System_Double  => SchemaPrimitiveType.DOUBLE,
-        _                          => SchemaPrimitiveType.UNDEFINED
+        SpecialType.System_Boolean => SchemaPrimitiveType.Boolean,
+        SpecialType.System_Char    => SchemaPrimitiveType.Char,
+        SpecialType.System_SByte   => SchemaPrimitiveType.SByte,
+        SpecialType.System_Byte    => SchemaPrimitiveType.Byte,
+        SpecialType.System_Int16   => SchemaPrimitiveType.Int16,
+        SpecialType.System_UInt16  => SchemaPrimitiveType.UInt16,
+        SpecialType.System_Int32   => SchemaPrimitiveType.Int32,
+        SpecialType.System_UInt32  => SchemaPrimitiveType.UInt32,
+        SpecialType.System_Int64   => SchemaPrimitiveType.Int64,
+        SpecialType.System_UInt64  => SchemaPrimitiveType.UInt64,
+        SpecialType.System_Single  => SchemaPrimitiveType.Single,
+        SpecialType.System_Double  => SchemaPrimitiveType.Double,
+        _                          => SchemaPrimitiveType.Undefined
     };
-    return primitiveType != SchemaPrimitiveType.UNDEFINED;
+    return primitiveType != SchemaPrimitiveType.Undefined;
   }
 
   public static bool IsClass(this ISymbol symbol)

@@ -57,8 +57,8 @@ internal class TerminatedByAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Value");
-              bw.WriteString(StringEncodingType.ASCII, this.Value);
-              bw.WriteChar(StringEncodingType.ASCII, '"');
+              bw.WriteString(StringEncodingType.Ascii, this.Value);
+              bw.WriteChar(StringEncodingType.Ascii, '"');
               bw.MarkEndOfMember();
             }
             finally {
@@ -86,7 +86,7 @@ internal class TerminatedByAttributeTests {
           public readonly string Header = "TAG";
 
           [TerminatedBy(';')]
-          [StringEncoding(StringEncodingType.UTF8)]
+          [StringEncoding(StringEncodingType.Utf8)]
           public string Payload { get; set; }
         }
         """,
@@ -112,9 +112,9 @@ internal class TerminatedByAttributeTests {
 
         public partial class DelimitedPacket {
           public void Read(IBinaryReader br) {
-            br.AssertString(StringEncodingType.ASCII, this.Header);
-            br.AssertChar(StringEncodingType.ASCII, ':');
-            this.Payload = br.ReadUpTo(StringEncodingType.UTF8, ';');
+            br.AssertString(StringEncodingType.Ascii, this.Header);
+            br.AssertChar(StringEncodingType.Ascii, ':');
+            this.Payload = br.ReadUpTo(StringEncodingType.Utf8, ';');
           }
         }
 
@@ -131,12 +131,12 @@ internal class TerminatedByAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Header");
-              bw.WriteString(StringEncodingType.ASCII, this.Header);
-              bw.WriteChar(StringEncodingType.ASCII, ':');
+              bw.WriteString(StringEncodingType.Ascii, this.Header);
+              bw.WriteChar(StringEncodingType.Ascii, ':');
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Payload");
-              bw.WriteString(StringEncodingType.UTF8, this.Payload);
-              bw.WriteChar(StringEncodingType.UTF8, ';');
+              bw.WriteString(StringEncodingType.Utf8, this.Payload);
+              bw.WriteChar(StringEncodingType.Utf8, ';');
               bw.MarkEndOfMember();
             }
             finally {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary.attributes;
@@ -14,7 +14,7 @@ public class RSequenceLengthAttribute : Attribute {
   }
 
   public SequenceLengthType Method
-    => SequenceLengthType.OTHER_MEMBER;
+    => SequenceLengthType.OtherMember;
 
   public string OtherMemberName { get; }
 }

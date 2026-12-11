@@ -29,7 +29,7 @@ internal partial class UntilAndTerminatedByBuildTests {
     public string Value { get; set; }
 
     [TerminatedBy(';')]
-    [StringEncoding(StringEncodingType.UTF8)]
+    [StringEncoding(StringEncodingType.Utf8)]
     public string Utf8Tail { get; set; }
   }
 

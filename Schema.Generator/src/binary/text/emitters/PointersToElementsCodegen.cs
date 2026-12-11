@@ -48,7 +48,7 @@ internal static class PointersToElementsCodegen {
       targetPosExpr = "ptr";
     }
 
-    if (pointersToElements.PointerType == SchemaIntegerType.UINT64) {
+    if (pointersToElements.PointerType == SchemaIntegerType.UInt64) {
       targetPosExpr = $"(long) ({targetPosExpr})";
     }
 

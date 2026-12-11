@@ -1,4 +1,4 @@
-﻿namespace schema.binary.attributes;
+namespace schema.binary.attributes;
 
 /// <summary>
 ///   Schema interface for allowing a child to access the data of a specific parent class.
@@ -14,7 +14,7 @@
 ///   <code>
 ///     [BinarySchema]
 ///     public partial class ParentType : IBinaryConvertible {
-///       [IntegerFormat(SchemaIntegerType.BYTE)]
+///       [IntegerFormat(SchemaIntegerType.Byte)]
 ///       public bool ChildHasSomeField { get; set; }
 /// 
 ///       public ChildType Child1 { get; } = new();

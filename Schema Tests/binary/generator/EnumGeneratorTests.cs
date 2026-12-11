@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -21,7 +21,7 @@ internal class EnumGeneratorTests {
 
         [BinarySchema]
         public partial class EnumWrapper {
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           public A fieldA;
         
           public B fieldB;
@@ -99,7 +99,7 @@ internal class EnumGeneratorTests {
        
         [BinarySchema]
         public partial class EnumWrapper {
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           public readonly A fieldA;
       
           public readonly B fieldB;
@@ -177,7 +177,7 @@ internal class EnumGeneratorTests {
 
         [BinarySchema]
         public partial class EnumWrapper {
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           public readonly A[] fieldA = new A[5];
         
           public readonly B[] fieldB = new B[5];

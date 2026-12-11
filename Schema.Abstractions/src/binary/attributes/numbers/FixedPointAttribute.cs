@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 
 namespace schema.binary.attributes;
@@ -14,10 +14,10 @@ public class FixedPointAttribute(
 
   public SchemaIntegerType IntegerType
     => (this.SignBits + this.IntegerBits + this.FractionBits) switch {
-        <= 8  => SchemaIntegerType.BYTE,
-        <= 16 => SchemaIntegerType.UINT16,
-        <= 24 => SchemaIntegerType.UINT24,
-        <= 32 => SchemaIntegerType.UINT32,
-        <= 64 => SchemaIntegerType.UINT64,
+        <= 8  => SchemaIntegerType.Byte,
+        <= 16 => SchemaIntegerType.UInt16,
+        <= 24 => SchemaIntegerType.UInt24,
+        <= 32 => SchemaIntegerType.UInt32,
+        <= 64 => SchemaIntegerType.UInt64,
     };
 }

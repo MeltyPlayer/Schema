@@ -26,8 +26,8 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class InlinePointerChunk : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.UINT32)]
-    [PointersToElements(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.UInt32)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
     public ChunkElement[] Items { get; set; } = [];
   }
 
@@ -43,12 +43,12 @@ internal partial class PointersToElementsBuildTests {
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
-    [SequenceLength(SchemaIntegerType.UINT16)]
-    [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.UInt16)]
+    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [WDeferToQueue("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
-    [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
+    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [NullTerminated]
     [WDeferToQueue("Names")]
     public string?[] Names { get; } = new string?[3];
@@ -58,8 +58,8 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class NullableIntPointerTable : IBinaryConvertible {
-    [SequenceLength(SchemaIntegerType.BYTE)]
-    [PointersToElementsOrNull(SchemaIntegerType.UINT32, -1)]
+    [SequenceLength(SchemaIntegerType.Byte)]
+    [PointersToElementsOrNull(SchemaIntegerType.UInt32, -1)]
     public int?[] Numbers { get; set; } = [];
   }
 
@@ -159,7 +159,7 @@ internal partial class PointersToElementsBuildTests {
     private uint count_;
 
     [RSequenceLength(nameof(count_))]
-    [PointersToElements(SchemaIntegerType.UINT32)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
     [WDeferToQueue("strings")]
     [NullTerminated]
     public string[] Values { get; set; } = [];
@@ -168,7 +168,7 @@ internal partial class PointersToElementsBuildTests {
     private uint listCount_;
 
     [RSequenceLength(nameof(listCount_))]
-    [PointersToElements(SchemaIntegerType.UINT32)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
     [WDeferToQueue("strings")]
     [NullTerminated]
     public List<string> ListValues { get; set; } = [];

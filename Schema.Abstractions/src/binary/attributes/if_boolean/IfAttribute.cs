@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary.attributes;
@@ -9,7 +9,7 @@ public class IfAttribute : Attribute {
     this.ImmediateBooleanType = lengthType;
   }
 
-  public IfSourceType SourceType => IfSourceType.IMMEDIATE_VALUE;
+  public IfSourceType SourceType => IfSourceType.ImmediateValue;
   public SchemaIntegerType ImmediateBooleanType { get; }
 }
 

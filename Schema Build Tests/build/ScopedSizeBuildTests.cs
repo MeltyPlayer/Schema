@@ -24,7 +24,7 @@ internal partial class ScopedSizeBuildTests {
     [WPointerTo(nameof(Trailer))]
     public uint TrailerOffset { get; private set; }
 
-    [ScopedSize(SchemaIntegerType.UINT32)]
+    [ScopedSize(SchemaIntegerType.UInt32)]
     public StreamTailPayload Payload { get; } = new();
 
     [RAtPosition(nameof(TrailerOffset))]
@@ -33,7 +33,7 @@ internal partial class ScopedSizeBuildTests {
 
   [BinarySchema]
   public sealed partial class SizeOffsetPacket : IBinaryConvertible {
-    [ScopedSize(SchemaIntegerType.UINT32, sizeOffset: -4)]
+    [ScopedSize(SchemaIntegerType.UInt32, sizeOffset: -4)]
     public StreamTailPayload Payload { get; } = new();
 
     public byte Trailer { get; set; }
@@ -187,7 +187,7 @@ internal partial class ScopedSizeBuildTests {
     [WPointerTo(nameof(OuterTrailer))]
     public uint OuterTrailerOffset { get; private set; }
 
-    [ScopedSize(SchemaIntegerType.UINT32)]
+    [ScopedSize(SchemaIntegerType.UInt32)]
     public ImmediateSizedPacket Nested { get; } = new();
 
     [RAtPosition(nameof(OuterTrailerOffset))]

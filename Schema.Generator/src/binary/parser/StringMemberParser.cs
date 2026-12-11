@@ -1,4 +1,4 @@
-using schema.binary.attributes;
+﻿using schema.binary.attributes;
 using schema.util.symbols;
 
 
@@ -41,24 +41,24 @@ internal static class StringMemberParser {
     var lengthSourceType =
         stringLengthAttribute?.Method ??
         (terminatedByAttribute != null
-            ? StringLengthType.TERMINATED_BY
-            : StringLengthType.NULL_TERMINATED);
+            ? StringLengthType.TerminatedBy
+            : StringLengthType.NullTerminated);
 
     var updatedStringType = targetStringType with {
         EncodingType =
-        encodingTypeAttribute?.EncodingType ?? StringEncodingType.ASCII,
+        encodingTypeAttribute?.EncodingType ?? StringEncodingType.Ascii,
         IsNullTerminated = isNullTerminated,
         LengthSourceType = lengthSourceType,
         ConstLength =
-        lengthSourceType == StringLengthType.CONST
+        lengthSourceType == StringLengthType.Const
             ? stringLengthAttribute!.ConstLength
             : targetStringType.ConstLength,
         ImmediateLengthType =
-        lengthSourceType == StringLengthType.IMMEDIATE_VALUE
+        lengthSourceType == StringLengthType.ImmediateValue
             ? stringLengthAttribute!.ImmediateLengthType
             : targetStringType.ImmediateLengthType,
         LengthMember =
-        lengthSourceType == StringLengthType.OTHER_MEMBER
+        lengthSourceType == StringLengthType.OtherMember
             ? stringLengthAttribute!.OtherMember
             : targetStringType.LengthMember,
         Terminator =

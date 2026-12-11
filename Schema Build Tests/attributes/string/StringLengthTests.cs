@@ -11,7 +11,7 @@ namespace build;
 public partial class StringLengthTests {
   [BinarySchema]
   public partial class StringWrapper : IBinaryConvertible {
-    [StringLength(SchemaIntegerType.BYTE)]
+    [StringLength(SchemaIntegerType.Byte)]
     public string TextWithByteLength { get; set; }
 
     [StringLength(4)]

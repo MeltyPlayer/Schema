@@ -1,4 +1,4 @@
-using schema.binary.attributes;
+﻿using schema.binary.attributes;
 using schema.binary.parser;
 using schema.util.symbols;
 
@@ -29,7 +29,7 @@ public sealed class ScopedSizeValidator : IValueMemberValidator {
     }
 
     if (valueMember.ScopedSize is {
-            Method: ScopedSizeType.OTHER_MEMBER,
+            Method: ScopedSizeType.OtherMember,
             OtherMember: { IsInteger: false }
         }) {
       memberSymbol.Report(SCOPED_SIZE_MUST_POINT_TO_INTEGER_RULE);

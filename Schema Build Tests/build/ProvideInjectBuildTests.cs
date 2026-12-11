@@ -37,7 +37,7 @@ internal partial class ProvideInjectBuildTests {
 
     public byte ItemCount { get; private set; }
 
-    [IntegerFormat(SchemaIntegerType.BYTE)]
+    [IntegerFormat(SchemaIntegerType.Byte)]
     public bool IncludeMagicTag { get; private set; }
 
     [Ignore]
@@ -134,7 +134,7 @@ internal partial class ProvideInjectBuildTests {
   public sealed partial class SameInterfaceOuter : IBinaryConvertible, IModelHeader {
     public byte ItemCount { get; private set; }
 
-    [IntegerFormat(SchemaIntegerType.BYTE)]
+    [IntegerFormat(SchemaIntegerType.Byte)]
     public bool IncludeMagicTag { get; private set; }
 
     public SameInterfaceInner Inner { get; } = new();
@@ -154,7 +154,7 @@ internal partial class ProvideInjectBuildTests {
 
     public byte ItemCount { get; private set; }
 
-    [IntegerFormat(SchemaIntegerType.BYTE)]
+    [IntegerFormat(SchemaIntegerType.Byte)]
     public bool IncludeMagicTag => false;
 
     [RSequenceLength(nameof(outerHeader_) + "." + nameof(IModelHeader.ItemCount))]
@@ -207,7 +207,7 @@ internal partial class ProvideInjectBuildTests {
   public sealed partial class OuterAcrossLocalSpace : IBinaryConvertible, IModelHeader {
     public byte ItemCount { get; private set; }
 
-    [IntegerFormat(SchemaIntegerType.BYTE)]
+    [IntegerFormat(SchemaIntegerType.Byte)]
     public bool IncludeMagicTag => false;
 
     public LocalSpaceMiddle Mid { get; } = new();

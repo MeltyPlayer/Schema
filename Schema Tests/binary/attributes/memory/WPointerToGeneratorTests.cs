@@ -62,7 +62,7 @@ internal class WPointerToGeneratorTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("FooOffset");
-              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo");
+              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Foo");
               bw.WriteByte(this.Foo);
@@ -140,7 +140,7 @@ internal class WPointerToGeneratorTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("FooBarOffset");
-              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo.Bar");
+              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo.Bar");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Foo");
               this.Foo.Write(bw);
@@ -205,7 +205,7 @@ internal class WPointerToGeneratorTests {
              bw.PushContainerScope();
              try {
                bw.MarkStartOfMember("FooOffset");
-               bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Foo", 1);
+               bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo", 1);
                bw.MarkEndOfMember();
              }
              finally {

@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 using schema.binary.attributes;
 
@@ -7,10 +7,10 @@ namespace schema.binary.text;
 
 internal class StringGeneratorTests {
   [Test]
-  [TestCase(StringEncodingType.UTF8)]
-  [TestCase(StringEncodingType.UTF16)]
-  [TestCase(StringEncodingType.UTF32)]
-  [TestCase(StringEncodingType.SHIFT_JIS)]
+  [TestCase(StringEncodingType.Utf8)]
+  [TestCase(StringEncodingType.Utf16)]
+  [TestCase(StringEncodingType.Utf32)]
+  [TestCase(StringEncodingType.ShiftJis)]
   public void TestStringEncoding(StringEncodingType encodingType) {
     BinarySchemaTestUtil.AssertGenerated(
         $$"""

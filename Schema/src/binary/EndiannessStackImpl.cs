@@ -11,7 +11,7 @@ public class EndiannessStackImpl : IEndiannessStack {
   public EndiannessStackImpl(Endianness? streamEndianness) {
     this.endiannessStack_.Push(
         streamEndianness != null
-            ? (EndiannessSource.STREAM, streamEndianness.Value)
+            ? (EndiannessSource.Stream, streamEndianness.Value)
             : null);
     this.UpdateReverse_();
   }
@@ -34,7 +34,7 @@ public class EndiannessStackImpl : IEndiannessStack {
     this.endiannessStack_.Push(
         PickSuperior_(
             this.endiannessStack_.Peek(),
-            (EndiannessSource.CONTAINER, endianness)));
+            (EndiannessSource.Container, endianness)));
     this.UpdateReverse_();
   }
 
@@ -45,7 +45,7 @@ public class EndiannessStackImpl : IEndiannessStack {
   /// <param name="endianness"></param>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushMemberEndianness(Endianness endianness) {
-    this.endiannessStack_.Push((EndiannessSource.MEMBER, endianness));
+    this.endiannessStack_.Push((EndiannessSource.Member, endianness));
     this.UpdateReverse_();
   }
 

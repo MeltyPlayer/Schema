@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
@@ -210,7 +210,7 @@ internal partial class PointerToTests {
     [WSizeOfMember(nameof(Items))]
     public byte ItemsSize { get; private set; }
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     public ArrayChild[] Items { get; set; } = [];
 
     [WDeferToQueue("DeferredChildren")]

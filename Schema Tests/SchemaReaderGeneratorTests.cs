@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -87,7 +87,7 @@ public class SchemaReaderGeneratorTests {
             [BinarySchema]
             private partial class Wrapper {
               public int length;
-              [IntegerFormat(SchemaIntegerType.INT32)]
+              [IntegerFormat(SchemaIntegerType.Int32)]
               public ValueEnum value;
             }
           }
@@ -279,22 +279,22 @@ public class SchemaReaderGeneratorTests {
              
               public ShortEnum nakedShortField;
               public readonly ShortEnum constNakedShortField;
-              [IntegerFormat(SchemaIntegerType.INT32)]
+              [IntegerFormat(SchemaIntegerType.Int32)]
               public ShortEnum intField;
-              [IntegerFormat(SchemaIntegerType.INT32)]
+              [IntegerFormat(SchemaIntegerType.Int32)]
               public readonly ShortEnum constIntField;
         
               public readonly int[] constLengthIntValues;
-              [SequenceLength(SchemaIntegerType.UINT32)]
+              [SequenceLength(SchemaIntegerType.UInt32)]
               public int[] intValues;
         
               public Other other;
-              [SequenceLength(SchemaIntegerType.INT32)]
+              [SequenceLength(SchemaIntegerType.Int32)]
               public Other[] others;
         
-              [NumberFormat(SchemaNumberType.UN16)]
+              [NumberFormat(SchemaNumberType.UNorm16)]
               public float normalized;
-              [NumberFormat(SchemaNumberType.UN16)]
+              [NumberFormat(SchemaNumberType.UNorm16)]
               public readonly float constNormalized = 0;
             }
         

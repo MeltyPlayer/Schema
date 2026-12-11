@@ -338,7 +338,7 @@ internal class RAtPositionGeneratorTests {
           public uint Offset { get; set; }
         
           [RAtPosition(nameof(Offset))]
-          [SequenceLength(SchemaIntegerType.UINT32)]
+          [SequenceLength(SchemaIntegerType.UInt32)]
           public byte[] ImmediateArray { get; set; }
         }
         """,

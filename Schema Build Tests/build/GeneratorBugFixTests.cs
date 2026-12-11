@@ -110,16 +110,16 @@ internal partial class GeneratorBugFixTests {
   [WEmitQueueAtEnd("data")]
   public partial class Uint64AndKeywordContainer : IBinaryConvertible {
     [WLengthOfSequence(nameof(@object))]
-    [IntegerFormat(SchemaIntegerType.UINT24)]
+    [IntegerFormat(SchemaIntegerType.UInt24)]
     public int @new { get; private set; }
 
     [RSequenceLength(nameof(@new))]
-    [PointersToElements(SchemaIntegerType.UINT64)]
+    [PointersToElements(SchemaIntegerType.UInt64)]
     [WDeferToQueue("data")]
     public List<string> @object { get; set; } = [];
 
     [WLengthOfString(nameof(NullableText))]
-    [IntegerFormat(SchemaIntegerType.UINT24)]
+    [IntegerFormat(SchemaIntegerType.UInt24)]
     private int nullableLen_;
 
     [RStringLength(nameof(nullableLen_))]

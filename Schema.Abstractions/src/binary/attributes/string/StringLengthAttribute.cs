@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 namespace schema.binary.attributes;
@@ -9,12 +9,12 @@ public class StringLengthAttribute : Attribute {
   ///   Parses a length with the given format immediately before the string.
   /// </summary>
   public StringLengthAttribute(SchemaIntegerType lengthType) {
-    this.Method = StringLengthType.IMMEDIATE_VALUE;
+    this.Method = StringLengthType.ImmediateValue;
     this.ImmediateLengthType = lengthType;
   }
 
   public StringLengthAttribute(int constLength) {
-    this.Method = StringLengthType.CONST;
+    this.Method = StringLengthType.Const;
     this.ConstLength = constLength;
   }
 

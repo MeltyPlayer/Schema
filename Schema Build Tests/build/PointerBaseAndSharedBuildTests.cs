@@ -35,9 +35,9 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WDeferToQueue("Data")]
     public ChunkByte FirstChunk { get; set; } = new();
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     [PointersToElementsOrNull(
-        SchemaIntegerType.UINT32,
+        SchemaIntegerType.UInt32,
         nullValue: 0,
         Base = nameof(MainDataStart))]
     [WDeferToQueue("Data")]
@@ -68,9 +68,9 @@ internal partial class PointerBaseAndSharedBuildTests {
     [Inject]
     private IWorldOffsets offsets_ = null!;
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     [RPointersToElementsOrNull(
-        SchemaIntegerType.UINT32,
+        SchemaIntegerType.UInt32,
         nullValue: 0,
         Base = nameof(offsets_) + "." + nameof(IWorldOffsets.MainDataStart))]
     public ChunkByte?[] Chunks { get; set; } = [];
@@ -132,8 +132,8 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WPointerTo(nameof(SecondBody), BaseQueue = "Bodies")]
     public uint SecondBodyInSectionOffset { get; private set; }
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
-    [PointersToElements(SchemaIntegerType.UINT32, BaseQueue = "Bodies")]
+    [SequenceLength(SchemaIntegerType.Byte)]
+    [PointersToElements(SchemaIntegerType.UInt32, BaseQueue = "Bodies")]
     [WDeferToQueue("Bodies")]
     public byte[] ExtraValues { get; set; } = [];
 
@@ -198,9 +198,9 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WPointerToOrNull(nameof(Missing), nullValue: 0, SelfRelative = true)]
     public int MissingOffset { get; private set; }
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     [PointersToElementsOrNull(
-        SchemaIntegerType.INT32,
+        SchemaIntegerType.Int32,
         nullValue: -1,
         SelfRelative = true)]
     public ChunkByte?[] Items { get; set; } = [];
@@ -247,13 +247,13 @@ internal partial class PointerBaseAndSharedBuildTests {
     public SharedHolder HolderA { get; } = new();
     public SharedHolder HolderB { get; } = new();
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
-    [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
+    [SequenceLength(SchemaIntegerType.Byte)]
+    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [Shared]
     [WDeferToQueue("Pool")]
     public SharedNode?[] NodeTable { get; set; } = [];
 
-    [PointersToElementsOrNull(SchemaIntegerType.UINT32)]
+    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [Shared]
     [NullTerminated]
     [WDeferToQueue("Pool")]

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -98,8 +98,8 @@ public class BinarySchemaWriterGenerator {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
         var valueName = alignStart.Method switch {
-            AlignSourceType.CONST        => $"{alignStart.ConstAlign}",
-            AlignSourceType.OTHER_MEMBER => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
+            AlignSourceType.Const        => $"{alignStart.ConstAlign}",
+            AlignSourceType.OtherMember => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
         };
         sw.WriteLine($"{writerName}.Align({valueName});");
         break;
@@ -107,7 +107,7 @@ public class BinarySchemaWriterGenerator {
       case AlignEndBinaryStep alignEndBinaryStep: {
         var alignEnd = alignEndBinaryStep.Attribute;
         var valueName = alignEnd.Method switch {
-            AlignSourceType.CONST => $"{alignEnd.ConstAlign}",
+            AlignSourceType.Const => $"{alignEnd.ConstAlign}",
         };
         sw.WriteLine($"{writerName}.Align({valueName});");
         break;
@@ -125,9 +125,9 @@ public class BinarySchemaWriterGenerator {
         var member = ifBinarySteps.Member;
         var memberName = member.Name.EscapeKeyword();
         var shouldSkipWhenNull = member.MemberType.IsNullable;
-        if (ifAttribute.SourceType == IfSourceType.IMMEDIATE_VALUE) {
+        if (ifAttribute.SourceType == IfSourceType.ImmediateValue) {
           sw.WriteLine(
-              $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.BOOLEAN, ifAttribute.ImmediateBooleanType.AsNumberType(), $"this.{memberName} != null", writerName)};");
+              $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Boolean, ifAttribute.ImmediateBooleanType.AsNumberType(), $"this.{memberName} != null", writerName)};");
         }
 
         if (shouldSkipWhenNull) {
@@ -210,7 +210,7 @@ public class BinarySchemaWriterGenerator {
       }
       case ScopedSizeBinaryStep scopedSizeBinaryStep: {
         var attr = scopedSizeBinaryStep.Attribute;
-        if (attr.Method == ScopedSizeType.IMMEDIATE_VALUE) {
+        if (attr.Method == ScopedSizeType.ImmediateValue) {
           var sizeType = attr.SizeType;
           var sizePatchVar = $"_sizePatch_{writerName}";
           var subSizeVar = $"_subSize_{writerName}";
@@ -227,7 +227,7 @@ public class BinarySchemaWriterGenerator {
           sw.WriteLine(
               $"{writerName}.ResolvePatch({sizePatchVar}, {resolvedExpr});");
           sw.ExitBlock();
-        } else if (attr.Method == ScopedSizeType.CONST_SIZE) {
+        } else if (attr.Method == ScopedSizeType.ConstSize) {
           var subSizeVar = $"_subSize_{writerName}";
           sw.EnterBlock();
           sw.EnterBlock($"var {subSizeVar} = {writerName}.ScopedWrite(() =>");

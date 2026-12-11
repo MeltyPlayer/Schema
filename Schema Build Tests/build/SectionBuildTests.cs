@@ -193,7 +193,7 @@ internal partial class SectionBuildTests {
   public sealed partial class PooledStringEntriesContainer : IBinaryConvertible {
     public ushort Header { get; set; }
 
-    [SequenceLength(SchemaIntegerType.BYTE)]
+    [SequenceLength(SchemaIntegerType.Byte)]
     public EntryWithSectionedName[] Entries { get; set; } = [];
   }
 
@@ -249,7 +249,7 @@ internal partial class SectionBuildTests {
   public sealed partial class MultiLevelEndianArchive : IBinaryConvertible {
     public byte Kind { get; set; }
 
-    [ScopedSize(SchemaIntegerType.UINT32)]
+    [ScopedSize(SchemaIntegerType.UInt32)]
     public EntryWithSectionedName Middle { get; set; } = new();
 
     [WDeferToQueue("Payloads")]

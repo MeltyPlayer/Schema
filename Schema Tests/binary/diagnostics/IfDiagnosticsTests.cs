@@ -16,7 +16,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class BooleanWrapper : IBinaryConvertible {
-                                                        [If(SchemaIntegerType.BYTE)]
+                                                        [If(SchemaIntegerType.Byte)]
                                                         public int field;
                                                       }
                                                     }
@@ -37,7 +37,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class BooleanWrapper : IBinaryConvertible {
-                                                        [If(SchemaIntegerType.BYTE)]
+                                                        [If(SchemaIntegerType.Byte)]
                                                         public A field;
                                                       }
 
@@ -65,7 +65,7 @@ internal class IfDiagnosticsTests {
                                                         [RIf(nameof(Field))]
                                                         public int? OtherValue { get; set; }
 
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         private bool Field { get; set; }
                                                       }
 
@@ -87,7 +87,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         public bool Field { get; set; }
 
                                                         [RIf(nameof(Field))]
@@ -111,7 +111,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         protected bool Field { get; set; }
 
                                                         [RIf(nameof(Field))]
@@ -135,7 +135,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         internal bool Field { get; set; }
 
                                                         [RIf(nameof(Field))]
@@ -159,7 +159,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         public bool Field;
 
                                                         [RIf(nameof(Field))]
@@ -183,7 +183,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         protected bool Field;
 
                                                         [RIf(nameof(Field))]
@@ -207,7 +207,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.BYTE)]
+                                                        [IntegerFormat(SchemaIntegerType.Byte)]
                                                         internal bool Field;
 
                                                         [RIf(nameof(Field))]
@@ -235,7 +235,7 @@ internal class IfDiagnosticsTests {
           [RIf(nameof(SourceFlag))]
           public int? DependentMember { get; set; }
 
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           private bool SourceFlag { get; set; }
         }
         """);

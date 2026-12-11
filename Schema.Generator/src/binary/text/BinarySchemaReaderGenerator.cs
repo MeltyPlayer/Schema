@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -90,8 +90,8 @@ public class BinarySchemaReaderGenerator {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
         var valueName = alignStart.Method switch {
-            AlignSourceType.CONST        => $"{alignStart.ConstAlign}",
-            AlignSourceType.OTHER_MEMBER => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
+            AlignSourceType.Const        => $"{alignStart.ConstAlign}",
+            AlignSourceType.OtherMember => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
         };
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
@@ -99,7 +99,7 @@ public class BinarySchemaReaderGenerator {
       case AlignEndBinaryStep alignEndBinaryStep: {
         var alignEnd = alignEndBinaryStep.Attribute;
         var valueName = alignEnd.Method switch {
-            AlignSourceType.CONST => $"{alignEnd.ConstAlign}",
+            AlignSourceType.Const => $"{alignEnd.ConstAlign}",
         };
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
@@ -137,7 +137,7 @@ public class BinarySchemaReaderGenerator {
           targetPositionExpr = offsetExpr;
         }
 
-        if (offset.OffsetMemberType == SchemaIntegerType.UINT64) {
+        if (offset.OffsetMemberType == SchemaIntegerType.UInt64) {
           targetPositionExpr = $"(long) {targetPositionExpr}";
         }
 
@@ -170,7 +170,7 @@ public class BinarySchemaReaderGenerator {
       }
       case IfBinarySteps ifBinarySteps: {
         var ifAttribute = ifBinarySteps.Attribute;
-        if (ifAttribute.SourceType == IfSourceType.IMMEDIATE_VALUE) {
+        if (ifAttribute.SourceType == IfSourceType.ImmediateValue) {
           sw.EnterBlock();
           var booleanNumberType = ifAttribute.ImmediateBooleanType.AsNumberType();
           var booleanPrimitiveType = booleanNumberType.AsPrimitiveType();
@@ -227,14 +227,14 @@ public class BinarySchemaReaderGenerator {
         var attr = scopedSizeBinaryStep.Attribute;
         var sizeOffset = attr.SizeOffset;
         switch (attr.Method) {
-          case ScopedSizeType.IMMEDIATE_VALUE: {
+          case ScopedSizeType.ImmediateValue: {
             var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
                 attr.SizeType.AsNumberType().AsPrimitiveType());
             sw.EnterBlock();
             sw.WriteLine($"var subSize = {READER}.Read{sizeTypeLabel}();");
             var sizeExpr = sizeOffset != 0
                 ? $"(long) subSize + ({sizeOffset})"
-                : attr.SizeType == SchemaIntegerType.UINT64
+                : attr.SizeType == SchemaIntegerType.UInt64
                     ? "(long) subSize"
                     : "subSize";
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
@@ -243,11 +243,11 @@ public class BinarySchemaReaderGenerator {
             sw.ExitBlock();
             break;
           }
-          case ScopedSizeType.OTHER_MEMBER: {
+          case ScopedSizeType.OtherMember: {
             var otherMemberName = attr.OtherMember!.Name.EscapeKeyword();
             var sizeExpr = sizeOffset != 0
                 ? $"(long) this.{otherMemberName} + ({sizeOffset})"
-                : attr.OtherMember.PrimitiveType == SchemaPrimitiveType.UINT64
+                : attr.OtherMember.PrimitiveType == SchemaPrimitiveType.UInt64
                     ? $"(long) this.{otherMemberName}"
                     : $"this.{otherMemberName}";
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
@@ -255,7 +255,7 @@ public class BinarySchemaReaderGenerator {
             sw.ExitBlock(");");
             break;
           }
-          case ScopedSizeType.CONST_SIZE: {
+          case ScopedSizeType.ConstSize: {
             sw.EnterBlock($"{READER}.ScopedRead({attr.ConstSize}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.ExitBlock(");");

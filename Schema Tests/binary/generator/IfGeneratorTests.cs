@@ -16,14 +16,14 @@ internal class IfGeneratorTests {
 
         [BinarySchema]
         public partial class ByteWrapper : IBinaryConvertible {
-          [If(SchemaIntegerType.BYTE)]
+          [If(SchemaIntegerType.Byte)]
           public A? ImmediateValue { get; set; }
         
-          [If(SchemaIntegerType.BYTE)]
+          [If(SchemaIntegerType.Byte)]
           [SequenceLength(4)]
           public A[]? NullableArray { get; set; }
         
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           private bool Field { get; set; }
         
           [RIf(nameof(Field))]
@@ -145,7 +145,7 @@ internal class IfGeneratorTests {
 
         [BinarySchema]
         public partial class ByteWrapper : IBinaryConvertible {
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           public bool Field { get; private set; }
         
           [RIf(nameof(Field))]
@@ -308,11 +308,11 @@ internal class IfGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [If(SchemaIntegerType.BYTE)]
+          [If(SchemaIntegerType.Byte)]
           [AlignStart(4)]
           public A? ImmediateValue { get; set; }
 
-          [IntegerFormat(SchemaIntegerType.BYTE)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
           private bool Flag { get; set; }
 
           [RIf(nameof(Flag))]
