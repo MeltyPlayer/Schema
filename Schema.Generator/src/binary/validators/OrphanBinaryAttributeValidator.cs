@@ -117,9 +117,13 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
   private static bool HasBinarySchemaAttribute_(INamedTypeSymbol symbol) {
     var fullName = typeof(BinarySchemaAttribute).FullName;
+    var bitFieldFullName = typeof(BitFieldAttribute).FullName;
     foreach (var attr in symbol.GetAttributes()) {
-      if (attr.AttributeClass?.ToDisplayString() == fullName ||
-          attr.AttributeClass?.IsType<BinarySchemaAttribute>() == true) {
+      var displayName = attr.AttributeClass?.ToDisplayString();
+      if (displayName == fullName ||
+          displayName == bitFieldFullName ||
+          attr.AttributeClass?.IsType<BinarySchemaAttribute>() == true ||
+          attr.AttributeClass?.IsType<BitFieldAttribute>() == true) {
         return true;
       }
     }

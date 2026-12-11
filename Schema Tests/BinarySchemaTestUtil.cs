@@ -10,6 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.binary.bitfield;
 using schema.binary.text;
 using schema.binary.validators;
 using schema.util.strings;
@@ -316,5 +317,32 @@ internal static class BinarySchemaTestUtil {
       AssertStringsEqual_(expectedWriter.ReplaceLineEndings(),
                           actualWriter.ReplaceLineEndings());
     }
+  }
+
+  public static BitFieldContainerModel ParseFirstBitField(string src) {
+    ValidatorManager.EnsureInitialized();
+    var syntaxTree = CSharpSyntaxTree.ParseText(src);
+    var compilation = Compilation.Clone().AddSyntaxTrees(syntaxTree);
+    var symbolCache = new BetterSymbolCache(compilation);
+    var semanticModel = compilation.GetSemanticModel(syntaxTree);
+    foreach (var typeDecl in syntaxTree.GetRoot()
+                                       .DescendantNodes()
+                                       .OfType<TypeDeclarationSyntax>()) {
+      if (semanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol &&
+          symbol.GetAttributes().Any(
+              a => a.AttributeClass?.ToDisplayString() ==
+                   typeof(BitFieldAttribute).FullName)) {
+        return BitFieldParser.Parse(symbolCache.FromType(symbol));
+      }
+    }
+
+    throw new InvalidOperationException("No [BitField] type found in source.");
+  }
+
+  public static void AssertBitFieldGenerated(string src, string expected) {
+    var model = ParseFirstBitField(src);
+    Assert.IsEmpty(model.DiagnosticModels);
+    var actual = BitFieldGenerator.GenerateCode(model);
+    AssertStringsEqual_(expected.ReplaceLineEndings(), actual.ReplaceLineEndings());
   }
 }

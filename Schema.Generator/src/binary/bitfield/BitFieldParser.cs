@@ -1,0 +1,517 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+
+using schema.binary.attributes;
+using schema.binary.parser;
+using schema.binary.validators;
+using schema.util.diagnostics;
+using schema.util.generators;
+using schema.util.symbols;
+
+
+namespace schema.binary.bitfield;
+
+public static class BitFieldParser {
+  public static BitFieldContainerModel Parse(
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
+    ValidatorManager.EnsureInitialized();
+
+    var containerSymbol = containerBetterSymbol.TypedSymbol;
+    var typeDecl = TypeDeclarationModel.FromSymbol(containerSymbol);
+    var bitFieldAttr = containerBetterSymbol.GetAttribute<BitFieldAttribute>()!;
+
+    var needsRead = containerSymbol.Implements<IBinaryDeserializable>() &&
+                    containerSymbol.MemberNames.All(m => m != "Read");
+    var needsWrite = containerSymbol.Implements<IBinarySerializable>() &&
+                     containerSymbol.MemberNames.All(m => m != "Write");
+
+    var isPartialStruct =
+        containerSymbol.IsStruct() && containerSymbol.IsPartial();
+    if (!isPartialStruct) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          BitFieldValidator.BITFIELD_REQUIRES_PARTIAL_STRUCT_RULE,
+          containerSymbol.Name);
+    }
+
+    var backingType = bitFieldAttr.BackingType;
+    if (!TryGetBackingInfo_(
+            backingType,
+            out var backingCSharpTypeName,
+            out var backingByteSize,
+            out var backingBitWidth)) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          BitFieldValidator.BITFIELD_BACKING_TYPE_INVALID_RULE,
+          containerSymbol.Name,
+          backingType.ToString());
+      return new BitFieldContainerModel(
+          containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
+          typeDecl,
+          backingType,
+          "uint",
+          4,
+          32,
+          needsRead,
+          needsWrite,
+          null,
+          EquatableArray<BitFieldMemberModel>.Empty);
+    }
+
+    var endianness = new EndiannessParser().GetEndianness(containerBetterSymbol);
+    var isMsbFirst = bitFieldAttr.BitOrder == BitOrder.MsbFirst;
+
+    ulong occupiedMask = 0;
+    var sequentialCursor = 0;
+    var accountedBitCount = 0;
+    var memberModels = new List<BitFieldMemberModel>();
+
+    foreach (var memberSymbol in containerSymbol.GetInstanceMembers()) {
+      if (memberSymbol is IMethodSymbol) {
+        continue;
+      }
+
+      if (memberSymbol is IPropertySymbol { IsIndexer: true }) {
+        continue;
+      }
+
+      // Primary constructor params / generated backing fields.
+      if (memberSymbol.Name.Contains('<') || memberSymbol.Name.Contains('>')) {
+        continue;
+      }
+
+      var memberBetter = containerBetterSymbol.GetMember(memberSymbol);
+      if (memberBetter.HasAttribute<IgnoreAttribute>()) {
+        continue;
+      }
+
+      var bitsAttr = memberBetter.GetAttribute<BitsAttribute>();
+      var padBitsAttr = memberBetter.GetAttribute<PadBitsAttribute>();
+
+      if (bitsAttr == null) {
+        if (padBitsAttr != null) {
+          Report_(
+              containerBetterSymbol,
+              memberSymbol,
+              BitFieldValidator.BITFIELD_PROPERTY_MUST_HAVE_BITS_ATTRIBUTE_RULE,
+              memberSymbol.Name,
+              containerSymbol.Name);
+        } else {
+          Report_(
+              containerBetterSymbol,
+              memberSymbol,
+              BitFieldValidator.BITFIELD_PROPERTY_MUST_HAVE_BITS_ATTRIBUTE_RULE,
+              memberSymbol.Name,
+              containerSymbol.Name);
+        }
+        continue;
+      }
+
+      if (memberSymbol is not IPropertySymbol propSymbol ||
+          !propSymbol.IsPartialDefinition ||
+          propSymbol.GetMethod == null) {
+        Report_(
+            containerBetterSymbol,
+            memberSymbol,
+            BitFieldValidator.BITFIELD_MEMBER_MUST_BE_PARTIAL_PROPERTY_RULE,
+            memberSymbol.Name,
+            containerSymbol.Name);
+        continue;
+      }
+
+      if (!TryClassifyPropertyType_(
+              containerSymbol,
+              propSymbol.Type,
+              out var kind,
+              out var underlyingTypeName,
+              out var underlyingBitWidth,
+              out var underlyingIsSigned,
+              out var propTypeQualifiedName)) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_UNSUPPORTED_MEMBER_TYPE_RULE,
+            propSymbol.Name,
+            propSymbol.Type.ToDisplayString());
+        continue;
+      }
+
+      var count = bitsAttr.Count;
+      if (count == 0 || count > backingBitWidth) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE,
+            propSymbol.Name);
+        continue;
+      }
+
+      if (kind == BitFieldMemberKind.BOOL && count != 1) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_BOOL_MUST_BE_ONE_BIT_RULE,
+            propSymbol.Name,
+            count);
+        continue;
+      }
+
+      if (count > underlyingBitWidth) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE,
+            propSymbol.Name);
+        continue;
+      }
+
+      if (kind == BitFieldMemberKind.SIGNED && count < 2) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_SIGNED_MUST_BE_AT_LEAST_TWO_BITS_RULE,
+            propSymbol.Name,
+            count);
+        continue;
+      }
+
+      if (kind == BitFieldMemberKind.ENUM && underlyingIsSigned && count < 2) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_SIGNED_MUST_BE_AT_LEAST_TWO_BITS_RULE,
+            propSymbol.Name,
+            count);
+        continue;
+      }
+
+      if (padBitsAttr != null && bitsAttr.HasExplicitOffset) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_PAD_BITS_CANNOT_COMBINE_WITH_EXPLICIT_OFFSET_RULE,
+            propSymbol.Name);
+        continue;
+      }
+
+      byte lsbShift;
+      if (bitsAttr.HasExplicitOffset) {
+        var explicitOffset = (int) bitsAttr.Offset;
+        if (explicitOffset + count > backingBitWidth) {
+          Report_(
+              containerBetterSymbol,
+              propSymbol,
+              BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE,
+              propSymbol.Name);
+          continue;
+        }
+
+        lsbShift = isMsbFirst
+            ? (byte) (backingBitWidth - explicitOffset - count)
+            : bitsAttr.Offset;
+      } else {
+        var padCount = (int) (padBitsAttr?.Count ?? 0);
+        if (sequentialCursor + padCount + count > backingBitWidth) {
+          Report_(
+              containerBetterSymbol,
+              propSymbol,
+              BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE,
+              propSymbol.Name);
+          continue;
+        }
+
+        if (padCount > 0) {
+          var padLsbStart = isMsbFirst
+              ? backingBitWidth - sequentialCursor - padCount
+              : sequentialCursor;
+          var padMask = ComputeRangeMask_(padLsbStart, padCount);
+          if ((occupiedMask & padMask) != 0) {
+            Report_(
+                containerBetterSymbol,
+                propSymbol,
+                BitFieldValidator.BITFIELD_BITS_OVERLAP_RULE,
+                propSymbol.Name,
+                containerSymbol.Name);
+            continue;
+          }
+          occupiedMask |= padMask;
+          accountedBitCount += padCount;
+        }
+
+        var seqOffset = sequentialCursor + padCount;
+        lsbShift = isMsbFirst
+            ? (byte) (backingBitWidth - seqOffset - count)
+            : (byte) seqOffset;
+        sequentialCursor = seqOffset + count;
+      }
+
+      var rangeMask = ComputeRangeMask_(lsbShift, count);
+      if ((occupiedMask & rangeMask) != 0) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_BITS_OVERLAP_RULE,
+            propSymbol.Name,
+            containerSymbol.Name);
+        continue;
+      }
+
+      occupiedMask |= rangeMask;
+      accountedBitCount += count;
+
+      memberModels.Add(new BitFieldMemberModel(
+          AccessibilityText: FormatAccessibility_(propSymbol.DeclaredAccessibility),
+          Name: propSymbol.Name,
+          PropertyTypeQualifiedName: propTypeQualifiedName,
+          Kind: kind,
+          UnderlyingTypeName: underlyingTypeName,
+          UnderlyingBitWidth: underlyingBitWidth,
+          UnderlyingIsSigned: underlyingIsSigned,
+          LsbShift: lsbShift,
+          Count: count,
+          HasGetter: propSymbol.GetMethod != null,
+          HasSetter: propSymbol.SetMethod != null));
+    }
+
+    if (!bitFieldAttr.AllowUnusedBits &&
+        accountedBitCount != backingBitWidth &&
+        containerBetterSymbol.DiagnosticModels.Count == 0) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          BitFieldValidator.BITFIELD_UNUSED_BITS_RULE,
+          containerSymbol.Name,
+          accountedBitCount,
+          backingBitWidth);
+    }
+
+    return new BitFieldContainerModel(
+        containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
+        typeDecl,
+        backingType,
+        backingCSharpTypeName,
+        backingByteSize,
+        backingBitWidth,
+        needsRead,
+        needsWrite,
+        endianness,
+        memberModels.ToEquatableArray());
+  }
+
+  public static BitFieldContainerModel Stub(
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
+    var containerSymbol = containerBetterSymbol.TypedSymbol;
+    return new BitFieldContainerModel(
+        containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
+        TypeDeclarationModel.FromSymbol(containerSymbol),
+        SchemaIntegerType.UInt32,
+        "uint",
+        4,
+        32,
+        false,
+        false,
+        null,
+        EquatableArray<BitFieldMemberModel>.Empty);
+  }
+
+  private static void Report_(
+      IBetterSymbol<INamedTypeSymbol> reporter,
+      ISymbol targetSymbol,
+      Rule rule,
+      params object[] args) {
+    reporter.ReportDiagnosticModel(
+        DiagnosticModel.Create(
+            rule.DiagnosticDescriptor,
+            targetSymbol.Locations.FirstOrDefault() ?? Location.None,
+            args.Select(a => a?.ToString() ?? "").ToArray()));
+  }
+
+  private static ulong ComputeRangeMask_(int lsbShift, int count) {
+    var widthMask = count >= 64 ? ulong.MaxValue : ((1UL << count) - 1);
+    return lsbShift >= 64 ? 0UL : widthMask << lsbShift;
+  }
+
+  private static bool TryGetBackingInfo_(
+      SchemaIntegerType backingType,
+      out string csharpTypeName,
+      out int byteSize,
+      out int bitWidth) {
+    switch (backingType) {
+      case SchemaIntegerType.Byte:
+        csharpTypeName = "byte";
+        byteSize = 1;
+        bitWidth = 8;
+        return true;
+      case SchemaIntegerType.UInt16:
+        csharpTypeName = "ushort";
+        byteSize = 2;
+        bitWidth = 16;
+        return true;
+      case SchemaIntegerType.UInt24:
+        csharpTypeName = "uint";
+        byteSize = 3;
+        bitWidth = 24;
+        return true;
+      case SchemaIntegerType.UInt32:
+        csharpTypeName = "uint";
+        byteSize = 4;
+        bitWidth = 32;
+        return true;
+      case SchemaIntegerType.UInt64:
+        csharpTypeName = "ulong";
+        byteSize = 8;
+        bitWidth = 64;
+        return true;
+      default:
+        csharpTypeName = "";
+        byteSize = 0;
+        bitWidth = 0;
+        return false;
+    }
+  }
+
+  private static bool TryClassifyPropertyType_(
+      INamedTypeSymbol containerSymbol,
+      ITypeSymbol typeSymbol,
+      out BitFieldMemberKind kind,
+      out string? underlyingTypeName,
+      out int underlyingBitWidth,
+      out bool underlyingIsSigned,
+      out string qualifiedName) {
+    if (typeSymbol.NullableAnnotation == NullableAnnotation.Annotated ||
+        typeSymbol.IsType(typeof(Nullable<>))) {
+      kind = default;
+      underlyingTypeName = null;
+      underlyingBitWidth = 0;
+      underlyingIsSigned = false;
+      qualifiedName = "";
+      return false;
+    }
+
+    if (typeSymbol.IsEnum(out var enumUnderlying)) {
+      kind = BitFieldMemberKind.ENUM;
+      qualifiedName = containerSymbol.GetQualifiedNameFromCurrentSymbol(typeSymbol);
+      return TryGetIntInfoFromSchemaInt_(
+          enumUnderlying,
+          out underlyingTypeName,
+          out underlyingBitWidth,
+          out underlyingIsSigned);
+    }
+
+    switch (typeSymbol.SpecialType) {
+      case SpecialType.System_Boolean:
+        kind = BitFieldMemberKind.BOOL;
+        qualifiedName = "bool";
+        underlyingTypeName = "bool";
+        underlyingBitWidth = 1;
+        underlyingIsSigned = false;
+        return true;
+      case SpecialType.System_Byte:
+        kind = BitFieldMemberKind.UNSIGNED;
+        qualifiedName = "byte";
+        underlyingTypeName = "byte";
+        underlyingBitWidth = 8;
+        underlyingIsSigned = false;
+        return true;
+      case SpecialType.System_SByte:
+        kind = BitFieldMemberKind.SIGNED;
+        qualifiedName = "sbyte";
+        underlyingTypeName = "sbyte";
+        underlyingBitWidth = 8;
+        underlyingIsSigned = true;
+        return true;
+      case SpecialType.System_UInt16:
+        kind = BitFieldMemberKind.UNSIGNED;
+        qualifiedName = "ushort";
+        underlyingTypeName = "ushort";
+        underlyingBitWidth = 16;
+        underlyingIsSigned = false;
+        return true;
+      case SpecialType.System_Int16:
+        kind = BitFieldMemberKind.SIGNED;
+        qualifiedName = "short";
+        underlyingTypeName = "short";
+        underlyingBitWidth = 16;
+        underlyingIsSigned = true;
+        return true;
+      case SpecialType.System_UInt32:
+        kind = BitFieldMemberKind.UNSIGNED;
+        qualifiedName = "uint";
+        underlyingTypeName = "uint";
+        underlyingBitWidth = 32;
+        underlyingIsSigned = false;
+        return true;
+      case SpecialType.System_Int32:
+        kind = BitFieldMemberKind.SIGNED;
+        qualifiedName = "int";
+        underlyingTypeName = "int";
+        underlyingBitWidth = 32;
+        underlyingIsSigned = true;
+        return true;
+      case SpecialType.System_UInt64:
+        kind = BitFieldMemberKind.UNSIGNED;
+        qualifiedName = "ulong";
+        underlyingTypeName = "ulong";
+        underlyingBitWidth = 64;
+        underlyingIsSigned = false;
+        return true;
+      case SpecialType.System_Int64:
+        kind = BitFieldMemberKind.SIGNED;
+        qualifiedName = "long";
+        underlyingTypeName = "long";
+        underlyingBitWidth = 64;
+        underlyingIsSigned = true;
+        return true;
+      default:
+        kind = default;
+        qualifiedName = "";
+        underlyingTypeName = null;
+        underlyingBitWidth = 0;
+        underlyingIsSigned = false;
+        return false;
+    }
+  }
+
+  private static bool TryGetIntInfoFromSchemaInt_(
+      SchemaIntegerType intType,
+      out string csharpTypeName,
+      out int bitWidth,
+      out bool isSigned) {
+    switch (intType) {
+      case SchemaIntegerType.Byte:
+        csharpTypeName = "byte"; bitWidth = 8; isSigned = false; return true;
+      case SchemaIntegerType.SByte:
+        csharpTypeName = "sbyte"; bitWidth = 8; isSigned = true; return true;
+      case SchemaIntegerType.UInt16:
+        csharpTypeName = "ushort"; bitWidth = 16; isSigned = false; return true;
+      case SchemaIntegerType.Int16:
+        csharpTypeName = "short"; bitWidth = 16; isSigned = true; return true;
+      case SchemaIntegerType.UInt32:
+        csharpTypeName = "uint"; bitWidth = 32; isSigned = false; return true;
+      case SchemaIntegerType.Int32:
+        csharpTypeName = "int"; bitWidth = 32; isSigned = true; return true;
+      case SchemaIntegerType.UInt64:
+        csharpTypeName = "ulong"; bitWidth = 64; isSigned = false; return true;
+      case SchemaIntegerType.Int64:
+        csharpTypeName = "long"; bitWidth = 64; isSigned = true; return true;
+      default:
+        csharpTypeName = ""; bitWidth = 0; isSigned = false; return false;
+    }
+  }
+
+  private static string FormatAccessibility_(Accessibility accessibility)
+    => accessibility switch {
+        Accessibility.Public             => "public",
+        Accessibility.Internal           => "internal",
+        Accessibility.Private            => "private",
+        Accessibility.Protected          => "protected",
+        Accessibility.ProtectedOrInternal => "protected internal",
+        Accessibility.ProtectedAndInternal => "private protected",
+        _                                => "public",
+    };
+}

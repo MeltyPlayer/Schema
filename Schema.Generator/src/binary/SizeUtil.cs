@@ -180,6 +180,15 @@ public static class SizeUtil {
       return true;
     }
 
+    if (typeSymbol.HasAttribute<BitFieldAttribute>()) {
+      var bitFieldAttr = typeSymbol.GetAttributeData<BitFieldAttribute>().FirstOrDefault();
+      if (bitFieldAttr?.ConstructorArguments.Length > 0 &&
+          bitFieldAttr.ConstructorArguments[0].Value is int rawBackingType &&
+          TryGetSize((SchemaIntegerType) rawBackingType, out size)) {
+        return true;
+      }
+    }
+
     if (!typeSymbol.Locations.Any(l => l.IsInSource) ||
         !typeSymbol.HasAttribute<BinarySchemaAttribute>()) {
       size = -1;
