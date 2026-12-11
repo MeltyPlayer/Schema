@@ -234,5 +234,42 @@ internal partial class ScopedSizeBuildTests {
     Assert.AreEqual(0x33445566u, dst.Nested.Trailer);
     Assert.AreEqual(0x7788, dst.OuterTrailer);
   }
+
+  [BinarySchema]
+  public partial class ConstSizePaddedContainer : IBinaryConvertible {
+    [ScopedSize(8)]
+    public InnerData Data { get; } = new();
+
+    public ushort Trailer { get; set; }
+
+    [BinarySchema]
+    public partial class InnerData : IBinaryConvertible {
+      [RUntilEof]
+      public byte[] Bytes { get; set; } = [];
+    }
+  }
+
+  [Test]
+  public async Task TestConstSizePadsRemainingBytesOnWrite() {
+    var src = new ConstSizePaddedContainer {
+        Data = { Bytes = [1, 2, 3] },
+        Trailer = 0x1234,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    CollectionAssert.AreEqual(
+        new byte[] { 1, 2, 3, 0, 0, 0, 0, 0, 0x34, 0x12 },
+        bytes);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<ConstSizePaddedContainer>();
+    CollectionAssert.AreEqual(
+        new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 },
+        dst.Data.Bytes);
+    Assert.AreEqual(0x1234, dst.Trailer);
+  }
 }
 

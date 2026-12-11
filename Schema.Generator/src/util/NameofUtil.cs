@@ -79,6 +79,9 @@ public static class NameofUtil {
 
     var nameofLength = nameofText.Length;
     outText = text.Substring(nameofLength, textLength - 1 - nameofLength);
+    if (outText.IndexOf('@') >= 0) {
+      outText = string.Join(".", outText.Split('.').Select(p => p.TrimStart('@')));
+    }
 
     var thisAccessor = "this.";
     if (outText.StartsWith(thisAccessor)) {

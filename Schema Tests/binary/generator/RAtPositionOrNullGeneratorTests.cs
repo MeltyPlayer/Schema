@@ -504,4 +504,91 @@ internal class RAtPositionOrNullGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestNegativeNullValueOnUint() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class OffsetWrapper : IBinaryConvertible {
+          [WPointerToOrNull(nameof(Value), -1)]
+          public uint Offset { get; private set; }
+
+          [RAtPositionOrNull(nameof(Offset), -1)]
+          public byte? Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x4<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Offset: 0x0<br/>
+        /// </remarks>
+        public partial class OffsetWrapper {
+          public const int SCHEMA_SIZE = 0x4;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class OffsetWrapper {
+          public void Read(IBinaryReader br) {
+            this.Offset = br.ReadUInt32();
+            if (this.Offset != unchecked((uint) (-1L))) {
+              var tempLocation = br.Position;
+              br.Position = this.Offset;
+              this.Value = br.ReadByte();
+              br.Position = tempLocation;
+            }
+            else {
+              this.Value = null;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class OffsetWrapper {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Offset");
+              if (this.Value == null) {
+                bw.WriteUInt32(unchecked((uint) (-1L)));
+              }
+              else {
+                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UINT32, "Value");
+              }
+              bw.MarkEndOfMember();
+              if (this.Value != null) {
+                bw.MarkStartOfMember("Value");
+                bw.WriteByte(this.Value.Value);
+                bw.MarkEndOfMember();
+              }
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }

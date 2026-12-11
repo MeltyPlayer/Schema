@@ -40,15 +40,13 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x8<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - LabelPtr: 0x0<br/>
         ///     - PayloadPtr: 0x4<br/>
         /// </remarks>
-        public partial class SectionedHeader {
-          public const int SCHEMA_SIZE = 0x8;
-        }
+        public partial class SectionedHeader;
 
         """,
         """
@@ -143,14 +141,12 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - NamePtr: 0x0<br/>
         /// </remarks>
-        public partial class OptionalSectionContainer {
-          public const int SCHEMA_SIZE = 0x4;
-        }
+        public partial class OptionalSectionContainer;
 
         """,
         """

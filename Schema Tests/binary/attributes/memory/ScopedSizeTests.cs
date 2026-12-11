@@ -170,6 +170,7 @@ internal class ScopedSizeTests {
         """
         using System;
         using schema.binary;
+        using schema.util.asserts;
 
         namespace foo.bar;
 
@@ -183,9 +184,17 @@ internal class ScopedSizeTests {
               bw.MarkStartOfMember("Payload");
               this.Payload.Write(bw);
               bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Fixed");
-              this.Fixed.Write(bw);
-              bw.MarkEndOfMember();
+              {
+                var _subSize_bw = bw.ScopedWrite(() => {
+                  bw.MarkStartOfMember("Fixed");
+                  this.Fixed.Write(bw);
+                  bw.MarkEndOfMember();
+                });
+                Asserts.True(_subSize_bw <= 8);
+                if (_subSize_bw < 8) {
+                  bw.WriteZeros((uint) (8 - _subSize_bw));
+                }
+              }
               bw.MarkStartOfMember("Trailer");
               bw.WriteByte(this.Trailer);
               bw.MarkEndOfMember();
@@ -257,6 +266,7 @@ internal class ScopedSizeTests {
         """
         using System;
         using schema.binary;
+        using schema.util.asserts;
 
         namespace foo.bar;
 
@@ -264,9 +274,17 @@ internal class ScopedSizeTests {
           public void Write(IBinaryWriter bw) {
             bw.PushContainerScope();
             try {
-              bw.MarkStartOfMember("Inner");
-              this.Inner.Write(bw);
-              bw.MarkEndOfMember();
+              {
+                var _subSize_bw = bw.ScopedWrite(() => {
+                  bw.MarkStartOfMember("Inner");
+                  this.Inner.Write(bw);
+                  bw.MarkEndOfMember();
+                });
+                Asserts.True(_subSize_bw <= 8);
+                if (_subSize_bw < 8) {
+                  bw.WriteZeros((uint) (8 - _subSize_bw));
+                }
+              }
               bw.MarkStartOfMember("Trailer");
               bw.WriteUInt16(this.Trailer);
               bw.MarkEndOfMember();

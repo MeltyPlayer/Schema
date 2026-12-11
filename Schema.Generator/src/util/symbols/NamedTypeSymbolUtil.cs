@@ -56,20 +56,54 @@ public static class NamedTypeSymbolUtil {
       }
     }
 
-    var members = new List<ISymbol>();
+    var members = new List<ISymbol?>();
     var indexBySymbol = new Dictionary<ISymbol, int>(
         SymbolEqualityComparer.Default);
+    var indexByFieldOrPropertyName = new Dictionary<string, int>(
+        System.StringComparer.Ordinal);
 
     foreach (var currentSymbol in typesToInspect) {
+      var isDeclaredOnContainer = SymbolEqualityComparer.Default.Equals(
+          currentSymbol,
+          containerSymbol);
+      var isSameAssembly = SymbolEqualityComparer.Default.Equals(
+          currentSymbol.ContainingAssembly,
+          containerSymbol.ContainingAssembly);
+
       foreach (var memberSymbol in currentSymbol.GetMembers()) {
         // Skips static/const fields
         if (memberSymbol.IsStatic) {
           continue;
         }
 
-        // Skips backing field, these are used internally for properties
-        if (memberSymbol.Name.Contains("k__BackingField")) {
+        // Skips backing fields, events, and event backing fields
+        if (memberSymbol.Name.Contains("k__BackingField") ||
+            memberSymbol is IEventSymbol ||
+            memberSymbol is IFieldSymbol { AssociatedSymbol: IEventSymbol }) {
           continue;
+        }
+
+        // Skips explicit interface implementations
+        if (memberSymbol is IPropertySymbol {
+                ExplicitInterfaceImplementations.Length: > 0
+            } ||
+            memberSymbol is IMethodSymbol {
+                ExplicitInterfaceImplementations.Length: > 0
+            }) {
+          continue;
+        }
+
+        // Skips inaccessible members inherited from base types
+        if (!isDeclaredOnContainer) {
+          if (memberSymbol.DeclaredAccessibility == Accessibility.Private) {
+            continue;
+          }
+
+          if (!isSameAssembly &&
+              memberSymbol.DeclaredAccessibility is Accessibility.Internal
+                                                 or Accessibility.ProtectedAndInternal) {
+            continue;
+          }
         }
 
         var overriddenSymbol = memberSymbol switch {
@@ -85,15 +119,30 @@ public static class NamedTypeSymbolUtil {
                                       out var existingIndex)) {
           members[existingIndex] = memberSymbol;
           indexBySymbol[memberSymbol] = existingIndex;
+          if (memberSymbol is IPropertySymbol) {
+            indexByFieldOrPropertyName[memberSymbol.Name] = existingIndex;
+          }
           continue;
         }
 
-        indexBySymbol[memberSymbol] = members.Count;
+        // Hide base members shadowed with `new`
+        if (overriddenSymbol == null &&
+            memberSymbol is IFieldSymbol or IPropertySymbol &&
+            indexByFieldOrPropertyName.TryGetValue(memberSymbol.Name,
+                                                   out var hiddenIndex)) {
+          members[hiddenIndex] = null;
+        }
+
+        var newIndex = members.Count;
+        indexBySymbol[memberSymbol] = newIndex;
+        if (memberSymbol is IFieldSymbol or IPropertySymbol) {
+          indexByFieldOrPropertyName[memberSymbol.Name] = newIndex;
+        }
         members.Add(memberSymbol);
       }
     }
 
-    return members;
+    return members.Where(m => m != null)!;
   }
 
   public static string GetQualifiersAndNameAndGenericParametersFor(

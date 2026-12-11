@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,6 +8,7 @@ using NUnit.Framework;
 
 using schema.autoInterface;
 using schema.binary;
+using schema.binary.attributes;
 using schema.binary.testing;
 
 
@@ -96,6 +99,89 @@ internal partial class GeneratorBugFixTests {
     using var br4 = new SchemaBinaryReader(
         new MemoryStream(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw4)));
     Assert.AreEqual(0x9F01, br4.ReadNew<PrivateProtectedSchema>().Kind);
+  }
+
+  [BinarySchema]
+  public partial class NestedGenericHost : IBinaryConvertible {
+    public Outer<int>.Inner Item { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [WEmitQueueAtEnd("data")]
+  public partial class Uint64AndKeywordContainer : IBinaryConvertible {
+    [WLengthOfSequence(nameof(@object))]
+    [IntegerFormat(SchemaIntegerType.UINT24)]
+    public int @new { get; private set; }
+
+    [RSequenceLength(nameof(@new))]
+    [PointersToElements(SchemaIntegerType.UINT64)]
+    [WDeferToQueue("data")]
+    public List<string> @object { get; set; } = [];
+
+    [WLengthOfString(nameof(NullableText))]
+    [IntegerFormat(SchemaIntegerType.UINT24)]
+    private int nullableLen_;
+
+    [RStringLength(nameof(nullableLen_))]
+    public string? NullableText { get; set; }
+
+    [WPointerToOrNull(nameof(UlongTarget), -1)]
+    public uint NegativeUIntPtr { get; private set; }
+
+    [RAtPositionOrNull(nameof(NegativeUIntPtr), -1)]
+    [WDeferToQueue("data")]
+    public uint? UlongTarget { get; set; }
+
+    [WSizeOfMember(nameof(UlongScoped))]
+    public ulong SizeU64 { get; private set; }
+
+    [RScopedSize(nameof(SizeU64))]
+    public Outer<byte>.Inner UlongScoped { get; } = new();
+  }
+
+  public interface IExplicitSample {
+    int ExplicitProp { get; }
+  }
+
+  public class BaseWithHiddenAndPrivateMembers : IExplicitSample {
+    private int hiddenPrivateField_ = 99;
+    public byte Shadowed { get; set; } = 1;
+    public event Action? IgnoredEvent;
+    int IExplicitSample.ExplicitProp => this.hiddenPrivateField_;
+    public int UsePrivate() => this.hiddenPrivateField_;
+  }
+
+  [BinarySchema]
+  public partial class DerivedFilteringContainer
+      : BaseWithHiddenAndPrivateMembers, IBinaryConvertible {
+    public new byte Shadowed { get; set; } = 2;
+  }
+
+  [Test]
+  public async Task TestNestedGenericMemberAndKeywordAndInheritanceFixes() {
+    var host = new NestedGenericHost { Item = new Outer<int>.Inner { @object = 0x55 } };
+    await BinarySchemaAssert.WritesAndReadsIdentically(host);
+
+    var u64 = new Uint64AndKeywordContainer {
+        @object = ["hello", "world"],
+        NullableText = "abc",
+        UlongTarget = 777,
+    };
+    u64.UlongScoped.@object = 0x12;
+
+    var ms = new MemoryStream();
+    var bw = new SchemaBinaryWriter();
+    u64.Write(bw);
+    bw.CompleteAndCopyTo(ms);
+    ms.Position = 0;
+    var parsed = new SchemaBinaryReader(ms).ReadNew<Uint64AndKeywordContainer>();
+    CollectionAssert.AreEqual(u64.@object, parsed.@object);
+    Assert.AreEqual("abc", parsed.NullableText);
+    Assert.AreEqual(777u, parsed.UlongTarget);
+    Assert.AreEqual(0x12, parsed.UlongScoped.@object);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DerivedFilteringContainer { Shadowed = 9 });
   }
 }
 

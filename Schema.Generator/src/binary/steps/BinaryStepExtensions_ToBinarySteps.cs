@@ -119,6 +119,10 @@ public static partial class BinaryStepExtensions {
 
     AddEmitSectionSteps_(container, steps);
 
+    if (container.AlignEnd != null) {
+      steps.Add(new AlignEndBinaryStep { Attribute = container.AlignEnd.Value });
+    }
+
     var containerEndianness = container.Endianness;
     if (containerEndianness != null) {
       steps = [
@@ -131,10 +135,6 @@ public static partial class BinaryStepExtensions {
 
     if (container.LocalPositions) {
       steps = [new LocalSpaceBinaryStep { Children = steps.ToEquatableArray() }];
-    }
-
-    if (container.AlignEnd != null) {
-      steps.Add(new AlignEndBinaryStep { Attribute = container.AlignEnd.Value });
     }
 
     return steps.ToEquatableArray();

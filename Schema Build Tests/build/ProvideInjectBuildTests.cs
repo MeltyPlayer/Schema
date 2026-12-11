@@ -255,5 +255,27 @@ internal partial class ProvideInjectBuildTests {
     var dst = br.ReadNew<OuterAcrossLocalSpace>();
     CollectionAssert.AreEqual(new byte[] { 7, 8, 9 }, dst.Mid.Leaf.Items);
   }
+
+  public readonly record struct OptionalStructContext(int Magic);
+
+  [BinarySchema]
+  public partial class OptionalStructInjectContainer : IBinaryConvertible {
+    [Inject]
+    public OptionalStructContext? MissingContext { get; set; }
+
+    public byte Value { get; set; }
+  }
+
+  [Test]
+  public async Task TestMissingOptionalStructInjectStaysNull() {
+    var bw = new SchemaBinaryWriter();
+    new OptionalStructInjectContainer { Value = 42 }.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var read = br.ReadNew<OptionalStructInjectContainer>();
+    Assert.That(read.MissingContext.HasValue, Is.False);
+    Assert.That(read.Value, Is.EqualTo(42));
+  }
 }
 

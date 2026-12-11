@@ -56,7 +56,8 @@ public readonly record struct InjectMemberModel(
     string Name,
     string QualifiedTypeName,
     bool IsNullable,
-    bool IsReadOnly);
+    bool IsReadOnly,
+    bool IsValueType = false);
 
 public readonly record struct FixedPointModel(
     int SignBits,
@@ -168,6 +169,7 @@ public interface IOffset {
   long? NullValue { get; }
   IChain<IAccessChainNode>? BaseChain { get; }
   bool SelfRelative { get; }
+  SchemaIntegerType? OffsetMemberType { get; }
 }
 
 public interface IStringType : IMemberType {
@@ -290,7 +292,8 @@ public sealed record OffsetModel(
     long? ConstOffset,
     long? NullValue,
     IChain<IAccessChainNode>? BaseChain,
-    bool SelfRelative) : IOffset;
+    bool SelfRelative,
+    SchemaIntegerType? OffsetMemberType = null) : IOffset;
 
 public sealed record IntegerMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -680,7 +683,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Name: memberSymbol.Name,
         QualifiedTypeName: qualifiedTypeName,
         IsNullable: isNullable,
-        IsReadOnly: isReadOnly);
+        IsReadOnly: isReadOnly,
+        IsValueType: memberTypeSymbol.IsValueType);
   }
 
   private ISchemaValueMember? ParseNonSkippedField_(
@@ -818,13 +822,14 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               true,
               out _,
               out _,
-              out _);
+              out var offsetTypeInfo);
 
           offset = new OffsetModel(offsetName,
                                    null,
                                    atPositionAttribute.NullValue,
                                    baseChain,
-                                   atPositionAttribute.SelfRelative);
+                                   atPositionAttribute.SelfRelative,
+                                   (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType);
         } else if (atPositionAttribute.ConstOffset is { } constOffset) {
           offset = new OffsetModel(null,
                                    constOffset,

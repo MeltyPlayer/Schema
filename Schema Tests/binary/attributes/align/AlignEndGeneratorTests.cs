@@ -297,4 +297,76 @@ internal class AlignEndGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestAlignEndInsidePositionScope() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [PositionScope]
+        [AlignEnd(0x4)]
+        public partial class LocalAlignWrapper : IBinaryConvertible {
+          public byte Field { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Field: 0x0<br/>
+        ///     - Align: 0x1<br/>
+        /// </remarks>
+        public partial class LocalAlignWrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class LocalAlignWrapper {
+          public void Read(IBinaryReader br) {
+            br.PushPositionScope();
+            this.Field = br.ReadByte();
+            br.Align(4);
+            br.PopPositionScope();
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class LocalAlignWrapper {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.PushPositionScope();
+              bw.MarkStartOfMember("Field");
+              bw.WriteByte(this.Field);
+              bw.MarkEndOfMember();
+              bw.Align(4);
+              bw.PopPositionScope();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }

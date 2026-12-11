@@ -289,6 +289,11 @@ public static class SymbolTypeUtil {
 
     foreach (var container in referencedSymbol.GetDeclaringTypesDownward()) {
       sb.Append(container.Name.EscapeKeyword());
+      sb.AppendGenericArgumentsFor(
+          sourceSymbol,
+          container,
+          convertName,
+          getNamespaceParts);
       sb.Append('.');
     }
 

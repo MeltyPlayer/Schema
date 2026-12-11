@@ -339,4 +339,55 @@ internal partial class PointerBaseAndSharedBuildTests {
     Assert.That(readBack.Labels[1], Is.Null);
     Assert.That(readBack.Labels[3], Is.EqualTo("other_label"));
   }
+
+  [BinarySchema]
+  [WEmitQueueAtEnd("pool")]
+  public partial class AlignedQueuedSharedRoot : IBinaryConvertible {
+    public byte HeaderTag { get; set; } = 1;
+
+    [WPointerTo(nameof(First))]
+    public uint FirstPtr { get; private set; }
+
+    [WPointerTo(nameof(Second))]
+    public uint SecondPtr { get; private set; }
+
+    [RAtPosition(nameof(FirstPtr))]
+    [Shared]
+    [WDeferToQueue("pool")]
+    [AlignStart(4)]
+    public SharedPayload First { get; set; } = new();
+
+    [RAtPosition(nameof(SecondPtr))]
+    [Shared]
+    [WDeferToQueue("pool")]
+    [AlignStart(4)]
+    public SharedPayload Second { get; set; } = new();
+
+    [BinarySchema]
+    public partial class SharedPayload : IBinaryConvertible {
+      public ushort Value { get; set; }
+    }
+  }
+
+  [Test]
+  public async Task TestDeferredSharedMemberWithPreAlignmentRoundTrips() {
+    var shared = new AlignedQueuedSharedRoot.SharedPayload { Value = 0x5678 };
+    var root = new AlignedQueuedSharedRoot {
+        HeaderTag = 1,
+        First = shared,
+        Second = shared,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    root.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var parsed = br.ReadNew<AlignedQueuedSharedRoot>();
+    Assert.That(parsed.FirstPtr, Is.EqualTo(parsed.SecondPtr));
+    // 1 byte tag + 8 bytes ptrs = 9 -> AlignStart(4) = 12
+    Assert.That(parsed.FirstPtr, Is.EqualTo(12u));
+    Assert.That(object.ReferenceEquals(parsed.First, parsed.Second), Is.True);
+    Assert.That(parsed.First.Value, Is.EqualTo(0x5678));
+  }
 }

@@ -16,9 +16,12 @@ internal static class ProvideCodegenHelper {
 
       var memberName = inject.Name.EscapeKeyword();
       if (inject.IsNullable) {
-        var tempVar = $"_injected_{inject.Name}";
+        var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
+        var defaultExpr = inject.IsValueType
+            ? $"default({inject.QualifiedTypeName}?)"
+            : "default";
         sw.WriteLine(
-            $"this.{memberName} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : default;");
+            $"this.{memberName} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
       } else {
         sw.WriteLine(
             $"this.{memberName} = {readerOrWriterName}.GetProvided<{inject.QualifiedTypeName}>();");

@@ -59,7 +59,10 @@ public static class DependencyExtensions {
     => container
        .Members
        .OfType<ISchemaValueMember>()
-       .Any(member => member.MemberType is
+       .Any(member => member.ScopedSize is {
+                          Method: ScopedSizeType.CONST_SIZE,
+                      } ||
+                      member.MemberType is
                 IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
                 or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
                 or ISequenceMemberType {

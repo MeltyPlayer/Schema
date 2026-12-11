@@ -59,7 +59,7 @@ public class BinarySchemaReaderGenerator {
           ProvideCodegenHelper.WriteProvideContainerBegin(sw, container, READER);
           foreach (var member in container.Members) {
             if (member is ISchemaValueMember { CaptureReadPosition: true } capMember) {
-              sw.WriteLine($"long _pos_{capMember.Name} = 0;");
+              sw.WriteLine($"long _pos_{capMember.Name.TrimStart('@')} = 0;");
             }
           }
           HandleSteps_(sw, container.ToBinarySteps(), false);
@@ -120,19 +120,31 @@ public class BinarySchemaReaderGenerator {
 
         var conditions = new List<string>();
         if (nullValue != null && offset.OffsetMemberName != null) {
-          conditions.Add($"{offsetExpr} != {nullValue}");
+          var isUnsignedOffset = offset.OffsetMemberType is SchemaIntegerType.BYTE
+              or SchemaIntegerType.UINT16
+              or SchemaIntegerType.UINT24
+              or SchemaIntegerType.UINT32
+              or SchemaIntegerType.UINT64;
+          var nullValueExpr = nullValue.Value < 0 && isUnsignedOffset
+              ? $"unchecked(({SchemaGeneratorUtil.GetTypeName(offset.OffsetMemberType!.Value.AsNumberType())}) ({nullValue.Value}L))"
+              : $"{nullValue.Value}";
+          conditions.Add($"{offsetExpr} != {nullValueExpr}");
         }
 
         string targetPositionExpr;
         if (offset.SelfRelative) {
           targetPositionExpr = offset.OffsetMemberName is { } selfOffsetName
-              ? $"(_pos_{selfOffsetName} + {offsetExpr})"
+              ? $"(_pos_{selfOffsetName.TrimStart('@')} + {offsetExpr})"
               : $"(tempLocation + {offsetExpr})";
         } else if (offset.BaseChain is { } baseChain) {
           var escapedBasePath = FormatEscapedMemberPath_(baseChain.RawPath);
           targetPositionExpr = $"(this.{escapedBasePath} + {offsetExpr})";
         } else {
           targetPositionExpr = offsetExpr;
+        }
+
+        if (offset.OffsetMemberType == SchemaIntegerType.UINT64) {
+          targetPositionExpr = $"(long) {targetPositionExpr}";
         }
 
         HandleMaybeIfBlock_(
@@ -233,9 +245,11 @@ public class BinarySchemaReaderGenerator {
                 attr.SizeType.AsNumberType().AsPrimitiveType());
             sw.EnterBlock();
             sw.WriteLine($"var subSize = {READER}.Read{sizeTypeLabel}();");
-            var sizeExpr = sizeOffset == 0
-                ? "subSize"
-                : $"(long) subSize + ({sizeOffset})";
+            var sizeExpr = sizeOffset != 0
+                ? $"(long) subSize + ({sizeOffset})"
+                : attr.SizeType == SchemaIntegerType.UINT64
+                    ? "(long) subSize"
+                    : "subSize";
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.WriteLine("});");
@@ -244,9 +258,11 @@ public class BinarySchemaReaderGenerator {
           }
           case ScopedSizeType.OTHER_MEMBER: {
             var otherMemberName = attr.OtherMember!.Name.EscapeKeyword();
-            var sizeExpr = sizeOffset == 0
-                ? $"this.{otherMemberName}"
-                : $"(long) this.{otherMemberName} + ({sizeOffset})";
+            var sizeExpr = sizeOffset != 0
+                ? $"(long) this.{otherMemberName} + ({sizeOffset})"
+                : attr.OtherMember.PrimitiveType == SchemaPrimitiveType.UINT64
+                    ? $"(long) this.{otherMemberName}"
+                    : $"this.{otherMemberName}";
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.WriteLine("});");
@@ -425,7 +441,7 @@ public class BinarySchemaReaderGenerator {
     var memberName = member.Name.EscapeKeyword();
 
     if (member.CaptureReadPosition) {
-      sw.WriteLine($"_pos_{member.Name} = {READER}.Position;");
+      sw.WriteLine($"_pos_{member.Name.TrimStart('@')} = {READER}.Position;");
     }
 
     if (!primitiveType.IsReadOnly) {
@@ -532,8 +548,12 @@ public class BinarySchemaReaderGenerator {
       }
     } else if (stringType.LengthSourceType ==
                StringLengthType.OTHER_MEMBER) {
-      var lengthName = stringType.LengthMember.Name.EscapeKeyword();
-      WriteAssignString($"{READER}.{readMethod}({encodingTypeWithComma}{lengthName})");
+      var lengthMember = stringType.LengthMember!;
+      var lengthName = lengthMember.Name.EscapeKeyword();
+      var castText = lengthMember.PrimitiveType == SchemaPrimitiveType.UINT64
+          ? "(long) "
+          : "";
+      WriteAssignString($"{READER}.{readMethod}({encodingTypeWithComma}{castText}{lengthName})");
     } else {
       throw new NotImplementedException();
     }
@@ -1266,6 +1286,10 @@ public class BinarySchemaReaderGenerator {
       targetPosExpr = "ptr";
     }
 
+    if (pointersToElements.PointerType == SchemaIntegerType.UINT64) {
+      targetPosExpr = $"(long) ({targetPosExpr})";
+    }
+
     sw.EnterBlock($"{READER}.ScopedReadAt({targetPosExpr}, () =>");
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
@@ -1312,6 +1336,14 @@ public class BinarySchemaReaderGenerator {
               stringElementType.ImmediateLengthType);
           sw.WriteLine($"var l = {READER}.Read{lenReadMethod}();");
           readExpr = $"{READER}.{readMethod}({encodingTypeWithComma}l)";
+        } else if (stringElementType.LengthSourceType ==
+                   StringLengthType.OTHER_MEMBER) {
+          var lenMember = stringElementType.LengthMember!;
+          var lenName = lenMember.Name.EscapeKeyword();
+          var castText = lenMember.PrimitiveType == SchemaPrimitiveType.UINT64
+              ? "(long) "
+              : "";
+          readExpr = $"{READER}.{readMethod}({encodingTypeWithComma}{castText}this.{lenName})";
         } else {
           readExpr = $"{READER}.ReadStringNT({encodingType})";
         }
@@ -1456,8 +1488,13 @@ public class BinarySchemaReaderGenerator {
           : "Double";
       var assertIntegerText =
           $"{READER}.Assert{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}";
-      return
-          $"{assertIntegerText}(BitLogic.Convert{target}ToFixedPoint({accessText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits}))";
+      var valueExpr = floatMemberType.IsNullable ? $"{accessText}.Value" : accessText;
+      var convertedExpr =
+          $"BitLogic.Convert{target}ToFixedPoint({valueExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
+      var castPrefix = fixedPoint.IntegerType == SchemaIntegerType.UINT32
+          ? ""
+          : $"({SchemaGeneratorUtil.GetTypeName(fixedPoint.IntegerType.AsNumberType())}) ";
+      return $"{assertIntegerText}({castPrefix}{convertedExpr})";
     }
 
     var assertLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);

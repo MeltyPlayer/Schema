@@ -82,17 +82,13 @@ public static partial class BinaryStepExtensions {
           break;
         }
         case ClearMemberBinaryStep or AtPositionBinarySteps
-            or PushSectionScopeBinaryStep or EmitSectionBinaryStep
-            or ProvideBinaryStep: {
+            or PushSectionScopeBinaryStep or ProvideBinaryStep
+            or SectionBinaryStep: {
           // (Doesn't impact sequential stream size, skip.)
           break;
         }
-        case SectionBinaryStep sectionStep: {
-          TryToGetStepOffsetsAndContainerSizeImpl_(
-              sectionStep.Children,
-              stepOffsets,
-              ref containerSize,
-              onlyFirstIsDeterminate);
+        case EmitSectionBinaryStep: {
+          containerSize = null;
           break;
         }
         case LocalSpaceBinaryStep localSpaceBinaryStep: {

@@ -190,7 +190,7 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock($"if (this.{memberName} != null)");
         }
 
-        var sharedVar = $"_shared_{memberName}";
+        var sharedVar = $"_shared_{member.Name.TrimStart('@')}";
         if (member.IsShared) {
           sw.EnterBlock(
               $"if ({writerName}.TryBeginSharedWrite(this.{memberName}, out var {sharedVar}))");
@@ -198,13 +198,7 @@ public class BinarySchemaWriterGenerator {
 
         var innerWriterName = GetInnerSectionWriterName_(writerName);
         sw.EnterBlock($"{writerName}.DeferToQueue({sectionNameLit}, {innerWriterName} =>");
-        if (member.IsShared) {
-          sw.WriteLine($"{innerWriterName}.BeginSharedWrite({sharedVar});");
-        }
         HandleSteps_(sw, sectionBinaryStep.Children, innerWriterName);
-        if (member.IsShared) {
-          sw.WriteLine($"{innerWriterName}.EndSharedWrite({sharedVar});");
-        }
         sw.WriteLine("});");
 
         if (member.IsShared) {
@@ -244,6 +238,19 @@ public class BinarySchemaWriterGenerator {
           sw.WriteLine("});");
           sw.WriteLine(
               $"{writerName}.ResolvePatch({sizePatchVar}, {resolvedExpr});");
+          sw.ExitBlock();
+        } else if (attr.Method == ScopedSizeType.CONST_SIZE) {
+          var subSizeVar = $"_subSize_{writerName}";
+          sw.EnterBlock();
+          sw.EnterBlock(
+              $"var {subSizeVar} = {writerName}.ScopedWrite(() =>");
+          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
+          sw.WriteLine("});");
+          sw.WriteLine($"Asserts.True({subSizeVar} <= {attr.ConstSize});");
+          sw.EnterBlock($"if ({subSizeVar} < {attr.ConstSize})");
+          sw.WriteLine(
+              $"{writerName}.WriteZeros((uint) ({attr.ConstSize} - {subSizeVar}));");
+          sw.ExitBlock();
           sw.ExitBlock();
         } else {
           HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
@@ -300,7 +307,11 @@ public class BinarySchemaWriterGenerator {
       memberType = genericMemberType.ConstraintType;
     }
 
-    var wrapInlineShared = member.IsShared && member.SectionName == null;
+    var isPointersToElements =
+        memberType is ISequenceMemberType { PointersToElements: not null };
+    var hasSectionWrapper = member.SectionName != null && !isPointersToElements;
+    var wrapInlineShared = member.IsShared && !hasSectionWrapper && !isPointersToElements;
+    var wrapSectionShared = member.IsShared && hasSectionWrapper;
     var shouldSkipWhenNull = member.MemberType.IsNullable &&
                              (member.MemberType is not IContainerMemberType ||
                               wrapInlineShared) &&
@@ -310,10 +321,12 @@ public class BinarySchemaWriterGenerator {
       sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
     }
 
-    var sharedVar = $"_shared_{member.Name.EscapeKeyword()}";
+    var sharedVar = $"_shared_{member.Name.TrimStart('@')}";
     if (wrapInlineShared) {
       sw.EnterBlock(
           $"if ({writerName}.TryBeginSharedWrite(this.{member.Name.EscapeKeyword()}, out var {sharedVar}))");
+      sw.WriteLine($"{writerName}.BeginSharedWrite({sharedVar});");
+    } else if (wrapSectionShared) {
       sw.WriteLine($"{writerName}.BeginSharedWrite({sharedVar});");
     }
 
@@ -362,6 +375,8 @@ public class BinarySchemaWriterGenerator {
       sw.WriteLine(
           $"{writerName}.MarkSharedMember(\"{member.Name}\", {sharedVar});");
       sw.ExitBlock();
+    } else if (wrapSectionShared) {
+      sw.WriteLine($"{writerName}.EndSharedWrite({sharedVar});");
     }
 
     if (shouldSkipWhenNull) {
@@ -406,11 +421,14 @@ public class BinarySchemaWriterGenerator {
                 = floatMemberType.PrimitiveType is SchemaPrimitiveType.SINGLE
                     ? "Single"
                     : "Double";
+            var valueAccess = member.MemberType.IsNullable
+                ? $"this.{memberName}.Value"
+                : $"this.{memberName}";
             sw.WriteLine(
                 $"{GetWritePrimitiveText_(
                     SchemaPrimitiveType.UINT32,
                     fixedPoint.IntegerType.AsNumberType(),
-                    $"BitLogic.Convert{target}ToFixedPoint(this.{memberName}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
+                    $"BitLogic.Convert{target}ToFixedPoint({valueAccess}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
                     writerName)};");
             return;
           }
@@ -461,11 +479,12 @@ public class BinarySchemaWriterGenerator {
             }
 
             if ((isLengthOfString || isLengthOfSequence) &&
-                !primitiveType.AsIntegerType().CanAcceptAnInt32()) {
+                (useAltFormat || primitiveType != SchemaPrimitiveType.ENUM) &&
+                !writeType.AsIntegerType().CanAcceptAnInt32()) {
               sw.WriteLine(
                   $"{GetWritePrimitiveText_(
                       SchemaPrimitiveType.INT32,
-                      primitiveType.AsNumberType(),
+                      useAltFormat ? altFormat : primitiveType.AsNumberType(),
                       accessText,
                       writerName)};");
             } else {
@@ -1014,7 +1033,7 @@ public class BinarySchemaWriterGenerator {
     var isValueTypeElement =
         elementType is IPrimitiveMemberType or IKnownStructMemberType
             or IContainerMemberType { IsStruct: true };
-    var ptrsVar = $"_ptrs_{memberName}";
+    var ptrsVar = $"_ptrs_{member.Name.TrimStart('@')}";
 
     sw.EnterBlock();
     sw.WriteLine(
@@ -1123,8 +1142,8 @@ public class BinarySchemaWriterGenerator {
             : "";
         var encodingTypeWithComma =
             encodingType.Length > 0 ? $"{encodingType}, " : "";
-        if (stringElementType.LengthSourceType ==
-            StringLengthType.NULL_TERMINATED) {
+        if (stringElementType.LengthSourceType is
+            StringLengthType.NULL_TERMINATED or StringLengthType.UNSPECIFIED) {
           sw.WriteLine($"{elemWriterName}.WriteStringNT({encodingTypeWithComma}e);");
         } else if (stringElementType.LengthSourceType ==
                    StringLengthType.TERMINATED_BY) {
@@ -1304,6 +1323,9 @@ public class BinarySchemaWriterGenerator {
       }
     } else if (useAltFormat) {
       needToCast = primitiveType != altFormat.GetUnderlyingPrimitiveType();
+      if (needToCast && accessText.Contains("??")) {
+        accessText = $"({accessText})";
+      }
     }
 
     var castText = "";

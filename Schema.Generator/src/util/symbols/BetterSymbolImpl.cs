@@ -165,10 +165,11 @@ public static partial class BetterSymbol {
 public static class BetterSymbolExtensions {
   extension(IBetterSymbol<ITypeSymbol> betterSymbol) {
     public IBetterSymbol GetMember(string childName) {
+      var normalizedName = childName.TrimStart('@');
       var members = betterSymbol.TypedSymbol is INamedTypeSymbol namedTypeSymbol
           ? namedTypeSymbol.GetInstanceMembers()
-                           .Where(m => m.Name == childName)
-          : betterSymbol.TypedSymbol.GetMembers(childName);
+                           .Where(m => m.Name == normalizedName)
+          : betterSymbol.TypedSymbol.GetMembers(normalizedName);
       return betterSymbol.GetMember(members.Last());
     }
   }
