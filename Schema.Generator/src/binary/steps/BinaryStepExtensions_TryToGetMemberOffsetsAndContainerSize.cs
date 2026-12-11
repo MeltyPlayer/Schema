@@ -81,6 +81,10 @@ public static partial class BinaryStepExtensions {
           containerSize += (int) padStartStep.Count;
           break;
         }
+        case PadEndBinaryStep padEndStep: {
+          containerSize += (int) padEndStep.Count;
+          break;
+        }
         case ClearMemberBinaryStep or AtPositionBinarySteps
             or PushQueueScopeBinaryStep or ProvideBinaryStep
             or QueueBinaryStep: {

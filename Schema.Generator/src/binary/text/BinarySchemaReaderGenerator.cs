@@ -99,13 +99,18 @@ public class BinarySchemaReaderGenerator {
       case AlignEndBinaryStep alignEndBinaryStep: {
         var alignEnd = alignEndBinaryStep.Attribute;
         var valueName = alignEnd.Method switch {
-            AlignSourceType.Const => $"{alignEnd.ConstAlign}",
+            AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
+            AlignSourceType.OtherMember => $"{alignEnd.OtherMember!.Name.EscapeKeyword()}"
         };
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
       }
       case PadStartBinaryStep padStartStep: {
         sw.WriteLine($"{READER}.Position += {padStartStep.Count};");
+        break;
+      }
+      case PadEndBinaryStep padEndStep: {
+        sw.WriteLine($"{READER}.Position += {padEndStep.Count};");
         break;
       }
       case AtPositionBinarySteps atPositionBinarySteps: {

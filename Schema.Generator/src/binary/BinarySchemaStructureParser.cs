@@ -30,6 +30,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         LocalPositions: false,
         Endianness: null,
         AlignEnd: null,
+        PadEnd: null,
         EmitSections: EquatableArray<string>.Empty,
         ContainerProvides: EquatableArray<ProvideModel>.Empty,
         InjectedMembers: EquatableArray<InjectMemberModel>.Empty);
@@ -54,9 +55,29 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var containerEndianness =
         new EndiannessParser().GetEndianness(containerBetterSymbol);
     var alignEndAttribute = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
-    AlignEndModel? alignEnd = alignEndAttribute != null
-        ? new AlignEndModel(alignEndAttribute.Method, alignEndAttribute.ConstAlign)
-        : null;
+    AlignEndModel? alignEnd = null;
+    if (alignEndAttribute != null) {
+      IMemberReference? alignEndOtherMember = null;
+      if (alignEndAttribute.OtherMemberName != null &&
+          new MemberReferenceResolver(
+                  containerBetterSymbol,
+                  containerBetterSymbol,
+                  "")
+              .TryGetOtherMemberRelativeToContainer(
+                  alignEndAttribute.OtherMemberName,
+                  out alignEndOtherMember,
+                  assertOrder: false)) {
+        alignEnd = new AlignEndModel(
+            alignEndAttribute.Method,
+            alignEndAttribute.ConstAlign,
+            alignEndOtherMember);
+      } else if (alignEndAttribute.OtherMemberName == null) {
+        alignEnd = new AlignEndModel(
+            alignEndAttribute.Method,
+            alignEndAttribute.ConstAlign);
+      }
+    }
+    var padEnd = containerBetterSymbol.GetAttribute<PadEndAttribute>()?.Count;
     var emitSections = containerBetterSymbol
                        .GetAttributes<WEmitDeferredAtEndAttribute>()
                        .Select(a => a.Name)
@@ -162,6 +183,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         LocalPositions: localPositions,
         Endianness: containerEndianness,
         AlignEnd: alignEnd,
+        PadEnd: padEnd,
         EmitSections: emitSections,
         ContainerProvides: containerProvides,
         InjectedMembers: injectedMembers.ToEquatableArray());
@@ -396,7 +418,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         MemberType: memberType,
         IsSkipped: false,
         AlignStart: decorators.AlignStart,
+        AlignEnd: decorators.AlignEnd,
         PadStart: decorators.PadStart,
+        PadEnd: decorators.PadEnd,
         If: decorators.If,
         Offset: decorators.Offset,
         ScopedSize: decorators.ScopedSize,
@@ -436,7 +460,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         MemberType: memberType,
         IsSkipped: true,
         AlignStart: null,
+        AlignEnd: null,
         PadStart: null,
+        PadEnd: null,
         If: null,
         Offset: null,
         ScopedSize: null,

@@ -369,4 +369,89 @@ internal class AlignEndGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestMemberAlignEnd() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class MemberAlignEndWrapper : IBinaryConvertible {
+          public byte Alignment { get; set; }
+
+          [AlignEnd(0x4)]
+          public byte First { get; set; }
+
+          [AlignEnd(nameof(Alignment))]
+          public byte Second { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Alignment: 0x0<br/>
+        ///     - First: 0x1<br/>
+        ///     - Align: 0x2<br/>
+        ///     - Second: (indeterminate)<br/>
+        ///     - Align: (indeterminate)<br/>
+        /// </remarks>
+        public partial class MemberAlignEndWrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class MemberAlignEndWrapper {
+          public void Read(IBinaryReader br) {
+            this.Alignment = br.ReadByte();
+            this.First = br.ReadByte();
+            br.Align(4);
+            this.Second = br.ReadByte();
+            br.Align(Alignment);
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class MemberAlignEndWrapper {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Alignment");
+              bw.WriteByte(this.Alignment);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("First");
+              bw.WriteByte(this.First);
+              bw.MarkEndOfMember();
+              bw.Align(4);
+              bw.MarkStartOfMember("Second");
+              bw.WriteByte(this.Second);
+              bw.MarkEndOfMember();
+              bw.Align(Alignment);
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }

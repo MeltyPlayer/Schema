@@ -107,13 +107,18 @@ public class BinarySchemaWriterGenerator {
       case AlignEndBinaryStep alignEndBinaryStep: {
         var alignEnd = alignEndBinaryStep.Attribute;
         var valueName = alignEnd.Method switch {
-            AlignSourceType.Const => $"{alignEnd.ConstAlign}",
+            AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
+            AlignSourceType.OtherMember => $"{alignEnd.OtherMember!.Name.EscapeKeyword()}"
         };
         sw.WriteLine($"{writerName}.Align({valueName});");
         break;
       }
       case PadStartBinaryStep padStartStep: {
         sw.WriteLine($"{writerName}.WriteZeros({padStartStep.Count});");
+        break;
+      }
+      case PadEndBinaryStep padEndStep: {
+        sw.WriteLine($"{writerName}.WriteZeros({padEndStep.Count});");
         break;
       }
       case AtPositionBinarySteps atPositionBinarySteps: {

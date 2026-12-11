@@ -49,13 +49,14 @@ internal sealed class MemberReferenceResolver {
 
   public bool TryGetOtherMemberRelativeToContainer(
       string otherMemberName,
-      out IMemberReference reference) {
+      out IMemberReference reference,
+      bool assertOrder = true) {
     if (!SymbolTypeUtil.TryGetMemberRelativeToAnother(
             this.diagnosticReporter_,
             this.containerTypeSymbol_,
             otherMemberName,
             this.attachedMemberName_,
-            true,
+            assertOrder,
             out var memberSymbol,
             out _,
             out var memberTypeInfo)) {

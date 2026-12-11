@@ -8,7 +8,9 @@ namespace schema.binary.parser;
 
 internal readonly record struct MemberDecorators(
     BoundAlignStart? AlignStart,
+    AlignEndModel? AlignEnd,
     uint? PadStart,
+    uint? PadEnd,
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
@@ -24,7 +26,9 @@ internal static class MemberDecoratorParser {
       ITypeInfo memberTypeInfo,
       BoundMemberAttributes boundAttributes) {
     var alignStart = boundAttributes.GetAlignStart();
+    var alignEnd = boundAttributes.GetAlignEnd();
     var padStart = memberBetterSymbol.GetAttribute<PadStartAttribute>()?.Count;
+    var padEnd = memberBetterSymbol.GetAttribute<PadEndAttribute>()?.Count;
 
     var isPosition = false;
     if (memberBetterSymbol.GetAttribute<RPositionAttribute>() != null) {
@@ -49,7 +53,9 @@ internal static class MemberDecoratorParser {
 
     return new MemberDecorators(
         AlignStart: alignStart,
+        AlignEnd: alignEnd,
         PadStart: padStart,
+        PadEnd: padEnd,
         If: ifAttribute,
         Offset: offset,
         ScopedSize: scopedSizeAttribute,

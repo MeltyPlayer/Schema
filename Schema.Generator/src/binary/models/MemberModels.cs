@@ -22,7 +22,9 @@ public interface ISchemaValueMember : ISchemaMember {
   IMemberType MemberType { get; }
   bool IsSkipped { get; }
   BoundAlignStart? AlignStart { get; }
+  AlignEndModel? AlignEnd { get; }
   uint? PadStart { get; }
+  uint? PadEnd { get; }
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
@@ -50,7 +52,9 @@ public sealed record SchemaValueMember(
     IMemberType MemberType,
     bool IsSkipped,
     BoundAlignStart? AlignStart,
+    AlignEndModel? AlignEnd,
     uint? PadStart,
+    uint? PadEnd,
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,

@@ -27,6 +27,8 @@ public sealed class BoundMemberAttributes {
 
   private bool hasAlignStart_;
   private BoundAlignStart? alignStart_;
+  private bool hasAlignEnd_;
+  private AlignEndModel? alignEnd_;
 
   private bool hasIf_;
   private IIfAttribute? ifAttribute_;
@@ -77,6 +79,32 @@ public sealed class BoundMemberAttributes {
 
     return this.alignStart_ =
         new BoundAlignStart(attr.Method, attr.ConstAlign, otherMember);
+  }
+
+  public AlignEndModel? GetAlignEnd() {
+    if (this.hasAlignEnd_) {
+      return this.alignEnd_;
+    }
+
+    this.hasAlignEnd_ = true;
+    var attr = this.memberSymbol_.GetAttribute<AlignEndAttribute>();
+    if (attr == null) {
+      return null;
+    }
+
+    IMemberReference? otherMember = null;
+    if (attr.OtherMemberName != null) {
+      var assertOrder = attr.OtherMemberName != this.memberSymbol_.Name;
+      if (!this.Resolver.TryGetOtherMemberRelativeToContainer(
+              attr.OtherMemberName,
+              out otherMember,
+              assertOrder)) {
+        return null;
+      }
+    }
+
+    return this.alignEnd_ =
+        new AlignEndModel(attr.Method, attr.ConstAlign, otherMember);
   }
 
   public IIfAttribute? GetIf() {
