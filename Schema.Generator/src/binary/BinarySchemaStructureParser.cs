@@ -115,6 +115,13 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         var hasRunAtWriteTimeAttribute =
             memberBetterSymbol.HasAttribute<WLogicAttribute>();
         if (hasRunAtReadTimeAttribute || hasRunAtWriteTimeAttribute) {
+          var methodEmitQueues = hasRunAtWriteTimeAttribute
+              ? memberBetterSymbol.GetAttributes<WEmitDeferredAtAttribute>()
+                                  .Select(a => a.Name)
+                                  .Where(n => !string.IsNullOrWhiteSpace(n))
+                                  .Distinct()
+                                  .ToEquatableArray()
+              : EquatableArray<string>.Empty;
           membersWithSymbols.Add((
               new SchemaMethodMember(
                   methodSymbol.Name,
@@ -123,7 +130,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                                methodSymbol.Parameters[0].Type.IsType<IBinaryReader>(),
                   IsWriteLogic: hasRunAtWriteTimeAttribute &&
                                 methodSymbol.Parameters.Length == 1 &&
-                                methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>()),
+                                methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>(),
+                  EmitQueuesBefore: methodEmitQueues),
               memberBetterSymbol,
               null,
               null));
@@ -443,6 +451,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         boundAttributes);
 
     var memberExpectations = ParseExpectations_(memberBetterSymbol);
+    var memberEmitQueues = memberBetterSymbol
+                           .GetAttributes<WEmitDeferredAtAttribute>()
+                           .Select(a => a.Name)
+                           .Where(n => !string.IsNullOrWhiteSpace(n))
+                           .Distinct()
+                           .ToEquatableArray();
 
     return new SchemaValueMember(
         Name: memberSymbol.Name,
@@ -464,7 +478,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ProvideRequiresNullCheck: provideRequiresNullCheck,
         PadStartFillByte: decorators.PadStartFillByte,
         PadEndFillByte: decorators.PadEndFillByte,
-        Expectations: memberExpectations);
+        Expectations: memberExpectations,
+        EmitQueuesBefore: memberEmitQueues);
   }
 
   private static ISchemaMember? ParseSkippedField_(

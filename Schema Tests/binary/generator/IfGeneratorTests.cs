@@ -404,4 +404,53 @@ internal class IfGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestRIfShortcutsAndWHasValueCodegen() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [Flags]
+        public enum ItemFlags : uint {
+          HasExtra = 1 << 2,
+        }
+
+        [BinarySchema]
+        public partial class ShortcutPacket : IBinaryConvertible {
+          [WHasValue(nameof(PairedValue))]
+          private byte hasPaired_;
+
+          [IntegerFormat(SchemaIntegerType.Byte)]
+          public bool SkipTag { get; private set; }
+
+          public ItemFlags Flags { get; private set; }
+          public ushort Version { get; private set; }
+
+          [RIf(nameof(hasPaired_), IfCompare.NotEqual, 0)]
+          public int? PairedValue { get; set; }
+
+          [RIfNot(nameof(SkipTag))]
+          public short? Tag { get; set; }
+
+          [RIfFlag(nameof(Flags), ItemFlags.HasExtra)]
+          public byte? ExtraByte { get; set; }
+
+          [RIf(nameof(Version), IfCompare.GreaterOrEqual, 3)]
+          public uint? SinceV3 { get; set; }
+        }
+        """);
+    Assert.IsEmpty(parsed.Diagnostics);
+    var readerCode = new BinarySchemaReaderGenerator().Generate(parsed);
+    var writerCode = new BinarySchemaWriterGenerator().Generate(parsed);
+    StringAssert.Contains("if (this.hasPaired_ != ((byte)0))", readerCode);
+    StringAssert.Contains("if (!this.SkipTag)", readerCode);
+    StringAssert.Contains("if ((this.Flags & ((ItemFlags)4U)) != 0)", readerCode);
+    StringAssert.Contains("if (this.Version >= ((ushort)3))", readerCode);
+    StringAssert.Contains("bw.WriteByte((byte) (this.PairedValue != null ? 1 : 0))", writerCode);
+  }
 }

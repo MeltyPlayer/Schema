@@ -177,3 +177,4 @@ public partial class BitFieldTests {
     Assert.AreEqual(0xFF, parsed.Flags[1].RawValue);
   }
 }
+

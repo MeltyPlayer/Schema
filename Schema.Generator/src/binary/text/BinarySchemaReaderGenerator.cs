@@ -209,7 +209,7 @@ public class BinarySchemaReaderGenerator {
         } else {
           HandleMaybeIfBlock_(
               sw,
-              [$"this.{ifAttribute.OtherMember.Name.EscapeKeyword()}"],
+              [CodegenFormatting.FormatIfCondition(ifAttribute)],
               enteredBlock => {
                 HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
               },

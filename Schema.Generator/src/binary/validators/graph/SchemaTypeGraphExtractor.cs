@@ -99,6 +99,8 @@ internal static class SchemaTypeGraphExtractor {
 
     var emitSections = new List<string>();
     var usedSections = new List<string>();
+    var emitQueueEntries = new List<QueueSectionEntry>();
+    var usedQueueEntries = new List<QueueSectionEntry>();
     var containerProvidedKeys = new HashSet<string>(StringComparer.Ordinal);
     var memberProvides = new List<MemberProvideEntry>();
     var requiredInjects = new List<RequiredInjectEntry>();
@@ -111,9 +113,11 @@ internal static class SchemaTypeGraphExtractor {
       if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
           attrData.ConstructorArguments.Length >= 1 &&
           attrData.ConstructorArguments[0].Value is string name &&
-          !string.IsNullOrWhiteSpace(name) &&
-          !emitSections.Contains(name)) {
-        emitSections.Add(name);
+          !string.IsNullOrWhiteSpace(name)) {
+        if (!emitSections.Contains(name)) {
+          emitSections.Add(name);
+        }
+        emitQueueEntries.Add(new QueueSectionEntry(name, int.MaxValue));
       }
     }
 
@@ -130,9 +134,24 @@ internal static class SchemaTypeGraphExtractor {
     var memberOrdinal = 0;
     foreach (var member in symbol.GetInstanceMembers()) {
       if (member is IMethodSymbol methodSymbol) {
-        if (IsReadOrReadLogicMethod_(methodSymbol) ||
-            IsWriteOrWriteLogicMethod_(methodSymbol)) {
-          var methodOrdinal = memberOrdinal++;
+        var methodOrdinal = memberOrdinal++;
+        var isReadOrWrite =
+            IsReadOrReadLogicMethod_(methodSymbol) ||
+            IsWriteOrWriteLogicMethod_(methodSymbol);
+        if (HasAttributeByType_(methodSymbol, typeof(WLogicAttribute))) {
+          foreach (var attrData in methodSymbol.GetAttributes()) {
+            if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true &&
+                attrData.ConstructorArguments.Length >= 1 &&
+                attrData.ConstructorArguments[0].Value is string qName &&
+                !string.IsNullOrWhiteSpace(qName)) {
+              if (!emitSections.Contains(qName)) {
+                emitSections.Add(qName);
+              }
+              emitQueueEntries.Add(new QueueSectionEntry(qName, methodOrdinal));
+            }
+          }
+        }
+        if (isReadOrWrite) {
           ScanMethodInvocations_(
               methodSymbol,
               methodOrdinal,
@@ -140,6 +159,8 @@ internal static class SchemaTypeGraphExtractor {
               ref hasLocalSpaceBoundary,
               usedSections,
               emitSections,
+              usedQueueEntries,
+              emitQueueEntries,
               containerProvidedKeys,
               requiredInjects);
         }
@@ -147,6 +168,9 @@ internal static class SchemaTypeGraphExtractor {
       }
 
       if (member is not (IFieldSymbol or IPropertySymbol)) {
+        continue;
+      }
+      if (member is IPropertySymbol { IsIndexer: true }) {
         continue;
       }
 
@@ -197,9 +221,20 @@ internal static class SchemaTypeGraphExtractor {
           deferredMembers.Add(member.Name);
           if (attrData.ConstructorArguments.Length >= 1 &&
               attrData.ConstructorArguments[0].Value is string secName &&
-              !string.IsNullOrWhiteSpace(secName) &&
-              !usedSections.Contains(secName)) {
-            usedSections.Add(secName);
+              !string.IsNullOrWhiteSpace(secName)) {
+            if (!usedSections.Contains(secName)) {
+              usedSections.Add(secName);
+            }
+            usedQueueEntries.Add(new QueueSectionEntry(secName, currentOrdinal));
+          }
+        } else if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true) {
+          if (attrData.ConstructorArguments.Length >= 1 &&
+              attrData.ConstructorArguments[0].Value is string emitName &&
+              !string.IsNullOrWhiteSpace(emitName)) {
+            if (!emitSections.Contains(emitName)) {
+              emitSections.Add(emitName);
+            }
+            emitQueueEntries.Add(new QueueSectionEntry(emitName, currentOrdinal));
           }
         } else if (attrData.AttributeClass?.IsType<WPointerToAttribute>() == true ||
                    attrData.AttributeClass?.IsType<WPointerToOrNullAttribute>() == true ||
@@ -208,9 +243,11 @@ internal static class SchemaTypeGraphExtractor {
           foreach (var namedArg in attrData.NamedArguments) {
             if (namedArg.Key == nameof(IWPointerToAttribute.BaseQueue) &&
                 namedArg.Value.Value is string baseSecName &&
-                !string.IsNullOrWhiteSpace(baseSecName) &&
-                !usedSections.Contains(baseSecName)) {
-              usedSections.Add(baseSecName);
+                !string.IsNullOrWhiteSpace(baseSecName)) {
+              if (!usedSections.Contains(baseSecName)) {
+                usedSections.Add(baseSecName);
+              }
+              usedQueueEntries.Add(new QueueSectionEntry(baseSecName, currentOrdinal));
             }
           }
         } else if (attrData.AttributeClass?.IsType<SwitchCaseAttribute>() == true &&
@@ -266,6 +303,8 @@ internal static class SchemaTypeGraphExtractor {
         HasOpenBinarySerializableMember = hasOpenBinarySerializableMember,
         EmitSections = emitSections.ToEquatableArray(),
         UsedSections = usedSections.ToEquatableArray(),
+        EmitQueueEntries = emitQueueEntries.ToEquatableArray(),
+        UsedQueueEntries = usedQueueEntries.ToEquatableArray(),
         ContainerProvidedKeys =
             containerProvidedKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray(),
         MemberProvides = memberProvides.ToEquatableArray(),
@@ -429,6 +468,8 @@ internal static class SchemaTypeGraphExtractor {
       ref bool hasLocalSpaceBoundary,
       List<string> usedSections,
       List<string> emitSections,
+      List<QueueSectionEntry> usedQueueEntries,
+      List<QueueSectionEntry> emitQueueEntries,
       HashSet<string> containerProvidedKeys,
       List<RequiredInjectEntry> requiredInjects) {
     foreach (var syntaxRef in methodSymbol.DeclaringSyntaxReferences) {
@@ -454,9 +495,11 @@ internal static class SchemaTypeGraphExtractor {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
                 semanticModel.GetConstantValue(
                     invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
-                !string.IsNullOrWhiteSpace(secName) &&
-                !usedSections.Contains(secName)) {
-              usedSections.Add(secName);
+                !string.IsNullOrWhiteSpace(secName)) {
+              if (!usedSections.Contains(secName)) {
+                usedSections.Add(secName);
+              }
+              usedQueueEntries.Add(new QueueSectionEntry(secName, methodOrdinal));
             }
             break;
           }
@@ -464,9 +507,11 @@ internal static class SchemaTypeGraphExtractor {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
                 semanticModel.GetConstantValue(
                     invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
-                !string.IsNullOrWhiteSpace(secName) &&
-                !emitSections.Contains(secName)) {
-              emitSections.Add(secName);
+                !string.IsNullOrWhiteSpace(secName)) {
+              if (!emitSections.Contains(secName)) {
+                emitSections.Add(secName);
+              }
+              emitQueueEntries.Add(new QueueSectionEntry(secName, int.MaxValue));
             }
             break;
           }
@@ -621,6 +666,12 @@ internal static class SchemaTypeGraphExtractor {
     } else if (attrClass.IsType<RPointersToElementsOrNullAttribute>()) {
       role = RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL;
       attrDisplayName = "RPointersToElementsOrNull";
+    } else if (attrClass.IsType<RIfAttribute>()) {
+      role = RwRoleKind.R_IF;
+      attrDisplayName = "RIf";
+    } else if (attrClass.IsType<WHasValueAttribute>()) {
+      role = RwRoleKind.W_HAS_VALUE;
+      attrDisplayName = "WHasValue";
     } else {
       return;
     }

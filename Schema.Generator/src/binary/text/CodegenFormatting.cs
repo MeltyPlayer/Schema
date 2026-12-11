@@ -8,6 +8,43 @@ using schema.util.symbols;
 namespace schema.binary.text;
 
 internal static class CodegenFormatting {
+  public static string FormatIfCondition(IIfAttribute ifAttribute) {
+    var target = $"this.{FormatEscapedMemberPath(ifAttribute.OtherMember!.Name)}";
+    return ifAttribute.ConditionKind switch {
+        IfConditionKind.BooleanTrue  => target,
+        IfConditionKind.BooleanFalse => $"!{target}",
+        IfConditionKind.FlagSet =>
+            $"({target} & {ifAttribute.CompareLiteral}) != 0",
+        IfConditionKind.Compare => FormatCompareCondition_(
+            target,
+            ifAttribute),
+        _ => target,
+    };
+  }
+
+  private static string FormatCompareCondition_(
+      string target,
+      IIfAttribute ifAttribute) {
+    var opText = ifAttribute.CompareOp switch {
+        IfCompare.Equal          => "==",
+        IfCompare.NotEqual       => "!=",
+        IfCompare.Less           => "<",
+        IfCompare.LessOrEqual    => "<=",
+        IfCompare.Greater        => ">",
+        IfCompare.GreaterOrEqual => ">=",
+        _                        => "==",
+    };
+
+    var literal = ifAttribute.CompareLiteral!;
+    if (ifAttribute.EnumUnderlyingTypeName is { Length: > 0 } underlying &&
+        ifAttribute.CompareOp is not (IfCompare.Equal or IfCompare.NotEqual)) {
+      var nullableSuffix = ifAttribute.OtherMember!.IsNullable ? "?" : "";
+      return $"(({underlying}{nullableSuffix}) {target}) {opText} (({underlying}) {literal})";
+    }
+
+    return $"{target} {opText} {literal}";
+  }
+
   public static string FormatEscapedMemberPath(string path)
     => string.Join(".", path.Split('.').Select(p => p.EscapeKeyword()));
 

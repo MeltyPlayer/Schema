@@ -15,3 +15,4 @@ public sealed class PadBitsAttribute : Attribute {
 
   public byte Count { get; }
 }
+

@@ -50,7 +50,11 @@ public sealed class InjectValidator : IContainerValidator {
           memberBetter.HasAttribute<WDeferWithinAttribute>() ||
           memberBetter.HasAttribute<SwitchOnAttribute>() ||
           memberBetter.HasAttribute<IfAttribute>() ||
-          memberBetter.HasAttribute<RIfAttribute>()) {
+          memberBetter.HasAttribute<RIfAttribute>() ||
+          memberBetter.HasAttribute<RIfNotAttribute>() ||
+          memberBetter.HasAttribute<RIfFlagAttribute>() ||
+          memberBetter.HasAttribute<WHasValueAttribute>() ||
+          memberBetter.HasAttribute<WEmitDeferredAtAttribute>()) {
         memberBetter.Report(INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE);
       }
 

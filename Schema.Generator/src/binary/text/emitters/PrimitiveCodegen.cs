@@ -118,7 +118,31 @@ internal static class PrimitiveCodegen {
               }
             }
 
-            if ((isLengthOfString || isLengthOfSequence || isByteLengthOfSequence) &&
+            var hasValueMembers =
+                integerMemberType?.HasValueMembers ?? default;
+            var isHasValue = hasValueMembers.Count > 0;
+            if (isHasValue) {
+              accessText = $"this.{CodegenFormatting.FormatEscapedMemberPath(hasValueMembers[0].Name)} != null";
+
+              if (hasValueMembers.Count > 1) {
+                sw.WriteLine(
+                    $"Asserts.AllEqual({string.Join(", ", hasValueMembers.Select(m => $"this.{CodegenFormatting.FormatEscapedMemberPath(m.Name)} != null"))});");
+              }
+            }
+
+            if (isHasValue) {
+              if (primitiveType == SchemaPrimitiveType.Boolean) {
+                sw.WriteLine(
+                    $"{GetWritePrimitiveText(primitiveMemberType, accessText, writerName)};");
+              } else {
+                sw.WriteLine(
+                    $"{GetWritePrimitiveText(
+                        SchemaPrimitiveType.Boolean,
+                        useAltFormat ? altFormat : primitiveType.AsNumberType(),
+                        accessText,
+                        writerName)};");
+              }
+            } else if ((isLengthOfString || isLengthOfSequence || isByteLengthOfSequence) &&
                 (useAltFormat || primitiveType != SchemaPrimitiveType.Enum) &&
                 !writeType.AsIntegerType().CanAcceptAnInt32()) {
               sw.WriteLine(

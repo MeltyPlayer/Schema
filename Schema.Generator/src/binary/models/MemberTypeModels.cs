@@ -23,6 +23,7 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   EquatableArray<IMemberReference> LengthOfStringMembers { get; }
   EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
   EquatableArray<IMemberReference> ByteLengthOfSequenceMembers { get; }
+  EquatableArray<IMemberReference> HasValueMembers { get; }
   IChain<IAccessChainNode>? AccessChainToSizeOf { get; }
   uint SizeOfMemberBytesPerUnit { get; }
   int SizeOfMemberIncludedHeaderBytes { get; }
@@ -190,6 +191,7 @@ public sealed record IntegerMemberType(
     IChain<IAccessChainNode>? AccessChainToSizeOf,
     IPointerToAttribute? PointerToAttribute,
     EquatableArray<IMemberReference> ByteLengthOfSequenceMembers = default,
+    EquatableArray<IMemberReference> HasValueMembers = default,
     uint SizeOfStreamBytesPerUnit = 1,
     int SizeOfStreamIncludedHeaderBytes = 0,
     uint SizeOfMemberBytesPerUnit = 1,

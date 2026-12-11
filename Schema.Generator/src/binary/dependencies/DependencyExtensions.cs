@@ -86,6 +86,7 @@ public static class DependencyExtensions {
                 IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
                 or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
                 or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
+                or IIntegerMemberType { HasValueMembers.Count: > 1 }
                 or ISequenceMemberType { IsByteLength: true }
                 or ISequenceMemberType {
                     LengthSourceType: SequenceLengthType.UntilSentinel,

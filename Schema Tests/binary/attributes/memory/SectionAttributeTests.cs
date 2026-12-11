@@ -604,5 +604,67 @@ internal class SectionAttributeTests {
       Assert.IsEmpty(c.Diagnostics);
     }
   }
+
+  [Test]
+  public void TestWEmitDeferredAtDiagnosticsAndValidOrdering() {
+    var deferAfterEmit = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class DeferAfterFlush : IBinarySerializable {
+          [WEmitDeferredAt("Body")]
+          public uint Marker { get; set; }
+
+          [WDeferWithin("Body")]
+          public uint Payload { get; set; }
+        }
+        """);
+    Assert.IsTrue(System.Linq.Enumerable.Any(
+        deferAfterEmit.Diagnostics,
+        d => d.Id == QueueValidator.DEFERRED_AFTER_EMIT_RULE.DiagnosticDescriptor.Id));
+
+    var unusedEmitAt = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class UnusedEmitAt : IBinarySerializable {
+          [WEmitDeferredAt("Body")]
+          public uint Footer { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        unusedEmitAt.Diagnostics,
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+
+    var validEmitAt = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ValidMidFlush : IBinaryConvertible {
+          [WPointerTo(nameof(Payload))]
+          public uint PayloadOffset { get; private set; }
+
+          [RAtPointer(nameof(PayloadOffset))]
+          [WDeferWithin("Body")]
+          public uint Payload { get; set; }
+
+          [WEmitDeferredAt("Body")]
+          public uint Footer { get; set; }
+        }
+        """);
+    Assert.IsEmpty(validEmitAt.Diagnostics);
+  }
 }
 

@@ -21,13 +21,18 @@ internal static class QueueGraphValidator {
       }
 
       foreach (var queueName in node.UsedSections) {
+        var maxUsedOrdinal = node.GetMaxUsedOrdinal(queueName);
         var failingTargets = SchemaGraphContext.FindFailingRootsUpward(
             node.TypeKey,
             nodesByKey,
             graph.ParentEdgesByChild,
             stopAtLocalSpaceBoundary: true,
-            isSelfSatisfied: current => current.EmitSections.Contains(queueName),
-            isEdgeSatisfied: _ => false);
+            isSelfSatisfied: current => ReferenceEquals(current, node) &&
+                                        current.TryGetEmitOrdinal(queueName, out var selfEmitOrd) &&
+                                        selfEmitOrd > maxUsedOrdinal,
+            isEdgeSatisfied: edge => nodesByKey.TryGetValue(edge.ParentKey, out var parentNode) &&
+                                     parentNode.TryGetEmitOrdinal(queueName, out var parentEmitOrd) &&
+                                     parentEmitOrd > edge.MemberOrdinal);
 
         foreach (var failingKey in failingTargets.OrderBy(k => k, StringComparer.Ordinal)) {
           if (!reportedMissingQueues.Add((failingKey, queueName))) {
@@ -54,7 +59,12 @@ internal static class QueueGraphValidator {
       }
 
       foreach (var queueName in node.EmitSections) {
-        if (node.UsedSections.Contains(queueName)) {
+        if (!node.TryGetEmitOrdinal(queueName, out var emitOrdinal)) {
+          emitOrdinal = int.MaxValue;
+        }
+
+        if (node.UsedSections.Contains(queueName) &&
+            node.GetMinUsedOrdinal(queueName) < emitOrdinal) {
           continue;
         }
 
@@ -63,9 +73,19 @@ internal static class QueueGraphValidator {
         var visited = new HashSet<string>(StringComparer.Ordinal) { node.TypeKey };
         var queue = new Queue<string>();
 
-        if (graph.ChildrenByParent.TryGetValue(node.TypeKey, out var directChildren)) {
-          foreach (var childKey in directChildren) {
-            queue.Enqueue(childKey);
+        foreach (var directChild in node.DirectChildren) {
+          if (directChild.MemberOrdinal >= emitOrdinal ||
+              !nodesByKey.TryGetValue(directChild.TargetTypeKey, out var targetNode)) {
+            continue;
+          }
+
+          if (!targetNode.IsAbstractOrInterface && !targetNode.IsGenericDefinition) {
+            queue.Enqueue(targetNode.TypeKey);
+          } else if (!directChild.IsUnionCaseExplicit &&
+                     graph.ImplementersByBaseKey.TryGetValue(targetNode.TypeKey, out var implKeys)) {
+            foreach (var implKey in implKeys) {
+              queue.Enqueue(implKey);
+            }
           }
         }
 

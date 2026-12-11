@@ -17,6 +17,12 @@ public static partial class BinaryStepExtensions {
     }
 
     foreach (var member in container.Members) {
+      foreach (var queueName in member.EmitQueuesBefore) {
+        if (!string.IsNullOrWhiteSpace(queueName)) {
+          steps.Add(new EmitQueueBinaryStep { QueueName = queueName });
+        }
+      }
+
       if (member is ISchemaProvideMember provideOnlyMember) {
         if (provideOnlyMember.Provides.Count > 0) {
           steps.Add(new ProvideBinaryStep {
@@ -169,7 +175,8 @@ public static partial class BinaryStepExtensions {
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
     var pushedNames = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var sectionName in container.EmitSections) {
+    foreach (var sectionName in container.EmitSections.Concat(
+                 container.Members.SelectMany(m => m.EmitQueuesBefore))) {
       if (string.IsNullOrWhiteSpace(sectionName)) {
         continue;
       }

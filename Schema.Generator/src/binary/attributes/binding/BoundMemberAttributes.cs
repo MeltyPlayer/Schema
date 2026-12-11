@@ -32,6 +32,8 @@ public sealed class BoundMemberAttributes {
 
   private bool hasIf_;
   private IIfAttribute? ifAttribute_;
+  private IfValidationStatus ifValidationStatus_;
+  private string? ifOffendingAttrName_;
 
   private bool hasPointerTo_;
   private IPointerToAttribute? pointerTo_;
@@ -51,6 +53,8 @@ public sealed class BoundMemberAttributes {
   private IStringLengthAttribute? stringLength_;
 
   private IReadOnlyList<BoundLengthOfString>? lengthOfStrings_;
+
+  private IReadOnlyList<IMemberReference>? hasValues_;
 
   private MemberReferenceResolver Resolver
     => this.resolver_ ??= new MemberReferenceResolver(
@@ -119,24 +123,20 @@ public sealed class BoundMemberAttributes {
     }
 
     this.hasIf_ = true;
-    if (this.memberSymbol_.GetAttribute<IfAttribute>() is { } ifAttr) {
-      return this.ifAttribute_ = new BoundIf(
-          IfSourceType.ImmediateValue,
-          ifAttr.ImmediateBooleanType,
-          null);
-    }
+    this.ifValidationStatus_ = IfConditionUtil.TryBind(
+        this.memberSymbol_,
+        this.containerSymbol_.TypedSymbol,
+        this.containerSymbol_.SymbolCache,
+        this.Resolver,
+        out var boundIf,
+        out this.ifOffendingAttrName_);
+    return this.ifAttribute_ = boundIf;
+  }
 
-    if (this.memberSymbol_.GetAttribute<RIfAttribute>() is { } rIfAttr &&
-        this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
-            rIfAttr.OtherMemberName,
-            out var otherMember)) {
-      return this.ifAttribute_ = new BoundIf(
-          IfSourceType.OtherMember,
-          default,
-          otherMember);
-    }
-
-    return null;
+  internal IfValidationStatus GetIfValidationStatus(out string? attrName) {
+    this.GetIf();
+    attrName = this.ifOffendingAttrName_;
+    return this.ifValidationStatus_;
   }
 
   public IPointerToAttribute? GetPointerTo() {
@@ -353,5 +353,22 @@ public sealed class BoundMemberAttributes {
     }
 
     return this.lengthOfStrings_ = results;
+  }
+
+  public IReadOnlyList<IMemberReference> GetHasValues() {
+    if (this.hasValues_ != null) {
+      return this.hasValues_;
+    }
+
+    var results = new List<IMemberReference>();
+    foreach (var attr in this.memberSymbol_.GetAttributes<WHasValueAttribute>()) {
+      if (this.Resolver.TryGetWriteTargetRelativeToContainer(
+              attr.OtherMemberName,
+              out var otherMember)) {
+        results.Add(otherMember);
+      }
+    }
+
+    return this.hasValues_ = results;
   }
 }

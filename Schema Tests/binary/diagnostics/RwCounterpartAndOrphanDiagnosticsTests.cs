@@ -521,5 +521,60 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         parsed.Diagnostics,
         RwCounterpartValidator.MISSING_W_COUNTERPART_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestWHasValueRequiresRIfWhileRIfDoesNotRequireWHasValue() {
+    var wHasValueWithoutRIf = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class UnpairedWHasValue : IBinaryConvertible {
+          [WHasValue(nameof(Extra))]
+          public byte HasExtra { get; private set; }
+
+          public int? Extra { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        wHasValueWithoutRIf.Diagnostics,
+        RwCounterpartValidator.MISSING_R_COUNTERPART_RULE.DiagnosticDescriptor);
+
+    var validCombinations = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class PairedAndOneSidedConditionals : IBinaryConvertible {
+          [WHasValue(nameof(Paired))]
+          [IntegerFormat(SchemaIntegerType.Byte)]
+          public bool HasPaired { get; private set; }
+
+          [IntegerFormat(SchemaIntegerType.Byte)]
+          public bool SkipFlag { get; private set; }
+          public uint ModeFlags { get; private set; }
+          public ushort Version { get; private set; }
+
+          [RIf(nameof(HasPaired))]
+          public int? Paired { get; set; }
+
+          [RIfNot(nameof(SkipFlag))]
+          public int? WhenNotSkipped { get; set; }
+
+          [RIfFlag(nameof(ModeFlags), 0x4u)]
+          public short? WhenFlagSet { get; set; }
+
+          [RIf(nameof(Version), IfCompare.GreaterOrEqual, 2)]
+          public uint? SinceV2 { get; set; }
+        }
+        """);
+    Assert.IsEmpty(validCombinations.Diagnostics);
+  }
 }
 

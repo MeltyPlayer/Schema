@@ -17,7 +17,9 @@ public sealed class IfNeedsNullableValidator
                        BoundMemberAttributes boundAttributes) {
     if (!(typeInfo?.IsNullable ?? false) &&
         (memberSymbol.HasAttribute<IfAttribute>() ||
-         memberSymbol.HasAttribute<RIfAttribute>())) {
+         memberSymbol.HasAttribute<RIfAttribute>() ||
+         memberSymbol.HasAttribute<RIfNotAttribute>() ||
+         memberSymbol.HasAttribute<RIfFlagAttribute>())) {
       memberSymbol.Report(IF_NEEDS_NULLABLE_TYPE);
     }
   }

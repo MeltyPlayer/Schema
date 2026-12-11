@@ -223,3 +223,4 @@ public sealed class BitFieldGenerator
     return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";
   }
 }
+

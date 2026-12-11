@@ -25,6 +25,10 @@ public readonly record struct RequiredInjectEntry(
     bool AllowSelfProvide = false,
     int MemberOrdinal = 0);
 
+public readonly record struct QueueSectionEntry(
+    string QueueName,
+    int MemberOrdinal);
+
 public enum RwRoleKind {
   R_SEQUENCE_LENGTH,
   W_LENGTH_OF_SEQUENCE,
@@ -40,6 +44,8 @@ public enum RwRoleKind {
   W_SIZE_OF_MEMBER,
   R_POINTERS_TO_ELEMENTS,
   R_POINTERS_TO_ELEMENTS_OR_NULL,
+  R_IF,
+  W_HAS_VALUE,
 }
 
 public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
@@ -109,6 +115,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public bool HasOpenBinarySerializableMember { get; init; }
   public EquatableArray<string> EmitSections { get; init; }
   public EquatableArray<string> UsedSections { get; init; }
+  public EquatableArray<QueueSectionEntry> EmitQueueEntries { get; init; }
+  public EquatableArray<QueueSectionEntry> UsedQueueEntries { get; init; }
   public EquatableArray<string> ContainerProvidedKeys { get; init; }
   public EquatableArray<MemberProvideEntry> MemberProvides { get; init; }
   public EquatableArray<RequiredInjectEntry> RequiredInjects { get; init; }
@@ -116,6 +124,45 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
   public EquatableArray<RwRoleEntry> RwEntries { get; init; }
   public EquatableArray<string> DeferredMembers { get; init; }
+
+  public bool TryGetEmitOrdinal(string queueName, out int emitOrdinal) {
+    foreach (var entry in this.EmitQueueEntries) {
+      if (entry.QueueName == queueName) {
+        emitOrdinal = entry.MemberOrdinal;
+        return true;
+      }
+    }
+
+    if (this.EmitSections.Contains(queueName)) {
+      emitOrdinal = int.MaxValue;
+      return true;
+    }
+
+    emitOrdinal = -1;
+    return false;
+  }
+
+  public int GetMaxUsedOrdinal(string queueName) {
+    var maxOrd = -1;
+    foreach (var entry in this.UsedQueueEntries) {
+      if (entry.QueueName == queueName && entry.MemberOrdinal > maxOrd) {
+        maxOrd = entry.MemberOrdinal;
+      }
+    }
+
+    return maxOrd;
+  }
+
+  public int GetMinUsedOrdinal(string queueName) {
+    var minOrd = int.MaxValue;
+    foreach (var entry in this.UsedQueueEntries) {
+      if (entry.QueueName == queueName && entry.MemberOrdinal < minOrd) {
+        minOrd = entry.MemberOrdinal;
+      }
+    }
+
+    return minOrd;
+  }
 
   public bool Equals(SectionGraphNode? other) {
     if (ReferenceEquals(this, other)) {
@@ -139,6 +186,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.HasOpenBinarySerializableMember == other.HasOpenBinarySerializableMember &&
            this.EmitSections.Equals(other.EmitSections) &&
            this.UsedSections.Equals(other.UsedSections) &&
+           this.EmitQueueEntries.Equals(other.EmitQueueEntries) &&
+           this.UsedQueueEntries.Equals(other.UsedQueueEntries) &&
            this.ContainerProvidedKeys.Equals(other.ContainerProvidedKeys) &&
            this.MemberProvides.Equals(other.MemberProvides) &&
            this.RequiredInjects.Equals(other.RequiredInjects) &&
@@ -165,6 +214,8 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       hash = hash * 31 + this.HasOpenBinarySerializableMember.GetHashCode();
       hash = hash * 31 + this.EmitSections.GetHashCode();
       hash = hash * 31 + this.UsedSections.GetHashCode();
+      hash = hash * 31 + this.EmitQueueEntries.GetHashCode();
+      hash = hash * 31 + this.UsedQueueEntries.GetHashCode();
       hash = hash * 31 + this.ContainerProvidedKeys.GetHashCode();
       hash = hash * 31 + this.MemberProvides.GetHashCode();
       hash = hash * 31 + this.RequiredInjects.GetHashCode();

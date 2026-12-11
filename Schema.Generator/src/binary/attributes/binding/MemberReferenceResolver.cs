@@ -84,16 +84,27 @@ internal sealed class MemberReferenceResolver {
 
   public bool TryGetReadTimeOnlySourceRelativeToContainer(
       string otherMemberName,
-      out IMemberReference reference) {
+      out IMemberReference reference)
+    => this.TryGetReadTimeOnlySourceRelativeToContainer(
+        otherMemberName,
+        out reference,
+        out _,
+        out _);
+
+  public bool TryGetReadTimeOnlySourceRelativeToContainer(
+      string otherMemberName,
+      out IMemberReference reference,
+      out IBetterSymbol memberSymbol,
+      out ITypeInfo memberTypeInfo) {
     if (!SymbolTypeUtil.TryGetMemberRelativeToAnother(
             this.diagnosticReporter_,
             this.containerTypeSymbol_,
             otherMemberName,
             this.attachedMemberName_,
             true,
-            out var memberSymbol,
+            out memberSymbol,
             out _,
-            out var memberTypeInfo)) {
+            out memberTypeInfo)) {
       reference = null!;
       return false;
     }

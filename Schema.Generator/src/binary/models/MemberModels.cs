@@ -6,6 +6,7 @@ namespace schema.binary;
 
 public interface ISchemaMember {
   string Name { get; }
+  EquatableArray<string> EmitQueuesBefore { get; }
 }
 
 public interface ISchemaMethodMember : ISchemaMember {
@@ -43,12 +44,14 @@ public interface ISchemaValueMember : ISchemaMember {
 public sealed record SchemaMethodMember(
     string Name,
     bool IsReadLogic = true,
-    bool IsWriteLogic = false) : ISchemaMethodMember;
+    bool IsWriteLogic = false,
+    EquatableArray<string> EmitQueuesBefore = default) : ISchemaMethodMember;
 
 public sealed record SchemaProvideMember(
     string Name,
     EquatableArray<ProvideModel> Provides,
-    bool ProvideRequiresNullCheck) : ISchemaProvideMember;
+    bool ProvideRequiresNullCheck,
+    EquatableArray<string> EmitQueuesBefore = default) : ISchemaProvideMember;
 
 public sealed record SchemaValueMember(
     string Name,
@@ -70,4 +73,5 @@ public sealed record SchemaValueMember(
     bool ProvideRequiresNullCheck,
     byte PadStartFillByte = 0,
     byte PadEndFillByte = 0,
-    EquatableArray<FixedExpectationModel> Expectations = default) : ISchemaValueMember;
+    EquatableArray<FixedExpectationModel> Expectations = default,
+    EquatableArray<string> EmitQueuesBefore = default) : ISchemaValueMember;

@@ -9,6 +9,7 @@ internal static class PrimitiveMemberParser {
       new FixedPointParser(),
       new WLengthOfSequenceParser(),
       new WLengthOfStringParser(),
+      new WHasValueParser(),
       new WPointerToParser(),
       new WSizeOfMemberParser(),
   ];

@@ -294,5 +294,112 @@ internal partial class SectionBuildTests {
         () => bw.CompleteAndCopyTo(ms));
     StringAssert.Contains("Strings", ex!.Message);
   }
+
+  [BinarySchema]
+  [PositionOrigin]
+  public sealed partial class MidFlushWithFixupCrcEnvelope : IBinaryConvertible {
+    [schema.binary.attributes.Ignore]
+    private WriterLabel hashStart_;
+
+    [WLogic]
+    private void BeginHash_(IBinaryWriter bw) {
+      this.hashStart_ = bw.CreateLabel();
+      bw.MarkLabel(this.hashStart_);
+    }
+
+    [WPointerTo(nameof(BodyText))]
+    public uint BodyPtr { get; private set; }
+
+    [RAtPointer(nameof(BodyPtr))]
+    [NullTerminated]
+    [WDeferWithin("Body")]
+    public string BodyText { get; set; } = "";
+
+    [WEmitDeferredAt("Body")]
+    [WLogic]
+    private void EmitCrc_(IBinaryWriter bw) {
+      var hashEnd = bw.CreateLabel();
+      bw.MarkLabel(hashEnd);
+      bw.WriteComputedFixup(
+          SchemaIntegerType.UInt32,
+          this.hashStart_,
+          hashEnd,
+          span => {
+            uint sum = 0;
+            foreach (var b in span) {
+              sum += b;
+            }
+            return sum;
+          });
+    }
+  }
+
+  [Test]
+  public async Task TestWEmitDeferredAtBeforeWLogicFixupHashesFlushedBody() {
+    var src = new MidFlushWithFixupCrcEnvelope {
+        BodyText = "AB",
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // BodyPtr(4: value=4) + "AB\0"(3: 'A'=65, 'B'=66, 0) => sum = 4 + 65 + 66 = 135 (0x87)
+    CollectionAssert.AreEqual(
+        new byte[] {
+            4, 0, 0, 0,
+            (byte) 'A', (byte) 'B', 0,
+            135, 0, 0, 0,
+        },
+        bytes);
+  }
+
+  [BinarySchema]
+  [PositionOrigin]
+  public sealed partial class MidFlushEnvelope : IBinaryConvertible {
+    [WPointerTo(nameof(BodyText))]
+    public uint BodyPtr { get; private set; }
+
+    [WPointerTo(nameof(TrailingFooter))]
+    public uint FooterPtr { get; private set; }
+
+    [RAtPointer(nameof(BodyPtr))]
+    [NullTerminated]
+    [WDeferWithin("Body")]
+    public string BodyText { get; set; } = "";
+
+    [WEmitDeferredAt("Body")]
+    [RAtPointer(nameof(FooterPtr))]
+    public uint TrailingFooter { get; set; }
+  }
+
+  [Test]
+  public async Task TestWEmitDeferredAtFlushesQueueBeforeTrailingFooter() {
+    var src = new MidFlushEnvelope {
+        BodyText = "ABCD",
+        TrailingFooter = 0xDEADBEEF,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // BodyPtr(4: value=8) + FooterPtr(4: value=13) + "ABCD\0"(5) + TrailingFooter(4: 0xDEADBEEF) = 17 bytes
+    CollectionAssert.AreEqual(
+        new byte[] {
+            8, 0, 0, 0,
+            13, 0, 0, 0,
+            (byte) 'A', (byte) 'B', (byte) 'C', (byte) 'D', 0,
+            0xEF, 0xBE, 0xAD, 0xDE,
+        },
+        bytes);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<MidFlushEnvelope>();
+    Assert.AreEqual(8u, dst.BodyPtr);
+    Assert.AreEqual(13u, dst.FooterPtr);
+    Assert.AreEqual("ABCD", dst.BodyText);
+    Assert.AreEqual(0xDEADBEEFu, dst.TrailingFooter);
+  }
 }
 

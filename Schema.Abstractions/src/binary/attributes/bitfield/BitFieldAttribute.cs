@@ -23,3 +23,4 @@ public sealed class BitFieldAttribute : Attribute {
   public BitOrder BitOrder { get; set; }
   public bool AllowUnusedBits { get; set; }
 }
+
