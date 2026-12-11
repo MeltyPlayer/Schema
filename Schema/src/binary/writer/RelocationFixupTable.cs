@@ -1,12 +1,16 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 
 using schema.binary.io;
+using schema.util.asserts;
 
 
 namespace schema.binary;
 
 internal sealed class RelocationFixupTable {
+  private const int MAX_STACKALLOC_BYTES_ = 4096;
+
   private enum FixupKind {
     STREAM_LENGTH,
     LABEL_RELATIVE_TO_BASE,
@@ -16,13 +20,18 @@ internal sealed class RelocationFixupTable {
     MEMBER_START_RELATIVE_TO_BASE,
     MEMBER_START_RELATIVE_TO_MEMBER,
     MEMBER_START_RELATIVE_TO_QUEUE,
+    COMPUTED,
   }
 
   private readonly struct Fixup {
     public WriterPatch Patch { get; init; }
     public FixupKind Kind { get; init; }
+    public uint BytesPerUnit { get; init; }
+    public int IncludedHeaderBytes { get; init; }
     public long BasePosition { get; init; }
     public WriterLabel TargetLabel { get; init; }
+    public WriterLabel EndLabel { get; init; }
+    public ComputedFixupHandler? ComputeValue { get; init; }
     public int TargetScopeNodeId { get; init; }
     public string? TargetMemberPath { get; init; }
     public int TargetParentScopeHops { get; init; }
@@ -33,24 +42,40 @@ internal sealed class RelocationFixupTable {
   }
 
   private readonly List<Fixup> fixups_ = [];
+  private readonly List<Fixup> computedFixups_ = [];
 
-  public void AddStreamLength(WriterPatch patch)
+  private static uint ValidateBytesPerUnit_(uint bytesPerUnit) {
+    if (bytesPerUnit == 0) {
+      throw new ArgumentOutOfRangeException(nameof(bytesPerUnit));
+    }
+
+    return bytesPerUnit;
+  }
+
+  public void AddStreamLength(
+      WriterPatch patch,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
             Kind = FixupKind.STREAM_LENGTH,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            IncludedHeaderBytes = includedHeaderBytes,
         });
 
   public void AddLabelPointerRelativeToBase(
       WriterPatch patch,
       WriterLabel label,
-      long basePosition)
+      long basePosition,
+      uint bytesPerUnit = 1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
             Kind = FixupKind.LABEL_RELATIVE_TO_BASE,
             TargetLabel = label,
             BasePosition = basePosition,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
         });
 
   public void AddLabelPointerRelativeToMember(
@@ -58,7 +83,8 @@ internal sealed class RelocationFixupTable {
       WriterLabel label,
       int baseScopeNodeId,
       string baseMemberPath,
-      int baseParentScopeHops)
+      int baseParentScopeHops,
+      uint bytesPerUnit = 1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -67,25 +93,30 @@ internal sealed class RelocationFixupTable {
             BaseScopeNodeId = baseScopeNodeId,
             BaseMemberPath = baseMemberPath,
             BaseParentScopeHops = baseParentScopeHops,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
         });
 
   public void AddLabelPointerRelativeToQueue(
       WriterPatch patch,
       WriterLabel label,
-      WriterLabel queueLabel)
+      WriterLabel queueLabel,
+      uint bytesPerUnit = 1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
             Kind = FixupKind.LABEL_RELATIVE_TO_QUEUE,
             TargetLabel = label,
             BaseQueueLabel = queueLabel,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
         });
 
   public void AddMemberSize(
       WriterPatch patch,
       int targetScopeNodeId,
       string memberPath,
-      int parentScopeHops)
+      int parentScopeHops,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -93,6 +124,8 @@ internal sealed class RelocationFixupTable {
             TargetScopeNodeId = targetScopeNodeId,
             TargetMemberPath = memberPath,
             TargetParentScopeHops = parentScopeHops,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            IncludedHeaderBytes = includedHeaderBytes,
         });
 
   public void AddMemberPointerRelativeToBase(
@@ -100,7 +133,8 @@ internal sealed class RelocationFixupTable {
       int targetScopeNodeId,
       string memberPath,
       int parentScopeHops,
-      long basePosition)
+      long basePosition,
+      uint bytesPerUnit = 1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -109,6 +143,7 @@ internal sealed class RelocationFixupTable {
             TargetMemberPath = memberPath,
             TargetParentScopeHops = parentScopeHops,
             BasePosition = basePosition,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
         });
 
   public void AddMemberPointerRelativeToMember(
@@ -118,7 +153,8 @@ internal sealed class RelocationFixupTable {
       int targetParentScopeHops,
       int baseScopeNodeId,
       string baseMemberPath,
-      int baseParentScopeHops)
+      int baseParentScopeHops,
+      uint bytesPerUnit = 1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -129,6 +165,7 @@ internal sealed class RelocationFixupTable {
             BaseScopeNodeId = baseScopeNodeId,
             BaseMemberPath = baseMemberPath,
             BaseParentScopeHops = baseParentScopeHops,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
         });
 
   public void AddMemberPointerRelativeToQueue(
@@ -136,7 +173,8 @@ internal sealed class RelocationFixupTable {
       int targetScopeNodeId,
       string targetMemberPath,
       int targetParentScopeHops,
-      WriterLabel queueLabel)
+      WriterLabel queueLabel,
+      uint bytesPerUnit = 1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -145,6 +183,22 @@ internal sealed class RelocationFixupTable {
             TargetMemberPath = targetMemberPath,
             TargetParentScopeHops = targetParentScopeHops,
             BaseQueueLabel = queueLabel,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+        });
+
+  public void AddComputed(
+      WriterPatch patch,
+      WriterLabel startLabel,
+      WriterLabel endLabel,
+      ComputedFixupHandler computeValue)
+    => this.computedFixups_.Add(
+        new Fixup {
+            Patch = patch,
+            Kind = FixupKind.COMPUTED,
+            TargetLabel = startLabel,
+            EndLabel = endLabel,
+            ComputeValue = computeValue ?? throw new ArgumentNullException(nameof(computeValue)),
+            BytesPerUnit = 1,
         });
 
   public void ResolveAll(
@@ -156,7 +210,7 @@ internal sealed class RelocationFixupTable {
       long resolvedValue;
       switch (fixup.Kind) {
         case FixupKind.STREAM_LENGTH: {
-          resolvedValue = totalLength;
+          resolvedValue = totalLength + fixup.IncludedHeaderBytes;
           break;
         }
         case FixupKind.LABEL_RELATIVE_TO_BASE: {
@@ -197,7 +251,7 @@ internal sealed class RelocationFixupTable {
           var endPos = labels.ResolvePosition(
               endLabel,
               $"member '{fixup.TargetMemberPath}' end");
-          resolvedValue = endPos - startPos;
+          resolvedValue = (endPos - startPos) + fixup.IncludedHeaderBytes;
           break;
         }
         case FixupKind.MEMBER_START_RELATIVE_TO_BASE: {
@@ -246,7 +300,54 @@ internal sealed class RelocationFixupTable {
           throw new ArgumentOutOfRangeException(nameof(fixup.Kind));
       }
 
+      if (fixup.BytesPerUnit > 1) {
+        Asserts.True(
+            resolvedValue % fixup.BytesPerUnit == 0,
+            $"Resolved offset/size ({resolvedValue}) is not divisible by BytesPerUnit ({fixup.BytesPerUnit}).");
+        resolvedValue /= fixup.BytesPerUnit;
+      }
+
       outputStream.PatchIntegerSlot(fixup.Patch, resolvedValue);
+    }
+
+    if (this.computedFixups_.Count == 0) {
+      return;
+    }
+
+    // Resolve nested/smaller computed ranges before outer ranges that enclose them.
+    var resolvedComputed = new List<(Fixup Fixup, long StartPos, long Length)>(
+        this.computedFixups_.Count);
+    foreach (var fixup in this.computedFixups_) {
+      var startPos = labels.ResolvePosition(fixup.TargetLabel, "computed fixup start");
+      var endPos = labels.ResolvePosition(fixup.EndLabel, "computed fixup end");
+      Asserts.True(
+          endPos >= startPos,
+          $"Computed fixup end ({endPos}) precedes start ({startPos}).");
+      resolvedComputed.Add((fixup, startPos, endPos - startPos));
+    }
+
+    resolvedComputed.Sort((a, b) => a.Length.CompareTo(b.Length));
+    foreach (var (fixup, startPos, lengthLong) in resolvedComputed) {
+      var length = checked((int) lengthLong);
+      long computedValue;
+      if (length == 0) {
+        computedValue = fixup.ComputeValue!(ReadOnlySpan<byte>.Empty);
+      } else if (length <= MAX_STACKALLOC_BYTES_) {
+        Span<byte> buffer = stackalloc byte[length];
+        outputStream.CopyRangeTo(startPos, buffer);
+        computedValue = fixup.ComputeValue!(buffer);
+      } else {
+        var rented = ArrayPool<byte>.Shared.Rent(length);
+        try {
+          var span = rented.AsSpan(0, length);
+          outputStream.CopyRangeTo(startPos, span);
+          computedValue = fixup.ComputeValue!(span);
+        } finally {
+          ArrayPool<byte>.Shared.Return(rented);
+        }
+      }
+
+      outputStream.PatchIntegerSlot(fixup.Patch, computedValue);
     }
   }
 }

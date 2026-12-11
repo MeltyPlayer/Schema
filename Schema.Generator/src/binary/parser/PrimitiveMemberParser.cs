@@ -26,10 +26,14 @@ internal static class PrimitiveMemberParser {
           boundAttributes);
     }
 
-    if (memberBetterSymbol.GetAttribute<WSizeOfStreamAttribute>() != null &&
+    if (memberBetterSymbol.GetAttribute<WSizeOfStreamAttribute>() is { } streamSizeAttr &&
         memberTypeInfo is IIntegerTypeInfo &&
         memberType is IntegerMemberType integerMemberType) {
-      memberType = integerMemberType with { SizeOfStream = true };
+      memberType = integerMemberType with {
+          SizeOfStream = true,
+          SizeOfStreamBytesPerUnit = streamSizeAttr.BytesPerUnit,
+          SizeOfStreamIncludedHeaderBytes = streamSizeAttr.IncludedHeaderBytes,
+      };
     }
 
     return memberType;

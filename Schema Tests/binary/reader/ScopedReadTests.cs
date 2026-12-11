@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 
 using NUnit.Framework;
@@ -202,5 +203,81 @@ internal class ScopedReadTests {
       Assert.AreEqual(0x0403, br.ReadUInt16());
     });
     br.PopPositionScope();
+  }
+
+  [Test]
+  public void TestScopedReadTransformedStreamPreservesEndiannessAndProvided() {
+    byte[] payload;
+    using (var compressed = new MemoryStream()) {
+      using (var ds = new DeflateStream(compressed, CompressionMode.Compress, leaveOpen: true)) {
+        // Big-endian: int32 = 0x12345678, followed by uint16 = 0xBEEF
+        ds.Write([0x12, 0x34, 0x56, 0x78, 0xBE, 0xEF]);
+      }
+      payload = compressed.ToArray();
+    }
+
+    var outer = new byte[4 + payload.Length + 2];
+    outer[0] = 0xAA;
+    Array.Copy(payload, 0, outer, 4, payload.Length);
+    outer[4 + payload.Length] = 0x99;
+
+    using var br = new SchemaBinaryReader(outer.AsMemory(), Endianness.BigEndian);
+    br.AssertByte(0xAA);
+    br.Position = 4;
+    br.PushProvided("context-ok");
+
+    using var compressedSlice = new MemoryStream(outer, 4, payload.Length);
+    using var deflate = new DeflateStream(compressedSlice, CompressionMode.Decompress);
+
+    var result = br.ScopedRead(
+        deflate,
+        () => {
+          Assert.AreEqual(Endianness.BigEndian, br.Endianness);
+          Assert.AreEqual("context-ok", br.GetProvided<string>());
+          var v1 = br.ReadInt32();
+          var v2 = br.ReadUInt16();
+          Assert.IsTrue(br.Eof);
+          return (v1, v2);
+        });
+
+    Assert.AreEqual((0x12345678, (ushort) 0xBEEF), result);
+    Assert.AreEqual(4, br.Position);
+    Assert.AreEqual(outer.Length, br.Length);
+    br.Position = 4 + payload.Length;
+    Assert.AreEqual(0x99, br.ReadByte());
+    br.PopProvided();
+  }
+
+  [Test]
+  public void TestLeaveOpenAndTryReadPeekAndTryPeek() {
+    var ms = new MemoryStream([0x11, 0x22, 0x33, 0x44, 0x55]);
+    using (var br = new SchemaBinaryReader(ms, Endianness.BigEndian, leaveOpen: true)) {
+      Assert.AreEqual(0x1122, br.PeekUInt16());
+      Assert.AreEqual(0, br.Position);
+
+      Assert.IsTrue(br.TryPeekInt32(out var i32));
+      Assert.AreEqual(0x11223344, i32);
+      Assert.AreEqual(0, br.Position);
+
+      Assert.IsTrue(br.TryReadUInt16(out var u16));
+      Assert.AreEqual(0x1122, u16);
+      Assert.AreEqual(2, br.Position);
+
+      Assert.IsFalse(br.TryPeekInt32(out _));
+      Assert.IsFalse(br.TryReadInt32(out _));
+      Assert.AreEqual(2, br.Position);
+
+      Span<byte> peekBuf = stackalloc byte[3];
+      Assert.IsTrue(br.TryPeekBytes(peekBuf));
+      CollectionAssert.AreEqual(new byte[] { 0x33, 0x44, 0x55 }, peekBuf.ToArray());
+      Assert.AreEqual(2, br.Position);
+      Assert.IsTrue(br.TryReadBytes(peekBuf));
+      Assert.AreEqual(5, br.Position);
+      Assert.IsFalse(br.TryReadByte(out _));
+    }
+
+    // Stream remains open because leaveOpen: true
+    Assert.IsTrue(ms.CanRead);
+    ms.Dispose();
   }
 }

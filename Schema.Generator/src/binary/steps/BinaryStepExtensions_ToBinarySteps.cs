@@ -41,14 +41,20 @@ public static partial class BinaryStepExtensions {
         memberSteps.Add(new AlignStartBinaryStep { Attribute = alignStart });
       }
 
-      if (member is ISchemaValueMember { PadStart: > 0 and var padStart }) {
-        memberSteps.Add(new PadStartBinaryStep { Count = padStart });
+      if (member is ISchemaValueMember { PadStart: > 0 and var padStart } padStartMember) {
+        memberSteps.Add(new PadStartBinaryStep {
+            Count = padStart,
+            FillByte = padStartMember.PadStartFillByte,
+        });
       }
 
       memberSteps.Add(new MemberBinaryStep { Member = member });
 
-      if (member is ISchemaValueMember { PadEnd: > 0 and var padEnd }) {
-        memberSteps.Add(new PadEndBinaryStep { Count = padEnd });
+      if (member is ISchemaValueMember { PadEnd: > 0 and var padEnd } padEndMember) {
+        memberSteps.Add(new PadEndBinaryStep {
+            Count = padEnd,
+            FillByte = padEndMember.PadEndFillByte,
+        });
       }
 
       if (member is ISchemaValueMember { AlignEnd: { } memberAlignEnd }) {
@@ -128,7 +134,10 @@ public static partial class BinaryStepExtensions {
     AddEmitSectionSteps_(container, steps);
 
     if (container.PadEnd is > 0 and var containerPadEnd) {
-      steps.Add(new PadEndBinaryStep { Count = containerPadEnd });
+      steps.Add(new PadEndBinaryStep {
+          Count = containerPadEnd,
+          FillByte = container.PadEndFillByte,
+      });
     }
 
     if (container.AlignEnd != null) {

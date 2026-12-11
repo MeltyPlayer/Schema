@@ -49,6 +49,15 @@ public static class DependencyExtensions {
        });
 
 
+  public static bool DependsOnReaderAsserts(
+      this IBinarySchemaContainer container)
+    => container
+       .Members
+       .OfType<ISchemaValueMember>()
+       .Any(member => member.MemberType is ISequenceMemberType {
+           IsByteLength: true,
+       });
+
   public static bool DependsOnSchemaUtilAsserts(
       this IBinarySchemaContainer container)
     => container
@@ -57,9 +66,14 @@ public static class DependencyExtensions {
        .Any(member => member.ScopedSize is {
                           Method: ScopedSizeType.ConstSize,
                       } ||
+                      member.ScopedSize is {
+                          BytesPerUnit: > 1,
+                      } ||
                       member.MemberType is
                 IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
                 or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
+                or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
+                or ISequenceMemberType { IsByteLength: true }
                 or ISequenceMemberType {
                     LengthSourceType: SequenceLengthType.UntilSentinel,
                     Until.IncludeTerminator: true,

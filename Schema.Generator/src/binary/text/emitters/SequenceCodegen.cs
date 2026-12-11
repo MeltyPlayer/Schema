@@ -66,24 +66,41 @@ internal static class SequenceCodegen {
       }
     };
 
+    var elemByteSize = arrayType.IsByteLength &&
+                       SizeUtil.TryGetSizeOfType(
+                           arrayType.ElementType,
+                           out var fixedElemBytes) &&
+                       fixedElemBytes > 0
+        ? fixedElemBytes
+        : 1;
+
     var hasConstLength = arrayType.LengthSourceType ==
                          SequenceLengthType.ConstLength;
-    if (hasConstLength && arrayType.ConstLength == 0) {
+    var effectiveConstLength = arrayType.IsByteLength && hasConstLength
+        ? arrayType.ConstLength / (uint) elemByteSize
+        : arrayType.ConstLength;
+    if (hasConstLength && effectiveConstLength == 0) {
       falseHandler();
       return;
     }
 
     var isImmediate =
         arrayType.LengthSourceType == SequenceLengthType.ImmediateValue;
-    var lengthName = arrayType.LengthSourceType switch {
+    var rawLengthName = arrayType.LengthSourceType switch {
         SequenceLengthType.ImmediateValue => "c",
         SequenceLengthType.OtherMember =>
             $"this.{arrayType.LengthMember!.Name.EscapeKeyword()}",
         SequenceLengthType.ConstLength =>
-            $"{arrayType.ConstLength}",
+            $"{effectiveConstLength}",
         SequenceLengthType.ReadOnly =>
             $"this.{memberName}.{arrayType.LengthName}"
     };
+    var lengthExpr = arrayType.IsByteLength &&
+                     !hasConstLength &&
+                     arrayType.LengthSourceType != SequenceLengthType.ReadOnly &&
+                     elemByteSize > 1
+        ? $"{rawLengthName} / {elemByteSize}"
+        : rawLengthName;
 
     var needsImmutableTemp =
         sequenceType == SequenceType.IMMUTABLE_ARRAY &&
@@ -96,11 +113,20 @@ internal static class SequenceCodegen {
       if (isImmediate) {
         var readType = SchemaGeneratorUtil.GetIntLabel(
             arrayType.ImmediateLengthType);
-        sw.WriteLine($"var {lengthName} = {READER_}.Read{readType}();");
+        sw.WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
       }
 
+      if (arrayType.IsByteLength &&
+          arrayType.LengthSourceType != SequenceLengthType.ConstLength &&
+          elemByteSize > 1) {
+        sw.WriteLine($"Asserts.True({rawLengthName} % {elemByteSize} == 0);");
+      }
+
+      var formattedLen = lengthExpr != rawLengthName && castText.Length > 0
+          ? $"{castText}({lengthExpr})"
+          : $"{castText}{lengthExpr}";
       sw.WriteLine(
-          $"var _arr = new {arrayType.ElementQualifiedName}[{castText}{lengthName}];");
+          $"var _arr = new {arrayType.ElementQualifiedName}[{formattedLen}];");
       ReadIntoArray_(sw, member, targetAccessor: "_arr", arrayLengthExpr: "_arr.Length");
       sw.WriteLine(
           $"this.{memberName} = System.Collections.Immutable.ImmutableArray.Create(_arr);");
@@ -115,10 +141,19 @@ internal static class SequenceCodegen {
         var readType = SchemaGeneratorUtil.GetIntLabel(
             arrayType.ImmediateLengthType);
         sw.EnterBlock()
-          .WriteLine($"var {lengthName} = {READER_}.Read{readType}();");
+          .WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
       }
 
-      EmitResizeArray(sw, member, $"{castText}{lengthName}");
+      if (arrayType.IsByteLength &&
+          arrayType.LengthSourceType != SequenceLengthType.ConstLength &&
+          elemByteSize > 1) {
+        sw.WriteLine($"Asserts.True({rawLengthName} % {elemByteSize} == 0);");
+      }
+
+      var formattedLen = lengthExpr != rawLengthName && castText.Length > 0
+          ? $"{castText}({lengthExpr})"
+          : $"{castText}{lengthExpr}";
+      EmitResizeArray(sw, member, formattedLen);
 
       if (isImmediate) {
         sw.ExitBlock();
@@ -140,6 +175,13 @@ internal static class SequenceCodegen {
         var arrayLengthName = sequenceMemberType.LengthName;
         var arrayLengthAccessor =
             $"this.{member.Name.EscapeKeyword()}.{arrayLengthName}";
+        if (sequenceMemberType.IsByteLength &&
+            SizeUtil.TryGetSizeOfType(
+                sequenceMemberType.ElementType,
+                out var elemBytes) &&
+            elemBytes > 1) {
+          arrayLengthAccessor = $"({arrayLengthAccessor} * {elemBytes})";
+        }
 
         sw.WriteLine(
             $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Int32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor, writerName)};");

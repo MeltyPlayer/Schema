@@ -10,7 +10,9 @@ internal readonly record struct MemberDecorators(
     BoundAlignStart? AlignStart,
     AlignEndModel? AlignEnd,
     uint? PadStart,
+    byte PadStartFillByte,
     uint? PadEnd,
+    byte PadEndFillByte,
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
@@ -27,8 +29,12 @@ internal static class MemberDecoratorParser {
       BoundMemberAttributes boundAttributes) {
     var alignStart = boundAttributes.GetAlignStart();
     var alignEnd = boundAttributes.GetAlignEnd();
-    var padStart = memberBetterSymbol.GetAttribute<PadStartAttribute>()?.Count;
-    var padEnd = memberBetterSymbol.GetAttribute<PadEndAttribute>()?.Count;
+    var padStartAttr = memberBetterSymbol.GetAttribute<PadStartAttribute>();
+    var padStart = padStartAttr?.Count;
+    var padStartFillByte = padStartAttr?.FillByte ?? 0;
+    var padEndAttr = memberBetterSymbol.GetAttribute<PadEndAttribute>();
+    var padEnd = padEndAttr?.Count;
+    var padEndFillByte = padEndAttr?.FillByte ?? 0;
 
     var isPosition = false;
     if (memberBetterSymbol.GetAttribute<RPositionAttribute>() != null) {
@@ -55,7 +61,9 @@ internal static class MemberDecoratorParser {
         AlignStart: alignStart,
         AlignEnd: alignEnd,
         PadStart: padStart,
+        PadStartFillByte: padStartFillByte,
         PadEnd: padEnd,
+        PadEndFillByte: padEndFillByte,
         If: ifAttribute,
         Offset: offset,
         ScopedSize: scopedSizeAttribute,
@@ -105,7 +113,8 @@ internal static class MemberDecoratorParser {
           atPositionAttribute.NullValue,
           baseChain,
           atPositionAttribute.SelfRelative,
-          (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType);
+          (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType,
+          atPositionAttribute.BytesPerUnit);
     }
 
     if (atPositionAttribute.ConstOffset is { } constOffset) {
@@ -114,7 +123,8 @@ internal static class MemberDecoratorParser {
           constOffset,
           atPositionAttribute.NullValue,
           baseChain,
-          atPositionAttribute.SelfRelative);
+          atPositionAttribute.SelfRelative,
+          BytesPerUnit: atPositionAttribute.BytesPerUnit);
     }
 
     return null;

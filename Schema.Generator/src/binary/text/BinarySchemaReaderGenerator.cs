@@ -36,6 +36,10 @@ public class BinarySchemaReaderGenerator {
         dependencies.Add("schema.util");
       }
 
+      if (container.DependsOnReaderAsserts()) {
+        dependencies.Add("schema.util.asserts");
+      }
+
       if (container.DependsOnCollectionsImports()) {
         dependencies.Add("System.Collections.Generic");
       }
@@ -130,19 +134,24 @@ public class BinarySchemaReaderGenerator {
           conditions.Add($"{offsetExpr} != {nullValueExpr}");
         }
 
+        string scaledOffsetExpr = offset.BytesPerUnit > 1
+            ? CodegenFormatting.FormatScaledBytes(offsetExpr, offset.BytesPerUnit)
+            : offsetExpr;
+
         string targetPositionExpr;
         if (offset.SelfRelative) {
           targetPositionExpr = offset.OffsetMemberName is { } selfOffsetName
-              ? $"(_pos_{selfOffsetName.TrimStart('@')} + {offsetExpr})"
-              : $"(tempLocation + {offsetExpr})";
+              ? $"(_pos_{selfOffsetName.TrimStart('@')} + {scaledOffsetExpr})"
+              : $"(tempLocation + {scaledOffsetExpr})";
         } else if (offset.BaseChain is { } baseChain) {
           var escapedBasePath = CodegenFormatting.FormatEscapedMemberPath(baseChain.RawPath);
-          targetPositionExpr = $"(this.{escapedBasePath} + {offsetExpr})";
+          targetPositionExpr = $"(this.{escapedBasePath} + {scaledOffsetExpr})";
         } else {
-          targetPositionExpr = offsetExpr;
+          targetPositionExpr = scaledOffsetExpr;
         }
 
-        if (offset.OffsetMemberType == SchemaIntegerType.UInt64) {
+        if (offset.OffsetMemberType == SchemaIntegerType.UInt64 &&
+            offset.BytesPerUnit <= 1) {
           targetPositionExpr = $"(long) {targetPositionExpr}";
         }
 
@@ -230,18 +239,22 @@ public class BinarySchemaReaderGenerator {
       }
       case ScopedSizeBinaryStep scopedSizeBinaryStep: {
         var attr = scopedSizeBinaryStep.Attribute;
-        var sizeOffset = attr.SizeOffset;
+        var includedHeaderBytes = attr.IncludedHeaderBytes;
+        var bytesPerUnit = attr.BytesPerUnit;
         switch (attr.Method) {
           case ScopedSizeType.ImmediateValue: {
             var sizeTypeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(
                 attr.SizeType.AsNumberType().AsPrimitiveType());
             sw.EnterBlock();
             sw.WriteLine($"var subSize = {READER}.Read{sizeTypeLabel}();");
-            var sizeExpr = sizeOffset != 0
-                ? $"(long) subSize + ({sizeOffset})"
-                : attr.SizeType == SchemaIntegerType.UInt64
-                    ? "(long) subSize"
-                    : "subSize";
+            var scaledExpr = CodegenFormatting.FormatScaledBytes(
+                "subSize",
+                bytesPerUnit,
+                needsLongCast: includedHeaderBytes != 0 ||
+                               attr.SizeType == SchemaIntegerType.UInt64);
+            var sizeExpr = includedHeaderBytes != 0
+                ? $"({scaledExpr} - ({includedHeaderBytes}))"
+                : scaledExpr;
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.ExitBlock(");");
@@ -250,11 +263,15 @@ public class BinarySchemaReaderGenerator {
           }
           case ScopedSizeType.OtherMember: {
             var otherMemberName = attr.OtherMember!.Name.EscapeKeyword();
-            var sizeExpr = sizeOffset != 0
-                ? $"(long) this.{otherMemberName} + ({sizeOffset})"
-                : attr.OtherMember.PrimitiveType == SchemaPrimitiveType.UInt64
-                    ? $"(long) this.{otherMemberName}"
-                    : $"this.{otherMemberName}";
+            var rawExpr = $"this.{otherMemberName}";
+            var scaledExpr = CodegenFormatting.FormatScaledBytes(
+                rawExpr,
+                bytesPerUnit,
+                needsLongCast: includedHeaderBytes != 0 ||
+                               attr.OtherMember.PrimitiveType == SchemaPrimitiveType.UInt64);
+            var sizeExpr = includedHeaderBytes != 0
+                ? $"({scaledExpr} - ({includedHeaderBytes}))"
+                : scaledExpr;
             sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
             sw.ExitBlock(");");

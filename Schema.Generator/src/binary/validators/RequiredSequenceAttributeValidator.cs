@@ -35,6 +35,8 @@ public sealed class RequiredSequenceAttributeValidator
     var attributeCount
         = (memberSymbol.HasAttribute<ElementCountAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<RElementCountAttribute>() ? 1 : 0) +
+          (memberSymbol.HasAttribute<ByteLengthAttribute>() ? 1 : 0) +
+          (memberSymbol.HasAttribute<RByteLengthAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<RUntilEofAttribute>() ? 1 : 0) +
           untilCount;
     if (typeInfo is ISequenceTypeInfo { IsLengthConst: true }) {

@@ -273,4 +273,58 @@ internal partial class PointerToTests {
         },
         bytes);
   }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd("PtrQueue")]
+  public sealed partial class WordScaledPointersAndByteLengthPacket : IBinaryConvertible {
+    [WPointerTo(nameof(WordTarget), BytesPerUnit = 4)]
+    public byte WordPtr { get; private set; }
+
+    [WPointerToOrNull(nameof(NullOrSectorTarget), nullValue: -1, BytesPerUnit = 12)]
+    public sbyte Stride12Ptr { get; private set; }
+
+    [WByteLengthOf(nameof(UIntTable))]
+    public ushort UIntTableBytes { get; private set; }
+
+    [RByteLength(nameof(UIntTableBytes))]
+    public uint[] UIntTable { get; set; } = [];
+
+    [ElementCount(SchemaIntegerType.UInt16)]
+    [PointersToElements(SchemaIntegerType.UInt16, BytesPerUnit = 4)]
+    [WDeferWithin("PtrQueue")]
+    public uint[] ScaledArrayItems { get; set; } = [];
+
+    [AlignStart(4)]
+    [RAtPointer(nameof(WordPtr), BytesPerUnit = 4)]
+    public byte WordTarget { get; set; }
+
+    [AlignStart(12)]
+    [RAtPointerOrNull(nameof(Stride12Ptr), nullValue: -1, BytesPerUnit = 12)]
+    public byte? NullOrSectorTarget { get; set; }
+
+    [AlignStart(4)]
+    public uint TailAnchor { get; set; }
+  }
+
+  [Test]
+  public async Task TestBytesPerUnitPointersAndByteLengthSequencesRoundTrip() {
+    var src = new WordScaledPointersAndByteLengthPacket {
+        ScaledArrayItems = [0xA1B2C3D4u, 0x11223344u],
+        UIntTable = [0x11223344u, 0x55667788u],
+        WordTarget = 0x77,
+        NullOrSectorTarget = 0x88,
+        TailAnchor = 0xDEADBEEFu,
+    };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src, assertExactLength: false);
+
+    var nullSrc = new WordScaledPointersAndByteLengthPacket {
+        ScaledArrayItems = [0xB1000001u],
+        UIntTable = [9u],
+        WordTarget = 0x66,
+        NullOrSectorTarget = null,
+        TailAnchor = 0xCAFEBABEu,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(nullSrc, assertExactLength: false);
+  }
 }

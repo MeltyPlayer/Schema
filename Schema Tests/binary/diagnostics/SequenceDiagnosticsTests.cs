@@ -1,5 +1,7 @@
 using NUnit.Framework;
 
+using schema.binary.validators;
+
 
 namespace schema.binary.text;
 
@@ -158,5 +160,89 @@ internal class SequenceDiagnosticsTests {
         }
         """);
     Assert.IsEmpty(all[1].Diagnostics);
+  }
+
+  [Test]
+  public void TestByteLengthAndBytesPerUnitDiagnostics() {
+    var zeroBpu = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ZeroBpu : IBinaryDeserializable {
+          public uint Ptr { get; set; }
+
+          [RAtPointer(nameof(Ptr), BytesPerUnit = 0)]
+          public uint Target { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        zeroBpu.Diagnostics,
+        ScalingAndByteLengthValidator.BYTES_PER_UNIT_MUST_BE_POSITIVE_RULE.DiagnosticDescriptor);
+
+    var constScopedBpu = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadConstScoped : IBinaryDeserializable {
+          [ScopedSize(8, IncludedHeaderBytes = 4)]
+          public Inner Bad { get; } = new();
+
+          [BinarySchema]
+          public partial class Inner : IBinaryDeserializable {
+            public int A { get; set; }
+          }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        constScopedBpu.Diagnostics,
+        ScalingAndByteLengthValidator.SCOPED_SIZE_CONST_CANNOT_SCALE_OR_BIAS_RULE.DiagnosticDescriptor);
+
+    var nonFixedByteLength = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadByteLengthSeq : IBinaryDeserializable {
+          [ByteLength(SchemaIntegerType.UInt32)]
+          public VariableElem[] Items { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class VariableElem : IBinaryDeserializable {
+          [NullTerminated]
+          public string Name { get; set; } = "";
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        nonFixedByteLength.Diagnostics,
+        ScalingAndByteLengthValidator.BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE.DiagnosticDescriptor);
+
+    var nonDivisibleConstByteLength = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadConstByteLen : IBinaryDeserializable {
+          [ByteLength(10)]
+          public int[] Items { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        nonDivisibleConstByteLength.Diagnostics,
+        ScalingAndByteLengthValidator.CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE.DiagnosticDescriptor);
   }
 }

@@ -5,10 +5,10 @@ namespace schema.binary.attributes;
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class ScopedSizeAttribute : Attribute {
   public ScopedSizeAttribute(SchemaIntegerType sizeType,
-                             int sizeOffset = 0) {
+                             int includedHeaderBytes = 0) {
     this.Method = ScopedSizeType.ImmediateValue;
     this.SizeType = sizeType;
-    this.SizeOffset = sizeOffset;
+    this.IncludedHeaderBytes = includedHeaderBytes;
   }
 
   public ScopedSizeAttribute(uint constSize) {
@@ -19,6 +19,7 @@ public sealed class ScopedSizeAttribute : Attribute {
   public ScopedSizeType Method { get; }
   public SchemaIntegerType SizeType { get; }
   public uint ConstSize { get; }
-  public int SizeOffset { get; }
+  public int IncludedHeaderBytes { get; set; }
+  public uint BytesPerUnit { get; set; } = 1;
 }
 

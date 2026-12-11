@@ -101,7 +101,8 @@ public class BinarySchemaWriterGenerator {
             AlignSourceType.Const        => $"{alignStart.ConstAlign}",
             AlignSourceType.OtherMember => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
         };
-        sw.WriteLine($"{writerName}.Align({valueName});");
+        var fillArg = alignStart.FillByte != 0 ? $", 0x{alignStart.FillByte:X2}" : "";
+        sw.WriteLine($"{writerName}.Align({valueName}{fillArg});");
         break;
       }
       case AlignEndBinaryStep alignEndBinaryStep: {
@@ -110,15 +111,24 @@ public class BinarySchemaWriterGenerator {
             AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
             AlignSourceType.OtherMember => $"{alignEnd.OtherMember!.Name.EscapeKeyword()}"
         };
-        sw.WriteLine($"{writerName}.Align({valueName});");
+        var fillArg = alignEnd.FillByte != 0 ? $", 0x{alignEnd.FillByte:X2}" : "";
+        sw.WriteLine($"{writerName}.Align({valueName}{fillArg});");
         break;
       }
       case PadStartBinaryStep padStartStep: {
-        sw.WriteLine($"{writerName}.WriteZeros({padStartStep.Count});");
+        if (padStartStep.FillByte == 0) {
+          sw.WriteLine($"{writerName}.WriteZeros({padStartStep.Count});");
+        } else {
+          sw.WriteLine($"{writerName}.Fill({padStartStep.Count}, 0x{padStartStep.FillByte:X2});");
+        }
         break;
       }
       case PadEndBinaryStep padEndStep: {
-        sw.WriteLine($"{writerName}.WriteZeros({padEndStep.Count});");
+        if (padEndStep.FillByte == 0) {
+          sw.WriteLine($"{writerName}.WriteZeros({padEndStep.Count});");
+        } else {
+          sw.WriteLine($"{writerName}.Fill({padEndStep.Count}, 0x{padEndStep.FillByte:X2});");
+        }
         break;
       }
       case AtPositionBinarySteps atPositionBinarySteps: {
@@ -219,9 +229,9 @@ public class BinarySchemaWriterGenerator {
           var sizeType = attr.SizeType;
           var sizePatchVar = $"_sizePatch_{writerName}";
           var subSizeVar = $"_subSize_{writerName}";
-          var resolvedExpr = attr.SizeOffset == 0
+          var biasedExpr = attr.IncludedHeaderBytes == 0
               ? subSizeVar
-              : $"{subSizeVar} - ({attr.SizeOffset})";
+              : $"{subSizeVar} + ({attr.IncludedHeaderBytes})";
 
           sw.EnterBlock();
           sw.WriteLine(
@@ -229,6 +239,15 @@ public class BinarySchemaWriterGenerator {
           sw.EnterBlock($"var {subSizeVar} = {writerName}.ScopedWrite(() =>");
           HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName);
           sw.ExitBlock(");");
+          if (attr.BytesPerUnit > 1) {
+            sw.WriteLine(
+                $"Asserts.True(({biasedExpr}) % {attr.BytesPerUnit} == 0);");
+          }
+          var resolvedExpr = attr.BytesPerUnit <= 1
+              ? biasedExpr
+              : CodegenFormatting.TryGetPow2Shift(attr.BytesPerUnit, out var shift)
+                  ? $"({biasedExpr}) >> {shift}"
+                  : $"({biasedExpr}) / {attr.BytesPerUnit}";
           sw.WriteLine(
               $"{writerName}.ResolvePatch({sizePatchVar}, {resolvedExpr});");
           sw.ExitBlock();

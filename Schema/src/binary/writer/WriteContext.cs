@@ -45,86 +45,113 @@ internal sealed class WriteContext {
   public void MarkEndOfMember(long absolutePosition)
     => this.scopes_.MarkEndOfMember(absolutePosition);
 
-  public void AddStreamLengthFixup(WriterPatch patch)
-    => this.fixups_.AddStreamLength(patch);
+  public void AddStreamLengthFixup(
+      WriterPatch patch,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0)
+    => this.fixups_.AddStreamLength(patch, bytesPerUnit, includedHeaderBytes);
 
   public void AddLabelPointerFixup(
       WriterPatch patch,
-      WriterLabel label)
+      WriterLabel label,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddLabelPointerRelativeToBase(
         patch,
         label,
-        this.queues_.CurrentLocalBase);
+        this.queues_.CurrentLocalBase,
+        bytesPerUnit);
 
   public void AddLabelPointerRelativeToSelfFixup(
       WriterPatch patch,
       WriterLabel label,
-      long pointerAbsolutePosition)
+      long pointerAbsolutePosition,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddLabelPointerRelativeToBase(
         patch,
         label,
-        pointerAbsolutePosition);
+        pointerAbsolutePosition,
+        bytesPerUnit);
 
   public void AddLabelPointerRelativeToMemberFixup(
       WriterPatch patch,
       WriterLabel label,
       string baseMemberPath,
-      int baseParentScopeHops)
+      int baseParentScopeHops,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddLabelPointerRelativeToMember(
         patch,
         label,
         this.scopes_.ResolveContainerScope(baseParentScopeHops),
         baseMemberPath,
-        baseParentScopeHops);
+        baseParentScopeHops,
+        bytesPerUnit);
 
   public void AddLabelPointerRelativeToQueueFixup(
       WriterPatch patch,
       WriterLabel label,
-      string queueName)
+      string queueName,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddLabelPointerRelativeToQueue(
         patch,
         label,
-        this.queues_.GetQueueStartLabel(queueName));
+        this.queues_.GetQueueStartLabel(queueName),
+        bytesPerUnit);
+
+  public void AddComputedFixup(
+      WriterPatch patch,
+      WriterLabel startLabel,
+      WriterLabel endLabel,
+      ComputedFixupHandler computeValue)
+    => this.fixups_.AddComputed(patch, startLabel, endLabel, computeValue);
 
   public void AddMemberSizeFixup(
       WriterPatch patch,
       string memberPath,
-      int parentScopeHops)
+      int parentScopeHops,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0)
     => this.fixups_.AddMemberSize(
         patch,
         this.scopes_.ResolveContainerScope(parentScopeHops),
         memberPath,
-        parentScopeHops);
+        parentScopeHops,
+        bytesPerUnit,
+        includedHeaderBytes);
 
   public void AddMemberPointerFixup(
       WriterPatch patch,
       string memberPath,
-      int parentScopeHops)
+      int parentScopeHops,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddMemberPointerRelativeToBase(
         patch,
         this.scopes_.ResolveContainerScope(parentScopeHops),
         memberPath,
         parentScopeHops,
-        this.queues_.CurrentLocalBase);
+        this.queues_.CurrentLocalBase,
+        bytesPerUnit);
 
   public void AddMemberPointerRelativeToSelfFixup(
       WriterPatch patch,
       string memberPath,
       int parentScopeHops,
-      long pointerAbsolutePosition)
+      long pointerAbsolutePosition,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddMemberPointerRelativeToBase(
         patch,
         this.scopes_.ResolveContainerScope(parentScopeHops),
         memberPath,
         parentScopeHops,
-        pointerAbsolutePosition);
+        pointerAbsolutePosition,
+        bytesPerUnit);
 
   public void AddMemberPointerRelativeToMemberFixup(
       WriterPatch patch,
       string targetMemberPath,
       int targetParentScopeHops,
       string baseMemberPath,
-      int baseParentScopeHops)
+      int baseParentScopeHops,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddMemberPointerRelativeToMember(
         patch,
         this.scopes_.ResolveContainerScope(targetParentScopeHops),
@@ -132,19 +159,22 @@ internal sealed class WriteContext {
         targetParentScopeHops,
         this.scopes_.ResolveContainerScope(baseParentScopeHops),
         baseMemberPath,
-        baseParentScopeHops);
+        baseParentScopeHops,
+        bytesPerUnit);
 
   public void AddMemberPointerRelativeToQueueFixup(
       WriterPatch patch,
       string targetMemberPath,
       int targetParentScopeHops,
-      string queueName)
+      string queueName,
+      uint bytesPerUnit = 1)
     => this.fixups_.AddMemberPointerRelativeToQueue(
         patch,
         this.scopes_.ResolveContainerScope(targetParentScopeHops),
         targetMemberPath,
         targetParentScopeHops,
-        this.queues_.GetQueueStartLabel(queueName));
+        this.queues_.GetQueueStartLabel(queueName),
+        bytesPerUnit);
 
   public bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle)
     => this.sharedObjects_.TryBeginWrite(instance, out handle);

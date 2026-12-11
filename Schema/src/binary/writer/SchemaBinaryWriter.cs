@@ -23,7 +23,10 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void Align(uint amt) {
+  public void Align(uint amt) => this.Align(amt, 0);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void Align(uint amt, byte fillByte) {
     if (amt == 0) {
       throw new ArgumentOutOfRangeException(nameof(amt));
     }
@@ -39,7 +42,7 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
     }
 
     if (rem != 0) {
-      this.impl_.WriteZeros(amt - rem);
+      this.impl_.Fill(amt - rem, fillByte);
     }
   }
 

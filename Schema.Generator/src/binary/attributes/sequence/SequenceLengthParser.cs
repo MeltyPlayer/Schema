@@ -23,14 +23,17 @@ internal class SequenceLengthParser : IAttributeParser {
             SequenceLengthType.ImmediateValue => sequenceMemberType with {
                 LengthSourceType = SequenceLengthType.ImmediateValue,
                 ImmediateLengthType = lengthAttribute.LengthType,
+                IsByteLength = lengthAttribute.IsByteLength,
             },
             SequenceLengthType.OtherMember => sequenceMemberType with {
                 LengthSourceType = SequenceLengthType.OtherMember,
                 LengthMember = lengthAttribute.OtherMember,
+                IsByteLength = lengthAttribute.IsByteLength,
             },
             SequenceLengthType.ConstLength => sequenceMemberType with {
                 LengthSourceType = SequenceLengthType.ConstLength,
                 ConstLength = lengthAttribute.ConstLength,
+                IsByteLength = lengthAttribute.IsByteLength,
             },
             _ => throw new NotImplementedException(),
         };

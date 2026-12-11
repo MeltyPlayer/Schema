@@ -5,9 +5,10 @@ namespace schema.binary.attributes;
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class RScopedSizeAttribute(
     string otherMemberName,
-    int sizeOffset = 0) : Attribute {
+    int includedHeaderBytes = 0) : Attribute {
   public ScopedSizeType Method => ScopedSizeType.OtherMember;
   public string OtherMemberName { get; } = otherMemberName;
-  public int SizeOffset { get; } = sizeOffset;
+  public int IncludedHeaderBytes { get; set; } = includedHeaderBytes;
+  public uint BytesPerUnit { get; set; } = 1;
 }
 

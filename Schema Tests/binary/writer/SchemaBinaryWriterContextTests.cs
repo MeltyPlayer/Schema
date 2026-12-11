@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -276,5 +278,82 @@ public sealed class SchemaBinaryWriterContextTests {
       bw.WriteByte(2);
       bw.WriteByte(99);
     }
+  }
+
+  [Test]
+  public async Task TestWriteComputedFixupAndNestedFixupsAndFillByteAndAsyncToken() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    var docStart = bw.CreateLabel();
+    var bodyStart = bw.CreateLabel();
+    var bodyEnd = bw.CreateLabel();
+    var docEnd = bw.CreateLabel();
+
+    bw.MarkLabel(docStart);
+    bw.WriteComputedFixup(
+        SchemaIntegerType.Byte,
+        docStart,
+        docEnd,
+        span => {
+          long sum = 0;
+          for (var i = 1; i < span.Length; ++i) {
+            sum += span[i];
+          }
+          return sum & 0xFF;
+        });
+    bw.WritePointerToLabel(SchemaIntegerType.Byte, bodyStart);
+
+    bw.Align(4, 0xFF);
+    bw.MarkLabel(bodyStart);
+    bw.WriteComputedFixup(
+        SchemaIntegerType.Byte,
+        bodyStart,
+        bodyEnd,
+        span => span[1] ^ span[2]);
+    bw.WriteByte(0x12);
+    bw.WriteByte(0x34);
+    bw.MarkLabel(bodyEnd);
+    bw.Fill(2, 0xAA);
+    bw.MarkLabel(docEnd);
+
+    using var ms = new MemoryStream();
+    await bw.CompleteAndCopyToAsync(ms, CancellationToken.None);
+    var bytes = ms.ToArray();
+
+    var expectedInner = (byte) (0x12 ^ 0x34);
+    var expectedOuter = (byte) ((4 + 0xFF + 0xFF + expectedInner + 0x12 + 0x34 + 0xAA + 0xAA) & 0xFF);
+    CollectionAssert.AreEqual(
+        new byte[] { expectedOuter, 4, 0xFF, 0xFF, expectedInner, 0x12, 0x34, 0xAA, 0xAA },
+        bytes);
+  }
+
+  [Test]
+  public async Task TestWriterEncodingSpanAndDataWriterInt64Overloads() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    IDataWriter dw = bw;
+    dw.WriteInt64(-0x0102030405060708L);
+    dw.WriteUInt64(0x1122334455667788UL);
+    bw.WriteString(Encoding.UTF8, "hi".AsSpan());
+    bw.WriteNullTerminatedString(Encoding.UTF8, "ok".AsSpan());
+    bw.WriteStringWithExactLength(Encoding.UTF8, "xy".AsSpan(), 4);
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
+    Assert.AreEqual(-0x0102030405060708L, br.ReadInt64());
+    Assert.AreEqual(0x1122334455667788UL, br.ReadUInt64());
+    Assert.AreEqual("hi", br.ReadString(Encoding.UTF8, 2));
+    Assert.AreEqual("ok", br.ReadNullTerminatedString(Encoding.UTF8));
+    Assert.AreEqual("xy", br.ReadString(Encoding.UTF8, 4));
+  }
+
+  [Test]
+  public void TestBytesPerUnitNonDivisibleWriteThrows() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    var target = bw.CreateLabel();
+    bw.WritePointerToLabel(SchemaIntegerType.UInt32, target, bytesPerUnit: 4);
+    bw.WriteByte(0x11);
+    bw.MarkLabel(target);
+
+    using var ms = new MemoryStream();
+    Assert.Throws<Asserts.AssertionException>(() => bw.CompleteAndCopyTo(ms));
   }
 }

@@ -64,7 +64,8 @@ internal static class SequenceMemberParser {
               IsReadOnly: isReadOnlyPtrs,
               BaseChain: baseChain,
               BaseQueue: baseQueue,
-              SelfRelative: pointersToElementsAttr.SelfRelative)
+              SelfRelative: pointersToElementsAttr.SelfRelative,
+              BytesPerUnit: pointersToElementsAttr.BytesPerUnit)
       };
     }
 

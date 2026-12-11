@@ -22,6 +22,8 @@ internal class WSizeOfMemberParser : IAttributeParser {
         memberType is IntegerMemberType integerMemberType) {
       return integerMemberType with {
           AccessChainToSizeOf = sizeOfAttribute.AccessChainToOtherMember,
+          SizeOfMemberBytesPerUnit = sizeOfAttribute.BytesPerUnit,
+          SizeOfMemberIncludedHeaderBytes = sizeOfAttribute.IncludedHeaderBytes,
       };
     }
 

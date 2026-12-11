@@ -21,16 +21,30 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   }
 
   public SchemaBinaryReader(byte[] data)
-      : this(new ReadableStream(data), null) { }
+      : this(new ReadableMemoryStream(data), null) { }
 
   public SchemaBinaryReader(byte[] data, Endianness endianness)
-      : this(new ReadableStream(data), endianness) { }
+      : this(new ReadableMemoryStream(data), endianness) { }
+
+  public SchemaBinaryReader(ReadOnlyMemory<byte> data)
+      : this(new ReadableMemoryStream(data), null) { }
+
+  public SchemaBinaryReader(ReadOnlyMemory<byte> data, Endianness endianness)
+      : this(new ReadableMemoryStream(data), endianness) { }
 
   public SchemaBinaryReader(Stream baseStream)
       : this(new ReadableStream(baseStream), null) { }
 
+  public SchemaBinaryReader(Stream baseStream, bool leaveOpen)
+      : this(new ReadableStream(baseStream, leaveOpen), null) { }
+
   public SchemaBinaryReader(Stream baseStream, Endianness endianness)
       : this(new ReadableStream(baseStream), endianness) { }
+
+  public SchemaBinaryReader(Stream baseStream,
+                            Endianness endianness,
+                            bool leaveOpen)
+      : this(new ReadableStream(baseStream, leaveOpen), endianness) { }
 
   public SchemaBinaryReader(ISeekableReadableStream baseStream)
       : this(baseStream, null) { }

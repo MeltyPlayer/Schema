@@ -7,6 +7,7 @@ public interface IOffset {
   IChain<IAccessChainNode>? BaseChain { get; }
   bool SelfRelative { get; }
   SchemaIntegerType? OffsetMemberType { get; }
+  uint BytesPerUnit { get; }
 }
 
 public sealed record OffsetModel(
@@ -15,7 +16,8 @@ public sealed record OffsetModel(
     long? NullValue,
     IChain<IAccessChainNode>? BaseChain,
     bool SelfRelative,
-    SchemaIntegerType? OffsetMemberType = null) : IOffset;
+    SchemaIntegerType? OffsetMemberType = null,
+    uint BytesPerUnit = 1) : IOffset;
 
 public sealed record PointersToElementsModel(
     SchemaIntegerType PointerType,
@@ -23,4 +25,5 @@ public sealed record PointersToElementsModel(
     bool IsReadOnly,
     IChain<IAccessChainNode>? BaseChain,
     string? BaseQueue,
-    bool SelfRelative);
+    bool SelfRelative,
+    uint BytesPerUnit = 1);

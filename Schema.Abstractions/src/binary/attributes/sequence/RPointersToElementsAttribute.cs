@@ -11,4 +11,5 @@ public sealed class RPointersToElementsAttribute(
   public string? Base { get; set; }
   string? IPointersToElementsAttribute.BaseQueue => null;
   public bool SelfRelative { get; set; }
+  public uint BytesPerUnit { get; set; } = 1;
 }

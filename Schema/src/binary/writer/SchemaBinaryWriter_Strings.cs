@@ -19,25 +19,26 @@ public sealed partial class SchemaBinaryWriter {
   public void WriteChars(ReadOnlySpan<char> values)
     => this.WriteChars(StringEncodingType.Ascii, values);
 
-  public unsafe void WriteChar(StringEncodingType encodingType, char value) {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteChar(StringEncodingType encodingType, char value)
+    => this.WriteChar(encodingType.GetEncoding(this.Endianness), value);
+
+  public unsafe void WriteChar(Encoding encoding, char value) {
     var ptr = &value;
-    var srcSpan = new Span<char>(ptr, 1);
-
-    var encoding = encodingType.GetEncoding(this.Endianness);
-    var byteCount = encoding.GetByteCount(srcSpan);
-    Span<byte> dstSpan = stackalloc byte[byteCount];
-    encoding.GetBytes(srcSpan, dstSpan);
-
-    this.WriteBytes(dstSpan);
+    this.WriteChars(encoding, new ReadOnlySpan<char>(ptr, 1));
   }
 
-  public void WriteChars(StringEncodingType encodingType,
-                         ReadOnlySpan<char> values) {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteChars(
+      StringEncodingType encodingType,
+      ReadOnlySpan<char> values)
+    => this.WriteChars(encodingType.GetEncoding(this.Endianness), values);
+
+  public void WriteChars(Encoding encoding, ReadOnlySpan<char> values) {
     if (values.Length == 0) {
       return;
     }
 
-    var encoding = encodingType.GetEncoding(this.Endianness);
     var byteCount = encoding.GetByteCount(values);
     byte[]? rentedBuffer = null;
     Span<byte> dstSpan = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
@@ -62,8 +63,26 @@ public sealed partial class SchemaBinaryWriter {
     => this.WriteString(StringEncodingType.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteString(ReadOnlySpan<char> values)
+    => this.WriteString(StringEncodingType.Ascii, values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteString(StringEncodingType encodingType, string value)
     => this.WriteChars(encodingType, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteString(
+      StringEncodingType encodingType,
+      ReadOnlySpan<char> values)
+    => this.WriteChars(encodingType, values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteString(Encoding encoding, string value)
+    => this.WriteChars(encoding, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteString(Encoding encoding, ReadOnlySpan<char> values)
+    => this.WriteChars(encoding, values);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -71,35 +90,94 @@ public sealed partial class SchemaBinaryWriter {
     => this.WriteNullTerminatedString(StringEncodingType.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteNullTerminatedString(ReadOnlySpan<char> values)
+    => this.WriteNullTerminatedString(StringEncodingType.Ascii, values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteNullTerminatedString(
       StringEncodingType encodingType,
-      string value) {
-    this.WriteString(encodingType, value);
-    this.WriteChar(encodingType, '\0');
+      string value)
+    => this.WriteNullTerminatedString(encodingType, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteNullTerminatedString(
+      StringEncodingType encodingType,
+      ReadOnlySpan<char> values)
+    => this.WriteNullTerminatedString(
+        encodingType.GetEncoding(this.Endianness),
+        values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteNullTerminatedString(Encoding encoding, string value)
+    => this.WriteNullTerminatedString(encoding, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteNullTerminatedString(
+      Encoding encoding,
+      ReadOnlySpan<char> values) {
+    this.WriteChars(encoding, values);
+    this.WriteChar(encoding, '\0');
   }
 
-  public void WriteStringWithExactLength(string value, int charCount)
-    => this.WriteStringWithExactLength(StringEncodingType.Ascii,
-                                       value,
-                                       charCount);
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactLength(string value, int charCount)
+    => this.WriteStringWithExactLength(
+        StringEncodingType.Ascii,
+        value.AsSpan(),
+        charCount);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactLength(ReadOnlySpan<char> values, int charCount)
+    => this.WriteStringWithExactLength(
+        StringEncodingType.Ascii,
+        values,
+        charCount);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringWithExactLength(
       StringEncodingType encodingType,
       string value,
+      int charCount)
+    => this.WriteStringWithExactLength(
+        encodingType,
+        value.AsSpan(),
+        charCount);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactLength(
+      StringEncodingType encodingType,
+      ReadOnlySpan<char> values,
+      int charCount)
+    => this.WriteStringWithExactLength(
+        encodingType.GetEncoding(this.Endianness),
+        values,
+        charCount);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactLength(
+      Encoding encoding,
+      string value,
+      int charCount)
+    => this.WriteStringWithExactLength(encoding, value.AsSpan(), charCount);
+
+  public void WriteStringWithExactLength(
+      Encoding encoding,
+      ReadOnlySpan<char> values,
       int charCount) {
     if (charCount <= 0) {
       return;
     }
 
-    var charsToWrite = Math.Min(value.Length, charCount);
+    var charsToWrite = Math.Min(values.Length, charCount);
     if (charsToWrite > 0 &&
-        charsToWrite < value.Length &&
-        char.IsSurrogatePair(value[charsToWrite - 1], value[charsToWrite])) {
+        charsToWrite < values.Length &&
+        char.IsSurrogatePair(values[charsToWrite - 1], values[charsToWrite])) {
       --charsToWrite;
     }
 
     if (charsToWrite > 0) {
-      this.WriteChars(encodingType, value.AsSpan(0, charsToWrite));
+      this.WriteChars(encoding, values.Slice(0, charsToWrite));
     }
 
     var padCount = charCount - charsToWrite;
@@ -109,7 +187,7 @@ public sealed partial class SchemaBinaryWriter {
       nulSpan.Clear();
       while (padCount > 0) {
         var chunkLen = Math.Min(padCount, nulSpan.Length);
-        this.WriteChars(encodingType, nulSpan.Slice(0, chunkLen));
+        this.WriteChars(encoding, nulSpan.Slice(0, chunkLen));
         padCount -= chunkLen;
       }
     }

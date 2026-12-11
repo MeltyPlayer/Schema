@@ -28,6 +28,8 @@ public readonly record struct RequiredInjectEntry(
 public enum RwRoleKind {
   R_SEQUENCE_LENGTH,
   W_LENGTH_OF_SEQUENCE,
+  R_BYTE_LENGTH,
+  W_BYTE_LENGTH_OF,
   R_STRING_LENGTH,
   W_LENGTH_OF_STRING,
   R_AT_POSITION,

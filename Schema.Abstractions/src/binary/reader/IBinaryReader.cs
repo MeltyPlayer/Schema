@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using System.Text;
 
 using schema.binary.attributes;
@@ -26,6 +27,9 @@ public interface IBinaryReader
 
   void ScopedRead(long len, Action scopedRead);
   T ScopedRead<T>(long len, Func<T> scopedRead);
+
+  void ScopedRead(Stream transformedStream, Action scopedRead);
+  T ScopedRead<T>(Stream transformedStream, Func<T> scopedRead);
 
   void ScopedReadAt(long position, Action scopedRead);
   void ScopedReadAt(long position, long len, Action scopedRead);
@@ -147,4 +151,49 @@ public interface IBinaryReader
   bool TryReadNew<T>(out T? value) where T : IBinaryDeserializable, new();
   T[] ReadNews<T>(int length) where T : IBinaryDeserializable, new();
   void ReadNews<T>(Span<T> dst) where T : IBinaryDeserializable, new();
+
+  bool TryReadByte(out byte value);
+  bool TryReadSByte(out sbyte value);
+  bool TryReadInt16(out short value);
+  bool TryReadUInt16(out ushort value);
+  bool TryReadInt24(out int value);
+  bool TryReadUInt24(out uint value);
+  bool TryReadInt32(out int value);
+  bool TryReadUInt32(out uint value);
+  bool TryReadInt64(out long value);
+  bool TryReadUInt64(out ulong value);
+  bool TryReadHalf(out float value);
+  bool TryReadSingle(out float value);
+  bool TryReadDouble(out double value);
+  bool TryReadBytes(Span<byte> dst);
+
+  byte PeekByte();
+  sbyte PeekSByte();
+  short PeekInt16();
+  ushort PeekUInt16();
+  int PeekInt24();
+  uint PeekUInt24();
+  int PeekInt32();
+  uint PeekUInt32();
+  long PeekInt64();
+  ulong PeekUInt64();
+  float PeekHalf();
+  float PeekSingle();
+  double PeekDouble();
+  void PeekBytes(Span<byte> dst);
+
+  bool TryPeekByte(out byte value);
+  bool TryPeekSByte(out sbyte value);
+  bool TryPeekInt16(out short value);
+  bool TryPeekUInt16(out ushort value);
+  bool TryPeekInt24(out int value);
+  bool TryPeekUInt24(out uint value);
+  bool TryPeekInt32(out int value);
+  bool TryPeekUInt32(out uint value);
+  bool TryPeekInt64(out long value);
+  bool TryPeekUInt64(out ulong value);
+  bool TryPeekHalf(out float value);
+  bool TryPeekSingle(out float value);
+  bool TryPeekDouble(out double value);
+  bool TryPeekBytes(Span<byte> dst);
 }

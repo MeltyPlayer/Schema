@@ -108,12 +108,14 @@ internal sealed class MemberReferenceResolver {
     return true;
   }
 
-  private static MemberReference CreateReference_(
+  private MemberReference CreateReference_(
       string name,
       IBetterSymbol memberSymbol,
       ITypeInfo memberTypeInfo) {
     ExtractMetadata_(memberSymbol,
                      memberTypeInfo,
+                     this.containerTypeSymbol_.TypedSymbol,
+                     this.containerTypeSymbol_.SymbolCache,
                      out var isInteger,
                      out var isFloat,
                      out var isBool,
@@ -121,7 +123,9 @@ internal sealed class MemberReferenceResolver {
                      out var isString,
                      out var primitiveType,
                      out var stringEncoding,
-                     out var sequenceLengthName);
+                     out var sequenceLengthName,
+                     out var fixedElementByteSize,
+                     out var hasPointersToElements);
     return new MemberReference(name,
                                memberTypeInfo.IsNullable,
                                isInteger,
@@ -131,12 +135,16 @@ internal sealed class MemberReferenceResolver {
                                isString,
                                primitiveType,
                                stringEncoding,
-                               sequenceLengthName);
+                               sequenceLengthName,
+                               fixedElementByteSize,
+                               hasPointersToElements);
   }
 
   private static void ExtractMetadata_(
       IBetterSymbol memberSymbol,
       ITypeInfo memberTypeInfo,
+      INamedTypeSymbol containerTypeSymbol,
+      BetterSymbolCache symbolCache,
       out bool isInteger,
       out bool isFloat,
       out bool isBool,
@@ -144,7 +152,9 @@ internal sealed class MemberReferenceResolver {
       out bool isString,
       out SchemaPrimitiveType primitiveType,
       out StringEncodingType stringEncoding,
-      out string sequenceLengthName) {
+      out string sequenceLengthName,
+      out int? fixedElementByteSize,
+      out bool hasPointersToElements) {
     isInteger = memberTypeInfo is IIntegerTypeInfo;
     primitiveType = (memberTypeInfo as IPrimitiveTypeInfo)?.PrimitiveType ??
                     SchemaPrimitiveType.Undefined;
@@ -155,6 +165,62 @@ internal sealed class MemberReferenceResolver {
     stringEncoding = GetStringEncoding_(memberSymbol.Symbol);
     sequenceLengthName =
         (memberTypeInfo as ISequenceTypeInfo)?.LengthName ?? "";
+    hasPointersToElements =
+        memberSymbol.HasAttribute<PointersToElementsAttribute>() ||
+        memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
+        memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
+        memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>();
+    fixedElementByteSize = null;
+    if (memberTypeInfo is ISequenceTypeInfo seqTypeInfo &&
+        !hasPointersToElements) {
+      fixedElementByteSize = TryGetFixedElementByteSize_(
+          memberSymbol,
+          seqTypeInfo.ElementTypeInfo,
+          containerTypeSymbol,
+          symbolCache);
+    }
+  }
+
+  private static int? TryGetFixedElementByteSize_(
+      IBetterSymbol memberSymbol,
+      ITypeInfo elementTypeInfo,
+      INamedTypeSymbol containerTypeSymbol,
+      BetterSymbolCache symbolCache) {
+    if (elementTypeInfo is INumberTypeInfo &&
+        memberSymbol.GetAttribute<FixedPointAttribute>() is { } fpAttr) {
+      return SizeUtil.GetSize(fpAttr.IntegerType);
+    }
+
+    if (elementTypeInfo is IPrimitiveTypeInfo elemPrimInfo) {
+      if (memberSymbol.GetAttribute<NumberFormatAttribute>() is { } numFmt &&
+          numFmt.NumberType != SchemaNumberType.Undefined) {
+        return SizeUtil.GetSize(numFmt.NumberType);
+      }
+      if (memberSymbol.GetAttribute<IntegerFormatAttribute>() is { } intFmt &&
+          intFmt.IntegerType != SchemaIntegerType.Undefined) {
+        return SizeUtil.GetSize(intFmt.IntegerType);
+      }
+      if (elemPrimInfo.TypeSymbol.IsEnum(out var enumUnderlying)) {
+        return SizeUtil.GetSize(enumUnderlying);
+      }
+      return SizeUtil.TryGetSize(elemPrimInfo.PrimitiveType, out var primSize)
+          ? primSize
+          : null;
+    }
+
+    if (MemberReferenceUtil.IsKnownStruct(
+            elementTypeInfo.TypeSymbol,
+            out var knownStruct)) {
+      return SizeUtil.GetSize(knownStruct);
+    }
+
+    if (elementTypeInfo is IContainerTypeInfo &&
+        elementTypeInfo.TypeSymbol is INamedTypeSymbol elemNamed &&
+        SizeUtil.TryGetSizeOfContainer(elemNamed, symbolCache, out var containerSize)) {
+      return containerSize;
+    }
+
+    return null;
   }
 
   private static StringEncodingType GetStringEncoding_(ISymbol symbol) {

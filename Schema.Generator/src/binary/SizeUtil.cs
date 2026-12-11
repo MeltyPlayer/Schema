@@ -54,7 +54,14 @@ public static class SizeUtil {
 
         if (sequenceType.LengthSourceType is SequenceLengthType
                 .ConstLength) {
-          if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize)) {
+          if (sequenceType.IsByteLength) {
+            if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize) &&
+                elementSize > 0 &&
+                sequenceType.ConstLength % (uint) elementSize == 0) {
+              size = (int) sequenceType.ConstLength;
+              return true;
+            }
+          } else if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize)) {
             size = (int) sequenceType.ConstLength * elementSize;
             return true;
           }

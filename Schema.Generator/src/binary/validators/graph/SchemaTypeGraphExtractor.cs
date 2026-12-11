@@ -585,6 +585,12 @@ internal static class SchemaTypeGraphExtractor {
     } else if (attrClass.IsType<WElementCountOfAttribute>()) {
       role = RwRoleKind.W_LENGTH_OF_SEQUENCE;
       attrDisplayName = "WElementCountOf";
+    } else if (attrClass.IsType<RByteLengthAttribute>()) {
+      role = RwRoleKind.R_BYTE_LENGTH;
+      attrDisplayName = "RByteLength";
+    } else if (attrClass.IsType<WByteLengthOfAttribute>()) {
+      role = RwRoleKind.W_BYTE_LENGTH_OF;
+      attrDisplayName = "WByteLengthOf";
     } else if (attrClass.IsType<RCharCountAttribute>()) {
       role = RwRoleKind.R_STRING_LENGTH;
       attrDisplayName = "RCharCount";

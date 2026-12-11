@@ -21,4 +21,5 @@ public class WPointerToOrNullAttribute : Attribute, IWPointerToAttribute {
   public string? Base { get; set; }
   public string? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
+  public uint BytesPerUnit { get; set; } = 1;
 }

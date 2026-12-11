@@ -6,4 +6,5 @@ public interface IAtPointerAttribute {
   long? NullValue { get; }
   string? Base { get; }
   bool SelfRelative { get; }
+  uint BytesPerUnit { get; }
 }

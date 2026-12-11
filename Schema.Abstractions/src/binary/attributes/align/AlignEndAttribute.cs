@@ -21,4 +21,5 @@ public class AlignEndAttribute : Attribute {
   public AlignSourceType Method { get; }
   public uint ConstAlign { get; }
   public string? OtherMemberName { get; }
+  public byte FillByte { get; set; } = 0;
 }

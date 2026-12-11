@@ -87,5 +87,44 @@ internal static class CodegenFormatting {
         ? $"{memberName}?.{lengthName} ?? 0"
         : $"{memberName}.{lengthName}";
   }
+
+  public static string GetSequenceByteLengthAccessor(IMemberReference member) {
+    var elemBytes = member.FixedElementByteSize ?? 1;
+    var lengthExpr = GetSequenceLengthAccessor(member);
+    if (elemBytes <= 1) {
+      return lengthExpr;
+    }
+
+    return $"(({lengthExpr}) * {elemBytes})";
+  }
+
+  public static bool TryGetPow2Shift(uint value, out int shift) {
+    if (value <= 1 || (value & (value - 1)) != 0) {
+      shift = 0;
+      return false;
+    }
+
+    shift = 0;
+    while ((value & 1) == 0) {
+      value >>= 1;
+      shift++;
+    }
+    return true;
+  }
+
+  public static string FormatScaledBytes(
+      string rawExpr,
+      uint bytesPerUnit,
+      bool needsLongCast = false) {
+    if (bytesPerUnit <= 1) {
+      return needsLongCast ? $"(long) ({rawExpr})" : rawExpr;
+    }
+
+    if (TryGetPow2Shift(bytesPerUnit, out var shift)) {
+      return $"(((long) ({rawExpr})) << {shift})";
+    }
+
+    return $"(((long) ({rawExpr})) * {bytesPerUnit}L)";
+  }
 }
 

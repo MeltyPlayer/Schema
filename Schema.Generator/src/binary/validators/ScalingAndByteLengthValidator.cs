@@ -1,0 +1,82 @@
+using System.Linq;
+
+using schema.binary.attributes;
+using schema.binary.parser;
+using schema.util.symbols;
+
+
+namespace schema.binary.validators;
+
+public sealed class ScalingAndByteLengthValidator : IValueMemberValidator {
+  public static readonly Rule BYTES_PER_UNIT_MUST_BE_POSITIVE_RULE
+      = new(
+          "BytesPerUnit must be at least 1",
+          "Member '{0}' specifies BytesPerUnit = 0, which is invalid; BytesPerUnit must be at least 1.");
+
+  public static readonly Rule SCOPED_SIZE_CONST_CANNOT_SCALE_OR_BIAS_RULE
+      = new(
+          "Const ScopedSize cannot specify BytesPerUnit or IncludedHeaderBytes",
+          "Member '{0}' uses a constant [ScopedSize], which cannot combine with BytesPerUnit or IncludedHeaderBytes.");
+
+  public static readonly Rule BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE
+      = new(
+          "ByteLength sequence requires fixed-size elements",
+          "Member '{0}' uses [ByteLength] / [RByteLength] / [WByteLengthOf], which requires an inline sequence whose element type has a fixed byte size.");
+
+  public static readonly Rule CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE
+      = new(
+          "Const ByteLength must be a multiple of element byte size",
+          "Member '{0}' specifies a constant [ByteLength] that is not evenly divisible by the element byte size.");
+
+  public void Validate(IBetterSymbol memberSymbol,
+                       ITypeInfo? memberTypeInfo,
+                       ISchemaValueMember valueMember,
+                       BoundMemberAttributes boundAttributes) {
+    var hasZeroBytesPerUnit =
+        (valueMember.Offset?.BytesPerUnit == 0) ||
+        (valueMember.ScopedSize?.BytesPerUnit == 0) ||
+        (valueMember.MemberType is IIntegerMemberType intMem &&
+         (intMem.PointerToAttribute?.BytesPerUnit == 0 ||
+          intMem.SizeOfMemberBytesPerUnit == 0 ||
+          intMem.SizeOfStreamBytesPerUnit == 0)) ||
+        (valueMember.MemberType is ISequenceMemberType {
+            PointersToElements.BytesPerUnit: 0
+        });
+    if (hasZeroBytesPerUnit) {
+      memberSymbol.Report(BYTES_PER_UNIT_MUST_BE_POSITIVE_RULE);
+    }
+
+    if (valueMember.ScopedSize is {
+            Method: ScopedSizeType.ConstSize
+        } constScopedSize &&
+        (constScopedSize.BytesPerUnit != 1 ||
+         constScopedSize.IncludedHeaderBytes != 0)) {
+      memberSymbol.Report(SCOPED_SIZE_CONST_CANNOT_SCALE_OR_BIAS_RULE);
+    }
+
+    if (valueMember.MemberType is ISequenceMemberType {
+            IsByteLength: true
+        } byteLengthSeq) {
+      var hasValidElemSize =
+          byteLengthSeq.PointersToElements == null &&
+          SizeUtil.TryGetSizeOfType(byteLengthSeq.ElementType, out var elemSize) &&
+          elemSize > 0;
+      if (!hasValidElemSize) {
+        memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
+      } else if (byteLengthSeq.LengthSourceType == SequenceLengthType.ConstLength &&
+                 SizeUtil.TryGetSizeOfType(byteLengthSeq.ElementType, out var fixedElemSize) &&
+                 byteLengthSeq.ConstLength % (uint) fixedElemSize != 0) {
+        memberSymbol.Report(CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE);
+      }
+    }
+
+    if (boundAttributes.GetLengthOfSequences().Any(
+            l => l.IsByteLength &&
+                 l.OtherMember.IsSequence &&
+                 (l.OtherMember.HasPointersToElements ||
+                  l.OtherMember.FixedElementByteSize is null or <= 0))) {
+      memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
+    }
+  }
+}
+

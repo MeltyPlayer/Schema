@@ -29,6 +29,12 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
               $"{nameof(WSizeOfStreamAttribute)} can only be used on integers",
               $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WSizeOfStreamAttribute)}.");
 
+  public static readonly Rule
+      WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
+          = new(
+              $"{nameof(WByteLengthOfAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WByteLengthOfAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -48,6 +54,9 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     }
     if (memberSymbol.HasAttribute<WSizeOfStreamAttribute>()) {
       memberSymbol.Report(WSIZE_OF_STREAM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+    }
+    if (memberSymbol.HasAttribute<WByteLengthOfAttribute>()) {
+      memberSymbol.Report(WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
   }
 }

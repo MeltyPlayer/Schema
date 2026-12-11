@@ -5,41 +5,58 @@ namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteSizeOfStream(SchemaIntegerType integerType) {
+  public void WriteSizeOfStream(
+      SchemaIntegerType integerType,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddStreamLengthFixup(patch);
+    this.context_.AddStreamLengthFixup(patch, bytesPerUnit, includedHeaderBytes);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSizeOfMemberRelativeToScope(
       SchemaIntegerType integerType,
       string memberPath,
-      int parentScopeHops = 0) {
+      int parentScopeHops = 0,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberSizeFixup(patch, memberPath, parentScopeHops);
+    this.context_.AddMemberSizeFixup(
+        patch,
+        memberPath,
+        parentScopeHops,
+        bytesPerUnit,
+        includedHeaderBytes);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToMemberRelativeToScope(
       SchemaIntegerType integerType,
       string memberPath,
-      int parentScopeHops = 0) {
+      int parentScopeHops = 0,
+      uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberPointerFixup(patch, memberPath, parentScopeHops);
+    this.context_.AddMemberPointerFixup(
+        patch,
+        memberPath,
+        parentScopeHops,
+        bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToMemberRelativeToSelf(
       SchemaIntegerType integerType,
       string memberPath,
-      int parentScopeHops = 0) {
+      int parentScopeHops = 0,
+      uint bytesPerUnit = 1) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
     this.context_.AddMemberPointerRelativeToSelfFixup(
         patch,
         memberPath,
         parentScopeHops,
-        pointerAbsPos);
+        pointerAbsPos,
+        bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -48,14 +65,16 @@ public sealed partial class SchemaBinaryWriter {
       string targetMemberPath,
       int targetParentScopeHops,
       string baseMemberPath,
-      int baseParentScopeHops) {
+      int baseParentScopeHops,
+      uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddMemberPointerRelativeToMemberFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
         baseMemberPath,
-        baseParentScopeHops);
+        baseParentScopeHops,
+        bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,13 +82,15 @@ public sealed partial class SchemaBinaryWriter {
       SchemaIntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      string queueName) {
+      string queueName,
+      uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddMemberPointerRelativeToQueueFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
-        queueName);
+        queueName,
+        bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -11,4 +11,5 @@ public class RAtPointerOrNullAttribute(string offsetName, long nullValue = 0)
   public long? NullValue { get; } = nullValue;
   public string? Base { get; set; }
   public bool SelfRelative { get; set; }
+  public uint BytesPerUnit { get; set; } = 1;
 }

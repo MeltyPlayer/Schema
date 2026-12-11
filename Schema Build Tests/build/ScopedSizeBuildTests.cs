@@ -33,7 +33,7 @@ internal partial class ScopedSizeBuildTests {
 
   [BinarySchema]
   public sealed partial class SizeOffsetPacket : IBinaryConvertible {
-    [ScopedSize(SchemaIntegerType.UInt32, sizeOffset: -4)]
+    [ScopedSize(SchemaIntegerType.UInt32, includedHeaderBytes: 4)]
     public StreamTailPayload Payload { get; } = new();
 
     public byte Trailer { get; set; }
@@ -122,7 +122,7 @@ internal partial class ScopedSizeBuildTests {
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
-    // Payload is 4 bytes; with sizeOffset=-4 the serialized uint stores 4 - (-4) = 8.
+    // Payload is 4 bytes; with includedHeaderBytes=4 the serialized uint stores 4 + 4 = 8.
     Assert.AreEqual(9, bytes.Length);
     Assert.AreEqual(8, bytes[0]);
 
@@ -270,6 +270,59 @@ internal partial class ScopedSizeBuildTests {
         new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 },
         dst.Data.Bytes);
     Assert.AreEqual(0x1234, dst.Trailer);
+  }
+
+  [BinarySchema]
+  public sealed partial class ScaledAndBiasedScopedPacket : IBinaryConvertible {
+    [WSizeOfMember(nameof(Body), BytesPerUnit = 4, IncludedHeaderBytes = 4)]
+    public uint BodyWordCountPlusHeader { get; private set; }
+
+    [RScopedSize(nameof(BodyWordCountPlusHeader), BytesPerUnit = 4, IncludedHeaderBytes = 4)]
+    public InnerBytes Body { get; } = new();
+
+    [ScopedSize(SchemaIntegerType.UInt16, BytesPerUnit = 2, IncludedHeaderBytes = 2)]
+    public InnerBytes SecondBody { get; } = new();
+
+    [WSizeOfStream(BytesPerUnit = 2)]
+    public ushort TotalShortWords { get; private set; }
+
+    [BinarySchema]
+    public sealed partial class InnerBytes : IBinaryConvertible {
+      [RUntilEof]
+      public byte[] Raw { get; set; } = [];
+    }
+  }
+
+  [Test]
+  public async Task TestScopedSizeAndSizeOfWithBytesPerUnitAndIncludedHeaderBytes() {
+    var src = new ScaledAndBiasedScopedPacket {
+        Body = { Raw = [1, 2, 3, 4] },
+        SecondBody = { Raw = [5, 6] },
+    };
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Body (4 bytes) + 4 header = 8 bytes -> / 4 = 2 words
+    // SecondBody (2 bytes) + 2 header = 4 bytes -> / 2 = 2 shorts
+    // Total stream: 4 + 4 + 2 + 2 + 2 = 14 bytes -> / 2 = 7 shorts
+    CollectionAssert.AreEqual(
+        new byte[] {
+            2, 0, 0, 0,
+            1, 2, 3, 4,
+            2, 0,
+            5, 6,
+            7, 0,
+        },
+        bytes);
+
+    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
+    var dst = br.ReadNew<ScaledAndBiasedScopedPacket>();
+    Assert.AreEqual(2u, dst.BodyWordCountPlusHeader);
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, dst.Body.Raw);
+    CollectionAssert.AreEqual(new byte[] { 5, 6 }, dst.SecondBody.Raw);
+    Assert.AreEqual(7, dst.TotalShortWords);
   }
 }
 

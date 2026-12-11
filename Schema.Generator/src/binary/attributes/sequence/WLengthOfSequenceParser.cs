@@ -21,7 +21,12 @@ internal class WLengthOfSequenceParser : IAttributeParser {
         memberType is IntegerMemberType integerMemberType) {
       return integerMemberType with {
           LengthOfSequenceMembers =
-          lengthOfSequenceAttributes.Select(attr => attr.OtherMember)
+          lengthOfSequenceAttributes.Where(attr => !attr.IsByteLength)
+                                    .Select(attr => attr.OtherMember)
+                                    .ToEquatableArray(),
+          ByteLengthOfSequenceMembers =
+          lengthOfSequenceAttributes.Where(attr => attr.IsByteLength)
+                                    .Select(attr => attr.OtherMember)
                                     .ToEquatableArray(),
       };
     }

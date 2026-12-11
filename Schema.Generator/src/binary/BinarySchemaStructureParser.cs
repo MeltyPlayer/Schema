@@ -70,14 +70,18 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         alignEnd = new AlignEndModel(
             alignEndAttribute.Method,
             alignEndAttribute.ConstAlign,
-            alignEndOtherMember);
+            alignEndOtherMember,
+            alignEndAttribute.FillByte);
       } else if (alignEndAttribute.OtherMemberName == null) {
         alignEnd = new AlignEndModel(
             alignEndAttribute.Method,
-            alignEndAttribute.ConstAlign);
+            alignEndAttribute.ConstAlign,
+            FillByte: alignEndAttribute.FillByte);
       }
     }
-    var padEnd = containerBetterSymbol.GetAttribute<PadEndAttribute>()?.Count;
+    var padEndAttr = containerBetterSymbol.GetAttribute<PadEndAttribute>();
+    var padEnd = padEndAttr?.Count;
+    var padEndFillByte = padEndAttr?.FillByte ?? 0;
     var emitSections = containerBetterSymbol
                        .GetAttributes<WEmitDeferredAtEndAttribute>()
                        .Select(a => a.Name)
@@ -186,7 +190,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         PadEnd: padEnd,
         EmitSections: emitSections,
         ContainerProvides: containerProvides,
-        InjectedMembers: injectedMembers.ToEquatableArray());
+        InjectedMembers: injectedMembers.ToEquatableArray(),
+        PadEndFillByte: padEndFillByte);
   }
 
   private static void MarkSelfRelativeCapturePositions_(
@@ -430,7 +435,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsShared: decorators.IsShared,
         Endianness: decorators.Endianness,
         Provides: memberProvides,
-        ProvideRequiresNullCheck: provideRequiresNullCheck);
+        ProvideRequiresNullCheck: provideRequiresNullCheck,
+        PadStartFillByte: decorators.PadStartFillByte,
+        PadEndFillByte: decorators.PadEndFillByte);
   }
 
   private static ISchemaMember? ParseSkippedField_(

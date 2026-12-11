@@ -38,17 +38,22 @@ internal static class PointersToElementsCodegen {
       sw.ExitBlock();
     }
 
+    string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
+        ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
+        : "ptr";
+
     string targetPosExpr;
     if (pointersToElements.SelfRelative) {
-      targetPosExpr = "_ptrPos + ptr";
+      targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
     } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
       targetPosExpr =
-          $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + ptr";
+          $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + {scaledPtrExpr}";
     } else {
-      targetPosExpr = "ptr";
+      targetPosExpr = scaledPtrExpr;
     }
 
-    if (pointersToElements.PointerType == SchemaIntegerType.UInt64) {
+    if (pointersToElements.PointerType == SchemaIntegerType.UInt64 &&
+        pointersToElements.BytesPerUnit <= 1) {
       targetPosExpr = $"(long) ({targetPosExpr})";
     }
 
@@ -89,18 +94,21 @@ internal static class PointersToElementsCodegen {
         $"var {ptrsVar} = new WriterLabel[this.{memberName}.{arrayLengthName}];");
 
     void WritePointerForLabel() {
+      var bpuArg = pointersToElements.BytesPerUnit != 1
+          ? $", bytesPerUnit: {pointersToElements.BytesPerUnit}"
+          : "";
       if (pointersToElements.SelfRelative) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToSelf(SchemaIntegerType.{ptrIntType}, _label);");
+            $"{writerName}.WritePointerToLabelRelativeToSelf(SchemaIntegerType.{ptrIntType}, _label{bpuArg});");
       } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToMember(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops});");
+            $"{writerName}.WritePointerToLabelRelativeToMember(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops}{bpuArg});");
       } else if (pointersToElements.BaseQueue is { } ptrsBaseQueue) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToQueue(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)});");
+            $"{writerName}.WritePointerToLabelRelativeToQueue(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)}{bpuArg});");
       } else {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabel(SchemaIntegerType.{ptrIntType}, _label);");
+            $"{writerName}.WritePointerToLabel(SchemaIntegerType.{ptrIntType}, _label{bpuArg});");
       }
     }
 

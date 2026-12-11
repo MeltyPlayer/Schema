@@ -77,8 +77,11 @@ public sealed class BoundMemberAttributes {
       return null;
     }
 
-    return this.alignStart_ =
-        new BoundAlignStart(attr.Method, attr.ConstAlign, otherMember);
+    return this.alignStart_ = new BoundAlignStart(
+        attr.Method,
+        attr.ConstAlign,
+        otherMember,
+        attr.FillByte);
   }
 
   public AlignEndModel? GetAlignEnd() {
@@ -103,8 +106,11 @@ public sealed class BoundMemberAttributes {
       }
     }
 
-    return this.alignEnd_ =
-        new AlignEndModel(attr.Method, attr.ConstAlign, otherMember);
+    return this.alignEnd_ = new AlignEndModel(
+        attr.Method,
+        attr.ConstAlign,
+        otherMember,
+        attr.FillByte);
   }
 
   public IIfAttribute? GetIf() {
@@ -173,7 +179,8 @@ public sealed class BoundMemberAttributes {
         attr.NullValue,
         baseChain,
         baseQueue,
-        attr.SelfRelative);
+        attr.SelfRelative,
+        attr.BytesPerUnit);
   }
 
   public IScopedSizeAttribute? GetScopedSize() {
@@ -188,7 +195,8 @@ public sealed class BoundMemberAttributes {
           attr.SizeType,
           attr.ConstSize,
           null,
-          attr.SizeOffset);
+          attr.IncludedHeaderBytes,
+          attr.BytesPerUnit);
     }
 
     if (this.memberSymbol_.GetAttribute<RScopedSizeAttribute>() is { } rAttr &&
@@ -200,7 +208,8 @@ public sealed class BoundMemberAttributes {
           default,
           default,
           otherMember,
-          rAttr.SizeOffset);
+          rAttr.IncludedHeaderBytes,
+          rAttr.BytesPerUnit);
     }
 
     return null;
@@ -222,7 +231,10 @@ public sealed class BoundMemberAttributes {
       return null;
     }
 
-    return this.sizeOfMember_ = new BoundSizeOfMember(chain);
+    return this.sizeOfMember_ = new BoundSizeOfMember(
+        chain,
+        attr.BytesPerUnit,
+        attr.IncludedHeaderBytes);
   }
 
   public ISequenceLengthAttribute? GetSequenceLength() {
@@ -250,6 +262,27 @@ public sealed class BoundMemberAttributes {
           default);
     }
 
+    if (this.memberSymbol_.GetAttribute<ByteLengthAttribute>() is { } byteAttr) {
+      return this.sequenceLength_ = new BoundSequenceLength(
+          byteAttr.Method,
+          byteAttr.LengthType,
+          null,
+          byteAttr.ConstByteLength,
+          IsByteLength: true);
+    }
+
+    if (this.memberSymbol_.GetAttribute<RByteLengthAttribute>() is { } rByteAttr &&
+        this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+            rByteAttr.OtherMemberName,
+            out var byteMember)) {
+      return this.sequenceLength_ = new BoundSequenceLength(
+          SequenceLengthType.OtherMember,
+          default,
+          byteMember,
+          default,
+          IsByteLength: true);
+    }
+
     return null;
   }
 
@@ -263,7 +296,14 @@ public sealed class BoundMemberAttributes {
       if (this.Resolver.TryGetWriteTargetRelativeToContainer(
               attr.OtherMemberName,
               out var otherMember)) {
-        results.Add(new BoundLengthOfSequence(otherMember));
+        results.Add(new BoundLengthOfSequence(otherMember, IsByteLength: false));
+      }
+    }
+    foreach (var attr in this.memberSymbol_.GetAttributes<WByteLengthOfAttribute>()) {
+      if (this.Resolver.TryGetWriteTargetRelativeToContainer(
+              attr.OtherMemberName,
+              out var otherMember)) {
+        results.Add(new BoundLengthOfSequence(otherMember, IsByteLength: true));
       }
     }
 

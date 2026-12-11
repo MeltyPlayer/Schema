@@ -25,6 +25,16 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
           $"{nameof(UntilSentinelAttribute)}/{nameof(UntilPredicateAttribute)} can only be used on sequences",
           $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(UntilSentinelAttribute)} or {nameof(UntilPredicateAttribute)}.");
 
+  public static readonly Rule BYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
+      = new(
+          $"{nameof(ByteLengthAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(ByteLengthAttribute)}.");
+
+  public static readonly Rule RBYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
+      = new(
+          $"{nameof(RByteLengthAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(RByteLengthAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -45,6 +55,12 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
     if (memberSymbol.HasAttribute<UntilSentinelAttribute>() ||
         memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
       memberSymbol.Report(UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
+    }
+    if (memberSymbol.HasAttribute<ByteLengthAttribute>()) {
+      memberSymbol.Report(BYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
+    }
+    if (memberSymbol.HasAttribute<RByteLengthAttribute>()) {
+      memberSymbol.Report(RBYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
   }
 }

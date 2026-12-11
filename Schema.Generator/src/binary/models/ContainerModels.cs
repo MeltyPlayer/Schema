@@ -30,6 +30,7 @@ public interface IBinarySchemaContainer {
   Endianness? Endianness { get; }
   AlignEndModel? AlignEnd { get; }
   uint? PadEnd { get; }
+  byte PadEndFillByte { get; }
   EquatableArray<string> EmitSections { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
@@ -47,7 +48,8 @@ public readonly record struct SectionModel(
 public readonly record struct AlignEndModel(
     AlignSourceType Method,
     uint ConstAlign,
-    IMemberReference? OtherMember = null);
+    IMemberReference? OtherMember = null,
+    byte FillByte = 0);
 
 public readonly record struct ProvideModel(string? ExportedTypeQualifiedName);
 
@@ -76,7 +78,8 @@ public sealed record BinarySchemaContainer(
     uint? PadEnd,
     EquatableArray<string> EmitSections,
     EquatableArray<ProvideModel> ContainerProvides,
-    EquatableArray<InjectMemberModel> InjectedMembers) : IBinarySchemaContainer {
+    EquatableArray<InjectMemberModel> InjectedMembers,
+    byte PadEndFillByte = 0) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

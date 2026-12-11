@@ -19,6 +19,8 @@ public interface IMemberReference {
   SchemaPrimitiveType PrimitiveType { get; }
   StringEncodingType StringEncoding { get; }
   string SequenceLengthName { get; }
+  int? FixedElementByteSize { get; }
+  bool HasPointersToElements { get; }
 }
 
 public interface IMemberReference<T> : IMemberReference { }
@@ -33,7 +35,9 @@ public sealed record MemberReference(
     bool IsString,
     SchemaPrimitiveType PrimitiveType,
     StringEncodingType StringEncoding,
-    string SequenceLengthName) : IMemberReference;
+    string SequenceLengthName,
+    int? FixedElementByteSize = null,
+    bool HasPointersToElements = false) : IMemberReference;
 
 public sealed record MemberReference<T>(
     string Name,
@@ -45,5 +49,7 @@ public sealed record MemberReference<T>(
     bool IsString,
     SchemaPrimitiveType PrimitiveType,
     StringEncodingType StringEncoding,
-    string SequenceLengthName)
+    string SequenceLengthName,
+    int? FixedElementByteSize = null,
+    bool HasPointersToElements = false)
     : IMemberReference<T>;

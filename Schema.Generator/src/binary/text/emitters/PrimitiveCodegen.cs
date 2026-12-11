@@ -113,7 +113,20 @@ internal static class PrimitiveCodegen {
               }
             }
 
-            if ((isLengthOfString || isLengthOfSequence) &&
+            var byteLengthOfSequenceMembers =
+                integerMemberType?.ByteLengthOfSequenceMembers ?? default;
+            var isByteLengthOfSequence = byteLengthOfSequenceMembers.Count > 0;
+            if (isByteLengthOfSequence) {
+              accessText = CodegenFormatting.GetSequenceByteLengthAccessor(
+                  byteLengthOfSequenceMembers[0]);
+
+              if (byteLengthOfSequenceMembers.Count > 1) {
+                sw.WriteLine(
+                    $"Asserts.AllEqual({string.Join(", ", byteLengthOfSequenceMembers.Select(CodegenFormatting.GetSequenceByteLengthAccessor))});");
+              }
+            }
+
+            if ((isLengthOfString || isLengthOfSequence || isByteLengthOfSequence) &&
                 (useAltFormat || primitiveType != SchemaPrimitiveType.Enum) &&
                 !writeType.AsIntegerType().CanAcceptAnInt32()) {
               sw.WriteLine(
@@ -136,25 +149,37 @@ internal static class PrimitiveCodegen {
             var hopsArg = accessChainToSizeOf.ParentScopeHops > 0
                 ? $", {accessChainToSizeOf.ParentScopeHops}"
                 : "";
+            var bpu = integerMemberType!.SizeOfMemberBytesPerUnit;
+            var hdr = integerMemberType.SizeOfMemberIncludedHeaderBytes;
+            var extraArgs = "";
+            if (bpu != 1) {
+              extraArgs += $", bytesPerUnit: {bpu}";
+            }
+            if (hdr != 0) {
+              extraArgs += $", includedHeaderBytes: {hdr}";
+            }
             sw.WriteLine(
-                $"{writerName}.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg});");
+                $"{writerName}.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg}{extraArgs});");
           } else if (pointerToAttribute != null) {
             var accessChain = pointerToAttribute.AccessChainToOtherMember;
             var targetHops = accessChain.ParentScopeHops;
             var hopsArg = targetHops > 0 ? $", {targetHops}" : "";
+            var bpuArg = pointerToAttribute.BytesPerUnit != 1
+                ? $", bytesPerUnit: {pointerToAttribute.BytesPerUnit}"
+                : "";
             string nonNullCall;
             if (pointerToAttribute.SelfRelative) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToSelf(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToSelf(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
             } else if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToMember(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops});";
+                  $"{writerName}.WritePointerToMemberRelativeToMember(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{bpuArg});";
             } else if (pointerToAttribute.BaseQueue is { } baseQueue) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToQueue(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)});";
+                  $"{writerName}.WritePointerToMemberRelativeToQueue(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{bpuArg});";
             } else {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
             }
 
             if (pointerToAttribute.NullValue is { } nullValue) {
@@ -171,8 +196,17 @@ internal static class PrimitiveCodegen {
               sw.WriteLine(nonNullCall);
             }
           } else {
+            var bpu = integerMemberType!.SizeOfStreamBytesPerUnit;
+            var hdr = integerMemberType.SizeOfStreamIncludedHeaderBytes;
+            var extraArgs = "";
+            if (bpu != 1) {
+              extraArgs += $", bytesPerUnit: {bpu}";
+            }
+            if (hdr != 0) {
+              extraArgs += $", includedHeaderBytes: {hdr}";
+            }
             sw.WriteLine(
-                $"{writerName}.WriteSizeOfStream(SchemaIntegerType.{writeIntType});");
+                $"{writerName}.WriteSizeOfStream(SchemaIntegerType.{writeIntType}{extraArgs});");
           }
         });
   }

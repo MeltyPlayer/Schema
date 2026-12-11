@@ -5,7 +5,8 @@ public interface IScopedSizeAttribute {
   SchemaIntegerType SizeType { get; }
   uint ConstSize { get; }
   IMemberReference? OtherMember { get; }
-  int SizeOffset { get; }
+  int IncludedHeaderBytes { get; }
+  uint BytesPerUnit { get; }
 }
 
 /// <summary>
@@ -17,5 +18,6 @@ public sealed record BoundScopedSize(
     SchemaIntegerType SizeType,
     uint ConstSize,
     IMemberReference? OtherMember,
-    int SizeOffset) : IScopedSizeAttribute;
+    int IncludedHeaderBytes = 0,
+    uint BytesPerUnit = 1) : IScopedSizeAttribute;
 

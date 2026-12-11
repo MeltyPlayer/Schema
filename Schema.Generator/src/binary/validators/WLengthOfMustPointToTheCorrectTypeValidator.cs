@@ -20,12 +20,21 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
               $"{nameof(WCharCountOfAttribute)} must point to a string",
               $"Member '{{0}}''s {nameof(WCharCountOfAttribute)} points to a member that is not a string.");
 
+  public static readonly Rule
+      WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE
+          = new(
+              $"{nameof(WByteLengthOfAttribute)} must point to a sequence",
+              $"Member '{{0}}''s {nameof(WByteLengthOfAttribute)} points to a member that is not a sequence.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (boundAttributes.GetLengthOfSequences().Any(a => !a.OtherMember.IsSequence)) {
+    if (boundAttributes.GetLengthOfSequences().Any(a => !a.IsByteLength && !a.OtherMember.IsSequence)) {
       memberSymbol.Report(WLENGTH_OF_SEQUENCE_MUST_POINT_TO_A_SEQUENCE_RULE);
+    }
+    if (boundAttributes.GetLengthOfSequences().Any(a => a.IsByteLength && !a.OtherMember.IsSequence)) {
+      memberSymbol.Report(WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE);
     }
     if (boundAttributes.GetLengthOfStrings().Any(a => !a.OtherMember.IsString)) {
       memberSymbol.Report(WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE);

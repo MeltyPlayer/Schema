@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 using CommunityToolkit.HighPerformance;
@@ -20,7 +21,9 @@ public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
   long ScopedWrite(Action scopedWrite);
 
   void Align(uint amount);
+  void Align(uint amount, byte fillByte);
   void WriteZeros(long count);
+  void Fill(long count, byte fillByte);
 
   void WriteByte(byte value);
   void WriteBytes(ReadOnlySpan<byte> bytes);
@@ -35,8 +38,10 @@ public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
 
   void PatchIntegerSlot(WriterPatch patch, long value);
 
+  void CopyRangeTo(long startPosition, Span<byte> destination);
+
   void CompleteAndCopyTo(ISizedWritableStream stream);
-  Task CompleteAndCopyToAsync(Stream stream);
+  Task CompleteAndCopyToAsync(Stream stream, CancellationToken cancellationToken = default);
 }
 
 public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
@@ -102,7 +107,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     return this.totalBytesWritten_ - start;
   }
 
-  public void Align(uint amount) {
+  public void Align(uint amount) => this.Align(amount, 0);
+
+  public void Align(uint amount, byte fillByte) {
     this.AssertNotCompleted_();
     if (amount == 0) {
       throw new ArgumentOutOfRangeException(nameof(amount));
@@ -113,10 +120,12 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     }
 
     var delta = GetAlign_(this.totalBytesWritten_, amount);
-    this.WriteZeros(delta);
+    this.Fill(delta, fillByte);
   }
 
-  public void WriteZeros(long count) {
+  public void WriteZeros(long count) => this.Fill(count, 0);
+
+  public void Fill(long count, byte fillByte) {
     this.AssertNotCompleted_();
     if (count <= 0) {
       return;
@@ -127,12 +136,12 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       var chunkIndex = this.EnsureWriteChunk_((int) Math.Min(remaining, this.nextChunkSize_));
       var chunk = this.chunks_[chunkIndex];
       var available = chunk.Bytes.Length - chunk.Count;
-      var toZero = (int) Math.Min(remaining, available);
-      chunk.Bytes.AsSpan(chunk.Count, toZero).Clear();
-      chunk.Count += toZero;
+      var toFill = (int) Math.Min(remaining, available);
+      chunk.Bytes.AsSpan(chunk.Count, toFill).Fill(fillByte);
+      chunk.Count += toFill;
       this.chunks_[chunkIndex] = chunk;
-      this.totalBytesWritten_ += toZero;
-      remaining -= toZero;
+      this.totalBytesWritten_ += toFill;
+      remaining -= toFill;
     }
   }
 
@@ -233,6 +242,42 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     WriteIntegerToSpan_(span, slot.IntegerType, slot.IsOppositeEndianness, value);
   }
 
+  public void CopyRangeTo(long startPosition, Span<byte> destination) {
+    this.AssertNotCompleted_();
+    if (startPosition < 0 || startPosition + destination.Length > this.totalBytesWritten_) {
+      throw new ArgumentOutOfRangeException(nameof(startPosition));
+    }
+
+    if (destination.IsEmpty) {
+      return;
+    }
+
+    var dstOffset = 0;
+    var remaining = destination.Length;
+    var chunkStart = 0L;
+    foreach (var chunk in this.chunks_) {
+      if (chunk.Count == 0) {
+        continue;
+      }
+
+      var chunkEnd = chunkStart + chunk.Count;
+      if (chunkEnd > startPosition && chunkStart < startPosition + destination.Length) {
+        var sliceStart = (int) Math.Max(0, startPosition - chunkStart);
+        var available = chunk.Count - sliceStart;
+        var toCopy = Math.Min(remaining, available);
+        chunk.Bytes.AsSpan(sliceStart, toCopy)
+             .CopyTo(destination.Slice(dstOffset, toCopy));
+        dstOffset += toCopy;
+        remaining -= toCopy;
+        if (remaining == 0) {
+          break;
+        }
+      }
+
+      chunkStart = chunkEnd;
+    }
+  }
+
   public void CompleteAndCopyTo(ISizedWritableStream stream) {
     this.AssertNotCompleted_();
     this.isCompleted_ = true;
@@ -248,7 +293,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     }
   }
 
-  public async Task CompleteAndCopyToAsync(Stream stream) {
+  public async Task CompleteAndCopyToAsync(
+      Stream stream,
+      CancellationToken cancellationToken = default) {
     this.AssertNotCompleted_();
     this.isCompleted_ = true;
 
@@ -256,10 +303,12 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       foreach (var chunk in this.chunks_) {
         if (chunk.Count > 0) {
 #if NETSTANDARD2_0
-          await stream.WriteAsync(chunk.Bytes, 0, chunk.Count)
+          await stream.WriteAsync(chunk.Bytes, 0, chunk.Count, cancellationToken)
                       .ConfigureAwait(false);
 #else
-          await stream.WriteAsync(chunk.Bytes.AsMemory(0, chunk.Count))
+          await stream.WriteAsync(
+                          chunk.Bytes.AsMemory(0, chunk.Count),
+                          cancellationToken)
                       .ConfigureAwait(false);
 #endif
         }

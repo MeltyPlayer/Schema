@@ -6,5 +6,6 @@ public interface IPointersToElementsAttribute {
   string? Base { get; }
   string? BaseQueue { get; }
   bool SelfRelative { get; }
+  uint BytesPerUnit { get; }
 }
 

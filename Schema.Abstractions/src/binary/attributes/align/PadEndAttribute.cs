@@ -8,5 +8,6 @@ namespace schema.binary.attributes;
                 AttributeTargets.Property)]
 public sealed class PadEndAttribute(uint count) : Attribute {
   public uint Count { get; } = count;
+  public byte FillByte { get; set; } = 0;
 }
 

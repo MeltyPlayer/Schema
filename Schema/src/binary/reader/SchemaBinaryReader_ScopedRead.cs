@@ -1,11 +1,49 @@
 using System;
+using System.IO;
 
 using schema.util.asserts;
+using schema.util.streams;
 
 
 namespace schema.binary;
 
 public partial class SchemaBinaryReader {
+  public void ScopedRead(Stream transformedStream, Action scopedRead) {
+    if (transformedStream == null) {
+      throw new ArgumentNullException(nameof(transformedStream));
+    }
+
+    MemoryStream? bufferedCopy = null;
+    ISeekableReadableStream subStream;
+    if (transformedStream.CanSeek) {
+      subStream = new ReadableStream(transformedStream, leaveOpen: true);
+    } else {
+      bufferedCopy = new MemoryStream();
+      transformedStream.CopyTo(bufferedCopy);
+      bufferedCopy.Position = 0;
+      subStream = new ReadableStream(bufferedCopy, leaveOpen: true);
+    }
+
+    var prevBaseStream = this.bufferedStream_.BaseStream;
+    var prevPositionManager = this.positionManagerImpl_;
+    try {
+      this.bufferedStream_.BaseStream = subStream;
+      this.positionManagerImpl_ = new StreamPositionManager(subStream);
+      scopedRead();
+    } finally {
+      this.bufferedStream_.BaseStream = prevBaseStream;
+      this.positionManagerImpl_ = prevPositionManager;
+      subStream.Dispose();
+      bufferedCopy?.Dispose();
+    }
+  }
+
+  public T ScopedRead<T>(Stream transformedStream, Func<T> scopedRead) {
+    T value = default!;
+    this.ScopedRead(transformedStream, () => { value = scopedRead(); });
+    return value;
+  }
+
   public void ScopedRead(long len, Action scopedRead) {
     var baseOffset = this.Position;
     this.ScopedReadAt(baseOffset, len, scopedRead);

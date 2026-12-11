@@ -24,7 +24,9 @@ public interface ISchemaValueMember : ISchemaMember {
   BoundAlignStart? AlignStart { get; }
   AlignEndModel? AlignEnd { get; }
   uint? PadStart { get; }
+  byte PadStartFillByte { get; }
   uint? PadEnd { get; }
+  byte PadEndFillByte { get; }
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
@@ -64,4 +66,6 @@ public sealed record SchemaValueMember(
     bool IsShared,
     Endianness? Endianness,
     EquatableArray<ProvideModel> Provides,
-    bool ProvideRequiresNullCheck) : ISchemaValueMember;
+    bool ProvideRequiresNullCheck,
+    byte PadStartFillByte = 0,
+    byte PadEndFillByte = 0) : ISchemaValueMember;

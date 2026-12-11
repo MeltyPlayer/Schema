@@ -18,9 +18,14 @@ public interface IPrimitiveMemberType : IMemberType {
 
 public interface IIntegerMemberType : IPrimitiveMemberType {
   bool SizeOfStream { get; }
+  uint SizeOfStreamBytesPerUnit { get; }
+  int SizeOfStreamIncludedHeaderBytes { get; }
   EquatableArray<IMemberReference> LengthOfStringMembers { get; }
   EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
+  EquatableArray<IMemberReference> ByteLengthOfSequenceMembers { get; }
   IChain<IAccessChainNode>? AccessChainToSizeOf { get; }
+  uint SizeOfMemberBytesPerUnit { get; }
+  int SizeOfMemberIncludedHeaderBytes { get; }
   IPointerToAttribute? PointerToAttribute { get; }
 }
 
@@ -144,6 +149,7 @@ public interface ISequenceMemberType : IMemberType {
   SchemaIntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
+  bool IsByteLength { get; }
 
   IMemberType ElementType { get; }
   PointersToElementsModel? PointersToElements { get; }
@@ -161,7 +167,12 @@ public sealed record IntegerMemberType(
     EquatableArray<IMemberReference> LengthOfStringMembers,
     EquatableArray<IMemberReference> LengthOfSequenceMembers,
     IChain<IAccessChainNode>? AccessChainToSizeOf,
-    IPointerToAttribute? PointerToAttribute) : IIntegerMemberType;
+    IPointerToAttribute? PointerToAttribute,
+    EquatableArray<IMemberReference> ByteLengthOfSequenceMembers = default,
+    uint SizeOfStreamBytesPerUnit = 1,
+    int SizeOfStreamIncludedHeaderBytes = 0,
+    uint SizeOfMemberBytesPerUnit = 1,
+    int SizeOfMemberIncludedHeaderBytes = 0) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -227,7 +238,8 @@ public sealed record SequenceMemberType(
     uint ConstLength,
     IMemberType ElementType,
     PointersToElementsModel? PointersToElements,
-    UntilModel? Until) : ISequenceMemberType;
+    UntilModel? Until,
+    bool IsByteLength = false) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,

@@ -22,5 +22,7 @@ public class WSizeOfMemberAttribute : Attribute {
   }
 
   public string OtherMemberName { get; }
+  public int IncludedHeaderBytes { get; set; } = 0;
+  public uint BytesPerUnit { get; set; } = 1;
 }
 

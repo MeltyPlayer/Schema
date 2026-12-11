@@ -77,4 +77,44 @@ internal partial class AlignAndPadTests {
     Assert.AreEqual(12, bytes.Length);
     await BinarySchemaAssert.WritesAndReadsIdentically(model);
   }
+
+  [BinarySchema]
+  [PadEnd(2, FillByte = 0xEE)]
+  [AlignEnd(4, FillByte = 0xDD)]
+  public partial class FillByteModel : IBinaryConvertible {
+    public byte Header { get; set; }
+
+    [AlignStart(4, FillByte = 0xAA)]
+    public byte AfterAlign { get; set; }
+
+    [PadStart(2, FillByte = 0xBB)]
+    [PadEnd(1, FillByte = 0xCC)]
+    public byte Middle { get; set; }
+  }
+
+  [Test]
+  public async Task TestFillBytesOnAlignAndPadRoundTrip() {
+    var model = new FillByteModel {
+        Header = 0x11,
+        AfterAlign = 0x22,
+        Middle = 0x33,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    model.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // 0: 0x11 (Header)
+    // 1..4: 0xAA, 0xAA, 0xAA (AlignStart 4)
+    // 4: 0x22 (AfterAlign)
+    // 5..7: 0xBB, 0xBB (PadStart 2)
+    // 7: 0x33 (Middle)
+    // 8: 0xCC (PadEnd 1)
+    // 9..11: 0xEE, 0xEE (container PadEnd 2)
+    // 11..12: 0xDD (container AlignEnd 4)
+    CollectionAssert.AreEqual(
+        new byte[] { 0x11, 0xAA, 0xAA, 0xAA, 0x22, 0xBB, 0xBB, 0x33, 0xCC, 0xEE, 0xEE, 0xDD },
+        bytes);
+    await BinarySchemaAssert.WritesAndReadsIdentically(model);
+  }
 }

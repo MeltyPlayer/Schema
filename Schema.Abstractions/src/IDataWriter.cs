@@ -10,6 +10,8 @@ public interface IDataWriter {
   void WriteUInt16(ushort value);
   void WriteInt32(int value);
   void WriteUInt32(uint value);
+  void WriteInt64(long value);
+  void WriteUInt64(ulong value);
   void WriteSingle(float value);
   void WriteDouble(double value);
 

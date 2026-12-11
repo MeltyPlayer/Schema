@@ -4,4 +4,5 @@ namespace schema.binary.attributes;
 public sealed record BoundAlignStart(
     AlignSourceType Method,
     uint ConstAlign,
-    IMemberReference? OtherMember);
+    IMemberReference? OtherMember,
+    byte FillByte = 0);

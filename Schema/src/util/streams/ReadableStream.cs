@@ -10,21 +10,28 @@ using schema.util.asserts;
 namespace schema.util.streams;
 
 public class ReadableStream : ISeekableReadableStream {
+  private readonly bool leaveOpen_;
+
   internal Stream Impl { get; }
 
   public static implicit operator ReadableStream(Stream impl) => new(impl);
 
-  public ReadableStream(Stream impl) {
+  public ReadableStream(Stream impl, bool leaveOpen = false) {
     if (!impl.CanRead) {
       throw new ArgumentException(nameof(impl));
     }
 
     this.Impl = impl;
+    this.leaveOpen_ = leaveOpen;
   }
 
   public ReadableStream(byte[] impl) : this(new MemoryStream(impl)) { }
 
-  public void Dispose() => this.Impl.Dispose();
+  public void Dispose() {
+    if (!this.leaveOpen_) {
+      this.Impl.Dispose();
+    }
+  }
 
   public long Position {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

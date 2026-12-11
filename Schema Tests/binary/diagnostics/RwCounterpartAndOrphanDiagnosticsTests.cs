@@ -499,5 +499,27 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         """);
     Assert.IsEmpty(ignoredAttr.Diagnostics);
   }
+
+  [Test]
+  public void TestRByteLengthWithoutWByteLengthOfProducesError() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class UnpairedByteLength : IBinaryConvertible {
+          public uint TableBytes { get; private set; }
+
+          [RByteLength(nameof(TableBytes))]
+          public uint[] Values { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed.Diagnostics,
+        RwCounterpartValidator.MISSING_W_COUNTERPART_RULE.DiagnosticDescriptor);
+  }
 }
 

@@ -6,6 +6,7 @@ public interface IPointerToAttribute {
   IChain<IAccessChainNode>? AccessChainToBaseMember { get; }
   string? BaseQueue { get; }
   bool SelfRelative { get; }
+  uint BytesPerUnit { get; }
 }
 
 /// <summary>
@@ -17,4 +18,5 @@ public sealed record BoundPointerTo(
     long? NullValue,
     IChain<IAccessChainNode>? AccessChainToBaseMember,
     string? BaseQueue,
-    bool SelfRelative) : IPointerToAttribute;
+    bool SelfRelative,
+    uint BytesPerUnit = 1) : IPointerToAttribute;

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 using schema.util.streams;
@@ -44,21 +45,24 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabel(
       SchemaIntegerType integerType,
-      WriterLabel label) {
+      WriterLabel label,
+      uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddLabelPointerFixup(patch, label);
+    this.context_.AddLabelPointerFixup(patch, label, bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToSelf(
       SchemaIntegerType integerType,
-      WriterLabel label) {
+      WriterLabel label,
+      uint bytesPerUnit = 1) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
     this.context_.AddLabelPointerRelativeToSelfFixup(
         patch,
         label,
-        pointerAbsPos);
+        pointerAbsPos,
+        bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,25 +70,39 @@ public sealed partial class SchemaBinaryWriter {
       SchemaIntegerType integerType,
       WriterLabel label,
       string baseMemberPath,
-      int baseParentScopeHops = 0) {
+      int baseParentScopeHops = 0,
+      uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddLabelPointerRelativeToMemberFixup(
         patch,
         label,
         baseMemberPath,
-        baseParentScopeHops);
+        baseParentScopeHops,
+        bytesPerUnit);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToQueue(
       SchemaIntegerType integerType,
       WriterLabel label,
-      string queueName) {
+      string queueName,
+      uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddLabelPointerRelativeToQueueFixup(
         patch,
         label,
-        queueName);
+        queueName,
+        bytesPerUnit);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteComputedFixup(
+      SchemaIntegerType integerType,
+      WriterLabel startLabel,
+      WriterLabel endLabel,
+      ComputedFixupHandler computeValue) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddComputedFixup(patch, startLabel, endLabel, computeValue);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -97,12 +115,24 @@ public sealed partial class SchemaBinaryWriter {
     this.impl_.CompleteAndCopyTo(stream);
   }
 
-  public Task CompleteAndCopyToAsync(Stream stream) {
+  public Task CompleteAndCopyToAsync(Stream stream)
+    => this.CompleteAndCopyToAsync(stream, CancellationToken.None);
+
+  public Task CompleteAndCopyToAsync(
+      Stream stream,
+      CancellationToken cancellationToken) {
+    cancellationToken.ThrowIfCancellationRequested();
     this.context_.ResolveAll(this.impl_);
-    return this.impl_.CompleteAndCopyToAsync(stream);
+    return this.impl_.CompleteAndCopyToAsync(stream, cancellationToken);
   }
 
-  public Task CompleteAndCopyToAsync(ISizedWritableStream stream) {
+  public Task CompleteAndCopyToAsync(ISizedWritableStream stream)
+    => this.CompleteAndCopyToAsync(stream, CancellationToken.None);
+
+  public Task CompleteAndCopyToAsync(
+      ISizedWritableStream stream,
+      CancellationToken cancellationToken) {
+    cancellationToken.ThrowIfCancellationRequested();
     this.CompleteAndCopyTo(stream);
     return Task.CompletedTask;
   }
