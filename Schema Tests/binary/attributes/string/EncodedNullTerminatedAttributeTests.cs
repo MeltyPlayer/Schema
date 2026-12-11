@@ -42,7 +42,7 @@ internal class EncodedNullTerminatedAttributeTests {
         
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
-            this.Field = br.ReadStringNT(StringEncodingType.Utf8);
+            this.Field = br.ReadNullTerminatedString(StringEncodingType.Utf8);
           }
         }
 
@@ -59,7 +59,7 @@ internal class EncodedNullTerminatedAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              bw.WriteStringNT(StringEncodingType.Utf8, this.Field);
+              bw.WriteNullTerminatedString(StringEncodingType.Utf8, this.Field);
               bw.MarkEndOfMember();
             }
             finally {

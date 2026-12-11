@@ -163,7 +163,7 @@ internal class PointersToElementsTests {
                 continue;
               }
               br.ScopedReadAt(ptr, () => {
-                this.Names[i] = br.ReadStringNT();
+                this.Names[i] = br.ReadNullTerminatedString();
               });
             }
           }
@@ -203,7 +203,7 @@ internal class PointersToElementsTests {
                   var _label = _ptrs_Names[i];
                   bw.DeferToQueue("Strings", _bw => {
                     _bw.MarkLabel(_label);
-                    _bw.WriteStringNT(e);
+                    _bw.WriteNullTerminatedString(e);
                   });
                 }
               }

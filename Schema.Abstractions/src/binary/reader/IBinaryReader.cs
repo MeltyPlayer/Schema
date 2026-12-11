@@ -73,8 +73,8 @@ public interface IBinaryReader
 
   void AssertHalf(float expectedValue);
   float ReadHalf();
-  float[] ReadHalfs(long count);
-  void ReadHalfs(Span<float> dst);
+  float[] ReadHalves(long count);
+  void ReadHalves(Span<float> dst);
 
   float[] ReadSingles(long count);
   void ReadSingles(Span<float> dst);
@@ -127,19 +127,21 @@ public interface IBinaryReader
   string ReadLine(Encoding encoding);
 
   void AssertString(StringEncodingType encodingType, string expectedValue);
-  string ReadString(StringEncodingType encodingType, long count);
+  string ReadString(StringEncodingType encodingType, long charCount);
 
   void AssertString(Encoding encoding, string expectedValue);
-  string ReadString(Encoding encoding, long count);
+  string ReadString(Encoding encoding, long charCount);
 
-  void AssertStringNT(string expectedValue);
-  string ReadStringNT();
+  void AssertNullTerminatedString(string expectedValue);
+  string ReadNullTerminatedString();
 
-  void AssertStringNT(StringEncodingType encodingType, string expectedValue);
-  string ReadStringNT(StringEncodingType encodingType);
+  void AssertNullTerminatedString(
+      StringEncodingType encodingType,
+      string expectedValue);
+  string ReadNullTerminatedString(StringEncodingType encodingType);
 
-  void AssertStringNT(Encoding encoding, string expectedValue);
-  string ReadStringNT(Encoding encoding);
+  void AssertNullTerminatedString(Encoding encoding, string expectedValue);
+  string ReadNullTerminatedString(Encoding encoding);
 
   T ReadNew<T>() where T : IBinaryDeserializable, new();
   bool TryReadNew<T>(out T? value) where T : IBinaryDeserializable, new();

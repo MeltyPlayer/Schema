@@ -197,12 +197,13 @@ internal static class SequenceCodegen {
       if (SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
               elementType!,
               out var label)) {
+        var pluralLabel = SchemaGeneratorUtil.GetPluralLabel(label);
         if (isImmutableArray) {
           sw.WriteLine(
-              $"{memberAccessor} = System.Collections.Immutable.ImmutableArray.Create({READER_}.Read{label}s({readCountAccessor}));");
+              $"{memberAccessor} = System.Collections.Immutable.ImmutableArray.Create({READER_}.Read{pluralLabel}({readCountAccessor}));");
         } else {
           sw.WriteLine(
-              $"{memberAccessor} = {READER_}.Read{label}s({readCountAccessor});");
+              $"{memberAccessor} = {READER_}.Read{pluralLabel}({readCountAccessor});");
         }
       } else {
         var tempArrTarget = isImmutableArray ? "_arr" : memberAccessor;
@@ -499,7 +500,8 @@ internal static class SequenceCodegen {
       return false;
     }
 
-    sw.WriteLine($"{READER_}.Read{label}s({spanText});");
+    sw.WriteLine(
+        $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(label)}({spanText});");
     return true;
   }
 
@@ -670,7 +672,8 @@ internal static class SequenceCodegen {
       return false;
     }
 
-    sw.WriteLine($"{writerName}.Write{label}s({spanText});");
+    sw.WriteLine(
+        $"{writerName}.Write{SchemaGeneratorUtil.GetPluralLabel(label)}({spanText});");
     return true;
   }
 }

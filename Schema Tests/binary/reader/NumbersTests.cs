@@ -497,8 +497,8 @@ public class NumbersTests {
     using var br = new SchemaBinaryReader(bytes, endianness);
     this.ReadAndAssert_(br,
                         expectedValues,
-                        br.ReadHalfs,
-                        br.ReadHalfs);
+                        br.ReadHalves,
+                        br.ReadHalves);
   }
 
   [Test]
@@ -694,7 +694,7 @@ public class NumbersTests {
     const int count = 1024;
     var raw = new byte[count * 2];
     using var br = new SchemaBinaryReader(raw, Endianness.LittleEndian);
-    Assert.AreEqual(count, br.ReadHalfs(count).Length);
+    Assert.AreEqual(count, br.ReadHalves(count).Length);
     br.Position = 0;
     Assert.AreEqual(count, br.ReadSn16s(count).Length);
     br.Position = 0;

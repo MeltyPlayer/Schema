@@ -92,12 +92,11 @@ internal static class PrimitiveCodegen {
             var isLengthOfString = lengthOfStringMembers.Count > 0;
             if (isLengthOfString) {
               accessText = CodegenFormatting.GetStringLengthAccessor(
-                  lengthOfStringMembers[0],
-                  writerName);
+                  lengthOfStringMembers[0]);
 
               if (lengthOfStringMembers.Count > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(m => CodegenFormatting.GetStringLengthAccessor(m, writerName)))});");
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(CodegenFormatting.GetStringLengthAccessor))});");
               }
             }
 

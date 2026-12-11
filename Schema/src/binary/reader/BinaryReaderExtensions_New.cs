@@ -56,11 +56,13 @@ public static partial class BinaryReaderExtensions {
     return value;
   }
 
-  public static string ScopedReadStringNTAt(this IBinaryReader br, long position) {
+  public static string ScopedReadNullTerminatedStringAt(
+      this IBinaryReader br,
+      long position) {
     var tmp = br.Position;
     br.Position = position;
 
-    var value = br.ReadStringNT();
+    var value = br.ReadNullTerminatedString();
 
     br.Position = tmp;
 

@@ -74,14 +74,14 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.ConvertHalf_(this.ReadUInt16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float[] ReadHalfs(long count) {
+  public float[] ReadHalves(long count) {
     var newArray = new float[count];
-    this.ReadHalfs(newArray);
+    this.ReadHalves(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadHalfs(Span<float> dst) {
+  public void ReadHalves(Span<float> dst) {
     Span<ushort> values =
         stackalloc ushort[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
     for (var offset = 0; offset < dst.Length; offset += values.Length) {

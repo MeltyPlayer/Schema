@@ -35,7 +35,7 @@ public interface IBinaryWriter
   void WriteUInt64s(ReadOnlySpan<ulong> values);
 
   void WriteHalf(float value);
-  void WriteHalfs(ReadOnlySpan<float> values);
+  void WriteHalves(ReadOnlySpan<float> values);
 
   void WriteSingles(ReadOnlySpan<float> values);
 
@@ -56,16 +56,16 @@ public interface IBinaryWriter
   void WriteChar(StringEncodingType encodingType, char value);
   void WriteChars(StringEncodingType encodingType, ReadOnlySpan<char> values);
 
-  void WriteStringNT(string value);
+  void WriteNullTerminatedString(string value);
 
   void WriteString(StringEncodingType encodingType, string value);
-  void WriteStringNT(StringEncodingType encodingType, string value);
+  void WriteNullTerminatedString(StringEncodingType encodingType, string value);
 
-  void WriteStringWithExactLength(string value, int length);
+  void WriteStringWithExactLength(string value, int charCount);
 
   void WriteStringWithExactLength(StringEncodingType encodingType,
                                   string value,
-                                  int length);
+                                  int charCount);
 
   void Close();
 

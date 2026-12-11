@@ -337,8 +337,8 @@ public partial class RUntilEofAttributeTests {
 
     var strPayload = new MemoryStream();
     var sbw = new SchemaBinaryWriter();
-    sbw.WriteStringNT("foo");
-    sbw.WriteStringNT("bar");
+    sbw.WriteNullTerminatedString("foo");
+    sbw.WriteNullTerminatedString("bar");
     sbw.CompleteAndCopyTo(strPayload);
 
     bw.WriteUInt32((uint) strPayload.Length);

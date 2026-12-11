@@ -42,6 +42,9 @@ public static class SchemaGeneratorUtil {
   public static string GetIntLabel(SchemaIntegerType type)
     => SchemaTypeSpec.Get(type).MethodLabel;
 
+  public static string GetPluralLabel(string label)
+    => label == "Half" ? "Halves" : $"{label}s";
+
   public static string GetTypeName(SchemaNumberType type)
     => SchemaTypeSpec.Get(type).CSharpType!;
 

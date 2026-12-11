@@ -399,8 +399,7 @@ public sealed partial class SchemaBinaryReader {
   public void AssertString(Encoding encoding, string expectedValue)
     => SchemaBinaryReader.AssertStrings_(
         expectedValue.TrimNt(),
-        this.ReadString(encoding, encoding.GetByteCount(expectedValue))
-            .AsSpan());
+        this.ReadString(encoding, expectedValue.Length).AsSpan());
 
   public string ReadString(long count) {
     if (count <= 0) {
@@ -424,79 +423,62 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadString(StringEncodingType encodingType, long count)
-    => this.ReadString(encodingType.GetEncoding(this.Endianness), count);
+  public string ReadString(StringEncodingType encodingType, long charCount)
+    => this.ReadString(encodingType.GetEncoding(this.Endianness), charCount);
 
-  public string ReadString(Encoding encoding, long byteCount) {
-    if (byteCount <= 0) {
+  public string ReadString(Encoding encoding, long charCount) {
+    if (charCount <= 0) {
       return string.Empty;
     }
 
-    var intByteCount = checked((int) byteCount);
-    byte[]? rentedBytes = null;
-    Span<byte> bytes = intByteCount <= MAX_STACKALLOC_COUNT_
-        ? stackalloc byte[intByteCount]
-        : (rentedBytes = ArrayPool<byte>.Shared.Rent(intByteCount)).AsSpan(
-            0,
-            intByteCount);
+    var intCount = checked((int) charCount);
+    char[]? rented = null;
+    Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_
+        ? stackalloc char[intCount]
+        : (rented = ArrayPool<char>.Shared.Rent(intCount)).AsSpan(0, intCount);
 
     try {
-      this.ReadBytes(bytes);
-
-      var maxCharCount = encoding.GetMaxCharCount(intByteCount);
-      char[]? rentedChars = null;
-      Span<char> chars = maxCharCount <= MAX_STACKALLOC_COUNT_
-          ? stackalloc char[maxCharCount]
-          : (rentedChars = ArrayPool<char>.Shared.Rent(maxCharCount)).AsSpan(
-              0,
-              maxCharCount);
-
-      try {
-        var actualChars = encoding.GetChars(bytes, chars);
-        return chars.Slice(0, actualChars).TrimNt().ToString();
-      } finally {
-        if (rentedChars != null) {
-          ArrayPool<char>.Shared.Return(rentedChars);
-        }
-      }
+      this.ReadChars(encoding, buffer);
+      return buffer.TrimNt().ToString();
     } finally {
-      if (rentedBytes != null) {
-        ArrayPool<byte>.Shared.Return(rentedBytes);
+      if (rented != null) {
+        ArrayPool<char>.Shared.Return(rented);
       }
     }
   }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertStringNT(string expectedValue)
+  public void AssertNullTerminatedString(string expectedValue)
     => SchemaBinaryReader.AssertStrings_(
         expectedValue.AsSpan(),
         // TODO: Consider removing an allocation here
-        this.ReadStringNT().AsSpan());
+        this.ReadNullTerminatedString().AsSpan());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadStringNT() => this.ReadUpTo('\0');
-
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertStringNT(StringEncodingType encodingType,
-                             string expectedValue)
-    => this.AssertStringNT(encodingType.GetEncoding(this.Endianness),
-                           expectedValue);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadStringNT(StringEncodingType encodingType)
-    => this.ReadStringNT(encodingType.GetEncoding(this.Endianness));
+  public string ReadNullTerminatedString() => this.ReadUpTo('\0');
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertStringNT(Encoding encoding, string expectedValue)
+  public void AssertNullTerminatedString(StringEncodingType encodingType,
+                                         string expectedValue)
+    => this.AssertNullTerminatedString(
+        encodingType.GetEncoding(this.Endianness),
+        expectedValue);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadNullTerminatedString(StringEncodingType encodingType)
+    => this.ReadNullTerminatedString(encodingType.GetEncoding(this.Endianness));
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertNullTerminatedString(Encoding encoding, string expectedValue)
     => SchemaBinaryReader.AssertStrings_(
         expectedValue.AsSpan(),
         // TODO: Consider removing an allocation here
-        this.ReadStringNT(encoding).AsSpan());
+        this.ReadNullTerminatedString(encoding).AsSpan());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadStringNT(Encoding encoding)
+  public string ReadNullTerminatedString(Encoding encoding)
     => this.ReadUpTo(encoding, '\0');
 }

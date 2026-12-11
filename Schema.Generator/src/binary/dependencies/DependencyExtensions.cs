@@ -38,12 +38,7 @@ public static class DependencyExtensions {
                     ElementType: IStringType {
                         EncodingType: not StringEncodingType.Ascii,
                     },
-                } ||
-                (member.MemberType is IIntegerMemberType {
-                     LengthOfStringMembers: var strMembers
-                 } &&
-                 strMembers.Any(
-                     m => m.StringEncoding != StringEncodingType.Ascii)));
+                });
 
   public static bool DependsOnSchemaUtil(this IBinarySchemaContainer container)
     => container

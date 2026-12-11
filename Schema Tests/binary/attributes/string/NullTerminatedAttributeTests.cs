@@ -40,7 +40,7 @@ internal class NullTerminatedAttributeTests {
 
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
-            this.Field = br.ReadStringNT();
+            this.Field = br.ReadNullTerminatedString();
           }
         }
 
@@ -56,7 +56,7 @@ internal class NullTerminatedAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              bw.WriteStringNT(this.Field);
+              bw.WriteNullTerminatedString(this.Field);
               bw.MarkEndOfMember();
             }
             finally {
@@ -112,7 +112,7 @@ internal class NullTerminatedAttributeTests {
 
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
-            this.Field = br.ReadStringNT();
+            this.Field = br.ReadNullTerminatedString();
           }
         }
 
@@ -128,7 +128,7 @@ internal class NullTerminatedAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              bw.WriteStringNT(this.Field);
+              bw.WriteNullTerminatedString(this.Field);
               bw.MarkEndOfMember();
             }
             finally {

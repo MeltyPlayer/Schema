@@ -62,7 +62,7 @@ internal class SectionAttributeTests {
             {
               var tempLocation = br.Position;
               br.Position = this.LabelPtr;
-              this.Label = br.ReadStringNT();
+              this.Label = br.ReadNullTerminatedString();
               br.Position = tempLocation;
             }
             {
@@ -95,7 +95,7 @@ internal class SectionAttributeTests {
               bw.MarkEndOfMember();
               bw.DeferToQueue("Strings", _bw => {
                 _bw.MarkStartOfMember("Label");
-                _bw.WriteStringNT(this.Label);
+                _bw.WriteNullTerminatedString(this.Label);
                 _bw.MarkEndOfMember();
               });
               bw.DeferToQueue("Data", _bw => {
@@ -161,7 +161,7 @@ internal class SectionAttributeTests {
             if (this.NamePtr != 0) {
               var tempLocation = br.Position;
               br.Position = this.NamePtr;
-              this.Name = br.ReadStringNT();
+              this.Name = br.ReadNullTerminatedString();
               br.Position = tempLocation;
             }
             else {
@@ -193,7 +193,7 @@ internal class SectionAttributeTests {
               if (this.Name != null) {
                 bw.DeferToQueue("Strings", _bw => {
                   _bw.MarkStartOfMember("Name");
-                  _bw.WriteStringNT(this.Name);
+                  _bw.WriteNullTerminatedString(this.Name);
                   _bw.MarkEndOfMember();
                 });
               }

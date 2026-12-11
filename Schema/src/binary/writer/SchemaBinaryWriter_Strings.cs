@@ -67,63 +67,50 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringNT(string value)
-    => this.WriteStringNT(StringEncodingType.Ascii, value);
+  public void WriteNullTerminatedString(string value)
+    => this.WriteNullTerminatedString(StringEncodingType.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringNT(StringEncodingType encodingType, string value) {
+  public void WriteNullTerminatedString(
+      StringEncodingType encodingType,
+      string value) {
     this.WriteString(encodingType, value);
     this.WriteChar(encodingType, '\0');
   }
 
-  public void WriteStringWithExactLength(string value, int length)
+  public void WriteStringWithExactLength(string value, int charCount)
     => this.WriteStringWithExactLength(StringEncodingType.Ascii,
                                        value,
-                                       length);
+                                       charCount);
 
   public void WriteStringWithExactLength(
       StringEncodingType encodingType,
       string value,
-      int length) {
-    if (length <= 0) {
+      int charCount) {
+    if (charCount <= 0) {
       return;
     }
 
-    var encoding = encodingType.GetEncoding(this.Endianness);
-    byte[]? rentedBuffer = null;
-    Span<byte> buffer = length <= MAX_STACKALLOC_BYTE_COUNT_
-        ? stackalloc byte[length]
-        : (rentedBuffer = ArrayPool<byte>.Shared.Rent(length)).AsSpan(
-            0,
-            length);
+    var charsToWrite = Math.Min(value.Length, charCount);
+    if (charsToWrite > 0 &&
+        charsToWrite < value.Length &&
+        char.IsSurrogatePair(value[charsToWrite - 1], value[charsToWrite])) {
+      --charsToWrite;
+    }
 
-    try {
-      var bytesUsed = 0;
-      var charIndex = 0;
-      while (charIndex < value.Length) {
-        var charCount =
-            charIndex + 1 < value.Length &&
-            char.IsSurrogatePair(value[charIndex], value[charIndex + 1])
-                ? 2
-                : 1;
-        var scalarSpan = value.AsSpan(charIndex, charCount);
-        var neededBytes = encoding.GetByteCount(scalarSpan);
-        if (bytesUsed + neededBytes > length) {
-          break;
-        }
+    if (charsToWrite > 0) {
+      this.WriteChars(encodingType, value.AsSpan(0, charsToWrite));
+    }
 
-        bytesUsed += encoding.GetBytes(scalarSpan, buffer.Slice(bytesUsed));
-        charIndex += charCount;
-      }
-
-      if (bytesUsed < length) {
-        buffer.Slice(bytesUsed).Clear();
-      }
-
-      this.WriteBytes(buffer);
-    } finally {
-      if (rentedBuffer != null) {
-        ArrayPool<byte>.Shared.Return(rentedBuffer);
+    var padCount = charCount - charsToWrite;
+    if (padCount > 0) {
+      Span<char> nulSpan =
+          stackalloc char[Math.Min(padCount, MAX_STACKALLOC_BYTE_COUNT_)];
+      nulSpan.Clear();
+      while (padCount > 0) {
+        var chunkLen = Math.Min(padCount, nulSpan.Length);
+        this.WriteChars(encodingType, nulSpan.Slice(0, chunkLen));
+        padCount -= chunkLen;
       }
     }
   }

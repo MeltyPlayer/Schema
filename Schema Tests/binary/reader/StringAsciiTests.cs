@@ -59,9 +59,9 @@ public class StringAsciiTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual("string 1", br.ReadStringNT());
-    Assert.AreEqual("string 2", br.ReadStringNT());
-    Assert.AreEqual("string 3", br.ReadStringNT());
+    Assert.AreEqual("string 1", br.ReadNullTerminatedString());
+    Assert.AreEqual("string 2", br.ReadNullTerminatedString());
+    Assert.AreEqual("string 3", br.ReadNullTerminatedString());
     Assert.AreEqual(str.Length, ms.Position);
   }
 

@@ -25,7 +25,7 @@ internal static class StringCodegen {
     if (stringType.IsReadOnly) {
       if (stringType.LengthSourceType == StringLengthType.NullTerminated) {
         sw.WriteLine(
-            $"{READER_}.AssertStringNT({encodingWithComma}this.{memberName});");
+            $"{READER_}.AssertNullTerminatedString({encodingWithComma}this.{memberName});");
       } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
         var charLiteral =
             CodegenFormatting.FormatCharLiteral(stringType.Terminator);
@@ -42,7 +42,7 @@ internal static class StringCodegen {
     }
 
     var readMethod = stringType.IsNullTerminated
-        ? "ReadStringNT"
+        ? "ReadNullTerminatedString"
         : "ReadString";
 
     void WriteAssignString(string valueExpr) {
@@ -64,7 +64,7 @@ internal static class StringCodegen {
     }
 
     if (stringType.LengthSourceType == StringLengthType.NullTerminated) {
-      WriteAssignString($"{READER_}.ReadStringNT({encodingArg})");
+      WriteAssignString($"{READER_}.ReadNullTerminatedString({encodingArg})");
     } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
@@ -115,11 +115,11 @@ internal static class StringCodegen {
     var (encodingArg, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringElementType.EncodingType);
     var readMethod = stringElementType.IsNullTerminated
-        ? "ReadStringNT"
+        ? "ReadNullTerminatedString"
         : "ReadString";
 
     if (stringElementType.LengthSourceType == StringLengthType.NullTerminated) {
-      return $"{READER_}.ReadStringNT({encodingArg})";
+      return $"{READER_}.ReadNullTerminatedString({encodingArg})";
     }
 
     if (stringElementType.LengthSourceType == StringLengthType.TerminatedBy) {
@@ -151,7 +151,7 @@ internal static class StringCodegen {
       return $"{READER_}.{readMethod}({encodingWithComma}{castText}this.{lenName})";
     }
 
-    return $"{READER_}.ReadStringNT({encodingArg})";
+    return $"{READER_}.ReadNullTerminatedString({encodingArg})";
   }
 
   public static void EmitWriteMember(
@@ -182,7 +182,8 @@ internal static class StringCodegen {
     if (stringType.LengthSourceType == StringLengthType.NullTerminated ||
         (!defaultUnspecifiedAsRaw &&
          stringType.LengthSourceType == StringLengthType.Unspecified)) {
-      sw.WriteLine($"{writerName}.WriteStringNT({encodingWithComma}{valueExpr});");
+      sw.WriteLine(
+          $"{writerName}.WriteNullTerminatedString({encodingWithComma}{valueExpr});");
     } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
@@ -198,9 +199,7 @@ internal static class StringCodegen {
       var castText = !immediateLengthType.CanAcceptAnInt32()
           ? $"({immediateLengthType.GetTypeName()}) "
           : "";
-      var accessText = stringType.EncodingType == StringEncodingType.Ascii
-          ? $"{valueExpr}.Length"
-          : $"StringEncodingType.{stringType.EncodingType}.GetByteCount({valueExpr}, {writerName}.Endianness)";
+      var accessText = $"{valueExpr}.Length";
       var writeType = immediateLengthType.GetIntLabel();
       sw.WriteLine($"{writerName}.Write{writeType}({castText}{accessText});")
         .WriteLine($"{writerName}.WriteString({encodingWithComma}{valueExpr});");

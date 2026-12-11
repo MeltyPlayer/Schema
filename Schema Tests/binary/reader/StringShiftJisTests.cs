@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text;
 
 using NUnit.Framework;
@@ -42,7 +42,7 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual(str, br.ReadString(StringEncodingType.ShiftJis, this.shiftJis_.GetByteCount(str)));
+    Assert.AreEqual(str, br.ReadString(StringEncodingType.ShiftJis, str.Length));
   }
 
   [Test]
@@ -56,9 +56,9 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual("string 1", br.ReadStringNT(StringEncodingType.ShiftJis));
-    Assert.AreEqual("string 2", br.ReadStringNT(StringEncodingType.ShiftJis));
-    Assert.AreEqual("string 3", br.ReadStringNT(StringEncodingType.ShiftJis));
+    Assert.AreEqual("string 1", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
+    Assert.AreEqual("string 2", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
+    Assert.AreEqual("string 3", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
     Assert.AreEqual(str.Length, ms.Position);
   }
 }

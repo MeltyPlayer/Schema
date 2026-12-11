@@ -73,22 +73,11 @@ internal static class CodegenFormatting {
   public static string GetInnerWriterName(string writerName, string rootWriterName)
     => writerName == rootWriterName ? "_bw" : $"_{writerName}";
 
-  public static string GetStringLengthAccessor(
-      IMemberReference member,
-      string writerName) {
-    var encodingType = member.StringEncoding;
+  public static string GetStringLengthAccessor(IMemberReference member) {
     var memberName = FormatEscapedMemberPath(member.Name);
-    if (encodingType == StringEncodingType.Ascii) {
-      return member.IsNullable
-          ? $"{memberName}?.Length ?? 0"
-          : $"{memberName}.Length";
-    }
-
-    var byteCountExpr =
-        $"StringEncodingType.{encodingType}.GetByteCount({memberName}, {writerName}.Endianness)";
     return member.IsNullable
-        ? $"({memberName} != null ? {byteCountExpr} : 0)"
-        : byteCountExpr;
+        ? $"{memberName}?.Length ?? 0"
+        : $"{memberName}.Length";
   }
 
   public static string GetSequenceLengthAccessor(IMemberReference member) {

@@ -56,11 +56,11 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public unsafe void WriteHalf(float value) {
     var ptr = &value;
-    this.WriteHalfs(new Span<float>(ptr, 1));
+    this.WriteHalves(new Span<float>(ptr, 1));
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteHalfs(ReadOnlySpan<float> values) {
+  public void WriteHalves(ReadOnlySpan<float> values) {
     foreach (var value in values) {
 #if NET6_0_OR_GREATER
       var half = (Half) value;
