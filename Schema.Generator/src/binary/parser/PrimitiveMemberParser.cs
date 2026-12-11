@@ -43,6 +43,13 @@ internal static class PrimitiveMemberParser {
       IBetterSymbol memberBetterSymbol,
       ITypeInfo targetTypeInfo,
       IMemberType targetMemberType) {
+    if (memberBetterSymbol.HasAttribute<ColumnMajorAttribute>() &&
+        targetMemberType is KnownStructMemberType {
+            KnownStruct: KnownStruct.MATRIX4X4 or KnownStruct.MATRIX3X2
+        } knownStructMember) {
+      targetMemberType = knownStructMember with { IsColumnMajor = true };
+    }
+
     var targetPrimitiveType = SchemaPrimitiveType.Undefined;
     if (targetMemberType is IPrimitiveMemberType primitiveType) {
       targetPrimitiveType = primitiveType.PrimitiveType;

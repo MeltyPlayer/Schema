@@ -200,13 +200,12 @@ internal static class ElementCodegen {
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
         sw.WriteLine(
-            $"{PrimitiveCodegen.GetWritePrimitiveText(primitiveElementType, valueExpr, writerName)};");
+            $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, valueExpr, writerName)};");
         break;
       }
       case IKnownStructMemberType knownStructElementType: {
-        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
-            knownStructElementType.KnownStruct);
-        sw.WriteLine($"{writerName}.Write{knownStructName}({valueExpr});");
+        sw.WriteLine(
+            $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, valueExpr, writerName)};");
         break;
       }
       case IStringType stringElementType: {

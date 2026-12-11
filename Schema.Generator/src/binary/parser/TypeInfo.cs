@@ -60,6 +60,7 @@ public interface ISequenceTypeInfo : ITypeInfo {
   bool IsLengthConst { get; }
   ITypeInfo ElementTypeInfo { get; }
 
+  int ArrayRank { get; }
   string LengthName { get; }
 }
 
@@ -151,16 +152,27 @@ public class TypeInfoParser {
               isNullable);
           return ParseStatus.SUCCESS;
         }
+        case SchemaPrimitiveType.Int128:
+        case SchemaPrimitiveType.UInt128: {
+          typeInfo = new SpecialIntegerTypeInfo(
+              typeSymbol,
+              primitiveType,
+              isReadonly,
+              isNullable);
+          return ParseStatus.SUCCESS;
+        }
         case SchemaPrimitiveType.SNorm8:
         case SchemaPrimitiveType.UNorm8:
         case SchemaPrimitiveType.SNorm16:
         case SchemaPrimitiveType.UNorm16:
+        case SchemaPrimitiveType.SystemHalf:
         case SchemaPrimitiveType.Single:
-        case SchemaPrimitiveType.Double: {
+        case SchemaPrimitiveType.Double:
+        case SchemaPrimitiveType.Decimal: {
           typeInfo = new FloatTypeInfo(
               typeSymbol,
               SchemaTypeKind.FLOAT,
-              primitiveType.AsNumberType(),
+              primitiveType,
               isReadonly,
               isNullable);
           return ParseStatus.SUCCESS;
@@ -201,13 +213,15 @@ public class TypeInfoParser {
         return elementParseStatus;
       }
 
+      var arrayRank = (typeSymbol as IArrayTypeSymbol)?.Rank ?? 1;
       typeInfo = new SequenceTypeInfo(
           typeSymbol,
           isReadonly,
           isNullable,
           sequenceType,
           isReadonly && sequenceType.IsConstLength(),
-          elementTypeInfo);
+          elementTypeInfo,
+          arrayRank);
       return ParseStatus.SUCCESS;
     }
 
@@ -317,19 +331,27 @@ public class TypeInfoParser {
   private class FloatTypeInfo(
       ITypeSymbol typeSymbol,
       SchemaTypeKind kind,
-      SchemaNumberType numberType,
+      SchemaPrimitiveType primitiveType,
       bool isReadonly,
       bool isNullable)
       : INumberTypeInfo {
     public ITypeSymbol TypeSymbol { get; } = typeSymbol;
     public SchemaTypeKind Kind { get; } = kind;
-    public SchemaNumberType NumberType { get; } = numberType;
-
-    public SchemaPrimitiveType PrimitiveType
-      => this.NumberType.AsPrimitiveType();
+    public SchemaPrimitiveType PrimitiveType { get; } = primitiveType;
+    public SchemaNumberType NumberType => this.PrimitiveType.AsNumberType();
 
     public bool IsReadOnly { get; } = isReadonly;
     public bool IsNullable { get; } = isNullable;
+  }
+
+  private record SpecialIntegerTypeInfo(
+      ITypeSymbol TypeSymbol,
+      SchemaPrimitiveType PrimitiveType,
+      bool IsReadOnly,
+      bool IsNullable) : IIntegerTypeInfo {
+    public SchemaTypeKind Kind => SchemaTypeKind.INTEGER;
+    public SchemaIntegerType IntegerType => SchemaIntegerType.Undefined;
+    public SchemaNumberType NumberType => SchemaNumberType.Undefined;
   }
 
   private record IntegerTypeInfo(
@@ -424,7 +446,8 @@ public class TypeInfoParser {
       bool isNullable,
       SequenceType sequenceType,
       bool isLengthConst,
-      ITypeInfo containedType) : ISequenceTypeInfo {
+      ITypeInfo containedType,
+      int arrayRank = 1) : ISequenceTypeInfo {
     public SchemaTypeKind Kind => SchemaTypeKind.SEQUENCE;
 
     public ITypeSymbol TypeSymbol { get; } = typeSymbol;
@@ -435,10 +458,14 @@ public class TypeInfoParser {
     public SequenceType SequenceType { get; } = sequenceType;
     public bool IsLengthConst { get; } = isLengthConst;
     public ITypeInfo ElementTypeInfo { get; } = containedType;
+    public int ArrayRank { get; } = arrayRank;
 
     public string LengthName
       => this.SequenceType is SequenceType.MUTABLE_ARRAY
+                              or SequenceType.MULTI_DIM_ARRAY
                               or SequenceType.IMMUTABLE_ARRAY
+                              or SequenceType.MEMORY
+                              or SequenceType.READ_ONLY_MEMORY
           ? "Length"
           : "Count";
   }

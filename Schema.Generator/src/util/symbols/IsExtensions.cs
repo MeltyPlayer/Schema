@@ -47,8 +47,24 @@ public static class IsExtensions {
         SpecialType.System_UInt64  => SchemaPrimitiveType.UInt64,
         SpecialType.System_Single  => SchemaPrimitiveType.Single,
         SpecialType.System_Double  => SchemaPrimitiveType.Double,
+        SpecialType.System_Decimal => SchemaPrimitiveType.Decimal,
         _                          => SchemaPrimitiveType.Undefined
     };
+    if (primitiveType == SchemaPrimitiveType.Undefined &&
+        typeSymbol is {
+            SpecialType: SpecialType.None,
+            ContainingNamespace: {
+                Name: "System",
+                ContainingNamespace.IsGlobalNamespace: true
+            }
+        }) {
+      primitiveType = typeSymbol.Name switch {
+          "Half"    => SchemaPrimitiveType.SystemHalf,
+          "Int128"  => SchemaPrimitiveType.Int128,
+          "UInt128" => SchemaPrimitiveType.UInt128,
+          _         => SchemaPrimitiveType.Undefined,
+      };
+    }
     return primitiveType != SchemaPrimitiveType.Undefined;
   }
 
@@ -131,9 +147,33 @@ public static class IsExtensions {
   public static bool IsSequence(this ISymbol symbol,
                                 out ITypeSymbol elementType,
                                 out SequenceType sequenceType) {
-    if (symbol.IsArray(out elementType)) {
-      sequenceType = SequenceType.MUTABLE_ARRAY;
+    if (symbol is IArrayTypeSymbol arrayTypeSymbol) {
+      elementType = arrayTypeSymbol.ElementType;
+      sequenceType = arrayTypeSymbol.Rank > 1
+          ? SequenceType.MULTI_DIM_ARRAY
+          : SequenceType.MUTABLE_ARRAY;
       return true;
+    }
+
+    if (symbol is INamedTypeSymbol {
+            IsGenericType: true,
+            TypeArguments.Length: 1,
+            ContainingNamespace: {
+                Name: "System",
+                ContainingNamespace.IsGlobalNamespace: true
+            }
+        } memoryType) {
+      if (memoryType.Name == "Memory") {
+        elementType = memoryType.TypeArguments[0];
+        sequenceType = SequenceType.MEMORY;
+        return true;
+      }
+
+      if (memoryType.Name == "ReadOnlyMemory") {
+        elementType = memoryType.TypeArguments[0];
+        sequenceType = SequenceType.READ_ONLY_MEMORY;
+        return true;
+      }
     }
 
     if (symbol.Implements(typeof(ImmutableArray<>),

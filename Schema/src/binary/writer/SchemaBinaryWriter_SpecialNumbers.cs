@@ -130,4 +130,75 @@ public sealed partial class SchemaBinaryWriter {
       this.WriteSn16(value);
     }
   }
+
+
+  public void WriteULeb128(ulong value) {
+    do {
+      var b = (byte) (value & 0x7F);
+      value >>= 7;
+      if (value != 0) {
+        b |= 0x80;
+      }
+      this.WriteByte(b);
+    } while (value != 0);
+  }
+
+  public void WriteULeb128s(ReadOnlySpan<ulong> values) {
+    foreach (var value in values) {
+      this.WriteULeb128(value);
+    }
+  }
+
+
+  public void WriteSLeb128(long value) {
+    while (true) {
+      var b = (byte) (value & 0x7F);
+      value >>= 7;
+      var signBitSet = (b & 0x40) != 0;
+      if ((value == 0 && !signBitSet) || (value == -1 && signBitSet)) {
+        this.WriteByte(b);
+        return;
+      }
+
+      this.WriteByte((byte) (b | 0x80));
+    }
+  }
+
+  public void WriteSLeb128s(ReadOnlySpan<long> values) {
+    foreach (var value in values) {
+      this.WriteSLeb128(value);
+    }
+  }
+
+
+  public void WriteVlq(ulong value) {
+    Span<byte> buffer = stackalloc byte[10];
+    var idx = buffer.Length - 1;
+    buffer[idx] = (byte) (value & 0x7F);
+    value >>= 7;
+    while (value != 0) {
+      buffer[--idx] = (byte) ((value & 0x7F) | 0x80);
+      value >>= 7;
+    }
+
+    this.WriteBytes(buffer.Slice(idx));
+  }
+
+  public void WriteVlqs(ReadOnlySpan<ulong> values) {
+    foreach (var value in values) {
+      this.WriteVlq(value);
+    }
+  }
+
+
+  public void WriteDecimal(decimal value) {
+    var bits = decimal.GetBits(value);
+    this.WriteInt32s(bits);
+  }
+
+  public void WriteDecimals(ReadOnlySpan<decimal> values) {
+    foreach (var value in values) {
+      this.WriteDecimal(value);
+    }
+  }
 }

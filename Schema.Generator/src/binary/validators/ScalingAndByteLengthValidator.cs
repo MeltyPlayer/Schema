@@ -28,6 +28,11 @@ public sealed class ScalingAndByteLengthValidator : IValueMemberValidator {
           "Const ByteLength must be a multiple of element byte size",
           "Member '{0}' specifies a constant [ByteLength] that is not evenly divisible by the element byte size.");
 
+  public static readonly Rule VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE
+      = new(
+          "Variable-length integer cannot be used for delayed fixup, ScopedSize, or element pointers",
+          "Member '{0}' cannot use ULeb128, SLeb128, or Vlq for delayed pointer/size placeholders, [ScopedSize], or [PointersToElements].");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
@@ -76,6 +81,32 @@ public sealed class ScalingAndByteLengthValidator : IValueMemberValidator {
                  (l.OtherMember.HasPointersToElements ||
                   l.OtherMember.FixedElementByteSize is null or <= 0))) {
       memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
+    }
+
+    static bool IsVarLen(SchemaIntegerType t)
+      => t is SchemaIntegerType.ULeb128
+           or SchemaIntegerType.SLeb128
+           or SchemaIntegerType.Vlq;
+
+    var hasVarLenPatch =
+        (valueMember.ScopedSize is {
+             Method: ScopedSizeType.ImmediateValue,
+             SizeType: var st
+         } && IsVarLen(st)) ||
+        (valueMember.MemberType is ISequenceMemberType {
+            PointersToElements: { PointerType: var pt }
+        } && IsVarLen(pt)) ||
+        (valueMember.MemberType is IIntegerMemberType {
+             UseAltFormat: true,
+             AltFormat: var altFmt
+         } patchedInt &&
+         (patchedInt.SizeOfStream ||
+          patchedInt.AccessChainToSizeOf != null ||
+          patchedInt.PointerToAttribute != null) &&
+         IsVarLen(altFmt.AsIntegerType()));
+    if (hasVarLenPatch) {
+      memberSymbol.Report(
+          VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE);
     }
   }
 }

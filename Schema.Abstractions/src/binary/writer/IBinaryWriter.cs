@@ -37,6 +37,18 @@ public interface IBinaryWriter
 
   void WriteUInt64s(ReadOnlySpan<ulong> values);
 
+  void WriteULeb128(ulong value);
+  void WriteULeb128s(ReadOnlySpan<ulong> values);
+
+  void WriteSLeb128(long value);
+  void WriteSLeb128s(ReadOnlySpan<long> values);
+
+  void WriteVlq(ulong value);
+  void WriteVlqs(ReadOnlySpan<ulong> values);
+
+  void WriteDecimal(decimal value);
+  void WriteDecimals(ReadOnlySpan<decimal> values);
+
   void WriteHalf(float value);
   void WriteHalves(ReadOnlySpan<float> values);
 

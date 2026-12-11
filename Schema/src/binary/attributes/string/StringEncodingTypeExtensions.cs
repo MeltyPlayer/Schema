@@ -7,19 +7,28 @@ public static class StringEncodingTypeExtensions {
   private static readonly Encoding BIG_ENDIAN_UTF32_ =
       new UTF32Encoding(bigEndian: true, byteOrderMark: false);
 
-  private static readonly Encoding SHIFT_JIS_ = CreateShiftJisEncoding_();
+  private static readonly Encoding LATIN1_ =
+      CreateCodePageEncoding_(28591);
 
-  private static Encoding CreateShiftJisEncoding_() {
+  private static readonly Encoding WINDOWS_1252_ =
+      CreateCodePageEncoding_(1252);
+
+  private static readonly Encoding SHIFT_JIS_ =
+      CreateCodePageEncoding_(932);
+
+  private static Encoding CreateCodePageEncoding_(int codePage) {
     Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-    return Encoding.GetEncoding(932);
+    return Encoding.GetEncoding(codePage);
   }
 
   public static Encoding GetEncoding(
       this StringEncodingType stringEncodingType,
       Endianness endianness)
     => stringEncodingType switch {
-        StringEncodingType.Ascii => Encoding.ASCII,
-        StringEncodingType.Utf8  => Encoding.UTF8,
+        StringEncodingType.Ascii       => Encoding.ASCII,
+        StringEncodingType.Latin1      => LATIN1_,
+        StringEncodingType.Windows1252 => WINDOWS_1252_,
+        StringEncodingType.Utf8        => Encoding.UTF8,
         StringEncodingType.Utf16 => endianness switch {
             Endianness.BigEndian    => Encoding.BigEndianUnicode,
             Endianness.LittleEndian => Encoding.Unicode,
@@ -37,4 +46,3 @@ public static class StringEncodingTypeExtensions {
       Endianness endianness)
     => stringEncodingType.GetEncoding(endianness).GetByteCount(value);
 }
-

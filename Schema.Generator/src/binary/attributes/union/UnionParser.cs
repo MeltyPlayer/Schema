@@ -48,9 +48,67 @@ internal static class UnionParser {
     var declaredIsObject =
         declaredTargetNonNullableType.SpecialType == SpecialType.System_Object;
 
+    UnionCaseModel? parsedDefaultCase = null;
+    ITypeSymbol? parsedDefaultTargetType = null;
+
     foreach (var attributeData in memberBetterSymbol.Symbol.GetAttributes()) {
-      if (attributeData.AttributeClass == null ||
-          !attributeData.AttributeClass.IsType<SwitchCaseAttribute>()) {
+      if (attributeData.AttributeClass == null) {
+        continue;
+      }
+
+      if (attributeData.AttributeClass.IsType<SwitchDefaultAttribute>()) {
+        if (attributeData.ConstructorArguments.Length != 1) {
+          continue;
+        }
+
+        var defaultTargetConst = attributeData.ConstructorArguments[0];
+        if (defaultTargetConst.IsNull || defaultTargetConst.Value == null) {
+          parsedDefaultCase = new UnionCaseModel(
+              TagLiteral: "",
+              IsNullCase: true,
+              NonNullableTargetQualifiedName: "",
+              IsTargetChild: false,
+              IsTargetStruct: false,
+              IsTargetValid: true);
+          parsedDefaultTargetType = null;
+        } else if (defaultTargetConst.Value is ITypeSymbol defaultTargetSymbol) {
+          var nonNullableDefaultSymbol = defaultTargetSymbol.AsNonNullable();
+          var isDefaultValid =
+              nonNullableDefaultSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
+              !nonNullableDefaultSymbol.IsAbstract &&
+              !nonNullableDefaultSymbol.IsKnownStruct(out _) &&
+              nonNullableDefaultSymbol.IsAtLeastAsBinaryConvertibleAs(
+                  containerTypeSymbol) &&
+              (declaredIsObject ||
+               IsAssignableTo_(nonNullableDefaultSymbol,
+                               declaredTargetNonNullableType));
+
+          var isDefaultChild = false;
+          if (nonNullableDefaultSymbol.IsChild(out var expectedDefaultParentTypeSymbol)) {
+            if (containerTypeSymbol.Implements(expectedDefaultParentTypeSymbol)) {
+              isDefaultChild = true;
+            } else {
+              memberBetterSymbol.ReportDiagnostic(
+                  Rules.ChildTypeCanOnlyBeContainedInParent);
+            }
+          }
+
+          var defaultQualifiedName =
+              containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                  nonNullableDefaultSymbol);
+          parsedDefaultTargetType = nonNullableDefaultSymbol;
+          parsedDefaultCase = new UnionCaseModel(
+              TagLiteral: "",
+              IsNullCase: false,
+              NonNullableTargetQualifiedName: defaultQualifiedName,
+              IsTargetChild: isDefaultChild,
+              IsTargetStruct: nonNullableDefaultSymbol.IsStruct(),
+              IsTargetValid: isDefaultValid);
+        }
+        continue;
+      }
+
+      if (!attributeData.AttributeClass.IsType<SwitchCaseAttribute>()) {
         continue;
       }
 
@@ -61,6 +119,10 @@ internal static class UnionParser {
       var tagConstant = attributeData.ConstructorArguments[0];
       var targetConstant = attributeData.ConstructorArguments[1];
 
+      var tagValidationStatus = ValidateTagConstant_(
+          tagConstant,
+          tagTypeSymbol,
+          tagTypeInfo);
       var tagLiteral = FormatTagLiteral_(tagConstant,
                                          tagTypeSymbol,
                                          tagTypeInfo,
@@ -73,7 +135,8 @@ internal static class UnionParser {
             NonNullableTargetQualifiedName: "",
             IsTargetChild: false,
             IsTargetStruct: false,
-            IsTargetValid: true)));
+            IsTargetValid: true,
+            TagValidationStatus: tagValidationStatus)));
         continue;
       }
 
@@ -112,10 +175,18 @@ internal static class UnionParser {
           NonNullableTargetQualifiedName: qualifiedName,
           IsTargetChild: isTargetChild,
           IsTargetStruct: nonNullableTargetSymbol.IsStruct(),
-          IsTargetValid: isTargetValid)));
+          IsTargetValid: isTargetValid,
+          TagValidationStatus: tagValidationStatus)));
     }
 
-    var cases = ComputeWriteOrders_(parsedCases);
+    var allWriteOrderInput = parsedDefaultCase != null
+        ? parsedCases.Append((parsedDefaultTargetType, parsedDefaultCase)).ToList()
+        : parsedCases;
+    var orderedAll = ComputeWriteOrders_(allWriteOrderInput);
+    var cases = orderedAll.Take(parsedCases.Count).ToArray();
+    var finalDefaultCase = parsedDefaultCase != null
+        ? orderedAll[parsedCases.Count]
+        : null;
 
     unionMemberType = new UnionMemberType(
         IsReadOnly: isReadOnly,
@@ -123,7 +194,8 @@ internal static class UnionParser {
         AccessChainToTag: accessChainToTag,
         IsTagReadOnly: tagTypeInfo.IsReadOnly,
         IsTagNullable: tagTypeInfo.IsNullable,
-        Cases: cases.ToEquatableArray());
+        Cases: cases.ToEquatableArray(),
+        DefaultCase: finalDefaultCase);
     return true;
   }
 
@@ -210,6 +282,115 @@ internal static class UnionParser {
     }
 
     return false;
+  }
+
+  private static UnionTagValidationStatus ValidateTagConstant_(
+      TypedConstant tagConstant,
+      ITypeSymbol tagTypeSymbol,
+      ITypeInfo tagTypeInfo) {
+    if (tagConstant.IsNull || tagConstant.Value == null) {
+      return tagTypeInfo.IsNullable
+          ? UnionTagValidationStatus.VALID
+          : UnionTagValidationStatus.NULL_ON_NON_NULLABLE;
+    }
+
+    var unwrappedTagType = tagTypeSymbol.AsNonNullable();
+    var valueType = tagConstant.Type?.AsNonNullable();
+    if (valueType == null) {
+      return UnionTagValidationStatus.TYPE_MISMATCH;
+    }
+
+    if (unwrappedTagType.TypeKind == TypeKind.Enum) {
+      return SymbolEqualityComparer.Default.Equals(valueType, unwrappedTagType)
+          ? UnionTagValidationStatus.VALID
+          : UnionTagValidationStatus.TYPE_MISMATCH;
+    }
+
+    if (valueType.TypeKind == TypeKind.Enum) {
+      return UnionTagValidationStatus.TYPE_MISMATCH;
+    }
+
+    switch (unwrappedTagType.SpecialType) {
+      case SpecialType.System_Boolean:
+        return tagConstant.Value is bool
+            ? UnionTagValidationStatus.VALID
+            : UnionTagValidationStatus.TYPE_MISMATCH;
+      case SpecialType.System_Char:
+        return tagConstant.Value is char
+            ? UnionTagValidationStatus.VALID
+            : UnionTagValidationStatus.TYPE_MISMATCH;
+      case SpecialType.System_String:
+        return tagConstant.Value is string
+            ? UnionTagValidationStatus.VALID
+            : UnionTagValidationStatus.TYPE_MISMATCH;
+      case SpecialType.System_Single:
+        return tagConstant.Value is float
+            ? UnionTagValidationStatus.VALID
+            : UnionTagValidationStatus.TYPE_MISMATCH;
+      case SpecialType.System_Double:
+        return tagConstant.Value is double
+            ? UnionTagValidationStatus.VALID
+            : UnionTagValidationStatus.TYPE_MISMATCH;
+    }
+
+    if (unwrappedTagType.SpecialType is SpecialType.System_SByte
+                                      or SpecialType.System_Byte
+                                      or SpecialType.System_Int16
+                                      or SpecialType.System_UInt16
+                                      or SpecialType.System_Int32
+                                      or SpecialType.System_UInt32
+                                      or SpecialType.System_Int64
+                                      or SpecialType.System_UInt64) {
+      if (valueType.SpecialType == unwrappedTagType.SpecialType) {
+        return UnionTagValidationStatus.VALID;
+      }
+
+      if (valueType.SpecialType is not (SpecialType.System_Int32
+                                     or SpecialType.System_UInt32
+                                     or SpecialType.System_Int64
+                                     or SpecialType.System_UInt64)) {
+        return UnionTagValidationStatus.TYPE_MISMATCH;
+      }
+
+      return FitsInTargetIntegerRange_(
+          tagConstant.Value,
+          unwrappedTagType.SpecialType)
+          ? UnionTagValidationStatus.VALID
+          : UnionTagValidationStatus.OUT_OF_RANGE;
+    }
+
+    return UnionTagValidationStatus.TYPE_MISMATCH;
+  }
+
+  private static bool FitsInTargetIntegerRange_(
+      object value,
+      SpecialType targetSpecialType) {
+    if (value is ulong ul) {
+      return targetSpecialType switch {
+          SpecialType.System_SByte  => ul <= (ulong) sbyte.MaxValue,
+          SpecialType.System_Byte   => ul <= byte.MaxValue,
+          SpecialType.System_Int16  => ul <= (ulong) short.MaxValue,
+          SpecialType.System_UInt16 => ul <= ushort.MaxValue,
+          SpecialType.System_Int32  => ul <= int.MaxValue,
+          SpecialType.System_UInt32 => ul <= uint.MaxValue,
+          SpecialType.System_Int64  => ul <= long.MaxValue,
+          SpecialType.System_UInt64 => true,
+          _ => false,
+      };
+    }
+
+    var signedVal = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+    return targetSpecialType switch {
+        SpecialType.System_SByte  => signedVal is >= sbyte.MinValue and <= sbyte.MaxValue,
+        SpecialType.System_Byte   => signedVal is >= byte.MinValue and <= byte.MaxValue,
+        SpecialType.System_Int16  => signedVal is >= short.MinValue and <= short.MaxValue,
+        SpecialType.System_UInt16 => signedVal is >= ushort.MinValue and <= ushort.MaxValue,
+        SpecialType.System_Int32  => signedVal is >= int.MinValue and <= int.MaxValue,
+        SpecialType.System_UInt32 => signedVal is >= uint.MinValue and <= uint.MaxValue,
+        SpecialType.System_Int64  => true,
+        SpecialType.System_UInt64 => signedVal >= 0,
+        _ => false,
+    };
   }
 
   private static string FormatTagLiteral_(

@@ -19,7 +19,10 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadChar());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public char ReadChar() => (char) this.ReadByte();
+  public char ReadChar() {
+    var b = this.ReadByte();
+    return b <= 0x7F ? (char) b : '?';
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public char[] ReadChars(long count) {
@@ -46,7 +49,8 @@ public sealed partial class SchemaBinaryReader {
       this.ReadBytes(bytes);
 
       for (var i = 0; i < dst.Length; ++i) {
-        dst[i] = (char) bytes[i];
+        var b = bytes[i];
+        dst[i] = b <= 0x7F ? (char) b : '?';
       }
     } finally {
       if (rentedBytes != null) {

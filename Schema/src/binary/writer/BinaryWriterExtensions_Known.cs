@@ -83,4 +83,53 @@ public static partial class BinaryWriterExtensions {
   public static void WriteQuaternions(this IBinaryWriter bw,
                                       ReadOnlySpan<Quaternion> values)
     => bw.WriteFloatArrayStructs_(values);
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteMatrix3x2Transposed(this IBinaryWriter bw, in Matrix3x2 value) {
+    Span<float> f = [value.M11, value.M21, value.M31, value.M12, value.M22, value.M32];
+    bw.WriteSingles(f);
+  }
+
+
+#if NET5_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteSystemHalf(this IBinaryWriter bw, System.Half value)
+    => bw.WriteUInt16(BitConverter.HalfToUInt16Bits(value));
+
+  public static void WriteSystemHalves(this IBinaryWriter bw, ReadOnlySpan<System.Half> values) {
+    foreach (var value in values) {
+      bw.WriteSystemHalf(value);
+    }
+  }
+#endif
+
+
+#if NET7_0_OR_GREATER
+  public static void WriteUInt128(this IBinaryWriter bw, UInt128 value) {
+    if (bw.Endianness == Endianness.BigEndian) {
+      bw.WriteUInt64((ulong) (value >> 64));
+      bw.WriteUInt64((ulong) value);
+    } else {
+      bw.WriteUInt64((ulong) value);
+      bw.WriteUInt64((ulong) (value >> 64));
+    }
+  }
+
+  public static void WriteUInt128s(this IBinaryWriter bw, ReadOnlySpan<UInt128> values) {
+    foreach (var value in values) {
+      bw.WriteUInt128(value);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteInt128(this IBinaryWriter bw, Int128 value)
+    => bw.WriteUInt128(unchecked((UInt128) value));
+
+  public static void WriteInt128s(this IBinaryWriter bw, ReadOnlySpan<Int128> values) {
+    foreach (var value in values) {
+      bw.WriteInt128(value);
+    }
+  }
+#endif
 }

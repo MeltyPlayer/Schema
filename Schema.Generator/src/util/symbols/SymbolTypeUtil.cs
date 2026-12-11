@@ -172,7 +172,11 @@ public static class SymbolTypeUtil {
     }
 
     if (referencedSymbol.IsPrimitive(out var primitiveType) &&
-        !referencedSymbol.IsEnum(out _)) {
+        !referencedSymbol.IsEnum(out _) &&
+        primitiveType is not (SchemaPrimitiveType.Decimal
+                           or SchemaPrimitiveType.SystemHalf
+                           or SchemaPrimitiveType.Int128
+                           or SchemaPrimitiveType.UInt128)) {
       // TODO: Is there a built-in for this?
       return primitiveType switch {
           SchemaPrimitiveType.Boolean => "bool",

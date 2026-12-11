@@ -37,11 +37,29 @@ internal static class KnownStructCodegen {
             accessText += ".Value";
           }
 
-          var knownStructName =
-              SchemaGeneratorUtil.GetKnownStructName(
-                  knownStructMemberType.KnownStruct);
-          sw.WriteLine($"{writerName}.Write{knownStructName}({accessText});");
+          sw.WriteLine(
+              $"{GetWriteKnownStructText(knownStructMemberType, accessText, writerName)};");
         });
+  }
+
+  public static string GetWriteKnownStructText(
+      IKnownStructMemberType knownStructMemberType,
+      string accessText,
+      string writerName) {
+    if (knownStructMemberType.IsColumnMajor) {
+      return knownStructMemberType.KnownStruct switch {
+          KnownStruct.MATRIX4X4
+              => $"{writerName}.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose({accessText}))",
+          KnownStruct.MATRIX3X2
+              => $"{writerName}.WriteMatrix3x2Transposed({accessText})",
+          _ => $"{writerName}.Write{SchemaGeneratorUtil.GetKnownStructName(knownStructMemberType.KnownStruct)}({accessText})",
+      };
+    }
+
+    var knownStructName =
+        SchemaGeneratorUtil.GetKnownStructName(
+            knownStructMemberType.KnownStruct);
+    return $"{writerName}.Write{knownStructName}({accessText})";
   }
 }
 

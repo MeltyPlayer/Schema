@@ -374,4 +374,118 @@ internal class KnownStructTests {
 
           """);
   }
+
+  [Test]
+  public void TestColumnMajorMatrix4x4And3x2AndSequence() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class MatrixHolder : IBinaryConvertible {
+          [ColumnMajor]
+          public Matrix4x4 Mat4 { get; set; }
+
+          [ColumnMajor]
+          public Matrix3x2 Mat3x2 { get; set; }
+
+          [ElementCount(2)]
+          [ColumnMajor]
+          public Matrix4x4[] Mats { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0xD8<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Mat4: 0x0<br/>
+        ///     - Mat3x2: 0x40<br/>
+        ///     - Mats: 0x58<br/>
+        /// </remarks>
+        public partial class MatrixHolder {
+          public const int SCHEMA_SIZE = 0xD8;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class MatrixHolder {
+          public void Read(IBinaryReader br) {
+            this.Mat4 = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
+            this.Mat3x2 = br.ReadMatrix3x2Transposed();
+            this.Mats = SequencesUtil.CloneAndResizeSequence(this.Mats, 2);
+            for (var i = 0; i < this.Mats.Length; ++i) {
+              this.Mats[i] = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class MatrixHolder {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Mat4");
+              bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(this.Mat4));
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Mat3x2");
+              bw.WriteMatrix3x2Transposed(this.Mat3x2);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Mats");
+              foreach (var e in this.Mats) {
+                bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(e));
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestColumnMajorOnNonMatrixProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InvalidColMajor : IBinaryConvertible {
+          [ColumnMajor]
+          public Vector3 Vec { get; set; }
+        }
+        """);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed.Diagnostics,
+        validators.FloatAttributesCanOnlyBeUsedOnFloatsValidator
+                  .COLUMN_MAJOR_CAN_ONLY_BE_USED_ON_MATRICES_RULE
+                  .DiagnosticDescriptor);
+  }
 }

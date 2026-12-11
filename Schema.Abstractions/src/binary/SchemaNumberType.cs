@@ -16,6 +16,9 @@ public enum SchemaNumberType {
   UInt32,
   Int64,
   UInt64,
+  ULeb128,
+  SLeb128,
+  Vlq,
 
   Half,
   Single,
@@ -41,6 +44,9 @@ public static class SchemaNumberTypeExtensions {
         SchemaNumberType.UInt32 => SchemaIntegerType.UInt32,
         SchemaNumberType.Int64 => SchemaIntegerType.Int64,
         SchemaNumberType.UInt64 => SchemaIntegerType.UInt64,
+        SchemaNumberType.ULeb128 => SchemaIntegerType.ULeb128,
+        SchemaNumberType.SLeb128 => SchemaIntegerType.SLeb128,
+        SchemaNumberType.Vlq => SchemaIntegerType.Vlq,
         SchemaNumberType.Undefined => SchemaIntegerType.Undefined,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
@@ -58,6 +64,9 @@ public static class SchemaNumberTypeExtensions {
         SchemaNumberType.UInt32 => SchemaPrimitiveType.UInt32,
         SchemaNumberType.Int64 => SchemaPrimitiveType.Int64,
         SchemaNumberType.UInt64 => SchemaPrimitiveType.UInt64,
+        SchemaNumberType.ULeb128 => SchemaPrimitiveType.ULeb128,
+        SchemaNumberType.SLeb128 => SchemaPrimitiveType.SLeb128,
+        SchemaNumberType.Vlq => SchemaPrimitiveType.Vlq,
         SchemaNumberType.Half => SchemaPrimitiveType.Half,
         SchemaNumberType.Single => SchemaPrimitiveType.Single,
         SchemaNumberType.Double => SchemaPrimitiveType.Double,

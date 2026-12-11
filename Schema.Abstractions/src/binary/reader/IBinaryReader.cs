@@ -75,6 +75,26 @@ public interface IBinaryReader
   ulong[] ReadUInt64s(long count);
   void ReadUInt64s(Span<ulong> dst);
 
+  void AssertULeb128(ulong expectedValue);
+  ulong ReadULeb128();
+  ulong[] ReadULeb128s(long count);
+  void ReadULeb128s(Span<ulong> dst);
+
+  void AssertSLeb128(long expectedValue);
+  long ReadSLeb128();
+  long[] ReadSLeb128s(long count);
+  void ReadSLeb128s(Span<long> dst);
+
+  void AssertVlq(ulong expectedValue);
+  ulong ReadVlq();
+  ulong[] ReadVlqs(long count);
+  void ReadVlqs(Span<ulong> dst);
+
+  void AssertDecimal(decimal expectedValue);
+  decimal ReadDecimal();
+  decimal[] ReadDecimals(long count);
+  void ReadDecimals(Span<decimal> dst);
+
   void AssertHalf(float expectedValue);
   float ReadHalf();
   float[] ReadHalves(long count);

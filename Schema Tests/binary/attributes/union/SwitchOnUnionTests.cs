@@ -248,4 +248,197 @@ internal class SwitchOnUnionTests {
         structure.Diagnostics,
         UnionValidator.UNION_CASE_TARGET_TYPE_INVALID_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestSwitchDefaultCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public interface IChunk : IBinaryConvertible;
+
+        [BinarySchema]
+        public partial class Packet : IBinaryConvertible {
+          public byte Kind { get; set; }
+
+          [SwitchOn(nameof(Kind))]
+          [SwitchCase(1, typeof(KnownChunk))]
+          [SwitchDefault(typeof(UnknownChunk))]
+          public IChunk Body { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class KnownChunk : IChunk {
+          public uint Val { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class UnknownChunk : IChunk {
+          public byte Raw { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Kind: 0x0<br/>
+        ///     - Body: 0x1<br/>
+        /// </remarks>
+        public partial class Packet;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Packet {
+          public void Read(IBinaryReader br) {
+            this.Kind = br.ReadByte();
+            switch (this.Kind) {
+              case (byte) 1: {
+                var value = new KnownChunk();
+                value.Read(br);
+                this.Body = value;
+                break;
+              }
+              default: {
+                var value = new UnknownChunk();
+                value.Read(br);
+                this.Body = value;
+                break;
+              }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Packet {
+          public void Write(IBinaryWriter bw) {
+            this.Kind = this.Body switch {
+              KnownChunk => (byte) 1,
+              UnknownChunk when this.Kind is not ((byte) 1) => this.Kind,
+              _ => throw new InvalidOperationException("Unsupported union value '" + this.Body + "' for member 'Body'."),
+            };
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Kind");
+              bw.WriteByte(this.Kind);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Body");
+              switch (this.Body) {
+                case KnownChunk value: {
+                  value.Write(bw);
+                  break;
+                }
+                case UnknownChunk value: {
+                  value.Write(bw);
+                  break;
+                }
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestSwitchCaseTagTypeValidationDiagnostics() {
+    var outOfRange = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ByteTagOutOfRange : IBinaryDeserializable {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(256, typeof(Item))]
+          [SwitchCase(-1, typeof(Item))]
+          public Item Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible {
+          public byte V { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        outOfRange.Diagnostics,
+        UnionValidator.UNION_CASE_TAG_OUT_OF_RANGE_RULE.DiagnosticDescriptor);
+
+    var intForEnum = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum MyKind { A = 1, B = 2 }
+
+        [BinarySchema]
+        public sealed partial class EnumTagMismatch : IBinaryDeserializable {
+          public MyKind Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(1, typeof(Item))]
+          public Item Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible {
+          public byte V { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        intForEnum.Diagnostics,
+        UnionValidator.UNION_CASE_TAG_TYPE_MISMATCH_RULE.DiagnosticDescriptor);
+
+    var stringForInt = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class StringTagForInt : IBinaryDeserializable {
+          public int Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase("BAD", typeof(Item))]
+          public Item Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible {
+          public byte V { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        stringForInt.Diagnostics,
+        UnionValidator.UNION_CASE_TAG_TYPE_MISMATCH_RULE.DiagnosticDescriptor);
+  }
 }

@@ -22,6 +22,12 @@ internal class SupportedElementTypeAsserter {
       return;
     }
 
+    if (sequenceMemberType.SequenceType == SequenceType.MULTI_DIM_ARRAY &&
+        sequenceMemberType.LengthSourceType != SequenceLengthType.ReadOnly) {
+      diagnosticReporter.ReportDiagnostic(Rules.UnsupportedArrayType);
+      return;
+    }
+
     var elementTypeInfo = sequenceTypeInfo.ElementTypeInfo;
     if (elementTypeInfo is IContainerTypeInfo elementContainerTypeInfo) {
       var elementContainerTypeV2 = elementContainerTypeInfo.TypeSymbol;
@@ -32,7 +38,15 @@ internal class SupportedElementTypeAsserter {
       }
     } else {
       if (elementTypeInfo.Kind == SchemaTypeKind.SEQUENCE) {
-        diagnosticReporter.ReportDiagnostic(Rules.UnsupportedArrayType);
+        var isPreallocatedJagged =
+            sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly &&
+            elementTypeInfo is ISequenceTypeInfo {
+                SequenceType: not SequenceType.MULTI_DIM_ARRAY,
+                ElementTypeInfo.Kind: not SchemaTypeKind.SEQUENCE
+            };
+        if (!isPreallocatedJagged) {
+          diagnosticReporter.ReportDiagnostic(Rules.UnsupportedArrayType);
+        }
       }
     }
   }

@@ -15,7 +15,10 @@ public enum SchemaIntegerType {
   Int32,
   UInt32,
   Int64,
-  UInt64
+  UInt64,
+  ULeb128,
+  SLeb128,
+  Vlq
 }
 
 public static class SchemaIntegerTypeExtensions {
@@ -31,6 +34,9 @@ public static class SchemaIntegerTypeExtensions {
         SchemaIntegerType.UInt32 => SchemaNumberType.UInt32,
         SchemaIntegerType.Int64 => SchemaNumberType.Int64,
         SchemaIntegerType.UInt64 => SchemaNumberType.UInt64,
+        SchemaIntegerType.ULeb128 => SchemaNumberType.ULeb128,
+        SchemaIntegerType.SLeb128 => SchemaNumberType.SLeb128,
+        SchemaIntegerType.Vlq => SchemaNumberType.Vlq,
         SchemaIntegerType.Undefined => SchemaNumberType.Undefined,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
@@ -51,6 +57,9 @@ public static class SchemaIntegerTypeExtensions {
         SchemaIntegerType.UInt32 => false,
         SchemaIntegerType.Int64  => true,
         SchemaIntegerType.UInt64 => false,
+        SchemaIntegerType.SLeb128 => true,
+        SchemaIntegerType.ULeb128 => false,
+        SchemaIntegerType.Vlq    => false,
         _                        => false,
     };
 

@@ -138,6 +138,72 @@ internal readonly record struct SchemaTypeSpec(
               IsInteger: true,
               IsFloat: false,
               IsNormalized: false),
+          [SchemaPrimitiveType.ULeb128] = new(
+              SchemaPrimitiveType.ULeb128,
+              SchemaNumberType.ULeb128,
+              SchemaIntegerType.ULeb128,
+              "ULeb128",
+              "ulong",
+              null,
+              IsSigned: false,
+              IsInteger: true,
+              IsFloat: false,
+              IsNormalized: false),
+          [SchemaPrimitiveType.SLeb128] = new(
+              SchemaPrimitiveType.SLeb128,
+              SchemaNumberType.SLeb128,
+              SchemaIntegerType.SLeb128,
+              "SLeb128",
+              "long",
+              null,
+              IsSigned: true,
+              IsInteger: true,
+              IsFloat: false,
+              IsNormalized: false),
+          [SchemaPrimitiveType.Vlq] = new(
+              SchemaPrimitiveType.Vlq,
+              SchemaNumberType.Vlq,
+              SchemaIntegerType.Vlq,
+              "Vlq",
+              "ulong",
+              null,
+              IsSigned: false,
+              IsInteger: true,
+              IsFloat: false,
+              IsNormalized: false),
+          [SchemaPrimitiveType.Int128] = new(
+              SchemaPrimitiveType.Int128,
+              SchemaNumberType.Undefined,
+              SchemaIntegerType.Undefined,
+              "Int128",
+              "System.Int128",
+              16,
+              IsSigned: true,
+              IsInteger: true,
+              IsFloat: false,
+              IsNormalized: false),
+          [SchemaPrimitiveType.UInt128] = new(
+              SchemaPrimitiveType.UInt128,
+              SchemaNumberType.Undefined,
+              SchemaIntegerType.Undefined,
+              "UInt128",
+              "System.UInt128",
+              16,
+              IsSigned: false,
+              IsInteger: true,
+              IsFloat: false,
+              IsNormalized: false),
+          [SchemaPrimitiveType.SystemHalf] = new(
+              SchemaPrimitiveType.SystemHalf,
+              SchemaNumberType.Half,
+              SchemaIntegerType.Undefined,
+              "SystemHalf",
+              "System.Half",
+              2,
+              IsSigned: true,
+              IsInteger: false,
+              IsFloat: true,
+              IsNormalized: false),
           [SchemaPrimitiveType.Half] = new(
               SchemaPrimitiveType.Half,
               SchemaNumberType.Half,
@@ -167,6 +233,17 @@ internal readonly record struct SchemaTypeSpec(
               "Double",
               "double",
               8,
+              IsSigned: true,
+              IsInteger: false,
+              IsFloat: true,
+              IsNormalized: false),
+          [SchemaPrimitiveType.Decimal] = new(
+              SchemaPrimitiveType.Decimal,
+              SchemaNumberType.Undefined,
+              SchemaIntegerType.Undefined,
+              "Decimal",
+              "decimal",
+              16,
               IsSigned: true,
               IsInteger: false,
               IsFloat: true,
@@ -238,6 +315,17 @@ internal readonly record struct SchemaTypeSpec(
             nameof(numberType),
             numberType,
             null);
+  }
+
+  public static bool TryGetSize(SchemaIntegerType integerType, out int size) {
+    var primitiveType = integerType.AsPrimitiveType();
+    if (TryGet(primitiveType, out var spec) && spec.IsInteger && spec.ByteSize is { } byteSize) {
+      size = byteSize;
+      return true;
+    }
+
+    size = default;
+    return false;
   }
 
   public static SchemaTypeSpec Get(SchemaIntegerType integerType) {

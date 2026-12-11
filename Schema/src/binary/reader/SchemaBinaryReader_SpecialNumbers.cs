@@ -209,4 +209,135 @@ public sealed partial class SchemaBinaryReader {
       }
     }
   }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertULeb128(ulong expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadULeb128());
+
+  public ulong ReadULeb128() {
+    ulong result = 0;
+    var shift = 0;
+    while (true) {
+      var b = this.ReadByte();
+      if (shift >= 63 && b > 0x01) {
+        throw new OverflowException("ULeb128 value exceeds 64-bit range.");
+      }
+
+      result |= ((ulong) (b & 0x7F)) << shift;
+      if ((b & 0x80) == 0) {
+        return result;
+      }
+
+      shift += 7;
+    }
+  }
+
+  public ulong[] ReadULeb128s(long count) {
+    var array = new ulong[count];
+    this.ReadULeb128s(array);
+    return array;
+  }
+
+  public void ReadULeb128s(Span<ulong> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = this.ReadULeb128();
+    }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertSLeb128(long expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadSLeb128());
+
+  public long ReadSLeb128() {
+    long result = 0;
+    var shift = 0;
+    byte b;
+    while (true) {
+      b = this.ReadByte();
+      if (shift >= 63 && b != 0x00 && b != 0x7F) {
+        throw new OverflowException("SLeb128 value exceeds 64-bit range.");
+      }
+
+      result |= ((long) (b & 0x7F)) << shift;
+      shift += 7;
+      if ((b & 0x80) == 0) {
+        break;
+      }
+    }
+
+    if (shift < 64 && (b & 0x40) != 0) {
+      result |= -1L << shift;
+    }
+
+    return result;
+  }
+
+  public long[] ReadSLeb128s(long count) {
+    var array = new long[count];
+    this.ReadSLeb128s(array);
+    return array;
+  }
+
+  public void ReadSLeb128s(Span<long> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = this.ReadSLeb128();
+    }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertVlq(ulong expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadVlq());
+
+  public ulong ReadVlq() {
+    ulong result = 0;
+    while (true) {
+      var b = this.ReadByte();
+      if (result > (ulong.MaxValue >> 7)) {
+        throw new OverflowException("VLQ value exceeds 64-bit range.");
+      }
+
+      result = (result << 7) | (ulong) (b & 0x7F);
+      if ((b & 0x80) == 0) {
+        return result;
+      }
+    }
+  }
+
+  public ulong[] ReadVlqs(long count) {
+    var array = new ulong[count];
+    this.ReadVlqs(array);
+    return array;
+  }
+
+  public void ReadVlqs(Span<ulong> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = this.ReadVlq();
+    }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertDecimal(decimal expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadDecimal());
+
+  public decimal ReadDecimal() {
+    Span<int> bits = stackalloc int[4];
+    this.ReadInt32s(bits);
+    return new decimal([bits[0], bits[1], bits[2], bits[3]]);
+  }
+
+  public decimal[] ReadDecimals(long count) {
+    var array = new decimal[count];
+    this.ReadDecimals(array);
+    return array;
+  }
+
+  public void ReadDecimals(Span<decimal> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = this.ReadDecimal();
+    }
+  }
 }

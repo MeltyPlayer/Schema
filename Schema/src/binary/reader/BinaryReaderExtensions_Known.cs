@@ -122,4 +122,102 @@ public static partial class BinaryReaderExtensions {
     br.ReadQuaternions(array);
     return array;
   }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Matrix3x2 ReadMatrix3x2Transposed(this IBinaryReader br) {
+    Span<float> f = stackalloc float[6];
+    br.ReadSingles(f);
+    return new Matrix3x2(
+        f[0], f[3],
+        f[1], f[4],
+        f[2], f[5]);
+  }
+
+
+#if NET5_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertSystemHalf(this IBinaryReader br, System.Half expectedValue) {
+    var actual = br.ReadSystemHalf();
+    if (actual != expectedValue) {
+      throw new Exception($"Expected '{actual}' to equal '{expectedValue}'!");
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static System.Half ReadSystemHalf(this IBinaryReader br)
+    => BitConverter.UInt16BitsToHalf(br.ReadUInt16());
+
+  public static void ReadSystemHalves(this IBinaryReader br, Span<System.Half> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = br.ReadSystemHalf();
+    }
+  }
+
+  public static System.Half[] ReadSystemHalves(this IBinaryReader br, long count) {
+    var array = new System.Half[count];
+    br.ReadSystemHalves(array);
+    return array;
+  }
+#endif
+
+
+#if NET7_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertUInt128(this IBinaryReader br, UInt128 expectedValue) {
+    var actual = br.ReadUInt128();
+    if (actual != expectedValue) {
+      throw new Exception($"Expected '{actual}' to equal '{expectedValue}'!");
+    }
+  }
+
+  public static UInt128 ReadUInt128(this IBinaryReader br) {
+    if (br.Endianness == Endianness.BigEndian) {
+      var upper = br.ReadUInt64();
+      var lower = br.ReadUInt64();
+      return new UInt128(upper, lower);
+    } else {
+      var lower = br.ReadUInt64();
+      var upper = br.ReadUInt64();
+      return new UInt128(upper, lower);
+    }
+  }
+
+  public static void ReadUInt128s(this IBinaryReader br, Span<UInt128> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = br.ReadUInt128();
+    }
+  }
+
+  public static UInt128[] ReadUInt128s(this IBinaryReader br, long count) {
+    var array = new UInt128[count];
+    br.ReadUInt128s(array);
+    return array;
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertInt128(this IBinaryReader br, Int128 expectedValue) {
+    var actual = br.ReadInt128();
+    if (actual != expectedValue) {
+      throw new Exception($"Expected '{actual}' to equal '{expectedValue}'!");
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Int128 ReadInt128(this IBinaryReader br)
+    => unchecked((Int128) br.ReadUInt128());
+
+  public static void ReadInt128s(this IBinaryReader br, Span<Int128> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = br.ReadInt128();
+    }
+  }
+
+  public static Int128[] ReadInt128s(this IBinaryReader br, long count) {
+    var array = new Int128[count];
+    br.ReadInt128s(array);
+    return array;
+  }
+#endif
 }

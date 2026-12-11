@@ -15,26 +15,38 @@ internal class FixedPointParser : IAttributeParser {
       return memberType;
     }
 
-    if (memberTypeInfo is INumberTypeInfo &&
-        memberType is FloatMemberType floatMemberType) {
+    var targetFloat = memberType switch {
+        FloatMemberType f => f,
+        SequenceMemberType { ElementType: FloatMemberType ef } => ef,
+        _ => null,
+    };
+    var targetIsFloat =
+        memberTypeInfo is INumberTypeInfo ||
+        memberTypeInfo is ISequenceTypeInfo {
+            ElementTypeInfo: INumberTypeInfo
+        };
+    if (targetIsFloat && targetFloat != null) {
       var totalBits = fixedPointAttribute.SignBits +
                       fixedPointAttribute.IntegerBits +
                       fixedPointAttribute.FractionBits;
       if (fixedPointAttribute.SignBits < 0 ||
           fixedPointAttribute.IntegerBits < 0 ||
           fixedPointAttribute.FractionBits < 0 ||
-          totalBits is <= 0 or > 32) {
+          totalBits is <= 0 or > 64) {
         memberBetterSymbol.ReportDiagnostic(Rules.NotSupported);
         return memberType;
       }
 
-      return floatMemberType with {
+      var updatedFloat = targetFloat with {
           FixedPoint = new FixedPointModel(
               fixedPointAttribute.SignBits,
               fixedPointAttribute.IntegerBits,
               fixedPointAttribute.FractionBits,
               fixedPointAttribute.IntegerType),
       };
+      return memberType is SequenceMemberType seq
+          ? seq with { ElementType = updatedFloat }
+          : updatedFloat;
     }
 
     return memberType;

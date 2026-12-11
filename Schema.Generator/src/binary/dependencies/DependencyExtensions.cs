@@ -55,8 +55,11 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.MemberType is IFloatMemberType {
-           FixedPoint: not null
-       });
+                          FixedPoint: not null
+                      } ||
+                      member.MemberType is ISequenceMemberType {
+                          ElementType: IFloatMemberType { FixedPoint: not null }
+                      });
 
   public static bool DependsOnReaderAsserts(
       this IBinarySchemaContainer container)

@@ -56,8 +56,11 @@ public static partial class BinaryStepExtensions {
                 Text = "If (Immediate)",
                 Offset = containerSize
             });
-            containerSize
-                += SizeUtil.GetSize(ifAttribute.ImmediateBooleanType);
+            if (SizeUtil.TryGetSize(ifAttribute.ImmediateBooleanType, out var boolSize)) {
+              containerSize += boolSize;
+            } else {
+              containerSize = null;
+            }
           }
 
           TryToGetStepOffsetsAndContainerSizeImpl_(
@@ -139,7 +142,11 @@ public static partial class BinaryStepExtensions {
                 Text = $"{scopedSizeStep.MemberName}.Size",
                 Offset = containerSize
             });
-            containerSize += SizeUtil.GetSize(scopedSizeAttr.SizeType);
+            if (SizeUtil.TryGetSize(scopedSizeAttr.SizeType, out var sizeTypeBytes)) {
+              containerSize += sizeTypeBytes;
+            } else {
+              containerSize = null;
+            }
           }
 
           var startBeforeChildren = containerSize;
@@ -185,7 +192,11 @@ public static partial class BinaryStepExtensions {
                 Text = $"{valueMember.Name}.Length",
                 Offset = containerSize
             });
-            containerSize += SizeUtil.GetSize(immediateStringLengthType);
+            if (SizeUtil.TryGetSize(immediateStringLengthType, out var strLenSize)) {
+              containerSize += strLenSize;
+            } else {
+              containerSize = null;
+            }
           }
           if (valueMember?.MemberType is ISequenceMemberType {
                   LengthSourceType: SequenceLengthType.ImmediateValue,
@@ -195,7 +206,11 @@ public static partial class BinaryStepExtensions {
                 Text = $"{valueMember.Name}.Length",
                 Offset = containerSize
             });
-            containerSize += SizeUtil.GetSize(immediateSequenceLengthType);
+            if (SizeUtil.TryGetSize(immediateSequenceLengthType, out var seqLenSize)) {
+              containerSize += seqLenSize;
+            } else {
+              containerSize = null;
+            }
           }
 
           stepOffsets.Add(new MemberOffset {

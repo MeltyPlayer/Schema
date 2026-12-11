@@ -8,7 +8,9 @@ namespace schema.binary.text;
 public static class SchemaGeneratorUtil {
   public static bool TryToGetLabelForMethodWithoutCast(IMemberType memberType,
     out string label) {
-    if (memberType is IPrimitiveMemberType { UseAltFormat: true }) {
+    if (memberType is IPrimitiveMemberType { UseAltFormat: true } ||
+        memberType is IFloatMemberType { FixedPoint: not null } ||
+        memberType is IKnownStructMemberType { IsColumnMajor: true }) {
       label = "";
       return false;
     }
@@ -43,7 +45,11 @@ public static class SchemaGeneratorUtil {
     => SchemaTypeSpec.Get(type).MethodLabel;
 
   public static string GetPluralLabel(string label)
-    => label == "Half" ? "Halves" : $"{label}s";
+    => label switch {
+        "Half"       => "Halves",
+        "SystemHalf" => "SystemHalves",
+        _            => $"{label}s",
+    };
 
   public static string GetTypeName(SchemaNumberType type)
     => SchemaTypeSpec.Get(type).CSharpType!;
@@ -78,6 +84,18 @@ public static class SchemaGeneratorUtil {
       }
       case SequenceType.MUTABLE_LIST: {
         text = $"this.{member.Name.EscapeKeyword()}.AsSpan()";
+        return true;
+      }
+      case SequenceType.MEMORY: {
+        text = $"this.{member.Name.EscapeKeyword()}.Span";
+        return true;
+      }
+      case SequenceType.READ_ONLY_MEMORY: {
+        if (!forWrite) {
+          text = "";
+          return false;
+        }
+        text = $"this.{member.Name.EscapeKeyword()}.Span";
         return true;
       }
       default: {

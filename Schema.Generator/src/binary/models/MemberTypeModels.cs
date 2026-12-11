@@ -50,6 +50,13 @@ public enum KnownStruct {
   QUATERNION,
 }
 
+public enum UnionTagValidationStatus {
+  VALID,
+  TYPE_MISMATCH,
+  OUT_OF_RANGE,
+  NULL_ON_NON_NULLABLE,
+}
+
 public sealed record UnionCaseModel(
     string TagLiteral,
     bool IsNullCase,
@@ -57,18 +64,21 @@ public sealed record UnionCaseModel(
     bool IsTargetChild,
     bool IsTargetStruct,
     bool IsTargetValid,
-    int WriteOrderIndex = 0);
+    int WriteOrderIndex = 0,
+    UnionTagValidationStatus TagValidationStatus = UnionTagValidationStatus.VALID);
 
 public interface IUnionMemberType : IMemberType {
   IChain<IAccessChainNode> AccessChainToTag { get; }
   bool IsTagReadOnly { get; }
   bool IsTagNullable { get; }
   EquatableArray<UnionCaseModel> Cases { get; }
+  UnionCaseModel? DefaultCase { get; }
 }
 
 public interface IKnownStructMemberType : IMemberType {
   KnownStruct KnownStruct { get; }
   string NonNullableQualifiedName { get; }
+  bool IsColumnMajor { get; }
 }
 
 public interface IGenericMemberType : IMemberType {
@@ -96,7 +106,10 @@ public interface IStringType : IMemberType {
 
 public enum SequenceType {
   MUTABLE_ARRAY,
+  MULTI_DIM_ARRAY,
   IMMUTABLE_ARRAY,
+  MEMORY,
+  READ_ONLY_MEMORY,
   MUTABLE_LIST,
   READ_ONLY_LIST,
   MUTABLE_SEQUENCE,
@@ -108,7 +121,10 @@ public static class SequenceTypeExtensions {
   public static bool IsConstLength(this SequenceType sequenceType)
     => sequenceType switch {
         SequenceType.MUTABLE_ARRAY                 => true,
+        SequenceType.MULTI_DIM_ARRAY               => true,
         SequenceType.IMMUTABLE_ARRAY               => true,
+        SequenceType.MEMORY                        => true,
+        SequenceType.READ_ONLY_MEMORY              => true,
         SequenceType.MUTABLE_LIST                  => false,
         SequenceType.READ_ONLY_LIST                => true,
         SequenceType.MUTABLE_SEQUENCE              => false,
@@ -119,7 +135,10 @@ public static class SequenceTypeExtensions {
   public static bool IsReadOnly(this SequenceType sequenceType)
     => sequenceType switch {
         SequenceType.MUTABLE_ARRAY                 => false,
+        SequenceType.MULTI_DIM_ARRAY               => false,
         SequenceType.IMMUTABLE_ARRAY               => true,
+        SequenceType.MEMORY                        => false,
+        SequenceType.READ_ONLY_MEMORY              => true,
         SequenceType.MUTABLE_LIST                  => false,
         SequenceType.READ_ONLY_LIST                => true,
         SequenceType.MUTABLE_SEQUENCE              => false,
@@ -129,6 +148,7 @@ public static class SequenceTypeExtensions {
 
   public static bool IsArray(this SequenceType sequenceType)
     => sequenceType is SequenceType.MUTABLE_ARRAY
+                       or SequenceType.MULTI_DIM_ARRAY
                        or SequenceType.IMMUTABLE_ARRAY;
 
   public static bool IsISequence(this SequenceType sequenceType)
@@ -150,6 +170,7 @@ public interface ISequenceMemberType : IMemberType {
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
   bool IsByteLength { get; }
+  int ArrayRank { get; }
 
   IMemberType ElementType { get; }
   PointersToElementsModel? PointersToElements { get; }
@@ -198,13 +219,15 @@ public sealed record UnionMemberType(
     IChain<IAccessChainNode> AccessChainToTag,
     bool IsTagReadOnly,
     bool IsTagNullable,
-    EquatableArray<UnionCaseModel> Cases) : IUnionMemberType;
+    EquatableArray<UnionCaseModel> Cases,
+    UnionCaseModel? DefaultCase = null) : IUnionMemberType;
 
 public sealed record KnownStructMemberType(
     bool IsReadOnly,
     bool IsNullable,
     KnownStruct KnownStruct,
-    string NonNullableQualifiedName) : IKnownStructMemberType;
+    string NonNullableQualifiedName,
+    bool IsColumnMajor = false) : IKnownStructMemberType;
 
 public sealed record GenericMemberType(
     bool IsReadOnly,
@@ -239,7 +262,8 @@ public sealed record SequenceMemberType(
     IMemberType ElementType,
     PointersToElementsModel? PointersToElements,
     UntilModel? Until,
-    bool IsByteLength = false) : ISequenceMemberType;
+    bool IsByteLength = false,
+    int ArrayRank = 1) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,

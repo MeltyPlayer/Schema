@@ -236,5 +236,56 @@ internal partial class UnionBuildTests {
     Assert.That(parsedSame.Tag, Is.EqualTo("+"));
     Assert.That(parsedSame.Payload, Is.TypeOf<DerivedUnionPayload>());
   }
+
+  [BinarySchema]
+  public sealed partial class DefaultFallbackPacket : IBinaryConvertible {
+    public byte Kind { get; set; }
+
+    [SwitchOn(nameof(Kind))]
+    [SwitchCase(1, typeof(ImageSection))]
+    [SwitchDefault(typeof(FallbackSection))]
+    public ISection? Body { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class DefaultNullPacket : IBinaryConvertible {
+    public byte Kind { get; set; }
+
+    [SwitchOn(nameof(Kind))]
+    [SwitchCase(1, typeof(ImageSection))]
+    [SwitchDefault(null)]
+    public ISection? Body { get; set; }
+  }
+
+  [Test]
+  public async Task TestSwitchDefaultFallbackAndNullRoundTrip() {
+    var fallback = new DefaultFallbackPacket {
+        Kind = 0x77,
+        Body = new FallbackSection { Stub = 0x42 },
+    };
+
+    var bw = new SchemaBinaryWriter();
+    fallback.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var parsedFallback = br.ReadNew<DefaultFallbackPacket>();
+    Assert.AreEqual(0x77, parsedFallback.Kind);
+    Assert.That(parsedFallback.Body, Is.TypeOf<FallbackSection>());
+    Assert.AreEqual(0x42, ((FallbackSection) parsedFallback.Body!).Stub);
+
+    var nullSrc = new DefaultNullPacket {
+        Kind = 0x99,
+        Body = null,
+    };
+    var bw2 = new SchemaBinaryWriter();
+    nullSrc.Write(bw2);
+    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+
+    using var br2 = new SchemaBinaryReader(new MemoryStream(bytes2));
+    var parsedNull = br2.ReadNew<DefaultNullPacket>();
+    Assert.AreEqual(0x99, parsedNull.Kind);
+    Assert.IsNull(parsedNull.Body);
+  }
 }
 

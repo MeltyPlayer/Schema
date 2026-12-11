@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 using schema.util.symbols;
@@ -37,8 +38,23 @@ internal static class UnionCodegen {
     }
 
     sw.EnterBlock("default:");
-    sw.WriteLine(
-        $"throw new InvalidOperationException(\"Unsupported union tag '\" + this.{tagAccessor} + \"' for member '{member.Name}'.\");");
+    if (unionMemberType.DefaultCase is { } defaultCase) {
+      if (defaultCase.IsNullCase) {
+        sw.WriteLine($"this.{memberName} = null;");
+      } else {
+        sw.WriteLine(
+            $"var value = new {defaultCase.NonNullableTargetQualifiedName}();");
+        if (defaultCase.IsTargetChild) {
+          sw.WriteLine("value.Parent = this;");
+        }
+        sw.WriteLine($"value.Read({READER_});");
+        sw.WriteLine($"this.{memberName} = value;");
+      }
+      sw.WriteLine("break;");
+    } else {
+      sw.WriteLine(
+          $"throw new InvalidOperationException(\"Unsupported union tag '\" + this.{tagAccessor} + \"' for member '{member.Name}'.\");");
+    }
     sw.ExitBlock();
 
     sw.ExitBlock();
@@ -57,7 +73,8 @@ internal static class UnionCodegen {
       var tagAccessor =
           $"this.{CodegenFormatting.FormatEscapedMemberPath(unionMemberType.AccessChainToTag.RawPath)}";
       var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
-      var needsNullGuard = member.MemberType.IsNullable && !hasNullCase;
+      var hasDefaultNullCase = unionMemberType.DefaultCase is { IsNullCase: true };
+      var needsNullGuard = member.MemberType.IsNullable && !hasNullCase && !hasDefaultNullCase;
 
       if (needsNullGuard) {
         sw.EnterBlock($"if (this.{memberName} != null)");
@@ -65,18 +82,51 @@ internal static class UnionCodegen {
 
       sw.EnterBlock($"{tagAccessor} = this.{memberName} switch");
 
-      foreach (var group in unionMemberType.Cases
-                                           .Where(c => !c.IsNullCase)
-                                           .GroupBy(
-                                               c => c.NonNullableTargetQualifiedName)
-                                           .OrderBy(g => g.Min(c => c.WriteOrderIndex))) {
-        var tags = group.Select(g => g.TagLiteral).ToArray();
-        if (tags.Length == 1) {
-          sw.WriteLine($"{group.Key} => {tags[0]},");
+      var explicitCaseNames =
+          new HashSet<string>(
+              unionMemberType.Cases
+                             .Where(c => !c.IsNullCase)
+                             .Select(c => c.NonNullableTargetQualifiedName));
+      var allExplicitTags =
+          unionMemberType.Cases.Select(c => c.TagLiteral).Distinct().ToArray();
+
+      var allTagSyncArms = unionMemberType
+          .Cases
+          .Where(c => !c.IsNullCase)
+          .GroupBy(c => c.NonNullableTargetQualifiedName)
+          .Select(g => (
+              TargetTypeName: g.Key,
+              MinWriteOrder: g.Min(c => c.WriteOrderIndex),
+              IsDefault: false,
+              Tags: g.Select(x => x.TagLiteral).ToArray()))
+          .Concat(
+              unionMemberType.DefaultCase is {
+                  IsNullCase: false,
+                  NonNullableTargetQualifiedName: var defTargetName,
+                  WriteOrderIndex: var defWriteOrder
+              } && !explicitCaseNames.Contains(defTargetName)
+                  ? [(
+                      TargetTypeName: defTargetName,
+                      MinWriteOrder: defWriteOrder,
+                      IsDefault: true,
+                      Tags: System.Array.Empty<string>())]
+                  : [])
+          .OrderBy(a => a.MinWriteOrder);
+
+      foreach (var arm in allTagSyncArms) {
+        if (arm.IsDefault) {
+          if (allExplicitTags.Length == 0) {
+            sw.WriteLine($"{arm.TargetTypeName} => {tagAccessor},");
+          } else {
+            sw.WriteLine(
+                $"{arm.TargetTypeName} when {tagAccessor} is not ({string.Join(" or ", allExplicitTags)}) => {tagAccessor},");
+          }
+        } else if (arm.Tags.Length == 1) {
+          sw.WriteLine($"{arm.TargetTypeName} => {arm.Tags[0]},");
         } else {
           sw.WriteLine(
-              $"{group.Key} when {tagAccessor} is {string.Join(" or ", tags)} => {tagAccessor},");
-          sw.WriteLine($"{group.Key} => {tags[0]},");
+              $"{arm.TargetTypeName} when {tagAccessor} is {string.Join(" or ", arm.Tags)} => {tagAccessor},");
+          sw.WriteLine($"{arm.TargetTypeName} => {arm.Tags[0]},");
         }
       }
 
@@ -91,6 +141,13 @@ internal static class UnionCodegen {
           sw.WriteLine(
               $"null when {tagAccessor} is {string.Join(" or ", nullTags)} => {tagAccessor},");
           sw.WriteLine($"null => {nullTags[0]},");
+        }
+      } else if (hasDefaultNullCase) {
+        if (allExplicitTags.Length == 0) {
+          sw.WriteLine($"null => {tagAccessor},");
+        } else {
+          sw.WriteLine(
+              $"null when {tagAccessor} is not ({string.Join(" or ", allExplicitTags)}) => {tagAccessor},");
         }
       }
 
@@ -110,7 +167,8 @@ internal static class UnionCodegen {
       ISchemaValueMember member,
       string writerName) {
     var memberName = member.Name.EscapeKeyword();
-    var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
+    var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase) ||
+                      unionMemberType.DefaultCase is { IsNullCase: true };
 
     PrimitiveCodegen.EmitTrackedMember(
         sw,
@@ -118,12 +176,15 @@ internal static class UnionCodegen {
         writerName,
         () => {
           sw.EnterBlock($"switch (this.{memberName})");
-          foreach (var unionCase in unionMemberType.Cases
-                                                 .Where(c => !c.IsNullCase)
-                                                 .OrderBy(c => c.WriteOrderIndex)
-                                                 .GroupBy(
-                                                     c => c.NonNullableTargetQualifiedName)
-                                                 .Select(g => g.First())) {
+          var allWriteCases =
+              (unionMemberType.DefaultCase is { IsNullCase: false } defWriteCase
+                  ? unionMemberType.Cases.Append(defWriteCase)
+                  : unionMemberType.Cases)
+              .Where(c => !c.IsNullCase)
+              .OrderBy(c => c.WriteOrderIndex)
+              .GroupBy(c => c.NonNullableTargetQualifiedName)
+              .Select(g => g.First());
+          foreach (var unionCase in allWriteCases) {
             sw.EnterBlock(
                 $"case {unionCase.NonNullableTargetQualifiedName} value:");
             if (unionCase.IsTargetChild) {

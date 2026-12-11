@@ -52,21 +52,13 @@ internal static class PrimitiveCodegen {
         () => {
           var memberName = member.Name.EscapeKeyword();
           if (member.MemberType is IFloatMemberType {
-                  FixedPoint: { } fixedPoint
-              } floatMemberType) {
-            var target =
-                floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
-                    ? "Single"
-                    : "Double";
+                  FixedPoint: not null
+              }) {
             var valueAccess = member.MemberType.IsNullable
                 ? $"this.{memberName}.Value"
                 : $"this.{memberName}";
             sw.WriteLine(
-                $"{GetWritePrimitiveText(
-                    SchemaPrimitiveType.UInt32,
-                    fixedPoint.IntegerType.AsNumberType(),
-                    $"BitLogic.Convert{target}ToFixedPoint({valueAccess}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
-                    writerName)};");
+                $"{GetWritePrimitiveOrFixedPointText(primitiveMemberType, valueAccess, writerName)};");
             return;
           }
 
@@ -276,6 +268,19 @@ internal static class PrimitiveCodegen {
           $"BitLogic.ConvertFixedPointTo{target}({readIntegerText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
     }
 
+    if (memberType is IKnownStructMemberType {
+            IsColumnMajor: true,
+            KnownStruct: var colMajorKnown
+        }) {
+      return colMajorKnown switch {
+          KnownStruct.MATRIX4X4
+              => $"System.Numerics.Matrix4x4.Transpose({READER_}.ReadMatrix4x4())",
+          KnownStruct.MATRIX3X2
+              => $"{READER_}.ReadMatrix3x2Transposed()",
+          _ => $"{READER_}.Read{SchemaGeneratorUtil.GetKnownStructName(colMajorKnown)}()",
+      };
+    }
+
     var readLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
     var readText = $"{READER_}.Read{readLabel}()";
 
@@ -315,9 +320,11 @@ internal static class PrimitiveCodegen {
       var assertIntegerText =
           $"{READER_}.Assert{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}";
       var valueExpr = floatMemberType.IsNullable ? $"{accessText}.Value" : accessText;
+      var suffix = fixedPoint.IntegerType == SchemaIntegerType.UInt64 ? "64" : "";
       var convertedExpr =
-          $"BitLogic.Convert{target}ToFixedPoint({valueExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
-      var castPrefix = fixedPoint.IntegerType == SchemaIntegerType.UInt32
+          $"BitLogic.Convert{target}ToFixedPoint{suffix}({valueExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
+      var castPrefix = fixedPoint.IntegerType is SchemaIntegerType.UInt32
+                                                or SchemaIntegerType.UInt64
           ? ""
           : $"({SchemaGeneratorUtil.GetTypeName(fixedPoint.IntegerType.AsNumberType())}) ";
       return $"{assertIntegerText}({castPrefix}{convertedExpr})";
@@ -372,6 +379,32 @@ internal static class PrimitiveCodegen {
         ? $"unchecked(({castType}) ({nullValue}L))"
         : $"({castType}) ({nullValue}L)";
     return $"{writerName}.Write{writeLabel}({arg})";
+  }
+
+  public static string GetWritePrimitiveOrFixedPointText(
+      IPrimitiveMemberType primitiveMemberType,
+      string accessText,
+      string writerName) {
+    if (primitiveMemberType is IFloatMemberType {
+            FixedPoint: { } fixedPoint
+        } floatMemberType) {
+      var target =
+          floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
+              ? "Single"
+              : "Double";
+      var is64 = fixedPoint.IntegerType == SchemaIntegerType.UInt64;
+      var suffix = is64 ? "64" : "";
+      var srcPrim = is64
+          ? SchemaPrimitiveType.UInt64
+          : SchemaPrimitiveType.UInt32;
+      return GetWritePrimitiveText(
+          srcPrim,
+          fixedPoint.IntegerType.AsNumberType(),
+          $"BitLogic.Convert{target}ToFixedPoint{suffix}({accessText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
+          writerName);
+    }
+
+    return GetWritePrimitiveText(primitiveMemberType, accessText, writerName);
   }
 
   public static string GetWritePrimitiveText(

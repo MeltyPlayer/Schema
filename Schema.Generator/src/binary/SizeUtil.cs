@@ -19,8 +19,9 @@ public static class SizeUtil {
       }
       case IPrimitiveMemberType primitiveMemberType: {
         if (primitiveMemberType.UseAltFormat) {
-          size = GetSize(primitiveMemberType.AltFormat);
-          return true;
+          return TryGetSize(
+              primitiveMemberType.AltFormat.AsPrimitiveType(),
+              out size);
         }
 
         return TryGetSize(primitiveMemberType.PrimitiveType, out size);
@@ -43,12 +44,17 @@ public static class SizeUtil {
       case ISequenceMemberType sequenceType: {
         if (sequenceType.PointersToElements is { } pointersToElements) {
           if (sequenceType.LengthSourceType is SequenceLengthType
-                  .ConstLength) {
-            size = (int) sequenceType.ConstLength *
-                   GetSize(pointersToElements.PointerType);
+                  .ConstLength &&
+              TryGetSize(pointersToElements.PointerType.AsPrimitiveType(), out var ptrSize)) {
+            size = (int) sequenceType.ConstLength * ptrSize;
             return true;
           }
 
+          break;
+        }
+
+        if (sequenceType.ArrayRank > 1 ||
+            sequenceType.ElementType is ISequenceMemberType) {
           break;
         }
 
@@ -89,6 +95,9 @@ public static class SizeUtil {
   public static int GetSize(SchemaNumberType type)
     => SchemaTypeSpec.Get(type).ByteSize!.Value;
 
+  public static bool TryGetSize(SchemaIntegerType type, out int size)
+    => SchemaTypeSpec.TryGetSize(type, out size);
+
   public static int GetSize(KnownStruct type)
     => SchemaTypeSpec.GetKnownStruct(type).ByteSize;
 
@@ -120,6 +129,8 @@ public static class SizeUtil {
     var nullTerm = expectation.MagicNullTerminated;
     switch (expectation.MagicEncoding) {
       case StringEncodingType.Ascii:
+      case StringEncodingType.Latin1:
+      case StringEncodingType.Windows1252:
         byteCount = text.Length + (nullTerm ? 1 : 0);
         return true;
       case StringEncodingType.Utf8:
@@ -143,7 +154,9 @@ public static class SizeUtil {
   public static bool TryGetEncodingCharLength(
       StringEncodingType encodingType,
       out int charSize) {
-    if (encodingType is StringEncodingType.Ascii) {
+    if (encodingType is StringEncodingType.Ascii
+                     or StringEncodingType.Latin1
+                     or StringEncodingType.Windows1252) {
       charSize = 1;
       return true;
     }

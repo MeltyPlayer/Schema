@@ -9,12 +9,34 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
       = new(
           $"{nameof(FixedPointAttribute)} can only be used on floats",
           $"Member '{{0}}' is not a float, so it cannot have a {nameof(FixedPointAttribute)}.");
+
+  public static readonly Rule COLUMN_MAJOR_CAN_ONLY_BE_USED_ON_MATRICES_RULE
+      = new(
+          $"{nameof(ColumnMajorAttribute)} can only be used on Matrix4x4 or Matrix3x2",
+          $"Member '{{0}}' is not a Matrix4x4 or Matrix3x2 (or sequence thereof), so it cannot have {nameof(ColumnMajorAttribute)}.");
   
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (typeInfo?.Kind == SchemaTypeKind.FLOAT) {
+    if (memberSymbol.HasAttribute<ColumnMajorAttribute>()) {
+      var targetTypeSymbol = typeInfo is ISequenceTypeInfo seqInfo
+          ? seqInfo.ElementTypeInfo.TypeSymbol
+          : typeInfo?.TypeSymbol;
+      var isMatrix = targetTypeSymbol != null &&
+                     MemberReferenceUtil.IsKnownStruct(
+                         targetTypeSymbol,
+                         out var ks) &&
+                     ks is KnownStruct.MATRIX4X4 or KnownStruct.MATRIX3X2;
+      if (!isMatrix) {
+        memberSymbol.Report(COLUMN_MAJOR_CAN_ONLY_BE_USED_ON_MATRICES_RULE);
+      }
+    }
+
+    if (typeInfo?.Kind == SchemaTypeKind.FLOAT ||
+        typeInfo is ISequenceTypeInfo {
+            ElementTypeInfo.Kind: SchemaTypeKind.FLOAT
+        }) {
       return;
     }
 

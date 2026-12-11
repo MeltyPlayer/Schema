@@ -331,6 +331,12 @@ public class BinarySchemaReaderGenerator {
               if (clearSeqType.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
                 sw.WriteLine(
                     $"this.{memberName} = System.Collections.Immutable.ImmutableArray<{clearSeqType.ElementQualifiedName}>.Empty;");
+              } else if (clearSeqType.SequenceType == SequenceType.MEMORY) {
+                sw.WriteLine(
+                    $"this.{memberName} = Memory<{clearSeqType.ElementQualifiedName}>.Empty;");
+              } else if (clearSeqType.SequenceType == SequenceType.READ_ONLY_MEMORY) {
+                sw.WriteLine(
+                    $"this.{memberName} = ReadOnlyMemory<{clearSeqType.ElementQualifiedName}>.Empty;");
               } else {
                 SequenceCodegen.EmitResizeArray(sw, member, "0");
               }
