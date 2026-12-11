@@ -1,0 +1,441 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using schema.util.diagnostics;
+using schema.util.generators;
+
+
+namespace schema.binary.validators;
+
+public readonly record struct SectionChildRef(
+    string TargetTypeKey,
+    bool IsUnionCaseExplicit,
+    int MemberOrdinal = 0,
+    bool IsMultipleOrNullable = false);
+
+public readonly record struct MemberProvideEntry(
+    int MemberOrdinal,
+    EquatableArray<string> ExportedKeys);
+
+public readonly record struct RequiredInjectEntry(
+    string RequiredTypeKey,
+    string MemberName,
+    string DisplayTypeName,
+    bool AllowSelfProvide = false,
+    int MemberOrdinal = 0);
+
+public enum RwRoleKind {
+  R_SEQUENCE_LENGTH,
+  W_LENGTH_OF_SEQUENCE,
+  R_STRING_LENGTH,
+  W_LENGTH_OF_STRING,
+  R_AT_POSITION,
+  W_POINTER_TO,
+  R_AT_POSITION_OR_NULL,
+  W_POINTER_TO_OR_NULL,
+  R_SCOPED_SIZE,
+  W_SIZE_OF_MEMBER,
+  R_POINTERS_TO_ELEMENTS,
+  R_POINTERS_TO_ELEMENTS_OR_NULL,
+}
+
+public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
+  public required string MemberName { get; init; }
+  public required RwRoleKind Role { get; init; }
+  public required string AttributeDisplayName { get; init; }
+  public required bool IsTargetResolved { get; init; }
+  public required bool IsViaInject { get; init; }
+  public required bool IsTargetReadOnlyOrIgnored { get; init; }
+  public required string TargetTypeKey { get; init; }
+  public required string TargetMemberName { get; init; }
+  public LocationModel Location { get; init; } = LocationModel.None;
+
+  public bool Equals(RwRoleEntry? other) {
+    if (ReferenceEquals(this, other)) {
+      return true;
+    }
+
+    if (other is null) {
+      return false;
+    }
+
+    return this.MemberName == other.MemberName &&
+           this.Role == other.Role &&
+           this.AttributeDisplayName == other.AttributeDisplayName &&
+           this.IsTargetResolved == other.IsTargetResolved &&
+           this.IsViaInject == other.IsViaInject &&
+           this.IsTargetReadOnlyOrIgnored == other.IsTargetReadOnlyOrIgnored &&
+           this.TargetTypeKey == other.TargetTypeKey &&
+           this.TargetMemberName == other.TargetMemberName;
+  }
+
+  public override bool Equals(object? obj) => this.Equals(obj as RwRoleEntry);
+
+  public override int GetHashCode() {
+    unchecked {
+      var hash = 17;
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.MemberName);
+      hash = hash * 31 + (int) this.Role;
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.AttributeDisplayName);
+      hash = hash * 31 + this.IsTargetResolved.GetHashCode();
+      hash = hash * 31 + this.IsViaInject.GetHashCode();
+      hash = hash * 31 + this.IsTargetReadOnlyOrIgnored.GetHashCode();
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TargetTypeKey);
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TargetMemberName);
+      return hash;
+    }
+  }
+}
+
+public readonly record struct SectionGraphDiagnostic(
+    string TargetTypeKey,
+    bool TargetHasBinarySchema,
+    DiagnosticModel Diagnostic);
+
+public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
+  public required string TypeKey { get; init; }
+  public required string DisplayName { get; init; }
+  public LocationModel Location { get; init; } = LocationModel.None;
+  public bool IsGenericDefinition { get; init; }
+  public bool IsAbstractOrInterface { get; init; }
+  public bool HasBinarySchemaAttribute { get; init; }
+  public bool IsSerializable { get; init; }
+  public bool NeedsRead { get; init; }
+  public bool NeedsWrite { get; init; }
+  public bool HasLocalSpaceBoundary { get; init; }
+  public bool HasOpenBinarySerializableMember { get; init; }
+  public EquatableArray<string> EmitSections { get; init; }
+  public EquatableArray<string> UsedSections { get; init; }
+  public EquatableArray<string> ContainerProvidedKeys { get; init; }
+  public EquatableArray<MemberProvideEntry> MemberProvides { get; init; }
+  public EquatableArray<RequiredInjectEntry> RequiredInjects { get; init; }
+  public EquatableArray<SectionChildRef> DirectChildren { get; init; }
+  public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
+  public EquatableArray<RwRoleEntry> RwEntries { get; init; }
+  public EquatableArray<string> DeferredMembers { get; init; }
+
+  public bool Equals(SectionGraphNode? other) {
+    if (ReferenceEquals(this, other)) {
+      return true;
+    }
+
+    if (other is null) {
+      return false;
+    }
+
+    // Intentionally excludes Location so unrelated line shifts don't invalidate caches.
+    return this.TypeKey == other.TypeKey &&
+           this.DisplayName == other.DisplayName &&
+           this.IsGenericDefinition == other.IsGenericDefinition &&
+           this.IsAbstractOrInterface == other.IsAbstractOrInterface &&
+           this.HasBinarySchemaAttribute == other.HasBinarySchemaAttribute &&
+           this.IsSerializable == other.IsSerializable &&
+           this.NeedsRead == other.NeedsRead &&
+           this.NeedsWrite == other.NeedsWrite &&
+           this.HasLocalSpaceBoundary == other.HasLocalSpaceBoundary &&
+           this.HasOpenBinarySerializableMember == other.HasOpenBinarySerializableMember &&
+           this.EmitSections.Equals(other.EmitSections) &&
+           this.UsedSections.Equals(other.UsedSections) &&
+           this.ContainerProvidedKeys.Equals(other.ContainerProvidedKeys) &&
+           this.MemberProvides.Equals(other.MemberProvides) &&
+           this.RequiredInjects.Equals(other.RequiredInjects) &&
+           this.DirectChildren.Equals(other.DirectChildren) &&
+           this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys) &&
+           this.RwEntries.Equals(other.RwEntries) &&
+           this.DeferredMembers.Equals(other.DeferredMembers);
+  }
+
+  public override bool Equals(object? obj) => this.Equals(obj as SectionGraphNode);
+
+  public override int GetHashCode() {
+    unchecked {
+      var hash = 17;
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TypeKey);
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.DisplayName);
+      hash = hash * 31 + this.IsGenericDefinition.GetHashCode();
+      hash = hash * 31 + this.IsAbstractOrInterface.GetHashCode();
+      hash = hash * 31 + this.HasBinarySchemaAttribute.GetHashCode();
+      hash = hash * 31 + this.IsSerializable.GetHashCode();
+      hash = hash * 31 + this.NeedsRead.GetHashCode();
+      hash = hash * 31 + this.NeedsWrite.GetHashCode();
+      hash = hash * 31 + this.HasLocalSpaceBoundary.GetHashCode();
+      hash = hash * 31 + this.HasOpenBinarySerializableMember.GetHashCode();
+      hash = hash * 31 + this.EmitSections.GetHashCode();
+      hash = hash * 31 + this.UsedSections.GetHashCode();
+      hash = hash * 31 + this.ContainerProvidedKeys.GetHashCode();
+      hash = hash * 31 + this.MemberProvides.GetHashCode();
+      hash = hash * 31 + this.RequiredInjects.GetHashCode();
+      hash = hash * 31 + this.DirectChildren.GetHashCode();
+      hash = hash * 31 + this.DomainBaseAndInterfaceKeys.GetHashCode();
+      hash = hash * 31 + this.RwEntries.GetHashCode();
+      hash = hash * 31 + this.DeferredMembers.GetHashCode();
+      return hash;
+    }
+  }
+}
+
+internal readonly record struct ResolvedParentEdge(
+    string ParentKey,
+    int MemberOrdinal,
+    HashSet<string> ProvidedKeys);
+
+internal sealed class SchemaGraphContext {
+  public Dictionary<string, SectionGraphNode> NodesByKey { get; }
+  public Dictionary<string, List<string>> ImplementersByBaseKey { get; }
+  public Dictionary<string, HashSet<string>> ChildrenByParent { get; }
+  public Dictionary<string, List<ResolvedParentEdge>> ParentEdgesByChild { get; }
+
+  private SchemaGraphContext(
+      Dictionary<string, SectionGraphNode> nodesByKey,
+      Dictionary<string, List<string>> implementersByBaseKey,
+      Dictionary<string, HashSet<string>> childrenByParent,
+      Dictionary<string, List<ResolvedParentEdge>> parentEdgesByChild) {
+    this.NodesByKey = nodesByKey;
+    this.ImplementersByBaseKey = implementersByBaseKey;
+    this.ChildrenByParent = childrenByParent;
+    this.ParentEdgesByChild = parentEdgesByChild;
+  }
+
+  public static SchemaGraphContext Build(IReadOnlyList<SectionGraphNode> rawNodes) {
+    var nodesByKey = new Dictionary<string, SectionGraphNode>(StringComparer.Ordinal);
+    foreach (var node in rawNodes) {
+      if (!nodesByKey.TryGetValue(node.TypeKey, out var existing) ||
+          (existing.Location == LocationModel.None &&
+           node.Location != LocationModel.None)) {
+        nodesByKey[node.TypeKey] = node;
+      }
+    }
+
+    var implementersByBaseKey =
+        new Dictionary<string, List<string>>(StringComparer.Ordinal);
+    foreach (var node in nodesByKey.Values) {
+      if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
+        continue;
+      }
+
+      foreach (var baseKey in node.DomainBaseAndInterfaceKeys) {
+        if (!implementersByBaseKey.TryGetValue(baseKey, out var list)) {
+          list = [];
+          implementersByBaseKey[baseKey] = list;
+        }
+
+        list.Add(node.TypeKey);
+      }
+    }
+
+    var childrenByParent =
+        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    var parentEdgesByChild =
+        new Dictionary<string, List<ResolvedParentEdge>>(StringComparer.Ordinal);
+
+    foreach (var node in nodesByKey.Values) {
+      if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
+        continue;
+      }
+
+      var resolvedChildren = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var childRef in node.DirectChildren) {
+        if (!nodesByKey.TryGetValue(childRef.TargetTypeKey, out var targetNode)) {
+          continue;
+        }
+
+        var edgeProvidedKeys = BuildEdgeProvidedKeys_(node, childRef.MemberOrdinal);
+        void AddResolvedChild(string childKey) {
+          resolvedChildren.Add(childKey);
+          if (!parentEdgesByChild.TryGetValue(childKey, out var edgeList)) {
+            edgeList = [];
+            parentEdgesByChild[childKey] = edgeList;
+          }
+
+          edgeList.Add(new ResolvedParentEdge(
+              node.TypeKey,
+              childRef.MemberOrdinal,
+              edgeProvidedKeys));
+        }
+
+        if (!targetNode.IsAbstractOrInterface && !targetNode.IsGenericDefinition) {
+          AddResolvedChild(targetNode.TypeKey);
+        } else if (!childRef.IsUnionCaseExplicit &&
+                   implementersByBaseKey.TryGetValue(targetNode.TypeKey, out var implKeys)) {
+          foreach (var implKey in implKeys) {
+            AddResolvedChild(implKey);
+          }
+        }
+      }
+
+      childrenByParent[node.TypeKey] = resolvedChildren;
+    }
+
+    return new SchemaGraphContext(
+        nodesByKey,
+        implementersByBaseKey,
+        childrenByParent,
+        parentEdgesByChild);
+  }
+
+  public static HashSet<string> FindFailingRootsUpward(
+      string startKey,
+      IReadOnlyDictionary<string, SectionGraphNode> nodesByKey,
+      IReadOnlyDictionary<string, List<ResolvedParentEdge>> parentEdgesByChild,
+      bool stopAtLocalSpaceBoundary,
+      Func<SectionGraphNode, bool> isSelfSatisfied,
+      Func<ResolvedParentEdge, bool> isEdgeSatisfied) {
+    var failingTargets = new HashSet<string>(StringComparer.Ordinal);
+    var activeNodes = new HashSet<string>(StringComparer.Ordinal);
+    var visited = new HashSet<string>(StringComparer.Ordinal);
+    var unsatisfiedEdges =
+        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    var hasExternalExit = new HashSet<string>(StringComparer.Ordinal);
+
+    var bfs = new Queue<string>();
+    visited.Add(startKey);
+    bfs.Enqueue(startKey);
+
+    while (bfs.Count > 0) {
+      var currentKey = bfs.Dequeue();
+      var current = nodesByKey[currentKey];
+      if (isSelfSatisfied(current)) {
+        hasExternalExit.Add(currentKey);
+        continue;
+      }
+
+      if (stopAtLocalSpaceBoundary && current.HasLocalSpaceBoundary) {
+        failingTargets.Add(currentKey);
+        hasExternalExit.Add(currentKey);
+        continue;
+      }
+
+      if (!parentEdgesByChild.TryGetValue(currentKey, out var incomingEdges) ||
+          incomingEdges.Count == 0) {
+        failingTargets.Add(currentKey);
+        hasExternalExit.Add(currentKey);
+        continue;
+      }
+
+      activeNodes.Add(currentKey);
+      if (!unsatisfiedEdges.TryGetValue(currentKey, out var targets)) {
+        targets = new HashSet<string>(StringComparer.Ordinal);
+        unsatisfiedEdges[currentKey] = targets;
+      }
+
+      foreach (var edge in incomingEdges) {
+        if (isEdgeSatisfied(edge)) {
+          hasExternalExit.Add(currentKey);
+          continue;
+        }
+
+        targets.Add(edge.ParentKey);
+        if (visited.Add(edge.ParentKey)) {
+          bfs.Enqueue(edge.ParentKey);
+        }
+      }
+    }
+
+    var index = 0;
+    var indices = new Dictionary<string, int>(StringComparer.Ordinal);
+    var lowlink = new Dictionary<string, int>(StringComparer.Ordinal);
+    var stack = new Stack<string>();
+    var onStack = new HashSet<string>(StringComparer.Ordinal);
+
+    void StrongConnect(string v) {
+      indices[v] = index;
+      lowlink[v] = index;
+      index++;
+      stack.Push(v);
+      onStack.Add(v);
+
+      if (unsatisfiedEdges.TryGetValue(v, out var nextKeys)) {
+        foreach (var w in nextKeys) {
+          if (!activeNodes.Contains(w)) {
+            continue;
+          }
+
+          if (!indices.ContainsKey(w)) {
+            StrongConnect(w);
+            if (lowlink[w] < lowlink[v]) {
+              lowlink[v] = lowlink[w];
+            }
+          } else if (onStack.Contains(w)) {
+            if (indices[w] < lowlink[v]) {
+              lowlink[v] = indices[w];
+            }
+          }
+        }
+      }
+
+      if (lowlink[v] == indices[v]) {
+        var scc = new List<string>();
+        while (true) {
+          var w = stack.Pop();
+          onStack.Remove(w);
+          scc.Add(w);
+          if (w == v) {
+            break;
+          }
+        }
+
+        var isCycle = scc.Count > 1 ||
+                      (unsatisfiedEdges.TryGetValue(v, out var selfEdges) &&
+                       selfEdges.Contains(v));
+        if (!isCycle) {
+          return;
+        }
+
+        var sccSet = new HashSet<string>(scc, StringComparer.Ordinal);
+        var escapes = false;
+        foreach (var u in scc) {
+          if (hasExternalExit.Contains(u)) {
+            escapes = true;
+            break;
+          }
+
+          if (unsatisfiedEdges.TryGetValue(u, out var outs)) {
+            foreach (var dst in outs) {
+              if (!sccSet.Contains(dst)) {
+                escapes = true;
+                break;
+              }
+            }
+          }
+
+          if (escapes) {
+            break;
+          }
+        }
+
+        if (!escapes) {
+          failingTargets.Add(
+              sccSet.Contains(startKey)
+                  ? startKey
+                  : scc.OrderBy(k => k, StringComparer.Ordinal).First());
+        }
+      }
+    }
+
+    foreach (var v in activeNodes.OrderBy(k => k, StringComparer.Ordinal)) {
+      if (!indices.ContainsKey(v)) {
+        StrongConnect(v);
+      }
+    }
+
+    return failingTargets;
+  }
+
+  private static HashSet<string> BuildEdgeProvidedKeys_(
+      SectionGraphNode parentNode,
+      int childMemberOrdinal) {
+    var keys = new HashSet<string>(
+        parentNode.ContainerProvidedKeys,
+        StringComparer.Ordinal);
+    foreach (var memberProvide in parentNode.MemberProvides) {
+      if (memberProvide.MemberOrdinal < childMemberOrdinal) {
+        foreach (var k in memberProvide.ExportedKeys) {
+          keys.Add(k);
+        }
+      }
+    }
+
+    return keys;
+  }
+}

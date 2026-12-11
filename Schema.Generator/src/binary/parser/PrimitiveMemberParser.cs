@@ -1,0 +1,97 @@
+using schema.binary.attributes;
+using schema.util.symbols;
+
+
+namespace schema.binary.parser;
+
+internal static class PrimitiveMemberParser {
+  private static readonly IAttributeParser[] OUTER_PARSERS_ = [
+      new FixedPointParser(),
+      new WLengthOfSequenceParser(),
+      new WLengthOfStringParser(),
+      new WPointerToParser(),
+      new WSizeOfMemberParser(),
+  ];
+
+  public static IMemberType ParseOuterAttributes(
+      IBetterSymbol memberBetterSymbol,
+      ITypeInfo memberTypeInfo,
+      IMemberType memberType,
+      BoundMemberAttributes boundAttributes) {
+    foreach (var parser in OUTER_PARSERS_) {
+      memberType = parser.ParseIntoMemberType(
+          memberBetterSymbol,
+          memberTypeInfo,
+          memberType,
+          boundAttributes);
+    }
+
+    if (memberBetterSymbol.GetAttribute<WSizeOfStreamAttribute>() != null &&
+        memberTypeInfo is IIntegerTypeInfo &&
+        memberType is IntegerMemberType integerMemberType) {
+      memberType = integerMemberType with { SizeOfStream = true };
+    }
+
+    return memberType;
+  }
+
+  public static IMemberType ApplyElementFormats(
+      IBetterSymbol memberBetterSymbol,
+      ITypeInfo targetTypeInfo,
+      IMemberType targetMemberType) {
+    var targetPrimitiveType = SchemaPrimitiveType.UNDEFINED;
+    if (targetMemberType is IPrimitiveMemberType primitiveType) {
+      targetPrimitiveType = primitiveType.PrimitiveType;
+    }
+
+    var formatNumberType = SchemaNumberType.UNDEFINED;
+    var formatIntegerType = SchemaIntegerType.UNDEFINED;
+
+    if (targetTypeInfo.TypeSymbol.IsEnum(out var underlyingType)) {
+      formatIntegerType = underlyingType;
+    }
+
+    var numberFormatAttribute =
+        memberBetterSymbol.GetAttribute<NumberFormatAttribute>();
+    if (numberFormatAttribute != null) {
+      formatNumberType = numberFormatAttribute.NumberType;
+
+      if (!(targetMemberType is IPrimitiveMemberType &&
+            targetPrimitiveType.CanBeReadAsNumber())) {
+        memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
+      }
+    }
+
+    var integerFormatAttribute =
+        memberBetterSymbol.GetAttribute<IntegerFormatAttribute>();
+    if (integerFormatAttribute != null) {
+      formatIntegerType = integerFormatAttribute.IntegerType;
+
+      if (!(targetMemberType is IntegerMemberType or FloatMemberType &&
+            targetPrimitiveType.CanBeReadAsInteger())) {
+        memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
+      }
+    }
+
+    if (formatNumberType == SchemaNumberType.UNDEFINED &&
+        formatIntegerType != SchemaIntegerType.UNDEFINED) {
+      formatNumberType = formatIntegerType.AsNumberType();
+    }
+
+    if (formatNumberType == SchemaNumberType.UNDEFINED) {
+      return targetMemberType;
+    }
+
+    return targetMemberType switch {
+        IntegerMemberType intMember => intMember with {
+            UseAltFormat = true,
+            AltFormat = formatNumberType,
+        },
+        FloatMemberType floatMember => floatMember with {
+            UseAltFormat = true,
+            AltFormat = formatNumberType,
+        },
+        _ => targetMemberType,
+    };
+  }
+}

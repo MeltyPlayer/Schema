@@ -1,0 +1,63 @@
+using schema.binary.attributes;
+using schema.util.generators;
+
+
+namespace schema.binary;
+
+public interface ISchemaMember {
+  string Name { get; }
+}
+
+public interface ISchemaMethodMember : ISchemaMember {
+  bool IsReadLogic { get; }
+  bool IsWriteLogic { get; }
+}
+
+public interface ISchemaProvideMember : ISchemaMember {
+  EquatableArray<ProvideModel> Provides { get; }
+  bool ProvideRequiresNullCheck { get; }
+}
+
+public interface ISchemaValueMember : ISchemaMember {
+  IMemberType MemberType { get; }
+  bool IsSkipped { get; }
+  BoundAlignStart? AlignStart { get; }
+  uint? PadStart { get; }
+  IIfAttribute? If { get; }
+  IOffset? Offset { get; }
+  IScopedSizeAttribute? ScopedSize { get; }
+  string? SectionName { get; }
+  bool IsPosition { get; }
+  bool CaptureReadPosition { get; }
+  bool IsShared { get; }
+  Endianness? Endianness { get; }
+  EquatableArray<ProvideModel> Provides { get; }
+  bool ProvideRequiresNullCheck { get; }
+}
+
+public sealed record SchemaMethodMember(
+    string Name,
+    bool IsReadLogic = true,
+    bool IsWriteLogic = false) : ISchemaMethodMember;
+
+public sealed record SchemaProvideMember(
+    string Name,
+    EquatableArray<ProvideModel> Provides,
+    bool ProvideRequiresNullCheck) : ISchemaProvideMember;
+
+public sealed record SchemaValueMember(
+    string Name,
+    IMemberType MemberType,
+    bool IsSkipped,
+    BoundAlignStart? AlignStart,
+    uint? PadStart,
+    IIfAttribute? If,
+    IOffset? Offset,
+    IScopedSizeAttribute? ScopedSize,
+    string? SectionName,
+    bool IsPosition,
+    bool CaptureReadPosition,
+    bool IsShared,
+    Endianness? Endianness,
+    EquatableArray<ProvideModel> Provides,
+    bool ProvideRequiresNullCheck) : ISchemaValueMember;

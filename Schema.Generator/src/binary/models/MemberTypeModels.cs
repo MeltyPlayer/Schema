@@ -1,0 +1,241 @@
+using schema.binary.attributes;
+using schema.util.generators;
+
+
+namespace schema.binary;
+
+public interface IMemberType {
+  bool IsReadOnly { get; }
+  bool IsNullable { get; }
+}
+
+public interface IPrimitiveMemberType : IMemberType {
+  SchemaPrimitiveType PrimitiveType { get; }
+  bool UseAltFormat { get; }
+  SchemaNumberType AltFormat { get; }
+  string EnumQualifiedName { get; }
+}
+
+public interface IIntegerMemberType : IPrimitiveMemberType {
+  bool SizeOfStream { get; }
+  EquatableArray<IMemberReference> LengthOfStringMembers { get; }
+  EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
+  IChain<IAccessChainNode>? AccessChainToSizeOf { get; }
+  IPointerToAttribute? PointerToAttribute { get; }
+}
+
+public interface IFloatMemberType : IPrimitiveMemberType {
+  FixedPointModel? FixedPoint { get; }
+}
+
+public interface IContainerMemberType : IMemberType {
+  bool IsChild { get; }
+  bool IsStruct { get; }
+  bool IsIndexed { get; }
+  string NonNullableQualifiedName { get; }
+  int? StaticSizeInBytes { get; }
+}
+
+public enum KnownStruct {
+  VECTOR2,
+  VECTOR3,
+  VECTOR4,
+  MATRIX4X4,
+  MATRIX3X2,
+  QUATERNION,
+}
+
+public sealed record UnionCaseModel(
+    string TagLiteral,
+    bool IsNullCase,
+    string NonNullableTargetQualifiedName,
+    bool IsTargetChild,
+    bool IsTargetStruct,
+    bool IsTargetValid,
+    int WriteOrderIndex = 0);
+
+public interface IUnionMemberType : IMemberType {
+  IChain<IAccessChainNode> AccessChainToTag { get; }
+  bool IsTagReadOnly { get; }
+  bool IsTagNullable { get; }
+  EquatableArray<UnionCaseModel> Cases { get; }
+}
+
+public interface IKnownStructMemberType : IMemberType {
+  KnownStruct KnownStruct { get; }
+  string NonNullableQualifiedName { get; }
+}
+
+public interface IGenericMemberType : IMemberType {
+  IMemberType? ConstraintType { get; }
+  string NonNullableQualifiedName { get; }
+}
+
+public interface IStringType : IMemberType {
+  /// <summary>
+  ///   Whether the string has a set length. This is required for non-null
+  ///   terminated strings.
+  ///
+  ///   If this is set on a null-terminated string, this will function as
+  ///   the max length (minus one, since the null-terminator is included).
+  /// </summary>
+  StringLengthType LengthSourceType { get; }
+
+  StringEncodingType EncodingType { get; }
+  bool IsNullTerminated { get; }
+  SchemaIntegerType ImmediateLengthType { get; }
+  IMemberReference? LengthMember { get; }
+  int ConstLength { get; }
+  char Terminator { get; }
+}
+
+public enum SequenceType {
+  MUTABLE_ARRAY,
+  IMMUTABLE_ARRAY,
+  MUTABLE_LIST,
+  READ_ONLY_LIST,
+  MUTABLE_SEQUENCE,
+  CONST_LENGTH_MUTABLE_SEQUENCE,
+  READ_ONLY_SEQUENCE,
+}
+
+public static class SequenceTypeExtensions {
+  public static bool IsConstLength(this SequenceType sequenceType)
+    => sequenceType switch {
+        SequenceType.MUTABLE_ARRAY                 => true,
+        SequenceType.IMMUTABLE_ARRAY               => true,
+        SequenceType.MUTABLE_LIST                  => false,
+        SequenceType.READ_ONLY_LIST                => true,
+        SequenceType.MUTABLE_SEQUENCE              => false,
+        SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE => true,
+        SequenceType.READ_ONLY_SEQUENCE            => true,
+    };
+
+  public static bool IsReadOnly(this SequenceType sequenceType)
+    => sequenceType switch {
+        SequenceType.MUTABLE_ARRAY                 => false,
+        SequenceType.IMMUTABLE_ARRAY               => true,
+        SequenceType.MUTABLE_LIST                  => false,
+        SequenceType.READ_ONLY_LIST                => true,
+        SequenceType.MUTABLE_SEQUENCE              => false,
+        SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE => false,
+        SequenceType.READ_ONLY_SEQUENCE            => true,
+    };
+
+  public static bool IsArray(this SequenceType sequenceType)
+    => sequenceType is SequenceType.MUTABLE_ARRAY
+                       or SequenceType.IMMUTABLE_ARRAY;
+
+  public static bool IsISequence(this SequenceType sequenceType)
+    => sequenceType is SequenceType.MUTABLE_SEQUENCE
+                       or SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE
+                       or SequenceType.READ_ONLY_SEQUENCE;
+}
+
+public interface ISequenceMemberType : IMemberType {
+  SequenceType SequenceType { get; }
+  bool IsLengthConst { get; }
+  string LengthName { get; }
+  string NonNullableQualifiedName { get; }
+  string ElementQualifiedName { get; }
+  string ElementNonNullableQualifiedName { get; }
+
+  SequenceLengthType LengthSourceType { get; }
+  SchemaIntegerType ImmediateLengthType { get; }
+  IMemberReference? LengthMember { get; }
+  uint ConstLength { get; }
+
+  IMemberType ElementType { get; }
+  PointersToElementsModel? PointersToElements { get; }
+  UntilModel? Until { get; }
+}
+
+public sealed record IntegerMemberType(
+    SchemaPrimitiveType PrimitiveType,
+    bool IsReadOnly,
+    bool IsNullable,
+    bool UseAltFormat,
+    SchemaNumberType AltFormat,
+    string EnumQualifiedName,
+    bool SizeOfStream,
+    EquatableArray<IMemberReference> LengthOfStringMembers,
+    EquatableArray<IMemberReference> LengthOfSequenceMembers,
+    IChain<IAccessChainNode>? AccessChainToSizeOf,
+    IPointerToAttribute? PointerToAttribute) : IIntegerMemberType;
+
+public sealed record FloatMemberType(
+    SchemaPrimitiveType PrimitiveType,
+    bool IsReadOnly,
+    bool IsNullable,
+    bool UseAltFormat,
+    SchemaNumberType AltFormat,
+    string EnumQualifiedName,
+    FixedPointModel? FixedPoint) : IFloatMemberType;
+
+public sealed record ContainerMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    bool IsChild,
+    bool IsStruct,
+    bool IsIndexed,
+    string NonNullableQualifiedName,
+    int? StaticSizeInBytes) : IContainerMemberType;
+
+public sealed record UnionMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    IChain<IAccessChainNode> AccessChainToTag,
+    bool IsTagReadOnly,
+    bool IsTagNullable,
+    EquatableArray<UnionCaseModel> Cases) : IUnionMemberType;
+
+public sealed record KnownStructMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    KnownStruct KnownStruct,
+    string NonNullableQualifiedName) : IKnownStructMemberType;
+
+public sealed record GenericMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    IMemberType? ConstraintType,
+    string NonNullableQualifiedName) : IGenericMemberType;
+
+public sealed record StringType(
+    bool IsReadOnly,
+    bool IsNullable,
+    StringEncodingType EncodingType,
+    bool IsNullTerminated,
+    StringLengthType LengthSourceType,
+    SchemaIntegerType ImmediateLengthType,
+    IMemberReference? LengthMember,
+    int ConstLength,
+    char Terminator) : IStringType;
+
+public sealed record SequenceMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    SequenceType SequenceType,
+    bool IsLengthConst,
+    string LengthName,
+    string NonNullableQualifiedName,
+    string ElementQualifiedName,
+    string ElementNonNullableQualifiedName,
+    SequenceLengthType LengthSourceType,
+    SchemaIntegerType ImmediateLengthType,
+    IMemberReference? LengthMember,
+    uint ConstLength,
+    IMemberType ElementType,
+    PointersToElementsModel? PointersToElements,
+    UntilModel? Until) : ISequenceMemberType;
+
+public sealed record UntilModel(
+    bool IsPredicate,
+    string? PredicateName,
+    bool IsPredicateStatic,
+    bool IsPredicateByIn,
+    string? SentinelLiteral,
+    bool IncludeTerminator,
+    string? TerminatorName,
+    bool IsTerminatorStatic,
+    bool IsTerminatorMethod);

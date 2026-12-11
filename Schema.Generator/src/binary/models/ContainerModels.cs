@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+
+using schema.binary.attributes;
+using schema.util.diagnostics;
+using schema.util.generators;
+using schema.util.symbols;
+
+
+namespace schema.binary;
+
+public interface IBinarySchemaContainerParser {
+  IBinarySchemaContainer StubContainer(
+      IBetterSymbol<INamedTypeSymbol> containerSymbol);
+
+  IBinarySchemaContainer ParseContainer(
+      IBetterSymbol<INamedTypeSymbol> containerSymbol);
+}
+
+public interface IBinarySchemaContainer {
+  EquatableArray<DiagnosticModel> DiagnosticModels { get; }
+  IReadOnlyList<Diagnostic> Diagnostics { get; }
+  TypeDeclarationModel Type { get; }
+  bool NeedsRead { get; }
+  bool NeedsWrite { get; }
+  EquatableArray<ISchemaMember> Members { get; }
+  bool LocalPositions { get; }
+  Endianness? Endianness { get; }
+  AlignEndModel? AlignEnd { get; }
+  EquatableArray<string> EmitSections { get; }
+  EquatableArray<ProvideModel> ContainerProvides { get; }
+  EquatableArray<InjectMemberModel> InjectedMembers { get; }
+
+  bool HasAnyProvides { get; }
+
+  IBinarySchemaContainer WithExtraDiagnostics(
+      IEnumerable<DiagnosticModel> diagnostics);
+}
+
+public readonly record struct SectionModel(
+    string Name,
+    uint Align);
+
+public readonly record struct AlignEndModel(
+    AlignSourceType Method,
+    uint ConstAlign);
+
+public readonly record struct ProvideModel(string? ExportedTypeQualifiedName);
+
+public readonly record struct InjectMemberModel(
+    string Name,
+    string QualifiedTypeName,
+    bool IsNullable,
+    bool IsReadOnly,
+    bool IsValueType = false);
+
+public readonly record struct FixedPointModel(
+    int SignBits,
+    int IntegerBits,
+    int FractionBits,
+    SchemaIntegerType IntegerType);
+
+public sealed record BinarySchemaContainer(
+    EquatableArray<DiagnosticModel> DiagnosticModels,
+    TypeDeclarationModel Type,
+    bool NeedsRead,
+    bool NeedsWrite,
+    EquatableArray<ISchemaMember> Members,
+    bool LocalPositions,
+    Endianness? Endianness,
+    AlignEndModel? AlignEnd,
+    EquatableArray<string> EmitSections,
+    EquatableArray<ProvideModel> ContainerProvides,
+    EquatableArray<InjectMemberModel> InjectedMembers) : IBinarySchemaContainer {
+  public bool HasAnyProvides
+    => this.ContainerProvides.Count > 0 ||
+       this.Members.Any(
+           m => m is ISchemaValueMember { Provides.Count: > 0 } or
+                ISchemaProvideMember { Provides.Count: > 0 });
+  public IReadOnlyList<Diagnostic> Diagnostics
+    => this.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray();
+
+  public IBinarySchemaContainer WithExtraDiagnostics(
+      IEnumerable<DiagnosticModel> diagnostics) {
+    var extras = diagnostics.ToArray();
+    if (extras.Length == 0) {
+      return this;
+    }
+
+    return this with {
+        DiagnosticModels =
+        this.DiagnosticModels.Concat(extras).ToEquatableArray()
+    };
+  }
+}
