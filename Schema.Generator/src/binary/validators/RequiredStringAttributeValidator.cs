@@ -25,7 +25,11 @@ public sealed class RequiredStringAttributeValidator
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (typeInfo?.Kind != SchemaTypeKind.STRING) {
+    var isDirectString = typeInfo?.Kind == SchemaTypeKind.STRING;
+    var seqStringInfo = typeInfo as ISequenceTypeInfo;
+    var isInlineStringSequence =
+        seqStringInfo is { ElementTypeInfo.Kind: SchemaTypeKind.STRING };
+    if (!isDirectString && !isInlineStringSequence) {
       return;
     }
 
@@ -36,7 +40,17 @@ public sealed class RequiredStringAttributeValidator
         = exactLengthAttributeCount +
           (memberSymbol.HasAttribute<NullTerminatedAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<TerminatedByAttribute>() ? 1 : 0);
-    if (typeInfo.IsReadOnly) {
+
+    if (isInlineStringSequence && !isDirectString) {
+      if (lengthAttributeCount > 1) {
+        memberSymbol.Report(STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE);
+      } else if (seqStringInfo!.IsLengthConst && exactLengthAttributeCount >= 1) {
+        memberSymbol.Report(READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE);
+      }
+      return;
+    }
+
+    if (typeInfo!.IsReadOnly) {
       if (exactLengthAttributeCount >= 1) {
         memberSymbol.Report(READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE);
       }

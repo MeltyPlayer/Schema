@@ -12,6 +12,10 @@ public static partial class BinaryStepExtensions {
     var steps = new List<IBinaryStep>();
     AddPushSectionScopeSteps_(container, steps);
 
+    foreach (var exp in container.ContainerExpectations) {
+      steps.Add(new FixedExpectationBinaryStep { Expectation = exp });
+    }
+
     foreach (var member in container.Members) {
       if (member is ISchemaProvideMember provideOnlyMember) {
         if (provideOnlyMember.Provides.Count > 0) {

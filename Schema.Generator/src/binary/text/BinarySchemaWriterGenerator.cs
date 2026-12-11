@@ -131,6 +131,10 @@ public class BinarySchemaWriterGenerator {
         }
         break;
       }
+      case FixedExpectationBinaryStep expStep: {
+        PrimitiveCodegen.EmitWriteExpectation(sw, expStep.Expectation, writerName);
+        break;
+      }
       case AtPositionBinarySteps atPositionBinarySteps: {
         HandleSteps_(sw, atPositionBinarySteps.ValidOffsetChildren, writerName);
         break;
@@ -333,6 +337,14 @@ public class BinarySchemaWriterGenerator {
       sw.WriteLine($"{writerName}.BeginSharedWrite({sharedVar});");
     }
 
+    var hasMemberExpectations = member.Expectations.Count > 0;
+    if (hasMemberExpectations) {
+      sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+      foreach (var exp in member.Expectations) {
+        PrimitiveCodegen.EmitWriteExpectation(sw, exp, writerName);
+      }
+    }
+
     switch (memberType) {
       case IPrimitiveMemberType: {
         PrimitiveCodegen.EmitWriteMember(sw, member, writerName);
@@ -369,6 +381,10 @@ public class BinarySchemaWriterGenerator {
       default: {
         throw new NotImplementedException();
       }
+    }
+
+    if (hasMemberExpectations) {
+      sw.WriteLine($"{writerName}.MarkEndOfMember();");
     }
 
     if (wrapInlineShared) {

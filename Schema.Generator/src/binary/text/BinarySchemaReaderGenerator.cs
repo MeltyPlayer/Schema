@@ -117,6 +117,10 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.Position += {padEndStep.Count};");
         break;
       }
+      case FixedExpectationBinaryStep expStep: {
+        PrimitiveCodegen.EmitReadExpectation(sw, expStep.Expectation, READER);
+        break;
+      }
       case AtPositionBinarySteps atPositionBinarySteps: {
         var offset = atPositionBinarySteps.Offset;
         var nullValue = offset.NullValue;
@@ -363,6 +367,10 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"this.{memberName} = {READER}.Position;");
       }
       return;
+    }
+
+    foreach (var exp in member.Expectations) {
+      PrimitiveCodegen.EmitReadExpectation(sw, exp, READER);
     }
 
     var memberType = member.MemberType;

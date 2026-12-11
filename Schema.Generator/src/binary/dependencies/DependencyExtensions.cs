@@ -19,10 +19,20 @@ public static class DependencyExtensions {
 
   public static bool DependsOnSchemaAttributes(
       this IBinarySchemaContainer container)
-    => container
+    => container.ContainerExpectations.Any(
+           e => e is {
+               Kind: FixedExpectationKind.MAGIC_STRING,
+               MagicEncoding: not StringEncodingType.Ascii,
+           }) ||
+       container
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member =>
+                member.Expectations.Any(
+                    e => e is {
+                        Kind: FixedExpectationKind.MAGIC_STRING,
+                        MagicEncoding: not StringEncodingType.Ascii,
+                    }) ||
                 member.MemberType is IStringType {
                     LengthSourceType: StringLengthType.TerminatedBy,
                 } ||
@@ -48,7 +58,6 @@ public static class DependencyExtensions {
            FixedPoint: not null
        });
 
-
   public static bool DependsOnReaderAsserts(
       this IBinarySchemaContainer container)
     => container
@@ -57,6 +66,7 @@ public static class DependencyExtensions {
        .Any(member => member.MemberType is ISequenceMemberType {
            IsByteLength: true,
        });
+
 
   public static bool DependsOnSchemaUtilAsserts(
       this IBinarySchemaContainer container)

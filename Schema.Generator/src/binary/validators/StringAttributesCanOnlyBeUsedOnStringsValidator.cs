@@ -35,13 +35,9 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
     if (typeInfo?.Kind == SchemaTypeKind.STRING ||
-        (typeInfo is ISequenceTypeInfo {
-             ElementTypeInfo.Kind: SchemaTypeKind.STRING
-         } &&
-         (memberSymbol.HasAttribute<PointersToElementsAttribute>() ||
-          memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
-          memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
-          memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>()))) {
+        typeInfo is ISequenceTypeInfo {
+            ElementTypeInfo.Kind: SchemaTypeKind.STRING
+        }) {
       return;
     }
 

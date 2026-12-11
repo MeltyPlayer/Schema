@@ -211,14 +211,56 @@ internal static class PrimitiveCodegen {
         });
   }
 
+  public static void EmitReadExpectation(
+      ISourceWriter sw,
+      FixedExpectationModel exp,
+      string readerName) {
+    if (exp.Kind == FixedExpectationKind.MAGIC_STRING) {
+      var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
+      var (_, encodingWithComma) =
+          CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
+      var method = exp.MagicNullTerminated
+          ? "AssertNullTerminatedString"
+          : "AssertString";
+      sw.WriteLine($"{readerName}.{method}({encodingWithComma}{strLit});");
+    } else {
+      foreach (var b in exp.ExpectedBytes) {
+        sw.WriteLine($"{readerName}.AssertByte(0x{b:X2});");
+      }
+    }
+  }
+
+  public static void EmitWriteExpectation(
+      ISourceWriter sw,
+      FixedExpectationModel exp,
+      string writerName) {
+    if (exp.Kind == FixedExpectationKind.MAGIC_STRING) {
+      var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
+      var (_, encodingWithComma) =
+          CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
+      var method = exp.MagicNullTerminated
+          ? "WriteNullTerminatedString"
+          : "WriteString";
+      sw.WriteLine($"{writerName}.{method}({encodingWithComma}{strLit});");
+    } else {
+      foreach (var b in exp.ExpectedBytes) {
+        sw.WriteLine($"{writerName}.WriteByte(0x{b:X2});");
+      }
+    }
+  }
+
   public static void EmitTrackedMember(
       ISourceWriter sw,
       ISchemaValueMember member,
       string writerName,
       Action handler) {
-    sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
-    handler();
-    sw.WriteLine($"{writerName}.MarkEndOfMember();");
+    if (member.Expectations.Count == 0) {
+      sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+      handler();
+      sw.WriteLine($"{writerName}.MarkEndOfMember();");
+    } else {
+      handler();
+    }
   }
 
   public static string GetReadOneViaMethodText(IMemberType memberType) {

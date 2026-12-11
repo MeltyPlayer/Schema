@@ -28,10 +28,7 @@ internal static class StringMemberParser {
 
     StringType? targetStringType = memberType switch {
         StringType s => s,
-        SequenceMemberType {
-            PointersToElements: not null,
-            ElementType: StringType es,
-        } => es,
+        SequenceMemberType { ElementType: StringType es } => es,
         _ => null,
     };
     if (targetStringType == null) {

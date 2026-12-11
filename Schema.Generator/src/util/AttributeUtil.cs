@@ -122,6 +122,10 @@ public static class AttributeUtil {
       TypedConstant argument,
       AttributeArgumentSyntax[]? namedArgSyntaxes,
       ISymbol parentType) {
+    if (argument.Kind == TypedConstantKind.Array) {
+      return ConvertArrayConstant_(argument);
+    }
+
     if (argument.Value is not string stringValue) {
       return argument.Value;
     }
@@ -145,6 +149,10 @@ public static class AttributeUtil {
       string parameterName,
       AttributeArgumentSyntax[]? constructorArgSyntaxes,
       ISymbol parentType) {
+    if (argument.Kind == TypedConstantKind.Array) {
+      return ConvertArrayConstant_(argument);
+    }
+
     if (argument.Value is not string stringValue) {
       return argument.Value;
     }
@@ -167,5 +175,35 @@ public static class AttributeUtil {
     }
 
     return stringValue;
+  }
+
+  private static Array? ConvertArrayConstant_(TypedConstant constant) {
+    if (constant.IsNull) {
+      return null;
+    }
+
+    var elementTypeSymbol = (constant.Type as IArrayTypeSymbol)?.ElementType;
+    var elementType = elementTypeSymbol?.SpecialType switch {
+        SpecialType.System_Byte => typeof(byte),
+        SpecialType.System_SByte => typeof(sbyte),
+        SpecialType.System_Int16 => typeof(short),
+        SpecialType.System_UInt16 => typeof(ushort),
+        SpecialType.System_Int32 => typeof(int),
+        SpecialType.System_UInt32 => typeof(uint),
+        SpecialType.System_Int64 => typeof(long),
+        SpecialType.System_UInt64 => typeof(ulong),
+        SpecialType.System_Single => typeof(float),
+        SpecialType.System_Double => typeof(double),
+        SpecialType.System_Boolean => typeof(bool),
+        SpecialType.System_Char => typeof(char),
+        SpecialType.System_String => typeof(string),
+        _ => typeof(object),
+    };
+
+    var result = Array.CreateInstance(elementType, constant.Values.Length);
+    for (var i = 0; i < constant.Values.Length; ++i) {
+      result.SetValue(constant.Values[i].Value, i);
+    }
+    return result;
   }
 }

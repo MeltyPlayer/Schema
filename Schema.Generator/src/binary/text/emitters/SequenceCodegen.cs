@@ -428,6 +428,10 @@ internal static class SequenceCodegen {
         sw.EnterBlock($"foreach (var e in {target})")
           .WriteLine($"{READER_}.Assert{knownStructName}(e);")
           .ExitBlock();
+      } else if (elementType is IStringType readonlyStringType) {
+        sw.EnterBlock($"foreach (var e in {target})");
+        StringCodegen.EmitAssertStringValue(sw, readonlyStringType, "e");
+        sw.ExitBlock();
       } else if (elementType is IContainerMemberType readonlyContainerType) {
         sw.EnterBlock($"foreach (var e in {target})");
         ElementCodegen.EmitReadExistingContainer(
@@ -476,6 +480,26 @@ internal static class SequenceCodegen {
         sw.EnterBlock($"for (var i = 0; i < {lengthExpr}; ++i)")
           .WriteLine($"{target}[i] = {READER_}.Read{knownStructName}();")
           .ExitBlock();
+      }
+      return;
+    }
+
+    if (elementType is IStringType stringElementType) {
+      if (stringElementType.IsReadOnly &&
+          targetAccessor == null &&
+          sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly) {
+        sw.EnterBlock($"foreach (var e in {target})");
+        StringCodegen.EmitAssertStringValue(sw, stringElementType, "e");
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock($"for (var i = 0; i < {lengthExpr}; ++i)");
+        ElementCodegen.EmitReadAssignedElement(
+            sw,
+            stringElementType,
+            sequenceMemberType.ElementNonNullableQualifiedName,
+            $"{target}[i] = ",
+            ";");
+        sw.ExitBlock();
       }
       return;
     }
@@ -600,10 +624,17 @@ internal static class SequenceCodegen {
 
           if (sequenceMemberType.Until is { IncludeTerminator: false } exclusiveUntil) {
             if (!exclusiveUntil.IsPredicate) {
-              var primitiveElementType =
-                  Asserts.CastNonnull(elementType as IPrimitiveMemberType);
-              sw.WriteLine(
-                  $"{PrimitiveCodegen.GetWritePrimitiveText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+              if (elementType is IPrimitiveMemberType primitiveElementType) {
+                sw.WriteLine(
+                    $"{PrimitiveCodegen.GetWritePrimitiveText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+              } else {
+                ElementCodegen.EmitWriteElementValue(
+                    sw,
+                    elementType,
+                    writerName,
+                    exclusiveUntil.SentinelLiteral!,
+                    $"this.{memberName}.{sequenceMemberType.LengthName}");
+              }
             } else {
               sw.EnterBlock();
               var termExpr = exclusiveUntil.IsTerminatorStatic
@@ -656,6 +687,18 @@ internal static class SequenceCodegen {
       sw.EnterBlock($"foreach (var e in this.{memberName})")
         .WriteLine($"{writerName}.Write{knownStructName}(e);")
         .ExitBlock();
+      return;
+    }
+
+    if (elementType is IStringType stringElementType) {
+      sw.EnterBlock($"foreach (var e in this.{memberName})");
+      ElementCodegen.EmitWriteElementValue(
+          sw,
+          stringElementType,
+          writerName,
+          "e",
+          stringDefaultUnspecifiedAsRaw: false);
+      sw.ExitBlock();
       return;
     }
 

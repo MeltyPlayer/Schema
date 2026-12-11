@@ -85,6 +85,22 @@ public static partial class BinaryStepExtensions {
           containerSize += (int) padEndStep.Count;
           break;
         }
+        case FixedExpectationBinaryStep expStep: {
+          var exp = expStep.Expectation;
+          var labelText = exp.Kind == FixedExpectationKind.MAGIC_STRING
+              ? $"Magic({schema.binary.text.CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "")})"
+              : "AssertBytes";
+          stepOffsets.Add(new LabelledOffset {
+              Text = labelText,
+              Offset = containerSize
+          });
+          if (SizeUtil.TryGetFixedExpectationByteCount(exp, out var expBytes)) {
+            containerSize += expBytes;
+          } else {
+            containerSize = null;
+          }
+          break;
+        }
         case ClearMemberBinaryStep or AtPositionBinarySteps
             or PushQueueScopeBinaryStep or ProvideBinaryStep
             or QueueBinaryStep: {
@@ -143,6 +159,23 @@ public static partial class BinaryStepExtensions {
         }
         case MemberBinaryStep memberBinaryStep: {
           var valueMember = memberBinaryStep.Member as ISchemaValueMember;
+
+          if (valueMember != null) {
+            foreach (var exp in valueMember.Expectations) {
+              var labelText = exp.Kind == FixedExpectationKind.MAGIC_STRING
+                  ? $"Magic({schema.binary.text.CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "")})"
+                  : "AssertBytes";
+              stepOffsets.Add(new LabelledOffset {
+                  Text = labelText,
+                  Offset = containerSize
+              });
+              if (SizeUtil.TryGetFixedExpectationByteCount(exp, out var expBytes)) {
+                containerSize += expBytes;
+              } else {
+                containerSize = null;
+              }
+            }
+          }
 
           if (valueMember?.MemberType is IStringType {
                   LengthSourceType: StringLengthType.ImmediateValue,

@@ -235,6 +235,17 @@ public static class UntilHelper {
       out string? literal,
       out SentinelParseStatus status) {
     literal = null;
+    if (elementType is IStringType) {
+      if (sentinelValue is string strVal) {
+        literal = SymbolDisplay.FormatLiteral(strVal, true);
+        status = SentinelParseStatus.OK;
+        return true;
+      }
+
+      status = SentinelParseStatus.INVALID_VALUE;
+      return false;
+    }
+
     if (sentinelValue == null ||
         elementType is not IPrimitiveMemberType primitive) {
       status = elementType is IPrimitiveMemberType

@@ -88,6 +88,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                        .ToEquatableArray();
 
     var containerProvides = ParseProvideModels_(containerSymbol);
+    var containerExpectations = ParseExpectations_(containerBetterSymbol);
     var parsedMembers =
         new TypeInfoParser().ParseMembers(containerSymbol).ToArray();
 
@@ -191,7 +192,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         EmitSections: emitSections,
         ContainerProvides: containerProvides,
         InjectedMembers: injectedMembers.ToEquatableArray(),
-        PadEndFillByte: padEndFillByte);
+        PadEndFillByte: padEndFillByte,
+        ContainerExpectations: containerExpectations);
   }
 
   private static void MarkSelfRelativeCapturePositions_(
@@ -271,6 +273,28 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                 containerSymbol.MemberNames.All(member => member != "Read");
     needsWrite = containerSymbol.Implements<IBinarySerializable>() &&
                  containerSymbol.MemberNames.All(member => member != "Write");
+  }
+
+  private static EquatableArray<FixedExpectationModel> ParseExpectations_(
+      IBetterSymbol symbol) {
+    var list = new List<FixedExpectationModel>();
+    foreach (var attr in symbol.GetAttributes<System.Attribute>()) {
+      switch (attr) {
+        case MagicAttribute magic:
+          list.Add(new FixedExpectationModel(
+              Kind: FixedExpectationKind.MAGIC_STRING,
+              MagicValue: magic.Value,
+              MagicEncoding: magic.Encoding,
+              MagicNullTerminated: magic.NullTerminated));
+          break;
+        case AssertBytesAttribute assertBytes:
+          list.Add(new FixedExpectationModel(
+              Kind: FixedExpectationKind.BYTES,
+              ExpectedBytes: assertBytes.ExpectedBytes.ToEquatableArray()));
+          break;
+      }
+    }
+    return list.ToEquatableArray();
   }
 
   private static EquatableArray<ProvideModel> ParseProvideModels_(ISymbol symbol) {
@@ -418,6 +442,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberType,
         boundAttributes);
 
+    var memberExpectations = ParseExpectations_(memberBetterSymbol);
+
     return new SchemaValueMember(
         Name: memberSymbol.Name,
         MemberType: memberType,
@@ -437,7 +463,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Provides: memberProvides,
         ProvideRequiresNullCheck: provideRequiresNullCheck,
         PadStartFillByte: decorators.PadStartFillByte,
-        PadEndFillByte: decorators.PadEndFillByte);
+        PadEndFillByte: decorators.PadEndFillByte,
+        Expectations: memberExpectations);
   }
 
   private static ISchemaMember? ParseSkippedField_(

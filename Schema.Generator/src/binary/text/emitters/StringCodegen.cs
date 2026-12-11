@@ -23,21 +23,7 @@ internal static class StringCodegen {
         CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
 
     if (stringType.IsReadOnly) {
-      if (stringType.LengthSourceType == StringLengthType.NullTerminated) {
-        sw.WriteLine(
-            $"{READER_}.AssertNullTerminatedString({encodingWithComma}this.{memberName});");
-      } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
-        var charLiteral =
-            CodegenFormatting.FormatCharLiteral(stringType.Terminator);
-        sw.WriteLine(
-            $"{READER_}.AssertString(StringEncodingType.{stringType.EncodingType}, this.{memberName});");
-        sw.WriteLine(
-            $"{READER_}.AssertChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
-      } else {
-        sw.WriteLine(
-            $"{READER_}.AssertString({encodingWithComma}this.{memberName});");
-      }
-
+      EmitAssertStringValue(sw, stringType, $"this.{memberName}");
       return;
     }
 
@@ -105,6 +91,28 @@ internal static class StringCodegen {
       if (!inBlock) {
         sw.ExitBlock();
       }
+    }
+  }
+
+  public static void EmitAssertStringValue(
+      ISourceWriter sw,
+      IStringType stringType,
+      string expectedExpr) {
+    var (_, encodingWithComma) =
+        CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
+    if (stringType.LengthSourceType == StringLengthType.NullTerminated) {
+      sw.WriteLine(
+          $"{READER_}.AssertNullTerminatedString({encodingWithComma}{expectedExpr});");
+    } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
+      var charLiteral =
+          CodegenFormatting.FormatCharLiteral(stringType.Terminator);
+      sw.WriteLine(
+          $"{READER_}.AssertString(StringEncodingType.{stringType.EncodingType}, {expectedExpr});");
+      sw.WriteLine(
+          $"{READER_}.AssertChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
+    } else {
+      sw.WriteLine(
+          $"{READER_}.AssertString({encodingWithComma}{expectedExpr});");
     }
   }
 

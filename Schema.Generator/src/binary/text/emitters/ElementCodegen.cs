@@ -31,7 +31,7 @@ internal static class ElementCodegen {
         var readExpr = StringCodegen.EmitReadElementExpr(
             sw,
             stringElementType,
-            includeOtherMemberLength: false);
+            includeOtherMemberLength: true);
         sw.WriteLine($"{assignPrefix}{readExpr}{assignSuffix}");
         break;
       }
@@ -66,6 +66,14 @@ internal static class ElementCodegen {
       case IKnownStructMemberType knownStructElementType: {
         sw.WriteLine(
             $"var {varName} = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElementType)};");
+        break;
+      }
+      case IStringType stringElementType: {
+        var readExpr = StringCodegen.EmitReadElementExpr(
+            sw,
+            stringElementType,
+            includeOtherMemberLength: true);
+        sw.WriteLine($"var {varName} = {readExpr};");
         break;
       }
       case IContainerMemberType containerElementType: {

@@ -108,6 +108,38 @@ public static class SizeUtil {
     return false;
   }
 
+  public static bool TryGetFixedExpectationByteCount(
+      FixedExpectationModel expectation,
+      out int byteCount) {
+    if (expectation.Kind == FixedExpectationKind.BYTES) {
+      byteCount = expectation.ExpectedBytes.Count;
+      return true;
+    }
+
+    var text = expectation.MagicValue ?? "";
+    var nullTerm = expectation.MagicNullTerminated;
+    switch (expectation.MagicEncoding) {
+      case StringEncodingType.Ascii:
+        byteCount = text.Length + (nullTerm ? 1 : 0);
+        return true;
+      case StringEncodingType.Utf8:
+        byteCount = System.Text.Encoding.UTF8.GetByteCount(text) +
+                    (nullTerm ? 1 : 0);
+        return true;
+      case StringEncodingType.Utf16:
+        byteCount = System.Text.Encoding.Unicode.GetByteCount(text) +
+                    (nullTerm ? 2 : 0);
+        return true;
+      case StringEncodingType.Utf32:
+        byteCount = System.Text.Encoding.UTF32.GetByteCount(text) +
+                    (nullTerm ? 4 : 0);
+        return true;
+      default:
+        byteCount = -1;
+        return false;
+    }
+  }
+
   public static bool TryGetEncodingCharLength(
       StringEncodingType encodingType,
       out int charSize) {

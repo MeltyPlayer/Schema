@@ -37,6 +37,7 @@ public interface ISchemaValueMember : ISchemaMember {
   Endianness? Endianness { get; }
   EquatableArray<ProvideModel> Provides { get; }
   bool ProvideRequiresNullCheck { get; }
+  EquatableArray<FixedExpectationModel> Expectations { get; }
 }
 
 public sealed record SchemaMethodMember(
@@ -68,4 +69,5 @@ public sealed record SchemaValueMember(
     EquatableArray<ProvideModel> Provides,
     bool ProvideRequiresNullCheck,
     byte PadStartFillByte = 0,
-    byte PadEndFillByte = 0) : ISchemaValueMember;
+    byte PadEndFillByte = 0,
+    EquatableArray<FixedExpectationModel> Expectations = default) : ISchemaValueMember;

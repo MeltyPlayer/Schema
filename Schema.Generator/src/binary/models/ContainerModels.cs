@@ -34,6 +34,7 @@ public interface IBinarySchemaContainer {
   EquatableArray<string> EmitSections { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
+  EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
 
   bool HasAnyProvides { get; }
 
@@ -66,6 +67,18 @@ public readonly record struct FixedPointModel(
     int FractionBits,
     SchemaIntegerType IntegerType);
 
+public enum FixedExpectationKind {
+  MAGIC_STRING,
+  BYTES,
+}
+
+public sealed record FixedExpectationModel(
+    FixedExpectationKind Kind,
+    string? MagicValue = null,
+    StringEncodingType MagicEncoding = StringEncodingType.Ascii,
+    bool MagicNullTerminated = false,
+    EquatableArray<byte> ExpectedBytes = default);
+
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,
     TypeDeclarationModel Type,
@@ -79,7 +92,8 @@ public sealed record BinarySchemaContainer(
     EquatableArray<string> EmitSections,
     EquatableArray<ProvideModel> ContainerProvides,
     EquatableArray<InjectMemberModel> InjectedMembers,
-    byte PadEndFillByte = 0) : IBinarySchemaContainer {
+    byte PadEndFillByte = 0,
+    EquatableArray<FixedExpectationModel> ContainerExpectations = default) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(
