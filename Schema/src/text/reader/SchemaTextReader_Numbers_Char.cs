@@ -16,9 +16,10 @@ public sealed partial class SchemaTextReader {
 
   public byte[] ReadHexBytes(char separator,
                              char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexByte_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexByte_,
+                                               true);
 
 
   public sbyte[] ReadSBytes(char separator,
@@ -29,9 +30,10 @@ public sealed partial class SchemaTextReader {
 
   public sbyte[] ReadHexSBytes(char separator,
                                char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexSByte_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexSByte_,
+                                               true);
 
 
   public short[] ReadInt16s(char separator,
@@ -42,9 +44,10 @@ public sealed partial class SchemaTextReader {
 
   public short[] ReadHexInt16s(char separator,
                                char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexInt16_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexInt16_,
+                                               true);
 
 
   public ushort[] ReadUInt16s(char separator,
@@ -55,9 +58,10 @@ public sealed partial class SchemaTextReader {
 
   public ushort[] ReadHexUInt16s(char separator,
                                  char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexUInt16_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexUInt16_,
+                                               true);
 
 
   public int[] ReadInt32s(char separator,
@@ -69,9 +73,10 @@ public sealed partial class SchemaTextReader {
 
   public int[] ReadHexInt32s(char separator,
                              char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexInt32_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexInt32_,
+                                               true);
 
   public uint[] ReadUInt32s(char separator,
                             char terminator)
@@ -81,9 +86,10 @@ public sealed partial class SchemaTextReader {
 
   public uint[] ReadHexUInt32s(char separator,
                                char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexUInt32_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexUInt32_,
+                                               true);
 
   public long[] ReadInt64s(char separator,
                            char terminator)
@@ -93,9 +99,10 @@ public sealed partial class SchemaTextReader {
 
   public long[] ReadHexInt64s(char separator,
                               char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexInt64_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexInt64_,
+                                               true);
 
 
   public ulong[] ReadUInt64s(char separator,
@@ -107,9 +114,10 @@ public sealed partial class SchemaTextReader {
 
   public ulong[] ReadHexUInt64s(char separator,
                                 char terminator)
-    => this.ConvertSplitUpToAndPastHexTerminator_(separator,
-                                                  terminator,
-                                                  this.ConvertHexUInt64_);
+    => this.ConvertSplitUpToAndPastTerminator_(separator,
+                                               terminator,
+                                               this.ConvertHexUInt64_,
+                                               true);
 
 
   public float[] ReadSingles(char separator,
@@ -140,17 +148,10 @@ public sealed partial class SchemaTextReader {
   private T[] ConvertSplitUpToAndPastTerminator_<T>(
       char separator,
       char terminator,
-      ConvertSpanToValue<T> converter)
-    => ConvertSplitValues_(
-        this.ReadSplitUpToAndPastTerminator_(separator, terminator),
-        converter);
-
-  private T[] ConvertSplitUpToAndPastHexTerminator_<T>(
-      char separator,
-      char terminator,
-      ConvertSpanToValue<T> converter)
+      ConvertSpanToValue<T> converter,
+      bool isHex = false)
     => ConvertSplitValues_(
         this.ReadSplitUpToAndPastTerminator_(separator, terminator),
         converter,
-        isHex: true);
+        isHex);
 }

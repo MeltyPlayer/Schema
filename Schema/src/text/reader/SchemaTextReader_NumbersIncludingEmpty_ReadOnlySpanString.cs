@@ -16,9 +16,10 @@ public sealed partial class SchemaTextReader {
 
   public byte?[] ReadHexBytesIncludingEmpty(ReadOnlySpan<string> separators,
                                             ReadOnlySpan<string> terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexByte_);
+      this.ConvertHexByte_,
+      true);
 
 
   public sbyte?[] ReadSBytesIncludingEmpty(ReadOnlySpan<string> separators,
@@ -30,9 +31,10 @@ public sealed partial class SchemaTextReader {
   public sbyte?[] ReadHexSBytesIncludingEmpty(ReadOnlySpan<string> separators,
                                               ReadOnlySpan<string>
                                                   terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexSByte_);
+      this.ConvertHexSByte_,
+      true);
 
 
   public short?[] ReadInt16sIncludingEmpty(ReadOnlySpan<string> separators,
@@ -44,9 +46,10 @@ public sealed partial class SchemaTextReader {
   public short?[] ReadHexInt16sIncludingEmpty(ReadOnlySpan<string> separators,
                                               ReadOnlySpan<string>
                                                   terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexInt16_);
+      this.ConvertHexInt16_,
+      true);
 
 
   public ushort?[] ReadUInt16sIncludingEmpty(ReadOnlySpan<string> separators,
@@ -58,9 +61,10 @@ public sealed partial class SchemaTextReader {
   public ushort?[] ReadHexUInt16sIncludingEmpty(
       ReadOnlySpan<string> separators,
       ReadOnlySpan<string> terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexUInt16_);
+      this.ConvertHexUInt16_,
+      true);
 
 
   public int?[] ReadInt32sIncludingEmpty(ReadOnlySpan<string> separators,
@@ -72,9 +76,10 @@ public sealed partial class SchemaTextReader {
 
   public int?[] ReadHexInt32sIncludingEmpty(ReadOnlySpan<string> separators,
                                             ReadOnlySpan<string> terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexInt32_);
+      this.ConvertHexInt32_,
+      true);
 
   public uint?[] ReadUInt32sIncludingEmpty(ReadOnlySpan<string> separators,
                                            ReadOnlySpan<string> terminators)
@@ -85,9 +90,10 @@ public sealed partial class SchemaTextReader {
   public uint?[] ReadHexUInt32sIncludingEmpty(ReadOnlySpan<string> separators,
                                               ReadOnlySpan<string>
                                                   terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexUInt32_);
+      this.ConvertHexUInt32_,
+      true);
 
   public long?[] ReadInt64sIncludingEmpty(ReadOnlySpan<string> separators,
                                           ReadOnlySpan<string> terminators)
@@ -97,9 +103,10 @@ public sealed partial class SchemaTextReader {
 
   public long?[] ReadHexInt64sIncludingEmpty(ReadOnlySpan<string> separators,
                                              ReadOnlySpan<string> terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexInt64_);
+      this.ConvertHexInt64_,
+      true);
 
 
   public ulong?[] ReadUInt64sIncludingEmpty(ReadOnlySpan<string> separators,
@@ -112,9 +119,10 @@ public sealed partial class SchemaTextReader {
   public ulong?[] ReadHexUInt64sIncludingEmpty(
       ReadOnlySpan<string> separators,
       ReadOnlySpan<string> terminators)
-    => this.ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_(separators,
+    => this.ConvertSplitUpToAndPastTerminatorsIncludingEmpty_(separators,
       terminators,
-      this.ConvertHexUInt64_);
+      this.ConvertHexUInt64_,
+      true);
 
 
   public float?[] ReadSinglesIncludingEmpty(ReadOnlySpan<string> separators,
@@ -144,21 +152,12 @@ public sealed partial class SchemaTextReader {
   private T?[] ConvertSplitUpToAndPastTerminatorsIncludingEmpty_<T>(
       ReadOnlySpan<string> separators,
       ReadOnlySpan<string> terminators,
-      ConvertSpanToValue<T> converter) where T : struct
-    => ConvertSplitValuesIncludingEmpty_(
-        this.ReadSplitUpToAndPastTerminatorsIncludingEmpty_(
-            separators,
-            terminators),
-        converter);
-
-  private T?[] ConvertSplitUpToAndPastHexTerminatorsIncludingEmpty_<T>(
-      ReadOnlySpan<string> separators,
-      ReadOnlySpan<string> terminators,
-      ConvertSpanToValue<T> converter) where T : struct
+      ConvertSpanToValue<T> converter,
+      bool isHex = false) where T : struct
     => ConvertSplitValuesIncludingEmpty_(
         this.ReadSplitUpToAndPastTerminatorsIncludingEmpty_(
             separators,
             terminators),
         converter,
-        isHex: true);
+        isHex);
 }

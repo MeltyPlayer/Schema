@@ -10,6 +10,8 @@ using schema.util.asserts;
 namespace schema.text.reader;
 
 public sealed partial class SchemaTextReader {
+  private delegate T ConvertSpanToValue<T>(ReadOnlySpan<char> text);
+
   private byte ConvertByte_(ReadOnlySpan<char> span)
     => (byte) ParseUlongLessThan_(span, byte.MaxValue);
 

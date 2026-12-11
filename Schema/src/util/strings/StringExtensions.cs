@@ -46,7 +46,7 @@ public static class StringExtensions {
       this string text,
       char separator,
       bool includeEmpty) {
-    var list = new LinkedList<string>();
+    var list = new List<string>();
 
     var tSpan = text.AsSpan();
     var startIndex = 0;
@@ -55,7 +55,7 @@ public static class StringExtensions {
       if (text[i] == separator) {
         var len = i - startIndex;
         if (includeEmpty || len > 0) {
-          list.AddLast(tSpan.Slice(startIndex, len).ToString());
+          list.Add(tSpan.Slice(startIndex, len).ToString());
         }
 
         startIndex = i + 1;
@@ -64,7 +64,7 @@ public static class StringExtensions {
 
     var lastLen = text.Length - startIndex;
     if (includeEmpty || lastLen > 0) {
-      list.AddLast(tSpan.Slice(startIndex, lastLen).ToString());
+      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
     }
 
     return list;
@@ -74,7 +74,7 @@ public static class StringExtensions {
       this string text,
       ReadOnlySpan<char> separators,
       bool includeEmpty) {
-    var list = new LinkedList<string>();
+    var list = new List<string>();
 
     var tSpan = text.AsSpan();
     var startIndex = 0;
@@ -92,7 +92,7 @@ public static class StringExtensions {
       if (didMatch) {
         var len = i - startIndex;
         if (includeEmpty || len > 0) {
-          list.AddLast(tSpan.Slice(startIndex, len).ToString());
+          list.Add(tSpan.Slice(startIndex, len).ToString());
         }
 
         startIndex = i + 1;
@@ -101,7 +101,7 @@ public static class StringExtensions {
 
     var lastLen = text.Length - startIndex;
     if (includeEmpty || lastLen > 0) {
-      list.AddLast(tSpan.Slice(startIndex, lastLen).ToString());
+      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
     }
 
     return list;
@@ -116,7 +116,7 @@ public static class StringExtensions {
       return text.Yield();
     }
 
-    var list = new LinkedList<string>();
+    var list = new List<string>();
 
     var tSpan = text.AsSpan();
     var startIndex = 0;
@@ -132,7 +132,7 @@ public static class StringExtensions {
       // If made it here, then we did match
       var len = i - startIndex;
       if (includeEmpty || len > 0) {
-        list.AddLast(tSpan.Slice(startIndex, len).ToString());
+        list.Add(tSpan.Slice(startIndex, len).ToString());
       }
 
       i += Math.Max(0, separatorLength - 1);
@@ -143,7 +143,7 @@ public static class StringExtensions {
 
     var lastLen = text.Length - startIndex;
     if (includeEmpty || lastLen > 0) {
-      list.AddLast(tSpan.Slice(startIndex, lastLen).ToString());
+      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
     }
 
     return list;
@@ -154,7 +154,7 @@ public static class StringExtensions {
       this string text,
       ReadOnlySpan<string> separators,
       bool includeEmpty) {
-    var list = new LinkedList<string>();
+    var list = new List<string>();
 
     var tSpan = text.AsSpan();
     var startIndex = 0;
@@ -188,7 +188,7 @@ public static class StringExtensions {
       if (didMatch) {
         var len = i - startIndex;
         if (includeEmpty || len > 0) {
-          list.AddLast(tSpan.Slice(startIndex, len).ToString());
+          list.Add(tSpan.Slice(startIndex, len).ToString());
         }
 
         i += Math.Max(0, longestMatchLength - 1);
@@ -198,7 +198,7 @@ public static class StringExtensions {
 
     var lastLen = text.Length - startIndex;
     if (includeEmpty || lastLen > 0) {
-      list.AddLast(tSpan.Slice(startIndex, lastLen).ToString());
+      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
     }
 
     return list;
