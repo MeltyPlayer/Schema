@@ -25,6 +25,16 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
   private readonly Stream impl_;
 
   public IndentedStreamWriter(Stream impl, int tabWidth) {
+    if (impl == null) {
+      throw new ArgumentNullException(nameof(impl));
+    }
+
+    if (tabWidth <= 0) {
+      throw new ArgumentOutOfRangeException(
+          nameof(tabWidth),
+          "Tab width must be positive.");
+    }
+
     this.impl_ = impl;
     this.TabWidth = tabWidth;
   }
@@ -42,6 +52,11 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
   }
 
   public void ExitBlockAndOutdent() {
+    if (this.CurrentIndentAmount <= 0) {
+      throw new InvalidOperationException(
+          "Cannot outdent below 0.");
+    }
+
     this.CurrentIndentAmount--;
     this.WriteChar('\n');
   }
@@ -76,7 +91,7 @@ public class IndentedStreamWriter : IIndentedStreamWriter {
         ++this.IndexInLine;
       }
 
-      this.impl_.WriteByte((byte) c);
+      this.impl_.WriteByte(c > 0xFF ? (byte) '?' : (byte) c);
     }
   }
 

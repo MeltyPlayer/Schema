@@ -59,7 +59,7 @@ public static partial class TextReaderExtensions {
           }
         }
 
-        if (c is ' ' or '\t' or '\n') {
+        if (c is ' ' or '\t' or '\n' or '\r') {
           if (sb.Length > 0) {
             internalWhitespaceSb.Append(c);
           }

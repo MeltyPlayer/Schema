@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text;
 
@@ -46,6 +47,19 @@ internal sealed class IndentedStreamWriterTests {
 
     var output = Encoding.ASCII.GetString(ms.ToArray());
     Assert.AreEqual("a, b, c|one::two|", output);
+  }
+
+  [Test]
+  public void TestIndentedStreamWriterValidationAndNonLatin1CharFallback() {
+    using var ms = new MemoryStream();
+    Assert.Throws<ArgumentNullException>(() => _ = new IndentedStreamWriter(null!, 4));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new IndentedStreamWriter(ms, 0));
+
+    var sw = new IndentedStreamWriter(ms, 4);
+    Assert.Throws<InvalidOperationException>(() => sw.ExitBlockAndOutdent());
+
+    sw.WriteChar('\u2603');
+    Assert.AreEqual("?", Encoding.ASCII.GetString(ms.ToArray()));
   }
 }
 

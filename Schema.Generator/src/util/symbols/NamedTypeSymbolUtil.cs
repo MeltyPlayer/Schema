@@ -119,7 +119,7 @@ public static class NamedTypeSymbolUtil {
                                       out var existingIndex)) {
           members[existingIndex] = memberSymbol;
           indexBySymbol[memberSymbol] = existingIndex;
-          if (memberSymbol is IPropertySymbol) {
+          if (memberSymbol is IPropertySymbol { IsIndexer: false }) {
             indexByFieldOrPropertyName[memberSymbol.Name] = existingIndex;
           }
           continue;
@@ -127,7 +127,7 @@ public static class NamedTypeSymbolUtil {
 
         // Hide base members shadowed with `new`
         if (overriddenSymbol == null &&
-            memberSymbol is IFieldSymbol or IPropertySymbol &&
+            memberSymbol is IFieldSymbol or IPropertySymbol { IsIndexer: false } &&
             indexByFieldOrPropertyName.TryGetValue(memberSymbol.Name,
                                                    out var hiddenIndex)) {
           members[hiddenIndex] = null;
@@ -135,7 +135,7 @@ public static class NamedTypeSymbolUtil {
 
         var newIndex = members.Count;
         indexBySymbol[memberSymbol] = newIndex;
-        if (memberSymbol is IFieldSymbol or IPropertySymbol) {
+        if (memberSymbol is IFieldSymbol or IPropertySymbol { IsIndexer: false }) {
           indexByFieldOrPropertyName[memberSymbol.Name] = newIndex;
         }
         members.Add(memberSymbol);

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -14,6 +15,9 @@ public sealed class UnbufferedStreamReader : IDisposable {
   private readonly Stream impl_;
   private readonly Decoder decoder_;
   private readonly long baseOffset_ = 0;
+  private char? pendingSurrogateLow_;
+
+  private const int MAX_STACKALLOC_BYTE_COUNT_ = 256;
 
   public Encoding Encoding { get; }
 
@@ -79,7 +83,10 @@ public sealed class UnbufferedStreamReader : IDisposable {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get => this.impl_.Position - this.baseOffset_;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    set => this.impl_.Position = this.baseOffset_ + value;
+    set {
+      this.pendingSurrogateLow_ = null;
+      this.impl_.Position = this.baseOffset_ + value;
+    }
   }
 
   public long Length {
@@ -128,37 +135,66 @@ public sealed class UnbufferedStreamReader : IDisposable {
       maxByteCount = (int) remainingBytes;
     }
 
-    Span<byte> buffer = stackalloc byte[maxByteCount];
-    var bytesRead = this.impl_.Read(buffer);
-    if (bytesRead == 0) {
-      return 0;
+    var totalCharsRead = 0;
+    if (this.pendingSurrogateLow_ is { } pendingLow) {
+      dst[totalCharsRead++] = pendingLow;
+      this.pendingSurrogateLow_ = null;
+      if (totalCharsRead == dst.Length) {
+        return totalCharsRead;
+      }
     }
 
-    fixed (byte* bufferPtr = buffer)
-    fixed (char* dstPtr = dst) {
-      var totalBytesUsed = 0;
-      var totalCharsRead = 0;
-
-      // Feed 1 byte at a time so Decoder.Convert never over-consumes 
-      // past the exact byte boundary of dst.Length characters.
-      while (totalCharsRead < dst.Length && totalBytesUsed < bytesRead) {
-        this.decoder_.Convert(
-            bufferPtr + totalBytesUsed,
-            1,
-            dstPtr + totalCharsRead,
-            dst.Length - totalCharsRead,
-            flush: totalBytesUsed == bytesRead - 1,
-            out var bytesUsed,
-            out var charsUsed,
-            out _);
-
-        totalBytesUsed += bytesUsed;
-        totalCharsRead += charsUsed;
+    byte[]? rented = null;
+    Span<byte> buffer = maxByteCount <= MAX_STACKALLOC_BYTE_COUNT_
+        ? stackalloc byte[maxByteCount]
+        : (rented = ArrayPool<byte>.Shared.Rent(maxByteCount)).AsSpan(
+            0,
+            maxByteCount);
+    try {
+      var bytesRead = this.impl_.Read(buffer);
+      if (bytesRead == 0) {
+        return totalCharsRead;
       }
 
-      this.Position = basePosition + totalBytesUsed;
+      Span<char> scalar = stackalloc char[2];
+      fixed (byte* bufferPtr = buffer)
+      fixed (char* scalarPtr = scalar) {
+        var totalBytesUsed = 0;
 
-      return totalCharsRead;
+        // Feed 1 byte at a time so Decoder.Convert never over-consumes 
+        // past the exact byte boundary of dst.Length characters.
+        while (totalCharsRead < dst.Length && totalBytesUsed < bytesRead) {
+          this.decoder_.Convert(
+              bufferPtr + totalBytesUsed,
+              1,
+              scalarPtr,
+              scalar.Length,
+              flush: totalBytesUsed == bytesRead - 1,
+              out var bytesUsed,
+              out var charsUsed,
+              out _);
+
+          totalBytesUsed += bytesUsed;
+          if (charsUsed > 0) {
+            var remainingCapacity = dst.Length - totalCharsRead;
+            var toCopy = Math.Min(charsUsed, remainingCapacity);
+            for (var c = 0; c < toCopy; ++c) {
+              dst[totalCharsRead++] = scalar[c];
+            }
+
+            if (charsUsed > toCopy) {
+              this.pendingSurrogateLow_ = scalar[toCopy];
+            }
+          }
+        }
+
+        this.impl_.Position = this.baseOffset_ + basePosition + totalBytesUsed;
+        return totalCharsRead;
+      }
+    } finally {
+      if (rented != null) {
+        ArrayPool<byte>.Shared.Return(rented);
+      }
     }
   }
 }

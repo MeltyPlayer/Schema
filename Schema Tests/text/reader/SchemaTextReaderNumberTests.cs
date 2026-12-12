@@ -140,4 +140,25 @@ internal class SchemaTextReaderNumberTests {
     using var tr = new SchemaTextReader(overflowText);
     Assert.Throws<Asserts.AssertionException>(() => tr.ReadUInt64());
   }
+
+  [Test]
+  public void TestSignedHexLongMinValueAndRangeBoundsEnforcement() {
+    using (var tr = new SchemaTextReader("-0x10 +0X7F -0x8000000000000000")) {
+      Assert.AreEqual(-0x10, tr.ReadHexInt32());
+      Assert.AreEqual(0x7F, tr.ReadHexSByte());
+      Assert.AreEqual(long.MinValue, tr.ReadHexInt64());
+    }
+
+    Assert.AreEqual(
+        long.MinValue,
+        SchemaTextReader.ParseHexLongWithinRange("-0x8000000000000000", long.MinValue, long.MaxValue));
+    Assert.Throws<Asserts.AssertionException>(
+        () => SchemaTextReader.ParseLongWithinRange("5", 10, 20));
+    Assert.Throws<Asserts.AssertionException>(
+        () => SchemaTextReader.ParseLongWithinRange("-5", -20, -10));
+    Assert.Throws<Asserts.AssertionException>(
+        () => SchemaTextReader.ParseHexLongWithinRange("0x5", 10, 20));
+    Assert.Throws<Asserts.AssertionException>(
+        () => SchemaTextReader.ParseHexLongWithinRange("-0x5", -20, -10));
+  }
 }

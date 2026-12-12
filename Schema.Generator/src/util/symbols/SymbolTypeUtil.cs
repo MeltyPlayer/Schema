@@ -161,9 +161,23 @@ public static class SymbolTypeUtil {
       ISymbol? symbolForChecks,
       Func<ITypeSymbol, ISymbol?, string>? convertName = null,
       Func<ITypeSymbol, IEnumerable<string>?>? getNamespaceParts = null) {
-    if (referencedSymbol.IsArray(out var elementType)) {
+    if (referencedSymbol.NullableAnnotation != NullableAnnotation.Annotated &&
+        referencedSymbol is IArrayTypeSymbol) {
+      var arraySuffix = new StringBuilder();
+      var current = referencedSymbol;
+      while (current is IArrayTypeSymbol arraySymbol &&
+             (arraySuffix.Length == 0 ||
+              arraySymbol.NullableAnnotation != NullableAnnotation.Annotated)) {
+        arraySuffix.Append('[');
+        if (arraySymbol.Rank > 1) {
+          arraySuffix.Append(',', arraySymbol.Rank - 1);
+        }
+        arraySuffix.Append(']');
+        current = arraySymbol.ElementType;
+      }
+
       return
-          $"{sourceSymbol.GetQualifiedNameFromCurrentSymbol(elementType, null, convertName, getNamespaceParts)}[]";
+          $"{sourceSymbol.GetQualifiedNameFromCurrentSymbol(current, null, convertName, getNamespaceParts)}{arraySuffix}";
     }
 
     if (referencedSymbol.IsNullable(out var nullableType)) {

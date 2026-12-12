@@ -61,11 +61,22 @@ public sealed partial class SchemaTextReader {
       }
     }
 
-    return negative
-        ? unchecked(-(long) ParseHexUlongLessThan_(
-            span[i..],
-            unchecked((ulong) -minValue)))
-        : (long) ParseHexUlongLessThan_(span[i..], (ulong) maxValue);
+    long result;
+    if (negative) {
+      var maxNegMag = minValue < 0 ? unchecked((ulong) (-minValue)) : 0UL;
+      var mag = ParseHexUlongLessThan_(span[i..], maxNegMag);
+      result = unchecked(-(long) mag);
+    } else {
+      var maxPosMag = maxValue >= 0 ? (ulong) maxValue : 0UL;
+      var mag = ParseHexUlongLessThan_(span[i..], maxPosMag);
+      result = (long) mag;
+    }
+
+    if (result < minValue || result > maxValue) {
+      Asserts.Fail($"Expected value in range [{minValue}, {maxValue}], got {result}");
+    }
+
+    return result;
   }
 
   public static ulong ParseHexUlongLessThan_(

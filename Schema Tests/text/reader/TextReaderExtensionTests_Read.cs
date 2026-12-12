@@ -41,6 +41,7 @@ internal partial class TextReaderExtensionTests {
   [TestCase("'foo\"'", ExpectedResult = new[] { "'foo\"'" })]
   [TestCase("\"foo bar\"", ExpectedResult = new[] { "\"foo bar\"" })]
   [TestCase("`foo bar`", ExpectedResult = new[] { "`foo bar`" })]
+  [TestCase(" \r\n alpha \r , \r\n beta \r ", ExpectedResult = new[] { "alpha", "beta" })]
   public string[] TestReadArguments(string text) {
     using var tr = new SchemaTextReader(text);
     return tr.ReadArguments([','], [')']);

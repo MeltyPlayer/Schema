@@ -388,4 +388,39 @@ internal class MemberTests {
 
         """);
   }
+
+  [Test]
+  public void TestMultiDimJaggedArraysAndOverloadedIndexers() {
+    InterfaceGeneratorTestUtil.AssertGenerated(
+        """
+        using schema.autoInterface;
+
+        namespace foo.bar;
+
+        [GenerateInterface]
+        public partial class MatrixHost {
+          public int[,] Grid { get; set; }
+          public int[,][] JaggedGrid { get; set; }
+          public int[][,] ArrayOfGrids { get; set; }
+
+          public int this[int index] { get => index; set { } }
+          public string this[string key] { get => key; set { } }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        public partial class MatrixHost : IMatrixHost;
+
+        #nullable enable
+        public interface IMatrixHost {
+          public int[,] Grid { get; set; }
+          public int[,][] JaggedGrid { get; set; }
+          public int[][,] ArrayOfGrids { get; set; }
+          public int this[int index] { get; set; }
+          public string this[string key] { get; set; }
+        }
+
+        """);
+  }
 }

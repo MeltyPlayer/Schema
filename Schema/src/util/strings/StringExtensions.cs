@@ -18,7 +18,7 @@ public static class StringExtensions {
       int startIndex) {
     var minIndex = int.MaxValue;
     foreach (var str in strings) {
-      var indexOf = text.IndexOf(str, startIndex);
+      var indexOf = text.IndexOf(str, startIndex, StringComparison.Ordinal);
       if (indexOf > -1) {
         minIndex = Math.Min(minIndex, indexOf);
       }

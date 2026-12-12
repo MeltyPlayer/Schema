@@ -326,5 +326,36 @@ internal class SequenceDiagnosticsTests {
         badReadOnlyListAndTripleJagged.Diagnostics,
         SequenceAttributesCanOnlyBeUsedOnSequencesValidator.UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE.DiagnosticDescriptor,
         Rules.UnsupportedArrayType);
+
+    var constLengthElements = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ConstLenHost : IBinaryConvertible {
+          public CustomConstList Items { get; } = new();
+
+          [ElementCount(2)]
+          public CustomConstList ResizableItems { get; set; } = new();
+        }
+
+        public class PlainElem;
+
+        public class CustomConstList : IConstLengthElements<CustomConstList, PlainElem> {
+          public int Count => 0;
+          public PlainElem this[int index] { get => null!; set { } }
+          public PlainElem GetDefault() => new();
+          public CustomConstList CloneWithNewLength(int newLength) => this;
+          public IEnumerator<PlainElem> GetEnumerator() => System.Linq.Enumerable.Empty<PlainElem>();
+          IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+        }
+        """);
+    Assert.IsEmpty(constLengthElements.Diagnostics);
   }
 }
