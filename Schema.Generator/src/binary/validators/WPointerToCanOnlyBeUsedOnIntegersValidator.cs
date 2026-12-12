@@ -13,14 +13,17 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
 
   public static readonly Rule WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
       = new(
-          $"{nameof(WPointerToOrNullAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not an integer, so it cannot have a {nameof(WPointerToOrNullAttribute)}.");
+          $"{nameof(WPointerToOrNullAttribute)} can only be used on integers",
+          $"Member '{{0}}' is not a non-nullable supported integer, so it cannot have a {nameof(WPointerToOrNullAttribute)}.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (typeInfo?.Kind == SchemaTypeKind.INTEGER) {
+    if (typeInfo is IIntegerTypeInfo {
+            IntegerType: not SchemaIntegerType.Undefined,
+            IsNullable: false
+        }) {
       return;
     }
 

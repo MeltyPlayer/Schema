@@ -99,7 +99,7 @@ internal static class SequenceCodegen {
     var rawLengthName = arrayType.LengthSourceType switch {
         SequenceLengthType.ImmediateValue => "c",
         SequenceLengthType.OtherMember =>
-            $"this.{arrayType.LengthMember!.Name.EscapeKeyword()}",
+            $"this.{CodegenFormatting.FormatEscapedMemberPath(arrayType.LengthMember!.Name)}",
         SequenceLengthType.ConstLength =>
             $"{effectiveConstLength}",
         SequenceLengthType.ReadOnly =>
@@ -535,14 +535,8 @@ internal static class SequenceCodegen {
 
     if (elementType is IKnownStructMemberType knownStructElemType) {
       if (knownStructElemType.IsReadOnly && targetAccessor == null) {
-        if (knownStructElemType.IsColumnMajor) {
-          throw new NotSupportedException(
-              "Read-only [ColumnMajor] known struct sequence assertions are not supported.");
-        }
-        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
-            knownStructElemType.KnownStruct);
         sw.EnterBlock($"foreach (var e in {targetSpanExpr})")
-          .WriteLine($"{READER_}.Assert{knownStructName}(e);")
+          .WriteLine($"Asserts.Equal(e, {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType)});")
           .ExitBlock();
       } else {
         sw.EnterBlock($"for (var i = 0; i < {lengthExpr}; ++i)")

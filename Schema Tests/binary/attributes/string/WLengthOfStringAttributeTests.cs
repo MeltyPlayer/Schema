@@ -45,7 +45,7 @@ internal class WLengthOfStringAttributeTests {
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt32();
-            this.Text = br.ReadString(Length);
+            this.Text = br.ReadString(this.Length);
           }
         }
 
@@ -117,7 +117,7 @@ internal class WLengthOfStringAttributeTests {
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt32();
-            this.Text = br.ReadString(Length);
+            this.Text = br.ReadString(this.Length);
           }
         }
 
@@ -196,8 +196,8 @@ internal class WLengthOfStringAttributeTests {
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt32();
-            this.Text1 = br.ReadString(Length);
-            this.Text2 = br.ReadString(Length);
+            this.Text1 = br.ReadString(this.Length);
+            this.Text2 = br.ReadString(this.Length);
           }
         }
 
@@ -279,8 +279,8 @@ internal class WLengthOfStringAttributeTests {
         public partial class intsWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt32();
-            this.Text1 = br.ReadString(Length);
-            this.Text2 = br.ReadString(Length);
+            this.Text1 = br.ReadString(this.Length);
+            this.Text2 = br.ReadString(this.Length);
           }
         }
 

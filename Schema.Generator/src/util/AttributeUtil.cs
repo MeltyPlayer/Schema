@@ -18,10 +18,14 @@ public static class AttributeUtil {
     => Asserts.AsA<TAttribute>(
         attributeData.Instantiate(typeof(TAttribute), attachedSymbol));
 
-  public static Attribute Instantiate(
+  public static Attribute? Instantiate(
       this AttributeData attributeData,
       Type attributeType,
       ISymbol attachedSymbol) {
+    if (attributeData.AttributeConstructor == null) {
+      return null;
+    }
+
     var parameters = attributeData.AttributeConstructor.Parameters;
 
     var constructor =
@@ -45,7 +49,7 @@ public static class AttributeUtil {
                                        return true;
                                      });
     if (constructor == null) {
-      throw new Exception($"Failed to find constructor for {attributeType}");
+      return null;
     }
 
     var attributeSyntax =

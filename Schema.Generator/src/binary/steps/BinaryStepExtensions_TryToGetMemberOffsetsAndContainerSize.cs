@@ -221,6 +221,26 @@ public static partial class BinaryStepExtensions {
           if (valueMember != null) {
             if (valueMember.IsPosition) {
               // [RPosition] inspects br.Position without consuming bytes.
+            } else if (valueMember.MemberType is ISequenceMemberType {
+                           PointersToElements: { } pointersToElements,
+                           LengthSourceType: SequenceLengthType.ConstLength,
+                       } ptrSequenceType &&
+                       SizeUtil.TryGetSize(
+                           pointersToElements.PointerType,
+                           out var ptrSize)) {
+              if (valueMember.SectionName != null) {
+                containerSize += (int) ptrSequenceType.ConstLength * ptrSize;
+              } else if (pointersToElements.NullValue == null &&
+                         !ptrSequenceType.ElementType.IsNullable &&
+                         SizeUtil.TryGetSizeOfType(
+                             ptrSequenceType.ElementType,
+                             out var pointedElemSize)) {
+                containerSize +=
+                    (int) ptrSequenceType.ConstLength *
+                    (ptrSize + pointedElemSize);
+              } else {
+                containerSize = null;
+              }
             } else if (SizeUtil.TryGetSizeOfType(
                            valueMember.MemberType!,
                            out var memberSize)) {
@@ -236,7 +256,8 @@ public static partial class BinaryStepExtensions {
         }
       }
 
-      if (onlyFirstIsDeterminate) {
+      if (onlyFirstIsDeterminate &&
+          step is not (PadStartBinaryStep or FixedExpectationBinaryStep)) {
         containerSize = null;
       }
     }

@@ -14,11 +14,22 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
       = new(
           $"{nameof(ColumnMajorAttribute)} can only be used on Matrix4x4 or Matrix3x2",
           $"Member '{{0}}' is not a Matrix4x4 or Matrix3x2 (or sequence thereof), so it cannot have {nameof(ColumnMajorAttribute)}.");
+
+  public static readonly Rule INVALID_NUMBER_FORMAT_RULE
+      = new(
+          $"Invalid {nameof(NumberFormatAttribute)}",
+          $"Member '{{0}}' specifies SchemaNumberType.Undefined in {nameof(NumberFormatAttribute)}.");
   
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    if (memberSymbol.GetAttribute<NumberFormatAttribute>() is {
+            NumberType: SchemaNumberType.Undefined
+        }) {
+      memberSymbol.Report(INVALID_NUMBER_FORMAT_RULE);
+    }
+
     if (memberSymbol.HasAttribute<ColumnMajorAttribute>()) {
       var targetTypeSymbol = typeInfo is ISequenceTypeInfo seqInfo
           ? seqInfo.ElementTypeInfo.TypeSymbol

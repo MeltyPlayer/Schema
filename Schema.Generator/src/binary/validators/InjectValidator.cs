@@ -44,17 +44,13 @@ public sealed class InjectValidator : IContainerValidator {
         memberBetter.Report(INJECT_MEMBER_MUST_BE_MUTABLE_RULE);
       }
 
-      if (memberBetter.HasAttribute<IgnoreAttribute>() ||
-          ProvideValidator.GetProvideExportedTypes_(member).Any() ||
-          memberBetter.HasAttribute<RPositionAttribute>() ||
-          memberBetter.HasAttribute<WDeferWithinAttribute>() ||
-          memberBetter.HasAttribute<SwitchOnAttribute>() ||
-          memberBetter.HasAttribute<IfAttribute>() ||
-          memberBetter.HasAttribute<RIfAttribute>() ||
-          memberBetter.HasAttribute<RIfNotAttribute>() ||
-          memberBetter.HasAttribute<RIfFlagAttribute>() ||
-          memberBetter.HasAttribute<WHasValueAttribute>() ||
-          memberBetter.HasAttribute<WEmitDeferredAtAttribute>()) {
+      var hasConflictingBinaryAttribute = member.GetAttributes().Any(
+          a => a.AttributeClass is { } cls &&
+               !cls.IsType<InjectIntoContextAttribute>() &&
+               cls.ToDisplayString()
+                  .StartsWith("schema.binary.attributes.",
+                              System.StringComparison.Ordinal));
+      if (hasConflictingBinaryAttribute) {
         memberBetter.Report(INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE);
       }
 

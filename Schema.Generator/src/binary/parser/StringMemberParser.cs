@@ -39,7 +39,11 @@ internal static class StringMemberParser {
         stringLengthAttribute?.Method ??
         (terminatedByAttribute != null
             ? StringLengthType.TerminatedBy
-            : StringLengthType.NullTerminated);
+            : isNullTerminated
+                ? StringLengthType.NullTerminated
+                : targetStringType.IsReadOnly
+                    ? StringLengthType.Unspecified
+                    : StringLengthType.NullTerminated);
 
     var updatedStringType = targetStringType with {
         EncodingType =

@@ -107,6 +107,10 @@ internal class IfGeneratorTests {
                 this.ImmediateValue.Write(bw);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("ImmediateValue");
+                bw.MarkEndOfMember();
+              }
               bw.WriteByte((byte) (this.NullableArray != null ? 1 : 0));
               if (this.NullableArray != null) {
                 bw.MarkStartOfMember("NullableArray");
@@ -115,12 +119,20 @@ internal class IfGeneratorTests {
                 }
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("NullableArray");
+                bw.MarkEndOfMember();
+              }
               bw.MarkStartOfMember("Field");
               bw.WriteByte((byte) (this.Field ? 1 : 0));
               bw.MarkEndOfMember();
               if (this.OtherValue != null) {
                 bw.MarkStartOfMember("OtherValue");
                 bw.WriteInt32(this.OtherValue.Value);
+                bw.MarkEndOfMember();
+              }
+              else {
+                bw.MarkStartOfMember("OtherValue");
                 bw.MarkEndOfMember();
               }
             }
@@ -204,6 +216,10 @@ internal class IfGeneratorTests {
                 bw.WriteInt32(this.OtherValue.Value);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("OtherValue");
+                bw.MarkEndOfMember();
+              }
             }
             finally {
               bw.PopContainerScope();
@@ -284,6 +300,10 @@ internal class IfGeneratorTests {
               if (this.OtherValue != null) {
                 bw.MarkStartOfMember("OtherValue");
                 bw.WriteInt32(this.OtherValue.Value);
+                bw.MarkEndOfMember();
+              }
+              else {
+                bw.MarkStartOfMember("OtherValue");
                 bw.MarkEndOfMember();
               }
             }
@@ -386,6 +406,10 @@ internal class IfGeneratorTests {
                 this.ImmediateValue.Write(bw);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("ImmediateValue");
+                bw.MarkEndOfMember();
+              }
               bw.MarkStartOfMember("Flag");
               bw.WriteByte((byte) (this.Flag ? 1 : 0));
               bw.MarkEndOfMember();
@@ -393,6 +417,10 @@ internal class IfGeneratorTests {
                 bw.Align(4);
                 bw.MarkStartOfMember("OtherContainer");
                 this.OtherContainer.Write(bw);
+                bw.MarkEndOfMember();
+              }
+              else {
+                bw.MarkStartOfMember("OtherContainer");
                 bw.MarkEndOfMember();
               }
             }

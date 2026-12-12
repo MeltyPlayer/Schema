@@ -15,8 +15,8 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
 
   public static readonly Rule IF_TARGET_NOT_BOOL_RULE
       = new(
-          "[RIfNot] target must be a bool",
-          "Member '{0}' uses [{1}], whose target member must be of type bool.");
+          "[RIf] / [RIfNot] target must be a non-nullable bool",
+          "Member '{0}' uses [{1}], whose target member must be a non-nullable bool.");
 
   public static readonly Rule IF_TARGET_NOT_FLAGGABLE_RULE
       = new(
@@ -48,6 +48,11 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
           $"{nameof(WHasValueAttribute)} target must be nullable",
           $"Member '{{0}}' uses {nameof(WHasValueAttribute)}, whose target member must be a nullable type.");
 
+  public static readonly Rule CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE
+      = new(
+          "Conditional attributes cannot combine with computed write attributes",
+          "Member '{0}' cannot combine conditional attributes ([If], [RIf], [RIfNot], [RIfFlag]) with computed write attributes ([WElementCountOf], [WCharCountOf], [WByteLengthOf], [WSizeOfMember], [WSizeOfStream], [WPointerTo], [WPointerToOrNull], [WHasValue]).");
+
   public void Validate(
       IBetterSymbol memberSymbol,
       ITypeInfo? memberTypeInfo,
@@ -73,12 +78,35 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
       case IfValidationStatus.INCOMPATIBLE_ENUM_TYPE:
       case IfValidationStatus.INVALID_VALUE:
       case IfValidationStatus.VALUE_OUT_OF_RANGE:
+      case IfValidationStatus.UNDEFINED_IMMEDIATE_TYPE:
         ReportWithAttr_(memberSymbol, IF_CONDITION_VALUE_INVALID_RULE, attrName ?? nameof(RIfAttribute));
         break;
     }
 
+    var hasConditional =
+        memberSymbol.HasAttribute<IfAttribute>() ||
+        memberSymbol.HasAttribute<RIfAttribute>() ||
+        memberSymbol.HasAttribute<RIfNotAttribute>() ||
+        memberSymbol.HasAttribute<RIfFlagAttribute>();
+    var hasComputedWrite =
+        memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
+        memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
+        memberSymbol.HasAttribute<WByteLengthOfAttribute>() ||
+        memberSymbol.HasAttribute<WSizeOfMemberAttribute>() ||
+        memberSymbol.HasAttribute<WSizeOfStreamAttribute>() ||
+        memberSymbol.HasAttribute<WPointerToAttribute>() ||
+        memberSymbol.HasAttribute<WPointerToOrNullAttribute>() ||
+        memberSymbol.HasAttribute<WHasValueAttribute>();
+    if (hasConditional && hasComputedWrite) {
+      memberSymbol.Report(CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE);
+    }
+
     if (memberSymbol.HasAttribute<WHasValueAttribute>()) {
-      if (memberTypeInfo is not (IIntegerTypeInfo or IBoolTypeInfo)) {
+      if (memberTypeInfo is not (IIntegerTypeInfo or IBoolTypeInfo) ||
+          memberTypeInfo.IsNullable ||
+          memberTypeInfo is IIntegerTypeInfo {
+              IntegerType: SchemaIntegerType.Undefined
+          }) {
         memberSymbol.Report(WHASVALUE_REQUIRES_BOOL_OR_INTEGER_RULE);
       }
 

@@ -254,6 +254,10 @@ internal static class SchemaTypeGraphExtractor {
                    attrData.ConstructorArguments.Length == 2 &&
                    attrData.ConstructorArguments[1].Value is ITypeSymbol unionTarget) {
           memberUnionCases.Add(unionTarget);
+        } else if (attrData.AttributeClass?.IsType<SwitchDefaultAttribute>() == true &&
+                   attrData.ConstructorArguments.Length == 1 &&
+                   attrData.ConstructorArguments[0].Value is ITypeSymbol defaultTarget) {
+          memberUnionCases.Add(defaultTarget);
         }
 
         if (hasBinarySchemaAttr && !isAbstractOrInterface && !isGenericDef) {
@@ -396,7 +400,9 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
-    if (typeSymbol is not INamedTypeSymbol namedType) {
+    if (typeSymbol is not INamedTypeSymbol namedType ||
+        namedType.IsUnboundGenericType ||
+        namedType.TypeKind == TypeKind.Error) {
       return;
     }
 
@@ -797,13 +803,16 @@ internal static class SchemaTypeGraphExtractor {
 
       if (i == segments.Length - 1) {
         resolved = true;
+        var hasSetter = foundMember switch {
+            IFieldSymbol f => !f.IsReadOnly,
+            IPropertySymbol p => p.SetMethod is { IsInitOnly: false },
+            _ => false,
+        };
+        var isMutableInPlace =
+            !hasSetter && IsMutableInPlaceReferenceType_(memberType);
         isTargetReadOnlyOrIgnored =
             HasAttributeByType_(foundMember, typeof(IgnoreAttribute)) ||
-            foundMember switch {
-                IFieldSymbol f => f.IsReadOnly,
-                IPropertySymbol p => p.SetMethod is null or { IsInitOnly: true },
-                _ => false,
-            };
+            (!hasSetter && !isMutableInPlace);
         targetTypeKey = GetTypeKey_(currentType);
         targetMemberName = foundMember.Name;
         return;
@@ -816,6 +825,31 @@ internal static class SchemaTypeGraphExtractor {
 
       currentType = nextNamed;
     }
+  }
+
+  private static bool IsMutableInPlaceReferenceType_(ITypeSymbol typeSymbol) {
+    var unwrapped = typeSymbol.WithNullableAnnotation(NullableAnnotation.None);
+    if (unwrapped.SpecialType == SpecialType.System_String ||
+        unwrapped is IArrayTypeSymbol ||
+        unwrapped.IsValueType) {
+      return false;
+    }
+
+    if (unwrapped is INamedTypeSymbol named) {
+      var fullName = named.OriginalDefinition.ToDisplayString();
+      if (fullName is "System.Collections.Immutable.ImmutableArray<T>"
+                   or "System.Collections.Generic.IReadOnlyList<T>"
+                   or "System.Collections.Generic.IReadOnlyCollection<T>"
+                   or "schema.binary.IReadOnlyElements<TSelf, TElement>") {
+        return false;
+      }
+
+      if (named.TypeKind is TypeKind.Class or TypeKind.Interface) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private static string GetTypeKey_(ITypeSymbol symbol)

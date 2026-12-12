@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using schema.binary.attributes;
 using schema.util.diagnostics;
 using schema.util.symbols;
 
@@ -27,14 +28,21 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
       yield break;
     }
 
-    var candidates = new List<(AttributeSyntax Syntax, string AttrName)>();
+    var isBitField = HasBitFieldAttribute_(typeSymbol);
+    if (!isBitField && typeSymbol.IsAbstractClass()) {
+      yield break;
+    }
+
+    var candidates = new List<(AttributeSyntax Syntax, string AttrName, INamedTypeSymbol AttrClass, string TargetName)>();
     var tree = typeDecl.SyntaxTree;
     foreach (var attr in typeSymbol.GetAttributes()) {
-      if (IsBinarySchemaOnlyAttribute_(attr.AttributeClass) &&
+      if (attr.AttributeClass is { } attrClass &&
+          IsBinarySchemaOnlyAttribute_(attrClass) &&
+          (!isBitField || !IsAllowedOnBitFieldType_(attrClass)) &&
           attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
           syn.SyntaxTree == tree &&
           typeDecl.AttributeLists.Any(al => al.Span.Contains(syn.Span))) {
-        candidates.Add((syn, FormatAttrName_(attr.AttributeClass!)));
+        candidates.Add((syn, FormatAttrName_(attrClass), attrClass, typeSymbol.Name));
       }
     }
 
@@ -44,11 +52,13 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
       }
 
       foreach (var attr in member.GetAttributes()) {
-        if (IsBinarySchemaOnlyAttribute_(attr.AttributeClass) &&
+        if (attr.AttributeClass is { } attrClass &&
+            IsBinarySchemaOnlyAttribute_(attrClass) &&
+            (!isBitField || !IsAllowedOnBitFieldMember_(attrClass)) &&
             attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
             syn.SyntaxTree == tree &&
             typeDecl.Span.Contains(syn.Span)) {
-          candidates.Add((syn, FormatAttrName_(attr.AttributeClass!)));
+          candidates.Add((syn, FormatAttrName_(attrClass), attrClass, member.Name));
         }
       }
     }
@@ -57,18 +67,26 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
       yield break;
     }
 
-    if (compilation != null &&
+    if (!isBitField &&
+        compilation != null &&
         IsInheritedByBinarySchemaSubtype_(typeSymbol, compilation)) {
       yield break;
     }
 
     ValidatorManager.EnsureInitialized();
-    foreach (var (syn, attrName) in candidates) {
-      yield return DiagnosticModel.Create(
-          BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
-          syn.GetLocation(),
-          attrName,
-          typeSymbol.Name);
+    foreach (var (syn, attrName, attrClass, targetName) in candidates) {
+      if (IsBitFieldOnlyAttribute_(attrClass)) {
+        yield return DiagnosticModel.Create(
+            BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
+            syn.GetLocation(),
+            targetName);
+      } else {
+        yield return DiagnosticModel.Create(
+            BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
+            syn.GetLocation(),
+            attrName,
+            typeSymbol.Name);
+      }
     }
   }
 
@@ -80,10 +98,6 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
       foreach (var typeDecl in syntaxTree.GetRoot()
                                          .DescendantNodes()
                                          .OfType<TypeDeclarationSyntax>()) {
-        if (typeDecl.BaseList == null || typeDecl.AttributeLists.Count == 0) {
-          continue;
-        }
-
         if (semanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol candidate ||
             SymbolEqualityComparer.Default.Equals(candidate, baseSymbol) ||
             !HasBinarySchemaAttribute_(candidate)) {
@@ -117,12 +131,20 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
   private static bool HasBinarySchemaAttribute_(INamedTypeSymbol symbol) {
     var fullName = typeof(BinarySchemaAttribute).FullName;
-    var bitFieldFullName = typeof(BitFieldAttribute).FullName;
     foreach (var attr in symbol.GetAttributes()) {
-      var displayName = attr.AttributeClass?.ToDisplayString();
-      if (displayName == fullName ||
-          displayName == bitFieldFullName ||
-          attr.AttributeClass?.IsType<BinarySchemaAttribute>() == true ||
+      if (attr.AttributeClass?.ToDisplayString() == fullName ||
+          attr.AttributeClass?.IsType<BinarySchemaAttribute>() == true) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private static bool HasBitFieldAttribute_(INamedTypeSymbol symbol) {
+    var fullName = typeof(BitFieldAttribute).FullName;
+    foreach (var attr in symbol.GetAttributes()) {
+      if (attr.AttributeClass?.ToDisplayString() == fullName ||
           attr.AttributeClass?.IsType<BitFieldAttribute>() == true) {
         return true;
       }
@@ -130,6 +152,17 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
     return false;
   }
+
+  private static bool IsBitFieldOnlyAttribute_(INamedTypeSymbol attrClass)
+    => attrClass.IsType<BitsAttribute>() || attrClass.IsType<PadBitsAttribute>();
+
+  private static bool IsAllowedOnBitFieldType_(INamedTypeSymbol attrClass)
+    => attrClass.IsType<BitFieldAttribute>() ||
+       attrClass.IsType<EndiannessAttribute>();
+
+  private static bool IsAllowedOnBitFieldMember_(INamedTypeSymbol attrClass)
+    => IsBitFieldOnlyAttribute_(attrClass) ||
+       attrClass.IsType<IgnoreAttribute>();
 
   private static bool IsBinarySchemaOnlyAttribute_(INamedTypeSymbol? attrClass)
     => attrClass?.ContainingAssembly?.Name == ABSTRACTIONS_ASSEMBLY_NAME_ &&

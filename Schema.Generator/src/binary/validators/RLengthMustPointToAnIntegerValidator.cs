@@ -23,18 +23,24 @@ public sealed class RLengthMustPointToAnIntegerValidator
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
     if (boundAttributes.GetSequenceLength() is {
-            OtherMember.IsInteger: false
-        }) {
+            OtherMember: { } seqLenMember
+        } && IsInvalidIntegerSource_(seqLenMember)) {
       memberSymbol.Report(
           RSEQUENCE_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE);
     }
 
     if (boundAttributes.GetStringLength() is {
-            OtherMember.IsInteger: false
-        }) {
+            OtherMember: { } strLenMember
+        } && IsInvalidIntegerSource_(strLenMember)) {
       memberSymbol.Report(
           RSTRING_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE);
     }
   }
+
+  private static bool IsInvalidIntegerSource_(IMemberReference other)
+    => !other.IsInteger ||
+       other.IsNullable ||
+       other.PrimitiveType is SchemaPrimitiveType.Int128
+                           or SchemaPrimitiveType.UInt128;
 }
 

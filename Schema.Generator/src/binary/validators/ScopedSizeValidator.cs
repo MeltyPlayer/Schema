@@ -30,8 +30,12 @@ public sealed class ScopedSizeValidator : IValueMemberValidator {
 
     if (valueMember.ScopedSize is {
             Method: ScopedSizeType.OtherMember,
-            OtherMember: { IsInteger: false }
-        }) {
+            OtherMember: var other
+        } &&
+        (!other.IsInteger ||
+         other.IsNullable ||
+         other.PrimitiveType is SchemaPrimitiveType.Int128
+                             or SchemaPrimitiveType.UInt128)) {
       memberSymbol.Report(SCOPED_SIZE_MUST_POINT_TO_INTEGER_RULE);
     }
   }

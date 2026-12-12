@@ -25,7 +25,7 @@ public static partial class BetterSymbol {
     public TAttribute? GetAttribute<TAttribute>()
         where TAttribute : Attribute
       => this.GetAttributes<TAttribute>()
-             .SingleOrDefault();
+             .FirstOrDefault();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetAttribute<TAttribute>(out TAttribute attribute)

@@ -14,7 +14,8 @@ namespace schema.util.generators;
 
 public readonly record struct ExternalTargetDiagnostic(
     string TargetTypeKey,
-    DiagnosticModel Diagnostic);
+    DiagnosticModel Diagnostic,
+    bool TargetHasBinarySchema = true);
 
 public abstract class BMappedNamedTypesWithAttributeGenerator<
     TAttribute, TMapped>
@@ -87,38 +88,31 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
 
     var graphDiagnosticsProvider = this.CreateGraphDiagnosticsProvider(context);
     if (graphDiagnosticsProvider != null) {
-      var allContainerKeys =
-          resolvedModels
-              .Select((outcome, _) => outcome.Model is { } m
-                          ? this.GetContainerTypeKey(m)
-                          : "")
-              .Where(k => !string.IsNullOrEmpty(k))
-              .Collect()
-              .Select((keys, _) =>
-                          keys.Distinct(StringComparer.Ordinal)
-                              .OrderBy(k => k, StringComparer.Ordinal)
-                              .ToEquatableArray());
+      var manualGraphDiagnostics =
+          graphDiagnosticsProvider.Value
+              .SelectMany((diags, _) =>
+                              diags.Where(d => !d.TargetHasBinarySchema)
+                                   .Select(d => d.Diagnostic));
+      context.RegisterSourceOutput(
+          manualGraphDiagnostics,
+          static (outputContext, diag) => {
+            outputContext.ReportDiagnostic(diag.ToDiagnostic());
+          });
 
       resolvedModels =
           resolvedModels
               .Combine(graphDiagnosticsProvider.Value)
-              .Combine(allContainerKeys)
-              .Select((triple, _) => {
-                var ((outcome, graphDiags), containerKeys) = triple;
+              .Select((pair, _) => {
+                var (outcome, graphDiags) = pair;
                 if (outcome.Model is not { } model || graphDiags.IsEmpty) {
                   return outcome;
                 }
 
                 var containerKey = this.GetContainerTypeKey(model);
-                var keySet = new HashSet<string>(containerKeys, StringComparer.Ordinal);
-                var firstKey = containerKeys.Count > 0 ? containerKeys[0] : "";
                 List<DiagnosticModel>? matchingDiagnostics = null;
                 foreach (var diag in graphDiags) {
-                  var isDirectMatch = diag.TargetTypeKey == containerKey;
-                  var isManualFallback =
-                      !keySet.Contains(diag.TargetTypeKey) &&
-                      containerKey == firstKey;
-                  if (isDirectMatch || isManualFallback) {
+                  if (diag.TargetHasBinarySchema &&
+                      diag.TargetTypeKey == containerKey) {
                     matchingDiagnostics ??= [];
                     matchingDiagnostics.Add(diag.Diagnostic);
                   }

@@ -35,11 +35,40 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
               $"{nameof(WByteLengthOfAttribute)} can only be used on integers",
               $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WByteLengthOfAttribute)}.");
 
+  public static readonly Rule
+      CONFLICTING_WRITE_ATTRIBUTES_RULE
+          = new(
+              "Member cannot combine incompatible computed write attributes",
+              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WElementCountOf]/[WCharCountOf]/[WByteLengthOf], [WHasValue]).");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (typeInfo?.Kind == SchemaTypeKind.INTEGER) {
+    var hasPointerTo =
+        memberSymbol.HasAttribute<WPointerToAttribute>() ||
+        memberSymbol.HasAttribute<WPointerToOrNullAttribute>();
+    var hasSizeOfMember = memberSymbol.HasAttribute<WSizeOfMemberAttribute>();
+    var hasSizeOfStream = memberSymbol.HasAttribute<WSizeOfStreamAttribute>();
+    var hasLengthOf =
+        memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
+        memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
+        memberSymbol.HasAttribute<WByteLengthOfAttribute>();
+    var hasHasValue = memberSymbol.HasAttribute<WHasValueAttribute>();
+    var writeKindCount =
+        (hasPointerTo ? 1 : 0) +
+        (hasSizeOfMember ? 1 : 0) +
+        (hasSizeOfStream ? 1 : 0) +
+        (hasLengthOf ? 1 : 0) +
+        (hasHasValue ? 1 : 0);
+    if (writeKindCount > 1) {
+      memberSymbol.Report(CONFLICTING_WRITE_ATTRIBUTES_RULE);
+    }
+
+    if (typeInfo is IIntegerTypeInfo {
+            IntegerType: not SchemaIntegerType.Undefined,
+            IsNullable: false
+        }) {
       return;
     }
 

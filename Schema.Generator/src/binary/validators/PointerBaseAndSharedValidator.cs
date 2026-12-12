@@ -13,10 +13,25 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
           "Pointer base modes cannot be combined",
           "Member '{0}' specifies multiple base options (Base, BaseQueue, SelfRelative) on the same attribute. At most one may be used.");
 
+  public static readonly Rule CANNOT_COMBINE_AT_POINTER_ATTRIBUTES_RULE
+      = new(
+          "Member cannot have both [RAtPointer] and [RAtPointerOrNull]",
+          "Member '{0}' cannot combine [RAtPointer] and [RAtPointerOrNull].");
+
   public static readonly Rule SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE
       = new(
           "SelfRelative RAtPointer offset must be local to the same container",
           "Member '{0}' uses SelfRelative = true with a cross-container offset path. Use a local offset member or capture [RPosition] and pass Base instead.");
+
+  public static readonly Rule SELF_RELATIVE_OFFSET_MUST_BE_SERIALIZED_RULE
+      = new(
+          "SelfRelative RAtPointer offset must refer to a serialized member",
+          "Member '{0}' uses SelfRelative = true with an offset that is marked [Ignore], [InjectIntoContext], or [RPosition].");
+
+  public static readonly Rule AT_POINTER_OFFSET_MUST_BE_INTEGER_RULE
+      = new(
+          "Pointer offset target must resolve to a non-nullable supported integer",
+          "Member '{0}' uses a pointer offset member that must be a non-nullable supported integer.");
 
   public static readonly Rule AT_POSITION_BASE_MUST_BE_INTEGER_RULE
       = new(
@@ -46,6 +61,13 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   private static void ValidateAtPositionBase_(
       IBetterSymbol memberSymbol,
       ISchemaValueMember valueMember) {
+    var hasAtPtr = memberSymbol.HasAttribute<RAtPointerAttribute>();
+    var hasAtPtrOrNull = memberSymbol.HasAttribute<RAtPointerOrNullAttribute>();
+    if (hasAtPtr && hasAtPtrOrNull) {
+      memberSymbol.Report(CANNOT_COMBINE_AT_POINTER_ATTRIBUTES_RULE);
+      return;
+    }
+
     var atPos =
         (IAtPointerAttribute?) memberSymbol.GetAttribute<RAtPointerAttribute>() ??
         memberSymbol.GetAttribute<RAtPointerOrNullAttribute>();
@@ -57,10 +79,25 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
     }
 
-    if (atPos.SelfRelative &&
-        atPos.OffsetName is { } offsetName &&
-        offsetName.Contains('.')) {
-      memberSymbol.Report(SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE);
+    if (atPos.OffsetName is { } offsetName) {
+      if (atPos.SelfRelative && offsetName.Contains('.')) {
+        memberSymbol.Report(SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE);
+      } else if (TryResolveMemberPath_(
+                     memberSymbol,
+                     offsetName,
+                     out var offsetSymbol,
+                     out var offsetTypeInfo)) {
+        if (!IsSupportedNonNullableInteger_(offsetTypeInfo)) {
+          memberSymbol.Report(AT_POINTER_OFFSET_MUST_BE_INTEGER_RULE);
+        }
+
+        if (atPos.SelfRelative &&
+            (offsetSymbol.HasAttribute<InjectIntoContextAttribute>() ||
+             offsetSymbol.HasAttribute<IgnoreAttribute>() ||
+             offsetSymbol.HasAttribute<RPositionAttribute>())) {
+          memberSymbol.Report(SELF_RELATIVE_OFFSET_MUST_BE_SERIALIZED_RULE);
+        }
+      }
     }
 
     if (valueMember.Offset?.BaseChain is { } baseChain) {
@@ -160,19 +197,44 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   private static void ValidateReadBaseIsInteger_(
       IBetterSymbol memberSymbol,
       string rawBasePath) {
+    if (!TryResolveMemberPath_(
+            memberSymbol,
+            rawBasePath,
+            out _,
+            out var targetTypeInfo)) {
+      return;
+    }
+
+    if (!IsSupportedNonNullableInteger_(targetTypeInfo)) {
+      memberSymbol.Report(AT_POSITION_BASE_MUST_BE_INTEGER_RULE);
+    }
+  }
+
+  private static bool IsSupportedNonNullableInteger_(ITypeInfo? typeInfo)
+    => typeInfo is IIntegerTypeInfo {
+           IntegerType: not SchemaIntegerType.Undefined,
+           IsNullable: false
+       };
+
+  private static bool TryResolveMemberPath_(
+      IBetterSymbol memberSymbol,
+      string rawPath,
+      out IBetterSymbol resolvedSymbol,
+      out ITypeInfo? resolvedTypeInfo) {
+    resolvedSymbol = null!;
+    resolvedTypeInfo = null;
     var currentType = memberSymbol.Symbol.ContainingType;
-    ITypeInfo? targetTypeInfo = null;
     var typeInfoParser = new TypeInfoParser();
-    var segments = rawBasePath.Split('.');
+    var segments = rawPath.Split('.');
     for (var i = 0; i < segments.Length; ++i) {
       if (currentType == null) {
-        return;
+        return false;
       }
 
       if (!memberSymbol.SymbolCache
                        .FromType(currentType)
                        .TryGetMember(segments[i], out var segMemberSymbol)) {
-        return;
+        return false;
       }
 
       typeInfoParser.ParseMember(segMemberSymbol.Symbol,
@@ -180,15 +242,15 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
                                  out var segTypeInfo);
 
       if (i == segments.Length - 1) {
-        targetTypeInfo = segTypeInfo;
-      } else {
-        currentType = segTypeSymbol as Microsoft.CodeAnalysis.INamedTypeSymbol;
+        resolvedSymbol = segMemberSymbol;
+        resolvedTypeInfo = segTypeInfo;
+        return true;
       }
+
+      currentType = segTypeSymbol as Microsoft.CodeAnalysis.INamedTypeSymbol;
     }
 
-    if (targetTypeInfo is not IIntegerTypeInfo || targetTypeInfo.IsNullable) {
-      memberSymbol.Report(AT_POSITION_BASE_MUST_BE_INTEGER_RULE);
-    }
+    return false;
   }
 }
 

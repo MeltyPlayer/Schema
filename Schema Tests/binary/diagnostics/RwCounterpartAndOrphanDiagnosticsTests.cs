@@ -576,5 +576,52 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         """);
     Assert.IsEmpty(validCombinations.Diagnostics);
   }
+
+  [Test]
+  public void TestAbstractNonSchemaBaseAndBitFieldOrphanValidation() {
+    var abstractBaseDiags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public abstract class AbstractSchemaHelper {
+          [IntegerFormat(SchemaIntegerType.Byte)]
+          public bool Flag { get; set; }
+        }
+        """);
+    Assert.IsEmpty(abstractBaseDiags);
+
+    var bitFieldOrphanDiags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public partial struct NotABitField {
+          [Bits(3)]
+          public byte Field { get; set; }
+        }
+
+        [BitField(SchemaIntegerType.Byte)]
+        public partial struct BitFieldWithBinaryAttr {
+          [Bits(4)]
+          public byte A { get; set; }
+
+          [RPosition]
+          public long BadPos { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        bitFieldOrphanDiags,
+        BitFieldValidator
+            .BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE
+            .DiagnosticDescriptor,
+        OrphanBinaryAttributeValidator
+            .BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE
+            .DiagnosticDescriptor);
+  }
 }
 

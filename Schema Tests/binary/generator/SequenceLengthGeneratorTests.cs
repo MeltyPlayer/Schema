@@ -106,9 +106,17 @@ internal class SequenceLengthGeneratorTests {
                 bw.WriteInt32s(this.IfArray);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("IfArray");
+                bw.MarkEndOfMember();
+              }
               if (this.IfList != null) {
                 bw.MarkStartOfMember("IfList");
                 bw.WriteInt32s(this.IfList.AsSpan());
+                bw.MarkEndOfMember();
+              }
+              else {
+                bw.MarkStartOfMember("IfList");
                 bw.MarkEndOfMember();
               }
             }
@@ -219,9 +227,17 @@ internal class SequenceLengthGeneratorTests {
                 bw.WriteInt32s(this.IfArray);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("IfArray");
+                bw.MarkEndOfMember();
+              }
               if (this.IfList != null) {
                 bw.MarkStartOfMember("IfList");
                 bw.WriteInt32s(this.IfList.AsSpan());
+                bw.MarkEndOfMember();
+              }
+              else {
+                bw.MarkStartOfMember("IfList");
                 bw.MarkEndOfMember();
               }
             }

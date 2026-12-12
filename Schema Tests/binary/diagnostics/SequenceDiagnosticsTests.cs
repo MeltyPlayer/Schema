@@ -267,4 +267,64 @@ internal class SequenceDiagnosticsTests {
         ScalingAndByteLengthValidator.BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE.DiagnosticDescriptor,
         ScalingAndByteLengthValidator.BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestFormatZeroAlignAndReadOnlyListDiagnostics() {
+    var badFormatsAndAlign = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [AlignEnd(0)]
+        public sealed partial class BadFormatAndAlign : IBinaryConvertible {
+          [ElementCount(2)]
+          public bool[] FlagsWithoutFmt { get; set; } = [];
+
+          [IntegerFormat(SchemaIntegerType.Undefined)]
+          public int UndefinedIntFmt { get; set; }
+
+          [NumberFormat(SchemaNumberType.Undefined)]
+          public float UndefinedNumFmt { get; set; }
+
+          [AlignStart(0)]
+          public int BadMemberAlign { get; set; }
+
+          [ElementCount(SchemaIntegerType.Undefined)]
+          public byte[] UndefinedLenType { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badFormatsAndAlign.Diagnostics,
+        ScalingAndByteLengthValidator.ALIGN_MUST_BE_POSITIVE_RULE.DiagnosticDescriptor,
+        RequiredIntegerFormatAttributeValidator.BOOLEAN_NEEDS_INTEGER_FORMAT_RULE.DiagnosticDescriptor,
+        RequiredIntegerFormatAttributeValidator.INVALID_INTEGER_FORMAT_RULE.DiagnosticDescriptor,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.INVALID_NUMBER_FORMAT_RULE.DiagnosticDescriptor,
+        ScalingAndByteLengthValidator.ALIGN_MUST_BE_POSITIVE_RULE.DiagnosticDescriptor,
+        ScalingAndByteLengthValidator.IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE.DiagnosticDescriptor);
+
+    var badReadOnlyListAndTripleJagged = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadSequences : IBinaryDeserializable {
+          [ElementCount(2)]
+          public IReadOnlyList<int> ReadOnlyListProp { get; set; } = [];
+
+          public Memory<int>[] PreallocatedMemoryJagged { get; } = new Memory<int>[1];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badReadOnlyListAndTripleJagged.Diagnostics,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE.DiagnosticDescriptor,
+        Rules.UnsupportedArrayType);
+  }
 }

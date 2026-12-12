@@ -374,6 +374,10 @@ internal class IChildOfGeneratorTests {
                 this.Child.Write(bw);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("Child");
+                bw.MarkEndOfMember();
+              }
             }
             finally {
               bw.PopContainerScope();

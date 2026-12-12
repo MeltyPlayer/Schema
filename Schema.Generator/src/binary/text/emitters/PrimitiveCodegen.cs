@@ -284,12 +284,18 @@ internal static class PrimitiveCodegen {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
       var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
+                                                 or SchemaPrimitiveType.SystemHalf
           ? "Single"
           : "Double";
       var readIntegerText =
           $"{READER_}.Read{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}()";
-      return
+      var callExpr =
           $"BitLogic.ConvertFixedPointTo{target}({readIntegerText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
+      return floatMemberType.PrimitiveType switch {
+          SchemaPrimitiveType.SystemHalf => $"(System.Half) {callExpr}",
+          SchemaPrimitiveType.Decimal    => $"(decimal) {callExpr}",
+          _                              => callExpr,
+      };
     }
 
     if (memberType is IKnownStructMemberType {
@@ -339,14 +345,20 @@ internal static class PrimitiveCodegen {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
       var target = floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
+                                                 or SchemaPrimitiveType.SystemHalf
           ? "Single"
           : "Double";
       var assertIntegerText =
           $"{READER_}.Assert{SchemaGeneratorUtil.GetIntLabel(fixedPoint.IntegerType)}";
       var valueExpr = floatMemberType.IsNullable ? $"{accessText}.Value" : accessText;
+      var argExpr = floatMemberType.PrimitiveType switch {
+          SchemaPrimitiveType.SystemHalf => $"(float) ({valueExpr})",
+          SchemaPrimitiveType.Decimal    => $"(double) ({valueExpr})",
+          _                              => valueExpr,
+      };
       var suffix = fixedPoint.IntegerType == SchemaIntegerType.UInt64 ? "64" : "";
       var convertedExpr =
-          $"BitLogic.Convert{target}ToFixedPoint{suffix}({valueExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
+          $"BitLogic.Convert{target}ToFixedPoint{suffix}({argExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
       var castPrefix = fixedPoint.IntegerType is SchemaIntegerType.UInt32
                                                 or SchemaIntegerType.UInt64
           ? ""
@@ -414,8 +426,14 @@ internal static class PrimitiveCodegen {
         } floatMemberType) {
       var target =
           floatMemberType.PrimitiveType is SchemaPrimitiveType.Single
+                                        or SchemaPrimitiveType.SystemHalf
               ? "Single"
               : "Double";
+      var argExpr = floatMemberType.PrimitiveType switch {
+          SchemaPrimitiveType.SystemHalf => $"(float) ({accessText})",
+          SchemaPrimitiveType.Decimal    => $"(double) ({accessText})",
+          _                              => accessText,
+      };
       var is64 = fixedPoint.IntegerType == SchemaIntegerType.UInt64;
       var suffix = is64 ? "64" : "";
       var srcPrim = is64
@@ -424,7 +442,7 @@ internal static class PrimitiveCodegen {
       return GetWritePrimitiveText(
           srcPrim,
           fixedPoint.IntegerType.AsNumberType(),
-          $"BitLogic.Convert{target}ToFixedPoint{suffix}({accessText}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
+          $"BitLogic.Convert{target}ToFixedPoint{suffix}({argExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})",
           writerName);
     }
 

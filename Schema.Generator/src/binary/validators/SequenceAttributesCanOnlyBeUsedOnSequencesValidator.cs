@@ -35,10 +35,35 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
           $"{nameof(RByteLengthAttribute)} can only be used on sequences",
           $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(RByteLengthAttribute)}.");
 
+  public static readonly Rule UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE
+      = new(
+          "Sequence type does not support length/until-EOF attribute",
+          "Member '{0}' uses a read-only or incompatible sequence type for the specified length or [RUntilEof] attribute.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    if (typeInfo is ISequenceTypeInfo seqInfo) {
+      var hasLengthAttr =
+          memberSymbol.HasAttribute<ElementCountAttribute>() ||
+          memberSymbol.HasAttribute<RElementCountAttribute>() ||
+          memberSymbol.HasAttribute<ByteLengthAttribute>() ||
+          memberSymbol.HasAttribute<RByteLengthAttribute>();
+      var hasUntilEof = memberSymbol.HasAttribute<RUntilEofAttribute>();
+
+      if (!seqInfo.IsLengthConst &&
+          seqInfo.SequenceType == SequenceType.READ_ONLY_LIST &&
+          (hasLengthAttr || hasUntilEof)) {
+        memberSymbol.Report(UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE);
+      } else if (hasUntilEof &&
+                 (seqInfo.SequenceType == SequenceType.READ_ONLY_LIST ||
+                  seqInfo.SequenceType.IsISequence())) {
+        memberSymbol.Report(UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE);
+      }
+      return;
+    }
+
     if (typeInfo?.Kind == SchemaTypeKind.SEQUENCE) {
       return;
     }

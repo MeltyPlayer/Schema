@@ -75,6 +75,7 @@ internal static class UnionParser {
           var nonNullableDefaultSymbol = defaultTargetSymbol.AsNonNullable();
           var isDefaultValid =
               nonNullableDefaultSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
+              nonNullableDefaultSymbol is not INamedTypeSymbol { IsUnboundGenericType: true } &&
               !nonNullableDefaultSymbol.IsAbstract &&
               !nonNullableDefaultSymbol.IsKnownStruct(out _) &&
               nonNullableDefaultSymbol.IsAtLeastAsBinaryConvertibleAs(
@@ -147,6 +148,7 @@ internal static class UnionParser {
       var nonNullableTargetSymbol = targetTypeSymbol.AsNonNullable();
       var isTargetValid =
           nonNullableTargetSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
+          nonNullableTargetSymbol is not INamedTypeSymbol { IsUnboundGenericType: true } &&
           !nonNullableTargetSymbol.IsAbstract &&
           !nonNullableTargetSymbol.IsKnownStruct(out _) &&
           nonNullableTargetSymbol.IsAtLeastAsBinaryConvertibleAs(
@@ -345,7 +347,11 @@ internal static class UnionParser {
         return UnionTagValidationStatus.VALID;
       }
 
-      if (valueType.SpecialType is not (SpecialType.System_Int32
+      if (valueType.SpecialType is not (SpecialType.System_SByte
+                                     or SpecialType.System_Byte
+                                     or SpecialType.System_Int16
+                                     or SpecialType.System_UInt16
+                                     or SpecialType.System_Int32
                                      or SpecialType.System_UInt32
                                      or SpecialType.System_Int64
                                      or SpecialType.System_UInt64)) {

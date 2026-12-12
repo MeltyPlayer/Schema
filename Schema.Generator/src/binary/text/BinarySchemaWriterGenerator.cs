@@ -157,6 +157,12 @@ public class BinarySchemaWriterGenerator {
 
         if (shouldSkipWhenNull) {
           sw.ExitBlock();
+          if (member.SectionName == null) {
+            sw.EnterBlock("else");
+            sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+            sw.WriteLine($"{writerName}.MarkEndOfMember();");
+            sw.ExitBlock();
+          }
         }
         break;
       }
@@ -304,6 +310,9 @@ public class BinarySchemaWriterGenerator {
 
     if (member.IsPosition) {
       sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+      foreach (var exp in member.Expectations) {
+        PrimitiveCodegen.EmitWriteExpectation(sw, exp, writerName);
+      }
       sw.WriteLine($"{writerName}.MarkEndOfMember();");
       return;
     }
@@ -340,8 +349,18 @@ public class BinarySchemaWriterGenerator {
     var hasMemberExpectations = member.Expectations.Count > 0;
     if (hasMemberExpectations) {
       sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+      var guardExpectationsForNullableContainer =
+          memberType is IContainerMemberType &&
+          member.MemberType.IsNullable &&
+          !shouldSkipWhenNull;
+      if (guardExpectationsForNullableContainer) {
+        sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
+      }
       foreach (var exp in member.Expectations) {
         PrimitiveCodegen.EmitWriteExpectation(sw, exp, writerName);
+      }
+      if (guardExpectationsForNullableContainer) {
+        sw.ExitBlock();
       }
     }
 
@@ -400,6 +419,12 @@ public class BinarySchemaWriterGenerator {
 
     if (shouldSkipWhenNull) {
       sw.ExitBlock();
+      if (hasMemberExpectations) {
+        sw.EnterBlock("else");
+        sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
+        sw.WriteLine($"{writerName}.MarkEndOfMember();");
+        sw.ExitBlock();
+      }
     }
   }
 }

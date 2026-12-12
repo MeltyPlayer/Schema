@@ -158,6 +158,10 @@ internal class KnownStructTests {
                   bw.Write{{knownStructName}}(this.Field.Value);
                   bw.MarkEndOfMember();
                 }
+                else {
+                  bw.MarkStartOfMember("Field");
+                  bw.MarkEndOfMember();
+                }
               }
               finally {
                 bw.PopContainerScope();

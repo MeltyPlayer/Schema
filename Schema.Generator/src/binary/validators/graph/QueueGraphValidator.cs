@@ -15,6 +15,18 @@ internal static class QueueGraphValidator {
     var nodesByKey = graph.NodesByKey;
     var reportedMissingQueues = new HashSet<(string TargetKey, string Queue)>();
 
+    var serializableParentEdges =
+        new Dictionary<string, List<ResolvedParentEdge>>(StringComparer.Ordinal);
+    foreach (var kvp in graph.ParentEdgesByChild) {
+      var filtered = kvp.Value
+                        .Where(edge => nodesByKey.TryGetValue(edge.ParentKey, out var parentNode) &&
+                                       parentNode.IsSerializable)
+                        .ToList();
+      if (filtered.Count > 0) {
+        serializableParentEdges[kvp.Key] = filtered;
+      }
+    }
+
     foreach (var node in nodesByKey.Values.OrderBy(n => n.TypeKey, StringComparer.Ordinal)) {
       if (node.IsAbstractOrInterface || node.IsGenericDefinition || !node.IsSerializable) {
         continue;
@@ -25,7 +37,7 @@ internal static class QueueGraphValidator {
         var failingTargets = SchemaGraphContext.FindFailingRootsUpward(
             node.TypeKey,
             nodesByKey,
-            graph.ParentEdgesByChild,
+            serializableParentEdges,
             stopAtLocalSpaceBoundary: true,
             isSelfSatisfied: current => ReferenceEquals(current, node) &&
                                         current.TryGetEmitOrdinal(queueName, out var selfEmitOrd) &&

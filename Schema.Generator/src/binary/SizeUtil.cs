@@ -42,14 +42,7 @@ public static class SizeUtil {
         break;
       }
       case ISequenceMemberType sequenceType: {
-        if (sequenceType.PointersToElements is { } pointersToElements) {
-          if (sequenceType.LengthSourceType is SequenceLengthType
-                  .ConstLength &&
-              TryGetSize(pointersToElements.PointerType.AsPrimitiveType(), out var ptrSize)) {
-            size = (int) sequenceType.ConstLength * ptrSize;
-            return true;
-          }
-
+        if (sequenceType.PointersToElements != null) {
           break;
         }
 

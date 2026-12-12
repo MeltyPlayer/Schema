@@ -107,6 +107,10 @@ public static class SymbolTypeUtil {
       sb.Append("abstract ");
     }
 
+    if (typeSymbol is { IsReadOnly: true, TypeKind: TypeKind.Struct }) {
+      sb.Append("readonly ");
+    }
+
     return sb.Append("partial ")
              .Append(typeSymbol.TypeKind switch {
                  TypeKind.Class => typeSymbol.IsRecord ? "record" : "class",

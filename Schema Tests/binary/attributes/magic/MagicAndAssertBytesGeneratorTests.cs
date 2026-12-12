@@ -33,9 +33,9 @@ internal class MagicAndAssertBytesGeneratorTests {
         ///   Size: 0xF<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Magic("RIFF"): 0x0<br/>
+        ///     - Magic(&quot;RIFF&quot;): 0x0<br/>
         ///     - AssertBytes: 0x4<br/>
-        ///     - Magic("END!"): 0x6<br/>
+        ///     - Magic(&quot;END!&quot;): 0x6<br/>
         ///     - Size: 0xB<br/>
         /// </remarks>
         public partial class ChunkHeader {
@@ -111,7 +111,7 @@ internal class MagicAndAssertBytesGeneratorTests {
         ///   Size: 0x6<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Magic("AB"): 0x0<br/>
+        ///     - Magic(&quot;AB&quot;): 0x0<br/>
         ///     - Value: 0x4<br/>
         /// </remarks>
         public partial class Utf16Magic {

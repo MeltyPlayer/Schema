@@ -183,5 +183,67 @@ internal partial class GeneratorBugFixTests {
     await BinarySchemaAssert.WritesAndReadsIdentically(
         new DerivedFilteringContainer { Shadowed = 9 });
   }
+
+  public interface IUnionPayload : IBinaryConvertible;
+
+  [BinarySchema]
+  public sealed partial class UnionWithSharedDefaultHost : IBinaryConvertible {
+    public byte Kind { get; private set; }
+
+    [SwitchOn(nameof(Kind))]
+    [SwitchCase(1, typeof(KnownPayload))]
+    [SwitchCase(2, typeof(FallbackPayload))]
+    [SwitchDefault(typeof(FallbackPayload))]
+    public IUnionPayload Body { get; set; } = new FallbackPayload();
+
+    [WSizeOfMember(nameof(NullableOptional))]
+    public uint NullOptionalSize { get; private set; }
+
+    [If(SchemaIntegerType.Byte)]
+    public KnownPayload? NullableOptional { get; set; }
+
+    [Magic("END")]
+    [RPosition]
+    public long PositionAfterMagic { get; private set; }
+
+    [CharCount(SchemaIntegerType.ULeb128)]
+    public string VarLenStr { get; set; } = "ok";
+  }
+
+  [BinarySchema]
+  public sealed partial class KnownPayload : IUnionPayload {
+    public ushort Value { get; set; }
+  }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd("q")]
+  public sealed partial class FallbackPayload : IUnionPayload {
+    [ElementCount(SchemaIntegerType.Byte)]
+    [WDeferWithin("q")]
+    public byte[] Extra { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public readonly partial struct ReadonlyStructWithFixedHalfAndReadonlyVecs : IBinaryConvertible {
+    public ReadonlyStructWithFixedHalfAndReadonlyVecs() { }
+
+    [FixedPoint(1, 3, 4)]
+    public System.Half HalfVal { get; } = (System.Half) 1.5f;
+
+    public readonly System.Numerics.Vector2[] Vectors { get; } = [new(1, 2)];
+  }
+
+  [Test]
+  public async Task TestSwitchDefaultNullableIfSizeAndFixedHalfRoundTrip() {
+    var packet = new UnionWithSharedDefaultHost {
+        Body = new FallbackPayload { Extra = [7, 8] },
+        NullableOptional = null,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(packet);
+    Assert.AreEqual(0u, packet.NullOptionalSize);
+
+    var ro = new ReadonlyStructWithFixedHalfAndReadonlyVecs();
+    await BinarySchemaAssert.WritesAndReadsIdentically(ro);
+  }
 }
 

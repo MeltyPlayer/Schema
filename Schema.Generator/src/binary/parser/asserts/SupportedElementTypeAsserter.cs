@@ -39,13 +39,23 @@ internal class SupportedElementTypeAsserter {
     } else {
       if (elementTypeInfo.Kind == SchemaTypeKind.SEQUENCE) {
         var isPreallocatedJagged =
+            sequenceTypeInfo.SequenceType == SequenceType.MUTABLE_ARRAY &&
             sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly &&
             elementTypeInfo is ISequenceTypeInfo {
-                SequenceType: not SequenceType.MULTI_DIM_ARRAY,
-                ElementTypeInfo.Kind: not SchemaTypeKind.SEQUENCE
-            };
+                SequenceType: SequenceType.MUTABLE_ARRAY,
+                ElementTypeInfo: var innerElementTypeInfo
+            } &&
+            innerElementTypeInfo.Kind != SchemaTypeKind.SEQUENCE;
         if (!isPreallocatedJagged) {
           diagnosticReporter.ReportDiagnostic(Rules.UnsupportedArrayType);
+        } else if (elementTypeInfo is ISequenceTypeInfo {
+                       ElementTypeInfo: IContainerTypeInfo innerContainerTypeInfo
+                   } &&
+                   !innerContainerTypeInfo.TypeSymbol
+                                          .IsAtLeastAsBinaryConvertibleAs(
+                                              containerTypeV2)) {
+          diagnosticReporter.ReportDiagnostic(
+              Rules.ElementBinaryConvertabilityNeedsToSatisfyParent);
         }
       }
     }

@@ -266,7 +266,7 @@ internal static class AccessChainUtil {
     nodes.Add(new AccessChainNode(
         containerKey,
         memberSymbol.Name,
-        memberTypeInfo.IsNullable,
+        memberTypeInfo?.IsNullable ?? false,
         comesAfter));
     nodeDetails.Add((
         memberSymbol.Name,

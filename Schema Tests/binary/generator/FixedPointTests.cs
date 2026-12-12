@@ -230,6 +230,10 @@ internal class FixedPointTests {
                 bw.WriteUInt16((ushort) BitLogic.ConvertSingleToFixedPoint(this.NullableFloat.Value, 1, 7, 8));
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("NullableFloat");
+                bw.MarkEndOfMember();
+              }
             }
             finally {
               bw.PopContainerScope();

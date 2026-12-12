@@ -88,7 +88,8 @@ public class BinarySchemaGenerator
                 .Validate(nodes)
                 .Select(d => new ExternalTargetDiagnostic(
                             d.TargetTypeKey,
-                            d.Diagnostic))
+                            d.Diagnostic,
+                            d.TargetHasBinarySchema))
                 .ToEquatableArray());
   }
 

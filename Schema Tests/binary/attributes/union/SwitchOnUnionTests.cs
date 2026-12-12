@@ -330,8 +330,8 @@ internal class SwitchOnUnionTests {
         public partial class Packet {
           public void Write(IBinaryWriter bw) {
             this.Kind = this.Body switch {
-              KnownChunk => (byte) 1,
               UnknownChunk when this.Kind is not ((byte) 1) => this.Kind,
+              KnownChunk => (byte) 1,
               _ => throw new InvalidOperationException("Unsupported union value '" + this.Body + "' for member 'Body'."),
             };
             bw.PushContainerScope();
@@ -440,5 +440,53 @@ internal class SwitchOnUnionTests {
     BinarySchemaTestUtil.AssertDiagnostics(
         stringForInt.Diagnostics,
         UnionValidator.UNION_CASE_TAG_TYPE_MISMATCH_RULE.DiagnosticDescriptor);
+
+    var sbyteTag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class SByteTag : IBinaryDeserializable {
+          public sbyte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase((sbyte) -1, typeof(Item))]
+          public Item Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible {
+          public byte V { get; set; }
+        }
+        """);
+    Assert.IsEmpty(sbyteTag.Diagnostics);
+
+    var unboundGenericTarget = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class UnboundUnion : IBinaryDeserializable {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase((byte) 1, typeof(GenericItem<>))]
+          public object Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class GenericItem<T> : IBinaryConvertible {
+          public byte V { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        unboundGenericTarget.Diagnostics,
+        UnionValidator.UNION_CASE_TARGET_TYPE_INVALID_RULE.DiagnosticDescriptor);
   }
 }

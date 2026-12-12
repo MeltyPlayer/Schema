@@ -45,7 +45,7 @@ internal class RStringLengthAttributeTests {
         public partial class ImmediateLengthWrapper {
           public void Read(IBinaryReader br) {
             this.length = br.ReadInt32();
-            this.Field = br.ReadString(length);
+            this.Field = br.ReadString(this.length);
           }
         }
 
@@ -117,7 +117,7 @@ internal class RStringLengthAttributeTests {
         public partial class ImmediateLengthWrapper {
           public void Read(IBinaryReader br) {
             this.length = br.ReadInt32();
-            this.Field = br.ReadString(length);
+            this.Field = br.ReadString(this.length);
           }
         }
 
@@ -189,7 +189,7 @@ internal class RStringLengthAttributeTests {
         public partial class ImmediateLengthWrapper {
           public void Read(IBinaryReader br) {
             this.length = br.ReadInt32();
-            this.Field = br.ReadString(length);
+            this.Field = br.ReadString(this.length);
           }
         }
 
@@ -261,7 +261,7 @@ internal class RStringLengthAttributeTests {
         public partial class ImmediateLengthWrapper {
           public void Read(IBinaryReader br) {
             this.length = br.ReadInt32();
-            this.Field = br.ReadString(length);
+            this.Field = br.ReadString(this.length);
           }
         }
 
@@ -333,7 +333,7 @@ internal class RStringLengthAttributeTests {
         public partial class ImmediateLengthWrapper {
           public void Read(IBinaryReader br) {
             this.length = br.ReadInt32();
-            this.Field = br.ReadString(length);
+            this.Field = br.ReadString(this.length);
           }
         }
 

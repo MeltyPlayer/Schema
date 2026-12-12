@@ -39,7 +39,9 @@ public class BinarySchemaOffsetsGenerator {
           } else {
             sw.WriteLine("///   Offsets:<br/>");
             foreach (var memberOffset in memberOffsets) {
-              sw.WriteLine($"///     - {memberOffset}<br/>");
+              var escapedOffset = System.Security.SecurityElement.Escape(
+                  memberOffset.ToString()) ?? "";
+              sw.WriteLine($"///     - {escapedOffset}<br/>");
             }
           }
 

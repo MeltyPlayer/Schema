@@ -41,6 +41,12 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
               $"{nameof(PointersToElementsAttribute)} nullValue requires a nullable element type",
               $"Member '{{0}}' specifies a pointer nullValue, so its sequence elements must be nullable.");
 
+  public static readonly Rule
+      POINTERS_TO_ELEMENTS_NESTED_SEQUENCE_NOT_SUPPORTED_RULE
+          = new(
+              $"{nameof(PointersToElementsAttribute)} is not supported on nested or multi-dimensional arrays",
+              $"Member '{{0}}' uses pointers-to-elements on a jagged or multi-dimensional array, which is not supported.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -67,6 +73,12 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
 
     if (sequenceMemberType.SequenceType.IsISequence()) {
       memberSymbol.Report(POINTERS_TO_ELEMENTS_NOT_SUPPORTED_ON_ISEQUENCE_RULE);
+    }
+
+    if (sequenceMemberType.ElementType is ISequenceMemberType ||
+        typeInfo is ISequenceTypeInfo { ArrayRank: > 1 }) {
+      memberSymbol.Report(
+          POINTERS_TO_ELEMENTS_NESTED_SEQUENCE_NOT_SUPPORTED_RULE);
     }
 
     if (sequenceMemberType.LengthSourceType ==

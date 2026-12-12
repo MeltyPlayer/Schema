@@ -125,7 +125,7 @@ public class BinarySchemaReaderGenerator {
         var offset = atPositionBinarySteps.Offset;
         var nullValue = offset.NullValue;
         var offsetExpr = offset.OffsetMemberName is { } offsetMemberName
-            ? $"this.{offsetMemberName.EscapeKeyword()}"
+            ? $"this.{CodegenFormatting.FormatEscapedMemberPath(offsetMemberName)}"
             : $"{offset.ConstOffset}";
 
         var conditions = new List<string>();
@@ -141,6 +141,11 @@ public class BinarySchemaReaderGenerator {
         string scaledOffsetExpr = offset.BytesPerUnit > 1
             ? CodegenFormatting.FormatScaledBytes(offsetExpr, offset.BytesPerUnit)
             : offsetExpr;
+        if (offset.OffsetMemberType == SchemaIntegerType.UInt64 &&
+            offset.BytesPerUnit <= 1 &&
+            (offset.SelfRelative || offset.BaseChain != null)) {
+          scaledOffsetExpr = $"(long) {scaledOffsetExpr}";
+        }
 
         string targetPositionExpr;
         if (offset.SelfRelative) {
@@ -155,7 +160,9 @@ public class BinarySchemaReaderGenerator {
         }
 
         if (offset.OffsetMemberType == SchemaIntegerType.UInt64 &&
-            offset.BytesPerUnit <= 1) {
+            offset.BytesPerUnit <= 1 &&
+            !offset.SelfRelative &&
+            offset.BaseChain == null) {
           targetPositionExpr = $"(long) {targetPositionExpr}";
         }
 
@@ -266,7 +273,8 @@ public class BinarySchemaReaderGenerator {
             break;
           }
           case ScopedSizeType.OtherMember: {
-            var otherMemberName = attr.OtherMember!.Name.EscapeKeyword();
+            var otherMemberName =
+                CodegenFormatting.FormatEscapedMemberPath(attr.OtherMember!.Name);
             var rawExpr = $"this.{otherMemberName}";
             var scaledExpr = CodegenFormatting.FormatScaledBytes(
                 rawExpr,
@@ -365,6 +373,10 @@ public class BinarySchemaReaderGenerator {
       ISourceWriter sw,
       ISchemaValueMember member,
       bool inBlock) {
+    foreach (var exp in member.Expectations) {
+      PrimitiveCodegen.EmitReadExpectation(sw, exp, READER);
+    }
+
     if (member.IsPosition) {
       var memberName = member.Name.EscapeKeyword();
       if (member.MemberType.IsReadOnly) {
@@ -373,10 +385,6 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"this.{memberName} = {READER}.Position;");
       }
       return;
-    }
-
-    foreach (var exp in member.Expectations) {
-      PrimitiveCodegen.EmitReadExpectation(sw, exp, READER);
     }
 
     var memberType = member.MemberType;

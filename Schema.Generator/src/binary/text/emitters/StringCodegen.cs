@@ -27,10 +27,6 @@ internal static class StringCodegen {
       return;
     }
 
-    var readMethod = stringType.IsNullTerminated
-        ? "ReadNullTerminatedString"
-        : "ReadString";
-
     void WriteAssignString(string valueExpr) {
       if (member.IsShared) {
         sw.WriteLine($"{READER_}.SetShared(_absPos, {valueExpr});");
@@ -59,7 +55,7 @@ internal static class StringCodegen {
       var constLength = stringType.ConstLength;
       var readValue = constLength == 0
           ? "\"\""
-          : $"{READER_}.{readMethod}({encodingWithComma}{constLength})";
+          : $"{READER_}.ReadString({encodingWithComma}{constLength})";
       WriteAssignString(readValue);
     } else if (stringType.LengthSourceType == StringLengthType.ImmediateValue) {
       var readType =
@@ -68,20 +64,25 @@ internal static class StringCodegen {
         sw.EnterBlock();
       }
 
+      var lenCast = stringType.ImmediateLengthType is SchemaIntegerType.UInt64
+                                                   or SchemaIntegerType.ULeb128
+                                                   or SchemaIntegerType.Vlq
+          ? "(long) "
+          : "";
       sw.WriteLine($"var l = {READER_}.Read{readType}();");
-      WriteAssignString($"{READER_}.{readMethod}({encodingWithComma}l)");
+      WriteAssignString($"{READER_}.ReadString({encodingWithComma}{lenCast}l)");
 
       if (!inBlock && !member.IsShared) {
         sw.ExitBlock();
       }
     } else if (stringType.LengthSourceType == StringLengthType.OtherMember) {
       var lengthMember = stringType.LengthMember!;
-      var lengthName = lengthMember.Name.EscapeKeyword();
+      var lengthPath = CodegenFormatting.FormatEscapedMemberPath(lengthMember.Name);
       var castText = lengthMember.PrimitiveType == SchemaPrimitiveType.UInt64
           ? "(long) "
           : "";
       WriteAssignString(
-          $"{READER_}.{readMethod}({encodingWithComma}{castText}{lengthName})");
+          $"{READER_}.ReadString({encodingWithComma}{castText}this.{lengthPath})");
     } else {
       throw new NotImplementedException();
     }
@@ -122,9 +123,6 @@ internal static class StringCodegen {
       bool includeOtherMemberLength) {
     var (encodingArg, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringElementType.EncodingType);
-    var readMethod = stringElementType.IsNullTerminated
-        ? "ReadNullTerminatedString"
-        : "ReadString";
 
     if (stringElementType.LengthSourceType == StringLengthType.NullTerminated) {
       return $"{READER_}.ReadNullTerminatedString({encodingArg})";
@@ -139,24 +137,29 @@ internal static class StringCodegen {
     if (stringElementType.LengthSourceType == StringLengthType.Const) {
       return stringElementType.ConstLength == 0
           ? "\"\""
-          : $"{READER_}.{readMethod}({encodingWithComma}{stringElementType.ConstLength})";
+          : $"{READER_}.ReadString({encodingWithComma}{stringElementType.ConstLength})";
     }
 
     if (stringElementType.LengthSourceType == StringLengthType.ImmediateValue) {
       var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
           stringElementType.ImmediateLengthType);
+      var lenCast = stringElementType.ImmediateLengthType is SchemaIntegerType.UInt64
+                                                          or SchemaIntegerType.ULeb128
+                                                          or SchemaIntegerType.Vlq
+          ? "(long) "
+          : "";
       sw.WriteLine($"var l = {READER_}.Read{lenReadMethod}();");
-      return $"{READER_}.{readMethod}({encodingWithComma}l)";
+      return $"{READER_}.ReadString({encodingWithComma}{lenCast}l)";
     }
 
     if (includeOtherMemberLength &&
         stringElementType.LengthSourceType == StringLengthType.OtherMember) {
       var lenMember = stringElementType.LengthMember!;
-      var lenName = lenMember.Name.EscapeKeyword();
+      var lenPath = CodegenFormatting.FormatEscapedMemberPath(lenMember.Name);
       var castText = lenMember.PrimitiveType == SchemaPrimitiveType.UInt64
           ? "(long) "
           : "";
-      return $"{READER_}.{readMethod}({encodingWithComma}{castText}this.{lenName})";
+      return $"{READER_}.ReadString({encodingWithComma}{castText}this.{lenPath})";
     }
 
     return $"{READER_}.ReadNullTerminatedString({encodingArg})";

@@ -41,6 +41,11 @@ internal static class PointersToElementsCodegen {
     string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
         ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
         : "ptr";
+    if (pointersToElements.PointerType == SchemaIntegerType.UInt64 &&
+        pointersToElements.BytesPerUnit <= 1 &&
+        (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
+      scaledPtrExpr = $"(long) {scaledPtrExpr}";
+    }
 
     string targetPosExpr;
     if (pointersToElements.SelfRelative) {
@@ -53,7 +58,9 @@ internal static class PointersToElementsCodegen {
     }
 
     if (pointersToElements.PointerType == SchemaIntegerType.UInt64 &&
-        pointersToElements.BytesPerUnit <= 1) {
+        pointersToElements.BytesPerUnit <= 1 &&
+        !pointersToElements.SelfRelative &&
+        pointersToElements.BaseChain == null) {
       targetPosExpr = $"(long) ({targetPosExpr})";
     }
 

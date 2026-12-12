@@ -82,36 +82,33 @@ internal static class UnionCodegen {
 
       sw.EnterBlock($"{tagAccessor} = this.{memberName} switch");
 
-      var explicitCaseNames =
-          new HashSet<string>(
-              unionMemberType.Cases
-                             .Where(c => !c.IsNullCase)
-                             .Select(c => c.NonNullableTargetQualifiedName));
       var allExplicitTags =
           unionMemberType.Cases.Select(c => c.TagLiteral).Distinct().ToArray();
 
-      var allTagSyncArms = unionMemberType
-          .Cases
-          .Where(c => !c.IsNullCase)
-          .GroupBy(c => c.NonNullableTargetQualifiedName)
-          .Select(g => (
-              TargetTypeName: g.Key,
-              MinWriteOrder: g.Min(c => c.WriteOrderIndex),
-              IsDefault: false,
-              Tags: g.Select(x => x.TagLiteral).ToArray()))
+      var allTagSyncArms =
+          (unionMemberType.DefaultCase is {
+              IsNullCase: false,
+              NonNullableTargetQualifiedName: var defTargetName,
+              WriteOrderIndex: var defWriteOrder
+          }
+              ? [(
+                  TargetTypeName: defTargetName,
+                  MinWriteOrder: defWriteOrder,
+                  IsDefault: true,
+                  Tags: System.Array.Empty<string>())]
+              : Enumerable.Empty<(string TargetTypeName, int MinWriteOrder, bool IsDefault, string[] Tags)>())
           .Concat(
-              unionMemberType.DefaultCase is {
-                  IsNullCase: false,
-                  NonNullableTargetQualifiedName: var defTargetName,
-                  WriteOrderIndex: var defWriteOrder
-              } && !explicitCaseNames.Contains(defTargetName)
-                  ? [(
-                      TargetTypeName: defTargetName,
-                      MinWriteOrder: defWriteOrder,
-                      IsDefault: true,
-                      Tags: System.Array.Empty<string>())]
-                  : [])
-          .OrderBy(a => a.MinWriteOrder);
+              unionMemberType
+                  .Cases
+                  .Where(c => !c.IsNullCase)
+                  .GroupBy(c => c.NonNullableTargetQualifiedName)
+                  .Select(g => (
+                      TargetTypeName: g.Key,
+                      MinWriteOrder: g.Min(c => c.WriteOrderIndex),
+                      IsDefault: false,
+                      Tags: g.Select(x => x.TagLiteral).ToArray())))
+          .OrderBy(a => a.IsDefault ? 0 : 1)
+          .ThenBy(a => a.MinWriteOrder);
 
       foreach (var arm in allTagSyncArms) {
         if (arm.IsDefault) {
@@ -130,6 +127,15 @@ internal static class UnionCodegen {
         }
       }
 
+      if (hasDefaultNullCase) {
+        if (allExplicitTags.Length == 0) {
+          sw.WriteLine($"null => {tagAccessor},");
+        } else {
+          sw.WriteLine(
+              $"null when {tagAccessor} is not ({string.Join(" or ", allExplicitTags)}) => {tagAccessor},");
+        }
+      }
+
       if (hasNullCase) {
         var nullTags = unionMemberType.Cases
                                       .Where(c => c.IsNullCase)
@@ -141,13 +147,6 @@ internal static class UnionCodegen {
           sw.WriteLine(
               $"null when {tagAccessor} is {string.Join(" or ", nullTags)} => {tagAccessor},");
           sw.WriteLine($"null => {nullTags[0]},");
-        }
-      } else if (hasDefaultNullCase) {
-        if (allExplicitTags.Length == 0) {
-          sw.WriteLine($"null => {tagAccessor},");
-        } else {
-          sw.WriteLine(
-              $"null when {tagAccessor} is not ({string.Join(" or ", allExplicitTags)}) => {tagAccessor},");
         }
       }
 

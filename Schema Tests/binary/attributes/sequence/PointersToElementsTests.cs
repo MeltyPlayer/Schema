@@ -246,14 +246,12 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xC<br/>
+        ///   Size: (indeterminate)<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - Slots: 0x0<br/>
         /// </remarks>
-        public partial class FixedSlotTable {
-          public const int SCHEMA_SIZE = 0xC;
-        }
+        public partial class FixedSlotTable;
 
         """,
         """
@@ -476,6 +474,72 @@ internal class PointersToElementsTests {
         }
 
         """);
+  }
+
+  [Test]
+  public void TestDeferredAndInlineNonNullConstPointerTableStaticSizesAndNestedDiagnostic() {
+    var parsedAll = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd("data")]
+        public sealed partial class OuterFile : IBinaryConvertible {
+          public DeferredSlotTable Table { get; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class DeferredSlotTable : IBinaryConvertible {
+          [ElementCount(3)]
+          [PointersToElements(SchemaIntegerType.UInt32)]
+          [WDeferWithin("data")]
+          public Entry[] Slots { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class InlineNonNullSlotTable : IBinaryConvertible {
+          [ElementCount(3)]
+          [PointersToElements(SchemaIntegerType.UInt32)]
+          public Entry[] Slots { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class Entry : IBinaryConvertible {
+          public byte Id { get; set; }
+        }
+        """);
+    foreach (var item in parsedAll) {
+      Assert.IsEmpty(item.Diagnostics);
+    }
+
+    var offsetsGen = new schema.binary.text.BinarySchemaOffsetsGenerator();
+    StringAssert.Contains("SCHEMA_SIZE = 0xC;", offsetsGen.Generate(parsedAll[1]));
+    StringAssert.Contains("SCHEMA_SIZE = 0xF;", offsetsGen.Generate(parsedAll[2]));
+    StringAssert.Contains("SCHEMA_SIZE = 0x1;", offsetsGen.Generate(parsedAll[3]));
+
+    var jagged = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class JaggedPtrs : IBinaryDeserializable {
+          [ElementCount(2)]
+          [RPointersToElements(SchemaIntegerType.UInt32)]
+          public byte[][] Rows { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        jagged.Diagnostics,
+        Rules.UnsupportedArrayType,
+        validators.PointersToElementsValidator
+                  .POINTERS_TO_ELEMENTS_NESTED_SEQUENCE_NOT_SUPPORTED_RULE
+                  .DiagnosticDescriptor);
   }
 }
 

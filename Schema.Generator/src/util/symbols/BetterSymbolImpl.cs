@@ -43,7 +43,9 @@ public sealed class BetterSymbolCache {
           continue;
         }
 
-        builder.Add(attributeData.Instantiate(attributeType, symbol));
+        if (attributeData.Instantiate(attributeType, symbol) is { } instantiated) {
+          builder.Add(instantiated);
+        }
       }
 
       attributes = builder.ToImmutable();

@@ -251,4 +251,31 @@ internal class StringGeneratorTests {
                   .STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE
                   .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestReadonlyStructAndMagicStringEncodingAndReadonlyFixedCharCountArray() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public readonly partial struct EncodedHeader : IBinaryConvertible {
+          [StringEncoding(StringEncodingType.Utf8)]
+          public readonly string Magic = "HDR1";
+
+          [CharCount(4)]
+          public readonly string[] Tags = ["TAG1", "TAG2"];
+        }
+        """);
+    Assert.IsEmpty(parsed.Diagnostics);
+    var readerCode = new BinarySchemaReaderGenerator().Generate(parsed);
+    var writerCode = new BinarySchemaWriterGenerator().Generate(parsed);
+    StringAssert.Contains("public readonly partial struct EncodedHeader", readerCode);
+    StringAssert.Contains("br.AssertString(StringEncodingType.Utf8, this.Magic);", readerCode);
+    StringAssert.DoesNotContain("AssertNullTerminatedString", readerCode);
+    StringAssert.Contains("public readonly partial struct EncodedHeader", writerCode);
+  }
 }

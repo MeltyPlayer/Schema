@@ -44,7 +44,9 @@ public sealed class RequiredStringAttributeValidator
     if (isInlineStringSequence && !isDirectString) {
       if (lengthAttributeCount > 1) {
         memberSymbol.Report(STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE);
-      } else if (seqStringInfo!.IsLengthConst && exactLengthAttributeCount >= 1) {
+      } else if (seqStringInfo!.IsLengthConst &&
+                 seqStringInfo!.ElementTypeInfo.IsReadOnly &&
+                 exactLengthAttributeCount >= 1) {
         memberSymbol.Report(READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE);
       }
       return;

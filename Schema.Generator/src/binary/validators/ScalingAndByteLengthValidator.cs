@@ -7,11 +7,22 @@ using schema.util.symbols;
 
 namespace schema.binary.validators;
 
-public sealed class ScalingAndByteLengthValidator : IValueMemberValidator {
+public sealed class ScalingAndByteLengthValidator
+    : IContainerValidator, IValueMemberValidator {
   public static readonly Rule BYTES_PER_UNIT_MUST_BE_POSITIVE_RULE
       = new(
           "BytesPerUnit must be at least 1",
           "Member '{0}' specifies BytesPerUnit = 0, which is invalid; BytesPerUnit must be at least 1.");
+
+  public static readonly Rule ALIGN_MUST_BE_POSITIVE_RULE
+      = new(
+          "Alignment must be at least 1",
+          "Member or container '{0}' specifies alignment 0, which is invalid; alignment must be at least 1.");
+
+  public static readonly Rule IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE
+      = new(
+          "Immediate SchemaIntegerType cannot be Undefined",
+          "Member '{0}' specifies SchemaIntegerType.Undefined on a length, size, or pointer attribute.");
 
   public static readonly Rule SCOPED_SIZE_CONST_CANNOT_SCALE_OR_BIAS_RULE
       = new(
@@ -33,10 +44,50 @@ public sealed class ScalingAndByteLengthValidator : IValueMemberValidator {
           "Variable-length integer cannot be used for delayed fixup, ScopedSize, or element pointers",
           "Member '{0}' cannot use ULeb128, SLeb128, or Vlq for delayed pointer/size placeholders, [ScopedSize], or [PointersToElements].");
 
+  public void Validate(IBetterSymbol<Microsoft.CodeAnalysis.INamedTypeSymbol> containerSymbol) {
+    if (containerSymbol.GetAttribute<AlignEndAttribute>() is {
+            Method: AlignSourceType.Const,
+            ConstAlign: 0
+        }) {
+      containerSymbol.Report(ALIGN_MUST_BE_POSITIVE_RULE);
+    }
+  }
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    if (valueMember.AlignStart is {
+            Method: AlignSourceType.Const,
+            ConstAlign: 0
+        } ||
+        valueMember.AlignEnd is {
+            Method: AlignSourceType.Const,
+            ConstAlign: 0
+        }) {
+      memberSymbol.Report(ALIGN_MUST_BE_POSITIVE_RULE);
+    }
+
+    var hasUndefinedImmediateType =
+        (boundAttributes.GetSequenceLength() is {
+             Method: SequenceLengthType.ImmediateValue,
+             LengthType: SchemaIntegerType.Undefined
+         }) ||
+        (boundAttributes.GetStringLength() is {
+             Method: StringLengthType.ImmediateValue,
+             ImmediateLengthType: SchemaIntegerType.Undefined
+         }) ||
+        (valueMember.ScopedSize is {
+             Method: ScopedSizeType.ImmediateValue,
+             SizeType: SchemaIntegerType.Undefined
+         }) ||
+        (valueMember.MemberType is ISequenceMemberType {
+            PointersToElements.PointerType: SchemaIntegerType.Undefined
+        });
+    if (hasUndefinedImmediateType) {
+      memberSymbol.Report(IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE);
+    }
+
     var hasZeroBytesPerUnit =
         (valueMember.Offset?.BytesPerUnit == 0) ||
         (valueMember.ScopedSize?.BytesPerUnit == 0) ||

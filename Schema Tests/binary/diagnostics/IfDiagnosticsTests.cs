@@ -346,4 +346,77 @@ internal class IfDiagnosticsTests {
         rIfNotNonNullable.Diagnostics,
         IfNeedsNullableValidator.IF_NEEDS_NULLABLE_TYPE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestNullableTargetsUndefinedTypeAndAttributeConflictDiagnostics() {
+    var badNullableBoolTarget = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadIfNullableBool : IBinaryDeserializable {
+          [If(SchemaIntegerType.Byte)]
+          [IntegerFormat(SchemaIntegerType.Byte)]
+          private bool? NullableFlag { get; set; }
+
+          [RIf(nameof(NullableFlag))]
+          public int? Val { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badNullableBoolTarget.Diagnostics,
+        ConditionalAttributeValidator.IF_TARGET_NOT_BOOL_RULE.DiagnosticDescriptor);
+
+    var badUndefinedIfAndConflict = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadIfWriteConflict : IBinarySerializable {
+          [If(SchemaIntegerType.Undefined)]
+          [WElementCountOf(nameof(Items))]
+          public int? Count { get; private set; }
+
+          [ElementCount(2)]
+          public int[] Items { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badUndefinedIfAndConflict.Diagnostics,
+        ConditionalAttributeValidator.IF_CONDITION_VALUE_INVALID_RULE.DiagnosticDescriptor,
+        ConditionalAttributeValidator.CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE.DiagnosticDescriptor,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WLENGTH_OF_SEQUENCE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE.DiagnosticDescriptor);
+
+    var badInjectConflict = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InjectProvider : IBinaryDeserializable {
+          [ProvideFromContext]
+          public int Value { get; set; }
+
+          public BadInjectWithBinaryAttr Child { get; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class BadInjectWithBinaryAttr : IBinaryDeserializable {
+          [InjectIntoContext]
+          [IntegerFormat(SchemaIntegerType.Byte)]
+          public int HeaderVal { get; set; }
+        }
+        """)[1];
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badInjectConflict.Diagnostics,
+        InjectValidator.INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE.DiagnosticDescriptor);
+  }
 }

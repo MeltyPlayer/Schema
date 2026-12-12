@@ -19,6 +19,7 @@ internal enum IfValidationStatus {
   INCOMPATIBLE_ENUM_TYPE,
   INVALID_VALUE,
   VALUE_OUT_OF_RANGE,
+  UNDEFINED_IMMEDIATE_TYPE,
 }
 
 internal static class IfConditionUtil {
@@ -50,6 +51,11 @@ internal static class IfConditionUtil {
     }
 
     if (ifAttr != null) {
+      offendingAttrName = nameof(IfAttribute);
+      if (ifAttr.ImmediateBooleanType == SchemaIntegerType.Undefined) {
+        return IfValidationStatus.UNDEFINED_IMMEDIATE_TYPE;
+      }
+
       boundIf = new BoundIf(
           IfSourceType.ImmediateValue,
           ifAttr.ImmediateBooleanType,
@@ -65,7 +71,7 @@ internal static class IfConditionUtil {
         return IfValidationStatus.TARGET_UNRESOLVED;
       }
 
-      if (!targetRef.IsBool) {
+      if (!targetRef.IsBool || targetRef.IsNullable) {
         return IfValidationStatus.TARGET_NOT_BOOL;
       }
 
@@ -87,8 +93,11 @@ internal static class IfConditionUtil {
         return IfValidationStatus.TARGET_UNRESOLVED;
       }
 
-      if (!targetRef.IsInteger &&
-          targetRef.PrimitiveType != SchemaPrimitiveType.Enum) {
+      if ((!targetRef.IsInteger &&
+           targetRef.PrimitiveType != SchemaPrimitiveType.Enum) ||
+          targetRef.IsNullable ||
+          targetRef.PrimitiveType is SchemaPrimitiveType.Int128
+                                  or SchemaPrimitiveType.UInt128) {
         return IfValidationStatus.TARGET_NOT_FLAGGABLE;
       }
 
@@ -129,12 +138,22 @@ internal static class IfConditionUtil {
     }
 
     if (rIfAttr.ConditionKind == IfConditionKind.BooleanTrue) {
+      if (!rIfRef.IsBool || rIfRef.IsNullable) {
+        return IfValidationStatus.TARGET_NOT_BOOL;
+      }
+
       boundIf = new BoundIf(
           IfSourceType.OtherMember,
           default,
           rIfRef,
           IfConditionKind.BooleanTrue);
       return IfValidationStatus.OK;
+    }
+
+    if (rIfRef.IsNullable ||
+        rIfRef.PrimitiveType is SchemaPrimitiveType.Int128
+                             or SchemaPrimitiveType.UInt128) {
+      return IfValidationStatus.TARGET_NOT_COMPARABLE;
     }
 
     if (rIfRef.IsBool &&

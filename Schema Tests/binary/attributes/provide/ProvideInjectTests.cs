@@ -291,6 +291,10 @@ internal class ProvideInjectTests {
                 this.Cfg.Write(bw);
                 bw.MarkEndOfMember();
               }
+              else {
+                bw.MarkStartOfMember("Cfg");
+                bw.MarkEndOfMember();
+              }
               if (this.Cfg != null) {
                 bw.PushProvided(this.Cfg);
                 ++_providedCount;
