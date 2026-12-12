@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary;
 using schema.binary.parser;
@@ -94,7 +95,7 @@ public static class SymbolTypeUtil {
       sb.Append("static ");
     }
 
-    var accessibility = typeSymbol.IsFileLocal
+    var accessibility = IsFileLocal_(typeSymbol)
         ? "file"
         : SymbolTypeUtil.AccessibilityToModifier(
             typeSymbol.DeclaredAccessibility);
@@ -115,6 +116,11 @@ public static class SymbolTypeUtil {
                  TypeKind.Interface => "interface"
              });
   }
+
+  private static bool IsFileLocal_(INamedTypeSymbol typeSymbol)
+    => typeSymbol.DeclaringSyntaxReferences.Any(
+        r => r.GetSyntax() is BaseTypeDeclarationSyntax typeDecl &&
+             typeDecl.Modifiers.Any(m => m.Text == "file"));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static string AccessibilityToModifier(Accessibility accessibility)

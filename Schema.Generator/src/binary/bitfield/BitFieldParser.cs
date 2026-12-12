@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
 using schema.binary.parser;
@@ -113,7 +115,7 @@ public static class BitFieldParser {
       }
 
       if (memberSymbol is not IPropertySymbol propSymbol ||
-          !propSymbol.IsPartialDefinition ||
+          !IsPartialProperty_(propSymbol) ||
           propSymbol.GetMethod == null) {
         Report_(
             containerBetterSymbol,
@@ -514,4 +516,10 @@ public static class BitFieldParser {
         Accessibility.ProtectedAndInternal => "private protected",
         _                                => "public",
     };
+
+  private static bool IsPartialProperty_(IPropertySymbol propSymbol)
+    => propSymbol.DeclaringSyntaxReferences.Any(
+        r => r.GetSyntax() is PropertyDeclarationSyntax propDecl &&
+             propDecl.Modifiers.Any(
+                 m => m.IsKind(SyntaxKind.PartialKeyword)));
 }

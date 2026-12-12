@@ -62,7 +62,6 @@ public partial class SchemaBinaryReader {
     var pushed = false;
 
     try {
-      this.MaybeAssertAlreadyAtPosition_(position);
       this.Position = position;
 
       pmi.PushScopedRead(pmi.BaseOffset + position, len);
@@ -106,14 +105,5 @@ public partial class SchemaBinaryReader {
         () => { value = scopedRead(); });
 
     return value!;
-  }
-
-  private void MaybeAssertAlreadyAtPosition_(long position) {
-    if (this.AssertAlreadyAtOffset) {
-      if (this.Position != position) {
-        Asserts.Fail(
-            $"Expected position to already be {position}, but was {this.Position}");
-      }
-    }
   }
 }

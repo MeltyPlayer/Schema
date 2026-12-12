@@ -61,4 +61,11 @@ public class StringShiftJisTests {
     Assert.AreEqual("string 3", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
     Assert.AreEqual(str.Length, ms.Position);
   }
+
+  [Test]
+  public void TestCodePageEncodingsResolveLazily() {
+    Assert.AreEqual(28591, StringEncodingType.Latin1.GetEncoding(Endianness.LittleEndian).CodePage);
+    Assert.AreEqual(1252, StringEncodingType.Windows1252.GetEncoding(Endianness.LittleEndian).CodePage);
+    Assert.AreEqual(932, StringEncodingType.ShiftJis.GetEncoding(Endianness.LittleEndian).CodePage);
+  }
 }
