@@ -94,4 +94,18 @@ public class BitLogicTests {
   [TestCase(-0.00390625, ExpectedResult = ushort.MaxValue)]
   public uint TestDoubleToFixedPoint_1_7_8(double x)
     => BitLogic.ConvertDoubleToFixedPoint(x, 1, 7, 8);
+
+  [Test]
+  public void TestNonPositiveMasksAndLargeUnsigned64BitFixedPoint() {
+    Assert.AreEqual(0u, BitLogic.CreateMask(0));
+    Assert.AreEqual(0u, BitLogic.CreateMask(-1));
+    Assert.AreEqual(0UL, BitLogic.CreateMask64(0));
+    Assert.AreEqual(0UL, BitLogic.CreateMask64(-5));
+
+    // Unsigned 64-bit value above long.MaxValue (e.g. 2^63 + 4096).
+    const double largeUnsigned = 9223372036854779904.0;
+    var encoded = BitLogic.ConvertDoubleToFixedPoint64(largeUnsigned, 0, 64, 0);
+    Assert.Greater(encoded, (ulong) long.MaxValue);
+    Assert.AreEqual(largeUnsigned, BitLogic.ConvertFixedPointToDouble(encoded, 0, 64, 0), 1e6);
+  }
 }

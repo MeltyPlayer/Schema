@@ -57,13 +57,13 @@ internal ref struct ValueStringBuilder {
 
   [MethodImpl(MethodImplOptions.NoInlining)]
   private void GrowIfNeeded_(int neededLength) {
-    if (neededLength < (uint) this.chars_.Length) {
+    if ((uint) neededLength <= (uint) this.chars_.Length) {
       return;
     }
 
-    int newCapacity = (int) Math.Max(
-        (uint) neededLength,
-        (uint) this.chars_.Length * 2);
+    const int maxArrayLen = 0x7FFFFFC7;
+    var doubled = Math.Min((uint) this.chars_.Length * 2, (uint) maxArrayLen);
+    var newCapacity = (int) Math.Max((uint) neededLength, doubled);
 
     char[] poolArray = ArrayPool<char>.Shared.Rent(newCapacity);
     this.chars_[..this.pos_].CopyTo(poolArray);

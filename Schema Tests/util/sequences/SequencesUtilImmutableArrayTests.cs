@@ -48,4 +48,17 @@ public class SequencesUtilImmutableArrayTests {
         new[] { 1, 2, 3 },
         SequencesUtil.CloneAndResizeSequence(inputList, 3));
   }
+
+  [Test]
+  public void TestDefaultImmutableArrayHandledSafely() {
+    ImmutableArray<int>? defaultNullable = default(ImmutableArray<int>);
+    CollectionAssert.AreEqual(
+        new[] { 0, 0 },
+        SequencesUtil.CloneAndResizeSequence(defaultNullable, 2));
+
+    ImmutableArray<string>? defaultStrings = default(ImmutableArray<string>);
+    CollectionAssert.AreEqual(
+        new[] { "", "" },
+        SequencesUtil.CloneAndResizeSequence(defaultStrings, 2));
+  }
 }

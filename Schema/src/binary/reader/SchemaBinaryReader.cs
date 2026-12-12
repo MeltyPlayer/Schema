@@ -21,10 +21,14 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   }
 
   public SchemaBinaryReader(byte[] data)
-      : this(new ReadableMemoryStream(data), null) { }
+      : this(new ReadableMemoryStream(
+                 data ?? throw new ArgumentNullException(nameof(data))),
+             null) { }
 
   public SchemaBinaryReader(byte[] data, Endianness endianness)
-      : this(new ReadableMemoryStream(data), endianness) { }
+      : this(new ReadableMemoryStream(
+                 data ?? throw new ArgumentNullException(nameof(data))),
+             endianness) { }
 
   public SchemaBinaryReader(ReadOnlyMemory<byte> data)
       : this(new ReadableMemoryStream(data), null) { }
@@ -75,6 +79,33 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
     this.BaseStream_?.Dispose();
     this.disposed_ = true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void AssertCanReadElements_(long count, int bytesPerElement)
+    => AssertCanReadElements_(this, count, bytesPerElement);
+
+  internal static void AssertCanReadElements_(
+      IBinaryReader br,
+      long count,
+      int bytesPerElement) {
+    if (count < 0) {
+      throw new ArgumentOutOfRangeException(
+          nameof(count),
+          "Element count cannot be negative.");
+    }
+
+    if (count == 0 || bytesPerElement <= 0) {
+      return;
+    }
+
+    var remaining = br.Length - br.Position;
+    var safeRemaining = Math.Max(0, remaining);
+    if (count > safeRemaining / bytesPerElement) {
+      Asserts.True(
+          false,
+          $"Attempted to read {count} element(s) of {bytesPerElement} byte(s) at position {br.Position}, but only {safeRemaining} byte(s) remain in current scope (length {br.Length}).");
+    }
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

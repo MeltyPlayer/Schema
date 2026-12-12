@@ -3,69 +3,63 @@
 public static partial class BinaryReaderExtensions {
   public static byte ScopedReadByteAt(this IBinaryReader br, long position) {
     var tmp = br.Position;
-    br.Position = position;
-
-    var value = br.ReadByte();
-
-    br.Position = tmp;
-
-    return value;
+    try {
+      br.Position = position;
+      return br.ReadByte();
+    } finally {
+      br.Position = tmp;
+    }
   }
 
   public static short ScopedReadInt16At(this IBinaryReader br, long position) {
     var tmp = br.Position;
-    br.Position = position;
-
-    var value = br.ReadInt16();
-
-    br.Position = tmp;
-
-    return value;
+    try {
+      br.Position = position;
+      return br.ReadInt16();
+    } finally {
+      br.Position = tmp;
+    }
   }
 
   public static ushort ScopedReadUInt16At(this IBinaryReader br, long position) {
     var tmp = br.Position;
-    br.Position = position;
-
-    var value = br.ReadUInt16();
-
-    br.Position = tmp;
-
-    return value;
+    try {
+      br.Position = position;
+      return br.ReadUInt16();
+    } finally {
+      br.Position = tmp;
+    }
   }
 
   public static int ScopedReadInt32At(this IBinaryReader br, long position) {
     var tmp = br.Position;
-    br.Position = position;
-
-    var value = br.ReadInt32();
-
-    br.Position = tmp;
-
-    return value;
+    try {
+      br.Position = position;
+      return br.ReadInt32();
+    } finally {
+      br.Position = tmp;
+    }
   }
 
   public static uint ScopedReadUInt32At(this IBinaryReader br, long position) {
     var tmp = br.Position;
-    br.Position = position;
-
-    var value = br.ReadUInt32();
-
-    br.Position = tmp;
-
-    return value;
+    try {
+      br.Position = position;
+      return br.ReadUInt32();
+    } finally {
+      br.Position = tmp;
+    }
   }
 
   public static string ScopedReadNullTerminatedStringAt(
       this IBinaryReader br,
       long position) {
     var tmp = br.Position;
-    br.Position = position;
-
-    var value = br.ReadNullTerminatedString();
-
-    br.Position = tmp;
-
-    return value;
+    try {
+      br.Position = position;
+      return br.ReadNullTerminatedString();
+    } finally {
+      br.Position = tmp;
+    }
   }
 }

@@ -31,11 +31,15 @@ public static class SequencesUtil {
       int length) where T : new() {
     SequencesUtil.AssertLengthNonnegative_(length);
 
-    if (list != null && list.Value.Length == length) {
-      return list.Value;
+    if (list is { IsDefault: false } arr) {
+      if (arr.Length == length) {
+        return arr;
+      }
+
+      return ((ImmutableArray<T>?) arr).Resized<T>(length).ToImmutableArray();
     }
 
-    return list.Resized<T>(length).ToImmutableArray();
+    return ((ImmutableArray<T>?) null).Resized<T>(length).ToImmutableArray();
   }
 
 
@@ -76,14 +80,16 @@ public static class SequencesUtil {
       int length) {
     SequencesUtil.AssertLengthNonnegative_(length);
 
-    if (list != null && list.Value.Length == length) {
-      return list.Value;
+    var hasArray = list is { IsDefault: false };
+    var existing = hasArray ? list!.Value : default;
+    if (hasArray && existing.Length == length) {
+      return existing;
     }
 
     var builder = ImmutableArray.CreateBuilder<string>(length);
-    var copyCount = list != null ? Math.Min(list.Value.Length, length) : 0;
+    var copyCount = hasArray ? Math.Min(existing.Length, length) : 0;
     for (var i = 0; i < copyCount; ++i) {
-      builder.Add(list!.Value[i]);
+      builder.Add(existing[i]);
     }
 
     for (var i = copyCount; i < length; ++i) {

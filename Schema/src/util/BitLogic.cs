@@ -11,7 +11,7 @@ namespace schema.util {
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint CreateMask(int bits)
-      => bits >= 32 ? uint.MaxValue : (uint) ((1 << bits) - 1);
+      => bits <= 0 ? 0u : bits >= 32 ? uint.MaxValue : (1u << bits) - 1;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float ConvertFixedPointToSingle(uint x,
@@ -22,9 +22,9 @@ namespace schema.util {
       if (signBits == 0) {
         floatValue = x;
       } else {
-        var signMask = 1 << (integerBits + fractionBits);
+        var signMask = 1u << (integerBits + fractionBits);
         if ((x & signMask) != 0) {
-          floatValue = (x | ~(signMask - 1));
+          floatValue = unchecked((int) (x | ~(signMask - 1)));
         } else {
           floatValue = x;
         }
@@ -42,9 +42,9 @@ namespace schema.util {
       if (signBits == 0) {
         doubleValue = x;
       } else {
-        var signMask = 1 << (integerBits + fractionBits);
+        var signMask = 1u << (integerBits + fractionBits);
         if ((x & signMask) != 0) {
-          doubleValue = (x | ~(signMask - 1));
+          doubleValue = unchecked((int) (x | ~(signMask - 1)));
         } else {
           doubleValue = x;
         }
@@ -58,7 +58,11 @@ namespace schema.util {
                                                  byte signBits,
                                                  byte integerBits,
                                                  byte fractionBits)
-      => (uint) (long) (x * Math.Pow(2, fractionBits)) &
+      => (uint) ConvertDoubleToFixedPoint64(
+             x,
+             signBits,
+             integerBits,
+             fractionBits) &
          BitLogic.CreateMask(signBits + integerBits + fractionBits);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,20 +70,28 @@ namespace schema.util {
                                                  byte signBits,
                                                  byte integerBits,
                                                  byte fractionBits)
-      => (uint) (long) (x * Math.Pow(2, fractionBits)) &
+      => (uint) ConvertDoubleToFixedPoint64(
+             x,
+             signBits,
+             integerBits,
+             fractionBits) &
          BitLogic.CreateMask(signBits + integerBits + fractionBits);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong ConvertDoubleToFixedPoint64(double x,
                                                     byte signBits,
                                                     byte integerBits,
-                                                    byte fractionBits)
-      => (ulong) (long) (x * Math.Pow(2, fractionBits)) &
-         BitLogic.CreateMask64(signBits + integerBits + fractionBits);
+                                                    byte fractionBits) {
+      var scaled = x * Math.Pow(2, fractionBits);
+      var raw = signBits == 0 && scaled >= 0
+          ? (scaled >= 18446744073709551616.0 ? ulong.MaxValue : (ulong) scaled)
+          : unchecked((ulong) (long) scaled);
+      return raw & BitLogic.CreateMask64(signBits + integerBits + fractionBits);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong CreateMask64(int bits)
-      => bits >= 64 ? ulong.MaxValue : ((1UL << bits) - 1);
+      => bits <= 0 ? 0UL : bits >= 64 ? ulong.MaxValue : (1UL << bits) - 1;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float ConvertFixedPointToSingle(ulong x,
@@ -128,7 +140,6 @@ namespace schema.util {
                                                     byte signBits,
                                                     byte integerBits,
                                                     byte fractionBits)
-      => (ulong) (long) (x * Math.Pow(2, fractionBits)) &
-         BitLogic.CreateMask64(signBits + integerBits + fractionBits);
+      => ConvertDoubleToFixedPoint64(x, signBits, integerBits, fractionBits);
   }
 }

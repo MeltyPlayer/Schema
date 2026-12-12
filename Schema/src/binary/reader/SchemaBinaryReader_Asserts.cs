@@ -14,12 +14,15 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static void Assert_<T>(T expectedValue, T actualValue) {
+  internal static void Assert_<T>(T expectedValue, T actualValue) {
     if (!expectedValue.Equals(actualValue)) {
       throw new SchemaAssertionException(
           $"Expected {actualValue} to be {expectedValue}");
     }
   }
+
+  internal static void ThrowAssertionFailed(string message)
+    => throw new SchemaAssertionException(message);
 
   private static void AssertAlmost_(double expectedValue,
                                     double actualValue,

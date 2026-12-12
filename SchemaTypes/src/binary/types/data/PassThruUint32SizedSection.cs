@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using schema.binary.attributes;
 
 
@@ -29,9 +31,14 @@ public partial class PassThruUInt32SizedSection<T> : ISizedSection<T>
   public void Read(IBinaryReader br) {
     this.size_ = br.ReadUInt32();
 
-    var useSize = this.size_ + this.tweakSize_;
+    var useSize = (long) this.size_ + this.tweakSize_;
+    if (useSize < 0) {
+      throw new InvalidDataException(
+          $"Adjusted section size ({useSize}) cannot be negative.");
+    }
+
     var basePosition = br.Position;
-    br.ScopedReadAt(br.Position, (int) useSize, () => this.Data.Read(br));
+    br.ScopedReadAt(br.Position, useSize, () => this.Data.Read(br));
     br.Position = basePosition + useSize;
   }
 
@@ -46,7 +53,8 @@ public partial class PassThruUInt32SizedSection<T> : ISizedSection<T>
       var writtenSize = bw.ScopedWrite(() => this.Data.Write(bw));
       bw.MarkEndOfMember();
 
-      var adjustedSize = (uint) (writtenSize - this.tweakSize_);
+      var adjustedSizeLong = writtenSize - this.tweakSize_;
+      var adjustedSize = checked((uint) adjustedSizeLong);
       this.size_ = adjustedSize;
       bw.ResolvePatch(patch, adjustedSize);
     } finally {

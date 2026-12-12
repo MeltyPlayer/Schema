@@ -327,13 +327,14 @@ internal sealed class RelocationFixupTable {
     }
 
     resolvedComputed.Sort((a, b) => a.Length.CompareTo(b.Length));
+    Span<byte> stackBuffer = stackalloc byte[MAX_STACKALLOC_BYTES_];
     foreach (var (fixup, startPos, lengthLong) in resolvedComputed) {
       var length = checked((int) lengthLong);
       long computedValue;
       if (length == 0) {
         computedValue = fixup.ComputeValue!(ReadOnlySpan<byte>.Empty);
       } else if (length <= MAX_STACKALLOC_BYTES_) {
-        Span<byte> buffer = stackalloc byte[length];
+        var buffer = stackBuffer.Slice(0, length);
         outputStream.CopyRangeTo(startPos, buffer);
         computedValue = fixup.ComputeValue!(buffer);
       } else {

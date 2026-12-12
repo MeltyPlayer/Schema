@@ -82,4 +82,29 @@ public class ReadableStreamTests {
     rs.ReadIntoBuffer(buffer);
     CollectionAssert.AreEqual(expected, buffer.ToArray());
   }
+
+  [Test]
+  public void TestReadableStreamGuardsAndEndOfStreamOnReadByte() {
+    Assert.Throws<ArgumentNullException>(() => _ = new ReadableStream((Stream) null!));
+
+    var unseekable = new NonSeekableReadStream();
+    Assert.Throws<ArgumentException>(() => _ = new ReadableStream(unseekable));
+
+    var rs = new ReadableStream(new MemoryStream());
+    Assert.Throws<EndOfStreamException>(() => rs.ReadByte());
+    Assert.AreEqual(0, rs.ReadAllBytes().Length);
+  }
+
+  private sealed class NonSeekableReadStream : Stream {
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => 0; set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override int Read(byte[] buffer, int offset, int count) => 0;
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+  }
 }

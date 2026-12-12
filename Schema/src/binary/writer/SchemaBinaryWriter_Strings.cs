@@ -176,11 +176,28 @@ public sealed partial class SchemaBinaryWriter {
       --charsToWrite;
     }
 
+    var decodedCharsWritten = 0;
     if (charsToWrite > 0) {
-      this.WriteChars(encoding, values.Slice(0, charsToWrite));
+      var source = values.Slice(0, charsToWrite);
+      var byteCount = encoding.GetByteCount(source);
+      byte[]? rentedBytes = null;
+      Span<byte> encoded = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
+          ? stackalloc byte[byteCount]
+          : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(
+              0,
+              byteCount);
+      try {
+        encoding.GetBytes(source, encoded);
+        this.WriteBytes(encoded);
+        decodedCharsWritten = encoding.GetCharCount(encoded);
+      } finally {
+        if (rentedBytes != null) {
+          ArrayPool<byte>.Shared.Return(rentedBytes);
+        }
+      }
     }
 
-    var padCount = charCount - charsToWrite;
+    var padCount = Math.Max(0, charCount - decodedCharsWritten);
     if (padCount > 0) {
       Span<char> nulSpan =
           stackalloc char[Math.Min(padCount, MAX_STACKALLOC_BYTE_COUNT_)];

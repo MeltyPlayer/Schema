@@ -280,4 +280,43 @@ internal class ScopedReadTests {
     Assert.IsTrue(ms.CanRead);
     ms.Dispose();
   }
+
+  private sealed class TagBox {
+    public int Tag { get; init; }
+  }
+
+  [Test]
+  public void TestScopedReadTransformedStreamIsolatesSharedAndClampsNestedAndRestoresOnEx() {
+    using var ms = new MemoryStream(new byte[] { 1, 2, 3, 4, 5, 6 });
+    using var br = new SchemaBinaryReader(ms, Endianness.LittleEndian);
+
+    // Outer stream has a shared object cached at offset 0.
+    Assert.IsFalse(br.TryGetShared<TagBox>(0, out var outerBox));
+    Assert.IsNull(outerBox);
+    br.SetShared(0, new TagBox { Tag = 111 });
+
+    // Transformed stream at offset 0 must not see the outer shared object.
+    using var innerStream = new MemoryStream(new byte[] { 7, 8, 9, 10 });
+    br.ScopedRead(innerStream, () => {
+      Assert.IsFalse(br.TryGetShared<TagBox>(0, out var innerBox));
+      Assert.IsNull(innerBox);
+      br.SetShared(0, new TagBox { Tag = 222 });
+    });
+
+    Assert.IsTrue(br.TryGetShared<TagBox>(0, out var restoredOuter));
+    Assert.AreEqual(111, restoredOuter!.Tag);
+
+    // Nested ScopedReadAt clamps to parent scope length.
+    br.ScopedReadAt(1, 3, () => {
+      br.ScopedReadAt(2, 50, () => {
+        Assert.AreEqual(2, br.Position);
+        Assert.AreEqual(4, br.Length);
+      });
+    });
+
+    // ScopedReadInt32At restores position on EOF exception.
+    br.Position = 1;
+    Assert.Throws<Asserts.AssertionException>(() => br.ScopedReadInt32At(5));
+    Assert.AreEqual(1, br.Position);
+  }
 }

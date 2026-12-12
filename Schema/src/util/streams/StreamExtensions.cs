@@ -11,7 +11,12 @@ namespace schema.util.streams;
 public static class StreamExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static byte[] ReadAllBytes(this ISizedReadableStream stream) {
-    var bytes = new byte[stream.Length - stream.Position];
+    var remaining = stream.Length - stream.Position;
+    if (remaining <= 0) {
+      return [];
+    }
+
+    var bytes = new byte[remaining];
     stream.ReadIntoBuffer(bytes);
     return bytes;
   }

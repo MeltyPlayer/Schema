@@ -145,4 +145,16 @@ public class PositionTests {
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB, 0, 0, 0, 0xCC }, bytes);
   }
+
+  [Test]
+  public void TestNullByteArrayBackwardSeekBelowScopeAndReadToEndAtEof() {
+    Assert.Throws<ArgumentNullException>(() => _ = new SchemaBinaryReader((byte[]) null!));
+
+    using var br = new SchemaBinaryReader(new byte[] { 1, 2, 3, 4, 5, 6 });
+    br.ScopedReadAt(2, 3, () => {
+      Assert.Throws<ArgumentOutOfRangeException>(() => br.Position = 1);
+      br.Position = 5;
+      Assert.AreEqual(0, br.ReadToEnd().Length);
+    });
+  }
 }

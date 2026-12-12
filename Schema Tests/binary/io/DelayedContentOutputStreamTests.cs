@@ -233,6 +233,24 @@ public class DelayedContentOutputStreamTests {
     AssertSequence_(new byte[] { 1, 2 }, bytes);
   }
 
+  [Test]
+  public void TestPatchAfterCompleteOverflowAndInvalidFlipSizes() {
+    var stream = new DelayedContentOutputStream(Endianness.LittleEndian);
+    var bytePatch = stream.ReserveIntegerSlot(SchemaIntegerType.Byte, false);
+    Assert.Throws<OverflowException>(() => stream.PatchIntegerSlot(bytePatch, 300));
+    Assert.Throws<OverflowException>(() => stream.PatchIntegerSlot(bytePatch, -1));
+    stream.PatchIntegerSlot(bytePatch, 42);
+
+    Assert.Throws<ArgumentOutOfRangeException>(() => stream.WriteBytesAndFlip([1, 2], 0));
+    if (BitConverter.IsLittleEndian) {
+      var beStream = new DelayedContentOutputStream(Endianness.BigEndian);
+      Assert.Throws<ArgumentException>(() => beStream.WriteBytesAndFlip([1, 2, 3], 2));
+    }
+
+    _ = ToBytes_(stream);
+    Assert.Throws<Asserts.AssertionException>(() => stream.PatchIntegerSlot(bytePatch, 1));
+  }
+
   private static byte[] ToBytes_(DelayedContentOutputStream stream) {
     using var memoryStream = new MemoryStream();
     stream.CompleteAndCopyTo(new WritableStream(memoryStream));

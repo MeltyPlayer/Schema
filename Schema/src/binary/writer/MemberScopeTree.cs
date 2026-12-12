@@ -79,6 +79,7 @@ internal sealed class MemberScopeTree {
             AliasedTargetNodeId = -1,
             AliasedSharedEntryId = -1,
         });
+    this.sharedObjects_.TryAttachScopeNodeIfUnset(nodeId);
     this.containerStack_.Push(nodeId);
     this.currentNodeId_ = nodeId;
   }
@@ -241,21 +242,19 @@ internal sealed class MemberScopeTree {
       childId = child.NextSiblingId;
     }
 
-    // If the member node wrapped an inner PushContainerScope() container, check inside it.
-    if (!this.nodes_[nodeId].IsContainerScope) {
-      childId = this.nodes_[nodeId].FirstChildId;
-      while (childId >= 0) {
-        var child = this.nodes_[childId];
-        if (child.IsContainerScope) {
-          var inner =
-              this.FindNamedDescendantInsideContainers_(childId, segment);
-          if (inner >= 0) {
-            return inner;
-          }
+    // If the node wraps PushContainerScope() container(s), search inside them too.
+    childId = this.nodes_[nodeId].FirstChildId;
+    while (childId >= 0) {
+      var child = this.nodes_[childId];
+      if (child.IsContainerScope) {
+        var inner =
+            this.FindNamedDescendantInsideContainers_(childId, segment);
+        if (inner >= 0) {
+          return inner;
         }
-
-        childId = child.NextSiblingId;
       }
+
+      childId = child.NextSiblingId;
     }
 
     return -1;

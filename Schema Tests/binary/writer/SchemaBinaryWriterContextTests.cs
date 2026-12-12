@@ -356,4 +356,49 @@ public sealed class SchemaBinaryWriterContextTests {
     using var ms = new MemoryStream();
     Assert.Throws<Asserts.AssertionException>(() => bw.CompleteAndCopyTo(ms));
   }
+
+  [Test]
+  public async Task TestReDeferWhileEmittingAndNestedScopesAndSharedContainerScope() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushContainerScope();
+    bw.PushQueueScope("q");
+
+    // Nested MarkStartOfMember without an intervening PushContainerScope
+    bw.MarkStartOfMember("Outer");
+    bw.MarkStartOfMember("Inner");
+    bw.WriteByte(0x11);
+    bw.MarkEndOfMember();
+    bw.MarkEndOfMember();
+
+    bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.Byte, "Outer.Inner");
+
+    // Re-defer into the same emitting queue during PopAndEmitQueueScope
+    bw.DeferToQueue("q", w => {
+      w.WriteByte(0x22);
+      w.DeferToQueue("q", w2 => w2.WriteByte(0x33));
+    });
+
+    // Shared object whose container starts with PushContainerScope() directly
+    var sharedObj = new object();
+    if (bw.TryBeginSharedWrite(sharedObj, out var sharedHandle)) {
+      bw.BeginSharedWrite(sharedHandle);
+      bw.PushContainerScope();
+      bw.MarkStartOfMember("SharedField");
+      bw.WriteByte(0x44);
+      bw.MarkEndOfMember();
+      bw.PopContainerScope();
+      bw.EndSharedWrite(sharedHandle);
+    }
+
+    bw.MarkSharedMember("SharedAlias", sharedHandle);
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.Byte,
+        "SharedAlias.SharedField");
+
+    bw.PopAndEmitQueueScope("q");
+    bw.PopContainerScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(new byte[] { 0x11, 0x00, 0x44, 0x02, 0x22, 0x33 }, bytes);
+  }
 }

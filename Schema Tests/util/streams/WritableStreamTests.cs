@@ -105,4 +105,18 @@ public class WritableStreamTests {
 
     CollectionAssert.AreEqual(readData, ms.ToArray());
   }
+
+  [Test]
+  public void TestWritableStreamGuardsAndLeaveOpen() {
+    Assert.Throws<ArgumentNullException>(() => _ = new WritableStream(null!));
+    using var readOnly = new MemoryStream([1, 2], writable: false);
+    Assert.Throws<ArgumentException>(() => _ = new WritableStream(readOnly));
+
+    using var ms = new MemoryStream();
+    using (var ws = new WritableStream(ms, leaveOpen: true)) {
+      ws.WriteByte(0xAB);
+    }
+    Assert.IsTrue(ms.CanWrite);
+    Assert.AreEqual(1, ms.Length);
+  }
 }

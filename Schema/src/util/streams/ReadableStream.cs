@@ -17,8 +17,12 @@ public class ReadableStream : ISeekableReadableStream {
   public static implicit operator ReadableStream(Stream impl) => new(impl);
 
   public ReadableStream(Stream impl, bool leaveOpen = false) {
-    if (!impl.CanRead) {
-      throw new ArgumentException(nameof(impl));
+    if (impl == null) {
+      throw new ArgumentNullException(nameof(impl));
+    }
+
+    if (!impl.CanRead || !impl.CanSeek) {
+      throw new ArgumentException("Stream must be readable and seekable.", nameof(impl));
     }
 
     this.Impl = impl;
@@ -48,7 +52,10 @@ public class ReadableStream : ISeekableReadableStream {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public byte ReadByte() {
     var value = this.Impl.ReadByte();
-    Asserts.False(value == -1);
+    if (value == -1) {
+      throw new EndOfStreamException();
+    }
+
     return (byte) value;
   }
 

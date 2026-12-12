@@ -4,10 +4,19 @@ using System.Collections.Generic;
 namespace schema.binary;
 
 internal sealed class ReadContext {
-  private readonly Dictionary<(long AbsolutePosition, Type TargetType), object>
+  private Dictionary<(long AbsolutePosition, Type TargetType), object>
       sharedObjects_ = new();
 
   public ProvidedStack Provided { get; } = new();
+
+  public Dictionary<(long AbsolutePosition, Type TargetType), object>
+      SwapSharedObjects(
+          Dictionary<(long AbsolutePosition, Type TargetType), object>?
+              replacement = null) {
+    var previous = this.sharedObjects_;
+    this.sharedObjects_ = replacement ?? new();
+    return previous;
+  }
 
   public bool TryGetShared<T>(long absolutePosition, out T? value)
       where T : class {

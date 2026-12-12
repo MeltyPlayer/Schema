@@ -87,12 +87,17 @@ internal sealed class DeferredQueueTracker {
       ProvidedNode? providedHead) {
     var frame = this.frames_.Peek();
     List<QueueEntry>? targetQueue = null;
-    if (frame.QueueScopes.TryGetValue(queueName, out var stack)) {
+    if (frame.QueueScopes.TryGetValue(queueName, out var stack) &&
+        stack.Count > 0) {
       foreach (var scope in stack) {
         if (!scope.IsEmitting) {
           targetQueue = scope.Entries;
           break;
         }
+      }
+
+      if (targetQueue == null) {
+        targetQueue = stack.Peek().Entries;
       }
     }
 
@@ -131,7 +136,8 @@ internal sealed class DeferredQueueTracker {
     this.labels_.Mark(scope.StartLabel, absolutePosition);
 
     try {
-      foreach (var entry in scope.Entries) {
+      for (var i = 0; i < scope.Entries.Count; ++i) {
+        var entry = scope.Entries[i];
         var prevNodeId = scopes.CurrentNodeId;
         var prevProvided = provided.SwapHead(entry.CapturedProvidedHead);
         scopes.PushCapturedScope(

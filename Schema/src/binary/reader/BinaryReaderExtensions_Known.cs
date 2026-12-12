@@ -36,6 +36,7 @@ public static partial class BinaryReaderExtensions {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector2[] ReadVector2s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 8);
     var array = new Vector2[count];
     br.ReadVector2s(array);
     return array;
@@ -52,6 +53,7 @@ public static partial class BinaryReaderExtensions {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector3[] ReadVector3s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 12);
     var array = new Vector3[count];
     br.ReadVector3s(array);
     return array;
@@ -68,6 +70,7 @@ public static partial class BinaryReaderExtensions {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector4[] ReadVector4s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
     var array = new Vector4[count];
     br.ReadVector4s(array);
     return array;
@@ -84,6 +87,7 @@ public static partial class BinaryReaderExtensions {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Matrix3x2[] ReadMatrix3x2s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 24);
     var array = new Matrix3x2[count];
     br.ReadMatrix3x2s(array);
     return array;
@@ -100,6 +104,7 @@ public static partial class BinaryReaderExtensions {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Matrix4x4[] ReadMatrix4x4s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 64);
     var array = new Matrix4x4[count];
     br.ReadMatrix4x4s(array);
     return array;
@@ -118,6 +123,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Quaternion[]
       ReadQuaternions(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
     var array = new Quaternion[count];
     br.ReadQuaternions(array);
     return array;
@@ -139,8 +145,13 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertSystemHalf(this IBinaryReader br, System.Half expectedValue) {
     var actual = br.ReadSystemHalf();
+    if (System.Half.IsNaN(expectedValue) && System.Half.IsNaN(actual)) {
+      return;
+    }
+
     if (actual != expectedValue) {
-      throw new Exception($"Expected '{actual}' to equal '{expectedValue}'!");
+      SchemaBinaryReader.ThrowAssertionFailed(
+          $"Expected {actual} to be {expectedValue}");
     }
   }
 
@@ -155,6 +166,7 @@ public static partial class BinaryReaderExtensions {
   }
 
   public static System.Half[] ReadSystemHalves(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 2);
     var array = new System.Half[count];
     br.ReadSystemHalves(array);
     return array;
@@ -166,9 +178,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertUInt128(this IBinaryReader br, UInt128 expectedValue) {
     var actual = br.ReadUInt128();
-    if (actual != expectedValue) {
-      throw new Exception($"Expected '{actual}' to equal '{expectedValue}'!");
-    }
+    SchemaBinaryReader.Assert_(expectedValue, actual);
   }
 
   public static UInt128 ReadUInt128(this IBinaryReader br) {
@@ -190,6 +200,7 @@ public static partial class BinaryReaderExtensions {
   }
 
   public static UInt128[] ReadUInt128s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
     var array = new UInt128[count];
     br.ReadUInt128s(array);
     return array;
@@ -199,9 +210,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertInt128(this IBinaryReader br, Int128 expectedValue) {
     var actual = br.ReadInt128();
-    if (actual != expectedValue) {
-      throw new Exception($"Expected '{actual}' to equal '{expectedValue}'!");
-    }
+    SchemaBinaryReader.Assert_(expectedValue, actual);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -215,6 +224,7 @@ public static partial class BinaryReaderExtensions {
   }
 
   public static Int128[] ReadInt128s(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
     var array = new Int128[count];
     br.ReadInt128s(array);
     return array;

@@ -26,6 +26,7 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public char[] ReadChars(long count) {
+    this.AssertCanReadElements_(count, 1);
     var newArray = new char[count];
     this.ReadChars(newArray);
     return newArray;
@@ -92,6 +93,7 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public char[] ReadChars(Encoding encoding, long count) {
+    this.AssertCanReadElements_(count, 1);
     var newArray = new char[count];
     this.ReadChars(encoding, newArray);
     return newArray;
@@ -140,6 +142,9 @@ public sealed partial class SchemaBinaryReader {
 
         this.Position = basePosition + bytesUsed;
       }
+    } catch {
+      this.Position = basePosition;
+      throw;
     } finally {
       if (rented != null) {
         ArrayPool<byte>.Shared.Return(rented);
@@ -221,11 +226,11 @@ public sealed partial class SchemaBinaryReader {
     Span<char> scalar = stackalloc char[2];
     int count;
     while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
-      if (count == 1 && scalar[0] == endToken) {
-        break;
-      }
-
       for (var i = 0; i < count; ++i) {
+        if (scalar[i] == endToken) {
+          return sb.ToString();
+        }
+
         sb.Append(scalar[i]);
       }
     }
@@ -243,11 +248,11 @@ public sealed partial class SchemaBinaryReader {
     Span<char> scalar = stackalloc char[2];
     int count;
     while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
-      if (count == 1 && endTokens.IndexOf(scalar[0]) != -1) {
-        break;
-      }
-
       for (var i = 0; i < count; ++i) {
+        if (endTokens.IndexOf(scalar[i]) != -1) {
+          return sb.ToString();
+        }
+
         sb.Append(scalar[i]);
       }
     }
@@ -406,10 +411,15 @@ public sealed partial class SchemaBinaryReader {
         this.ReadString(encoding, expectedValue.Length).AsSpan());
 
   public string ReadString(long count) {
-    if (count <= 0) {
+    if (count < 0) {
+      throw new ArgumentOutOfRangeException(nameof(count));
+    }
+
+    if (count == 0) {
       return string.Empty;
     }
 
+    this.AssertCanReadElements_(count, 1);
     var intCount = checked((int) count);
     char[]? rented = null;
     Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_
@@ -431,10 +441,15 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadString(encodingType.GetEncoding(this.Endianness), charCount);
 
   public string ReadString(Encoding encoding, long charCount) {
-    if (charCount <= 0) {
+    if (charCount < 0) {
+      throw new ArgumentOutOfRangeException(nameof(charCount));
+    }
+
+    if (charCount == 0) {
       return string.Empty;
     }
 
+    this.AssertCanReadElements_(charCount, 1);
     var intCount = checked((int) charCount);
     char[]? rented = null;
     Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_

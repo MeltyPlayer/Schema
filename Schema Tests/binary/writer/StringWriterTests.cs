@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -55,6 +56,22 @@ internal class StringWriterTests {
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.BigEndian);
     br.AssertByte(0);
     Assert.AreEqual("hi", br.ReadNullTerminatedString(StringEncodingType.Utf32));
+  }
+
+  [Test]
+  public async Task TestWriteStringWithExactLengthSurrogateReplacementPadding() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteStringWithExactLength(Encoding.ASCII, "A😀", 4);
+    bw.WriteByte(0x7F);
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(
+        new byte[] { (byte) 'A', (byte) '?', (byte) '?', 0, 0x7F },
+        bytes);
+
+    using var br = new SchemaBinaryReader(bytes);
+    Assert.AreEqual("A??", br.ReadString(Encoding.ASCII, 4));
+    Assert.AreEqual(0x7F, br.ReadByte());
   }
 }
 

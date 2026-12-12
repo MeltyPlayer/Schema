@@ -24,7 +24,17 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get => impl.Position - this.BaseOffset;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    set => impl.Position = this.BaseOffset + value;
+    set {
+      var targetAbsolute = this.BaseOffset + value;
+      var (_, scopeOffset, _) = this.scopedReadStack_.Peek();
+      if (targetAbsolute < scopeOffset) {
+        throw new ArgumentOutOfRangeException(
+            nameof(value),
+            "Cannot seek before the current scoped read bounds.");
+      }
+
+      impl.Position = targetAbsolute;
+    }
   }
 
   public long AbsolutePosition {
@@ -64,7 +74,14 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
                                             "Length cannot be less than zero.");
     }
 
-    this.scopedReadStack_.Push((this.positionStack_.Count, offset, length));
+    var (_, parentOffset, parentLength) = this.scopedReadStack_.Peek();
+    var parentEnd = parentOffset + parentLength;
+    var clampedOffset = Math.Min(Math.Max(offset, parentOffset), parentEnd);
+    var remainingInParent = Math.Max(0L, parentEnd - clampedOffset);
+    var clampedLength = Math.Min(length, remainingInParent);
+
+    this.scopedReadStack_.Push(
+        (this.positionStack_.Count, clampedOffset, clampedLength));
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

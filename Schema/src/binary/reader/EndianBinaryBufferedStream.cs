@@ -116,6 +116,10 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void FillBuffer(long count, int? optStride = null) {
+    if (count < 0 || count > int.MaxValue) {
+      throw new ArgumentOutOfRangeException(nameof(count));
+    }
+
     if (this.Buffer == null || this.Buffer.Length < count) {
       this.Buffer = new byte[count];
     }
@@ -172,11 +176,20 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void Read<T>(out T val) where T : unmanaged {
+  public unsafe void Read<T>(out T val) where T : unmanaged {
+#if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1_OR_GREATER
     val = default;
     var bSpan = UnsafeUtil.AsSpan(ref val).AsBytes();
     this.BaseStream.ReadIntoBuffer(bSpan);
     this.reverserImpl_.Reverse(bSpan);
+#else
+    Span<byte> bSpan = stackalloc byte[sizeof(T)];
+    this.BaseStream.ReadIntoBuffer(bSpan);
+    this.reverserImpl_.Reverse(bSpan);
+    fixed (byte* ptr = bSpan) {
+      val = Unsafe.ReadUnaligned<T>(ptr);
+    }
+#endif
   }
 
 

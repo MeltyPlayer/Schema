@@ -176,20 +176,45 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   }
 
   public void WriteBytesAndFlip(ReadOnlySpan<byte> values, int size) {
+    if (size <= 0) {
+      throw new ArgumentOutOfRangeException(nameof(size));
+    }
+
+    if (values.IsEmpty) {
+      return;
+    }
+
     if (size == 1 || !this.IsOppositeEndiannessOfSystem) {
       this.WriteBytes(values);
       return;
     }
 
+    if (values.Length % size != 0) {
+      throw new ArgumentException(
+          $"Byte length ({values.Length}) must be evenly divisible by element size ({size}).",
+          nameof(values));
+    }
+
+    var chunkByteLimit = Math.Max(size, (MAX_STACKALLOC_SIZE_ / size) * size);
+    var copyBufferLen = Math.Min(values.Length, chunkByteLimit);
     byte[]? rented = null;
-    Span<byte> bytes = size <= MAX_STACKALLOC_SIZE_
-        ? stackalloc byte[size]
-        : (rented = ArrayPool<byte>.Shared.Rent(size)).AsSpan(0, size);
+    Span<byte> chunk = copyBufferLen <= MAX_STACKALLOC_SIZE_
+        ? stackalloc byte[copyBufferLen]
+        : (rented = ArrayPool<byte>.Shared.Rent(copyBufferLen)).AsSpan(
+            0,
+            copyBufferLen);
     try {
-      for (var i = 0; i < values.Length / size; ++i) {
-        values.Slice(i * size, size).CopyTo(bytes);
-        bytes.Reverse();
-        this.WriteBytes(bytes);
+      var offset = 0;
+      while (offset < values.Length) {
+        var bytesToProcess = Math.Min(chunk.Length, values.Length - offset);
+        bytesToProcess = (bytesToProcess / size) * size;
+        var target = chunk.Slice(0, bytesToProcess);
+        values.Slice(offset, bytesToProcess).CopyTo(target);
+        for (var i = 0; i < bytesToProcess; i += size) {
+          target.Slice(i, size).Reverse();
+        }
+        this.WriteBytes(target);
+        offset += bytesToProcess;
       }
     } finally {
       if (rented != null) {
@@ -232,6 +257,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   }
 
   public void PatchIntegerSlot(WriterPatch patch, long value) {
+    this.AssertNotCompleted_();
     Asserts.True(
         patch.Id >= 0 && patch.Id < this.reservedSlots_.Count,
         "Invalid writer patch handle.");
@@ -399,14 +425,23 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       long value) {
     switch (integerType) {
       case SchemaIntegerType.Byte: {
+        if (value is < 0 or > byte.MaxValue) {
+          throw new OverflowException($"Value {value} does not fit in Byte.");
+        }
         dst[0] = (byte) value;
         return;
       }
       case SchemaIntegerType.SByte: {
+        if (value is < sbyte.MinValue or > sbyte.MaxValue) {
+          throw new OverflowException($"Value {value} does not fit in SByte.");
+        }
         dst[0] = unchecked((byte) (sbyte) value);
         return;
       }
       case SchemaIntegerType.Int16: {
+        if (value is < short.MinValue or > short.MaxValue) {
+          throw new OverflowException($"Value {value} does not fit in Int16.");
+        }
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteInt16LittleEndian(dst, (short) value);
         } else {
@@ -415,6 +450,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         break;
       }
       case SchemaIntegerType.UInt16: {
+        if (value is < 0 or > ushort.MaxValue) {
+          throw new OverflowException($"Value {value} does not fit in UInt16.");
+        }
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteUInt16LittleEndian(dst, (ushort) value);
         } else {
@@ -422,8 +460,26 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.Int24:
+      case SchemaIntegerType.Int24: {
+        if (value is < -0x800000 or > 0x7FFFFF) {
+          throw new OverflowException($"Value {value} does not fit in Int24.");
+        }
+        var raw = unchecked((uint) value);
+        if (BitConverter.IsLittleEndian) {
+          dst[0] = (byte) raw;
+          dst[1] = (byte) (raw >> 8);
+          dst[2] = (byte) (raw >> 16);
+        } else {
+          dst[0] = (byte) (raw >> 16);
+          dst[1] = (byte) (raw >> 8);
+          dst[2] = (byte) raw;
+        }
+        break;
+      }
       case SchemaIntegerType.UInt24: {
+        if (value is < 0 or > 0xFFFFFF) {
+          throw new OverflowException($"Value {value} does not fit in UInt24.");
+        }
         var raw = unchecked((uint) value);
         if (BitConverter.IsLittleEndian) {
           dst[0] = (byte) raw;
@@ -437,6 +493,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         break;
       }
       case SchemaIntegerType.Int32: {
+        if (value is < int.MinValue or > int.MaxValue) {
+          throw new OverflowException($"Value {value} does not fit in Int32.");
+        }
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteInt32LittleEndian(dst, (int) value);
         } else {
@@ -445,6 +504,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         break;
       }
       case SchemaIntegerType.UInt32: {
+        if (value is < 0 or > uint.MaxValue) {
+          throw new OverflowException($"Value {value} does not fit in UInt32.");
+        }
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteUInt32LittleEndian(dst, (uint) value);
         } else {
@@ -461,6 +523,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         break;
       }
       case SchemaIntegerType.UInt64: {
+        if (value < 0) {
+          throw new OverflowException($"Value {value} does not fit in UInt64.");
+        }
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteUInt64LittleEndian(dst, unchecked((ulong) value));
         } else {

@@ -26,11 +26,13 @@ public partial class SchemaBinaryReader {
 
     var prevBaseStream = this.bufferedStream_.BaseStream;
     var prevPositionManager = this.positionManagerImpl_;
+    var prevSharedObjects = this.context_.SwapSharedObjects();
     try {
       this.bufferedStream_.BaseStream = subStream;
       this.positionManagerImpl_ = new StreamPositionManager(subStream);
       scopedRead();
     } finally {
+      this.context_.SwapSharedObjects(prevSharedObjects);
       this.bufferedStream_.BaseStream = prevBaseStream;
       this.positionManagerImpl_ = prevPositionManager;
       subStream.Dispose();

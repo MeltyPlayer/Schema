@@ -1,7 +1,10 @@
 using System;
+using System.Linq;
 using System.Numerics;
 
 using NUnit.Framework;
+
+using schema.util.asserts;
 
 
 namespace schema.binary;
@@ -709,5 +712,27 @@ public class NumbersTests {
     Assert.That(() => assertBr.AssertSingle(1.0f), Throws.Exception);
     assertBr.Position = 6;
     Assert.That(() => assertBr.AssertSingle(float.NaN), Throws.Exception);
+  }
+
+  [Test]
+  public void TestInt24BoundsOverlongVlqOomGuardAndSystemHalfNaN() {
+    using var emptyBr = new SchemaBinaryReader(new byte[] { 1, 2 });
+    Assert.Throws<Asserts.AssertionException>(() => emptyBr.ReadInt24());
+    Assert.Throws<Asserts.AssertionException>(() => emptyBr.ReadUInt24());
+    Assert.Throws<Asserts.AssertionException>(() => emptyBr.ReadInt32s(1_000_000_000));
+    Assert.Throws<ArgumentOutOfRangeException>(() => emptyBr.ReadInt32s(-1));
+
+    var overlongVlq = Enumerable.Repeat((byte) 0x80, 11).ToArray();
+    overlongVlq[10] = 0x01;
+    using var vlqBr = new SchemaBinaryReader(overlongVlq);
+    Assert.Throws<OverflowException>(() => vlqBr.ReadVlq());
+
+    Span<byte> halfNan = stackalloc byte[2];
+    halfNan[0] = 0x00;
+    halfNan[1] = 0x7E;
+    using var halfBr = new SchemaBinaryReader(halfNan.ToArray(), Endianness.LittleEndian);
+    Assert.DoesNotThrow(() => halfBr.AssertSystemHalf(Half.NaN));
+    halfBr.Position = 0;
+    Assert.That(() => halfBr.AssertSystemHalf((Half) 1.0f), Throws.Exception);
   }
 }
