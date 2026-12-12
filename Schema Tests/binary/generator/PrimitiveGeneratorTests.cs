@@ -169,6 +169,8 @@ internal class PrimitiveGeneratorTests {
   [Test]
   public void TestInt24AndUInt24Capabilities() {
     Assert.That(SchemaIntegerType.Int24.CanAcceptAnInt32(), Is.False);
+    Assert.That(SchemaIntegerType.UInt24.CanAcceptAnInt32(), Is.False);
+    Assert.That(SchemaIntegerType.Int24.CanBeStoredInAnInt32(), Is.True);
     Assert.That(SchemaIntegerType.UInt24.CanBeStoredInAnInt32(), Is.True);
   }
 

@@ -225,5 +225,140 @@ internal class BitFieldGeneratorTests {
     BinarySchemaTestUtil.AssertDiagnostics(
         bitsOutsideBitField.Diagnostics,
         BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor);
+
+    var reservedRaw = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(SchemaIntegerType.Byte, AllowUnusedBits = true)]
+        public partial struct BadReserved {
+          [Bits(1)]
+          public partial bool RawValue { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        reservedRaw.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray(),
+        BitFieldValidator.BITFIELD_RESERVED_MEMBER_NAME_RULE.DiagnosticDescriptor);
+
+    var readonlyStruct = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(SchemaIntegerType.Byte)]
+        public readonly partial struct BadReadonly {
+          [Bits(8)]
+          public partial byte Value { get; init; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        readonlyStruct.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray(),
+        BitFieldValidator.BITFIELD_CANNOT_BE_READONLY_RULE.DiagnosticDescriptor);
+
+    var combinedAttrs = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [BitField(SchemaIntegerType.Byte)]
+        public partial struct BadCombined : IBinaryConvertible {
+          [Bits(8)]
+          public partial byte Value { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        combinedAttrs.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray(),
+        BitFieldValidator.BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestDefaultIntEnumAccessorModifiersEndianTryFinallyAndSignExtend() {
+    BinarySchemaTestUtil.AssertBitFieldGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum Mode2 { A = 0, B = 1, C = 2, D = 3 }
+        public enum Flag1 { Off = 0, On = 1 }
+
+        [BitField(SchemaIntegerType.UInt32)]
+        [Endianness(Endianness.BigEndian)]
+        public partial struct AccessorBitField : IBinaryConvertible {
+          [Bits(1)]
+          public partial Flag1 SingleBitEnum { get; private set; }
+
+          [Bits(2)]
+          public partial Mode2 TwoBitEnum { readonly get; init; }
+
+          [Bits(3, SignExtend = true)]
+          public partial Mode2 ExplicitSignedEnum { get; internal set; }
+
+          [Bits(26)]
+          public partial int Remaining { get; set; }
+        }
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial struct AccessorBitField {
+          public const int SCHEMA_SIZE = 0x4;
+          
+          public uint RawValue { get; set; }
+          
+          public partial Flag1 SingleBitEnum {
+            get => unchecked((Flag1) (this.RawValue & 0x1u));
+            private set => this.RawValue = unchecked((uint) ((this.RawValue & ~0x1u) | (((uint) (int) value) & 0x1u)));
+          }
+          
+          public partial Mode2 TwoBitEnum {
+            readonly get => unchecked((Mode2) ((this.RawValue >> 1) & 0x3u));
+            init => this.RawValue = unchecked((uint) ((this.RawValue & ~0x6u) | ((((uint) (int) value) & 0x3u) << 1)));
+          }
+          
+          public partial Mode2 ExplicitSignedEnum {
+            get => unchecked((Mode2) (int) (((int) ((this.RawValue >> 3) & 0x7u) << 29) >> 29));
+            internal set => this.RawValue = unchecked((uint) ((this.RawValue & ~0x38u) | ((((uint) (int) value) & 0x7u) << 3)));
+          }
+          
+          public partial int Remaining {
+            get => (((int) ((this.RawValue >> 6) & 0x3FFFFFFu) << 6) >> 6);
+            set => this.RawValue = unchecked((uint) ((this.RawValue & ~0xFFFFFFC0u) | ((((uint) value) & 0x3FFFFFFu) << 6)));
+          }
+          
+          public void Read(IBinaryReader br) {
+            br.PushContainerEndianness(Endianness.BigEndian);
+            try {
+              this.RawValue = br.ReadUInt32();
+            }
+            finally {
+              br.PopEndianness();
+            }
+          }
+          
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerEndianness(Endianness.BigEndian);
+            try {
+              bw.WriteUInt32(this.RawValue);
+            }
+            finally {
+              bw.PopEndianness();
+            }
+          }
+        }
+
+        """);
   }
 }

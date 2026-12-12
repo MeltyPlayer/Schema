@@ -112,7 +112,7 @@ internal class AlignEndGeneratorTests {
         public partial class AlignWrapper {
           public void Read(IBinaryReader br) {
             this.Value = br.ReadUInt32();
-            br.Align(Value);
+            br.Align(this.Value);
             this.Field = br.ReadByte();
           }
         }
@@ -131,7 +131,7 @@ internal class AlignEndGeneratorTests {
               bw.MarkStartOfMember("Value");
               bw.WriteUInt32(this.Value);
               bw.MarkEndOfMember();
-              bw.Align(Value);
+              bw.Align(this.Value);
               bw.MarkStartOfMember("Field");
               bw.WriteByte(this.Field);
               bw.MarkEndOfMember();
@@ -190,7 +190,7 @@ internal class AlignEndGeneratorTests {
         public partial class AlignWrapper {
           public void Read(IBinaryReader br) {
             this.Wrapper.Read(br);
-            br.Align(Wrapper.Value);
+            br.Align(this.Wrapper.Value);
             this.Field = br.ReadByte();
           }
         }
@@ -209,7 +209,7 @@ internal class AlignEndGeneratorTests {
               bw.MarkStartOfMember("Wrapper");
               this.Wrapper.Write(bw);
               bw.MarkEndOfMember();
-              bw.Align(Wrapper.Value);
+              bw.Align(this.Wrapper.Value);
               bw.MarkStartOfMember("Field");
               bw.WriteByte(this.Field);
               bw.MarkEndOfMember();
@@ -419,7 +419,7 @@ internal class AlignEndGeneratorTests {
             this.First = br.ReadByte();
             br.Align(4);
             this.Second = br.ReadByte();
-            br.Align(Alignment);
+            br.Align(this.Alignment);
           }
         }
 
@@ -444,7 +444,84 @@ internal class AlignEndGeneratorTests {
               bw.MarkStartOfMember("Second");
               bw.WriteByte(this.Second);
               bw.MarkEndOfMember();
-              bw.Align(Alignment);
+              bw.Align(this.Alignment);
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestContainerAndSelfReferencingAlignEnd() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [AlignEnd(nameof(Alignment))]
+        public partial class ContainerAlignEndModel : IBinaryConvertible {
+          public int Alignment { get; set; }
+
+          [AlignEnd(nameof(SelfAligned))]
+          public uint SelfAligned { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Alignment: 0x0<br/>
+        ///     - SelfAligned: 0x4<br/>
+        ///     - Align: 0x8<br/>
+        ///     - Align: (indeterminate)<br/>
+        /// </remarks>
+        public partial class ContainerAlignEndModel;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class ContainerAlignEndModel {
+          public void Read(IBinaryReader br) {
+            this.Alignment = br.ReadInt32();
+            this.SelfAligned = br.ReadUInt32();
+            br.Align(this.SelfAligned);
+            br.Align(checked((uint) this.Alignment));
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class ContainerAlignEndModel {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Alignment");
+              bw.WriteInt32(this.Alignment);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("SelfAligned");
+              bw.WriteUInt32(this.SelfAligned);
+              bw.MarkEndOfMember();
+              bw.Align(this.SelfAligned);
+              bw.Align(checked((uint) this.Alignment));
             }
             finally {
               bw.PopContainerScope();

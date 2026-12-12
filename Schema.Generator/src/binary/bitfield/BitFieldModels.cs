@@ -22,10 +22,14 @@ public sealed record BitFieldMemberModel(
     string? UnderlyingTypeName,
     int UnderlyingBitWidth,
     bool UnderlyingIsSigned,
+    bool ShouldSignExtend,
     byte LsbShift,
     byte Count,
     bool HasGetter,
-    bool HasSetter);
+    string GetModifierPrefix,
+    bool HasSetter,
+    string SetModifierPrefix,
+    bool IsInitOnly);
 
 public sealed record BitFieldContainerModel(
     EquatableArray<DiagnosticModel> DiagnosticModels,

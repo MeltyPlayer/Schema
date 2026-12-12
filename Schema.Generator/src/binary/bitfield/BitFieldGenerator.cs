@@ -85,11 +85,15 @@ public sealed class BitFieldGenerator
             if (container.Endianness is { } readEndianness) {
               sw.WriteLine(
                   $"{BinarySchemaReaderGenerator.READER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(readEndianness)});");
+              sw.EnterBlock("try");
             }
             sw.WriteLine(
                 $"this.RawValue = {BinarySchemaReaderGenerator.READER}.Read{methodLabel}();");
             if (container.Endianness != null) {
+              sw.ExitBlock();
+              sw.EnterBlock("finally");
               sw.WriteLine($"{BinarySchemaReaderGenerator.READER}.PopEndianness();");
+              sw.ExitBlock();
             }
             sw.ExitBlock();
           }
@@ -100,11 +104,15 @@ public sealed class BitFieldGenerator
             if (container.Endianness is { } writeEndianness) {
               sw.WriteLine(
                   $"{BinarySchemaWriterGenerator.WRITER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(writeEndianness)});");
+              sw.EnterBlock("try");
             }
             sw.WriteLine(
                 $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(this.RawValue);");
             if (container.Endianness != null) {
+              sw.ExitBlock();
+              sw.EnterBlock("finally");
               sw.WriteLine($"{BinarySchemaWriterGenerator.WRITER}.PopEndianness();");
+              sw.ExitBlock();
             }
             sw.ExitBlock();
           }
@@ -139,7 +147,7 @@ public sealed class BitFieldGenerator
           count,
           maskHex,
           calcType);
-      sw.WriteLine($"get => {extractedExpr};");
+      sw.WriteLine($"{member.GetModifierPrefix}get => {extractedExpr};");
     }
 
     if (member.HasSetter) {
@@ -166,7 +174,8 @@ public sealed class BitFieldGenerator
         }
       }
 
-      sw.WriteLine($"set => {setExpr};");
+      var setterKeyword = member.IsInitOnly ? "init" : "set";
+      sw.WriteLine($"{member.SetModifierPrefix}{setterKeyword} => {setExpr};");
     }
 
     sw.ExitBlock();
@@ -192,10 +201,8 @@ public sealed class BitFieldGenerator
         ? $"(({calcType}) {shiftedExpr})"
         : $"({shiftedExpr} & {maskHex})";
 
-    var isSigned = member.Kind == BitFieldMemberKind.SIGNED ||
-                   (member.Kind == BitFieldMemberKind.ENUM && member.UnderlyingIsSigned);
     string numericExpr;
-    if (isSigned && count < member.UnderlyingBitWidth) {
+    if (member.ShouldSignExtend && count < member.UnderlyingBitWidth) {
       if (member.UnderlyingBitWidth <= 32 && count <= 32) {
         var extShift = 32 - count;
         numericExpr = $"(((int) {maskedExpr} << {extShift}) >> {extShift})";
@@ -213,11 +220,11 @@ public sealed class BitFieldGenerator
       }
 
       // signed enum
-      return $"({member.PropertyTypeQualifiedName}) ({member.UnderlyingTypeName}) {numericExpr}";
+      return $"unchecked(({member.PropertyTypeQualifiedName}) ({member.UnderlyingTypeName}) {numericExpr})";
     }
 
     if (member.Kind == BitFieldMemberKind.ENUM) {
-      return $"({member.PropertyTypeQualifiedName}) {maskedExpr}";
+      return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";
     }
 
     return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";

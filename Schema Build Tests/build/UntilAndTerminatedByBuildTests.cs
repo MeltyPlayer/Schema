@@ -225,4 +225,37 @@ internal partial class UntilAndTerminatedByBuildTests {
     await BinarySchemaAssert.WritesAndReadsIdentically(
         new BraceLiteralSchema { Body = "hello" });
   }
+
+  [BinarySchema]
+  public partial class VarintAndFixedPointUntilSchema : IBinaryConvertible {
+    [WByteLengthOf(nameof(FixedNames))]
+    public byte NamesByteLen { get; private set; }
+
+    [RByteLength(nameof(NamesByteLen))]
+    [CharCount(4)]
+    public string[] FixedNames { get; set; } = ["abcd", "efgh"];
+
+    [NumberFormat(SchemaNumberType.ULeb128)]
+    [UntilSentinel(0UL)]
+    public ulong[] VarintCounts { get; set; } = [10UL, 300UL];
+
+    [FixedPoint(1, 7, 8)]
+    [UntilSentinel(-0.5f)]
+    public float[] FixedFloats { get; set; } = [1.5f, 2.25f];
+  }
+
+  [Test]
+  public async Task TestVarintAndFixedPointSentinelsRoundTrip() {
+    var src = new VarintAndFixedPointUntilSchema();
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<VarintAndFixedPointUntilSchema>();
+    Assert.AreEqual(8, dst.NamesByteLen);
+    CollectionAssert.AreEqual(src.FixedNames, dst.FixedNames);
+    CollectionAssert.AreEqual(src.VarintCounts, dst.VarintCounts);
+    CollectionAssert.AreEqual(src.FixedFloats, dst.FixedFloats);
+  }
 }

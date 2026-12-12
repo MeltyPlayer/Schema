@@ -77,6 +77,7 @@ internal static class AccessChainUtil {
             containerSymbol,
             otherMemberPath,
             thisMemberName,
+            assertOrder,
             upDownStack,
             nodes,
             nodeDetails,
@@ -164,6 +165,7 @@ internal static class AccessChainUtil {
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       string otherMemberPath,
       string thisMemberName,
+      bool assertOrder,
       IUpDownStack<string> upDownStack,
       List<IAccessChainNode> nodes,
       List<(string MemberName, bool IsOrderValid, bool HasBinarySchema, bool IsSkipped, LocationModel Location)> nodeDetails,
@@ -181,33 +183,35 @@ internal static class AccessChainUtil {
 
     ISymbol errorAnchor = containerSymbol.Symbol;
     if (isRoot) {
-      if (!AccessChainUtil.TryGetMemberInContainer_(
-              diagnosticReporter,
-              containerSymbol,
-              containerSymbol.Symbol,
-              thisMemberName,
-              out var rootSymbol,
-              out _,
-              out var rootTypeInfo)) {
-        totalPathText = "";
-        targetMemberSymbol = null!;
-        targetMemberTypeSymbol = null!;
-        targetMemberTypeInfo = null!;
-        return false;
-      }
+      if (!string.IsNullOrEmpty(thisMemberName)) {
+        if (!AccessChainUtil.TryGetMemberInContainer_(
+                diagnosticReporter,
+                containerSymbol,
+                containerSymbol.Symbol,
+                thisMemberName,
+                out var rootSymbol,
+                out _,
+                out var rootTypeInfo)) {
+          totalPathText = "";
+          targetMemberSymbol = null!;
+          targetMemberTypeSymbol = null!;
+          targetMemberTypeInfo = null!;
+          return false;
+        }
 
-      errorAnchor = rootSymbol.Symbol;
-      nodes.Add(new AccessChainNode(
-          containerKey,
-          rootSymbol.Name,
-          rootTypeInfo.IsNullable,
-          true));
-      nodeDetails.Add((
-          rootSymbol.Name,
-          true,
-          containerHasBinarySchema,
-          IsMemberSkipped_(containerSymbol.TypedSymbol, rootSymbol.Symbol),
-          LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault())));
+        errorAnchor = rootSymbol.Symbol;
+        nodes.Add(new AccessChainNode(
+            containerKey,
+            rootSymbol.Name,
+            rootTypeInfo.IsNullable,
+            true));
+        nodeDetails.Add((
+            rootSymbol.Name,
+            true,
+            containerHasBinarySchema,
+            IsMemberSkipped_(containerSymbol.TypedSymbol, rootSymbol.Symbol),
+            LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault())));
+      }
 
       prevMemberName = thisMemberName;
     }
@@ -237,7 +241,9 @@ internal static class AccessChainUtil {
     var comesAfter = true;
     // Asserts that we're not referencing something that comes before the
     // current member.
-    if (upDownStack.Count == 0) {
+    if (assertOrder &&
+        upDownStack.Count == 0 &&
+        !string.IsNullOrEmpty(thisMemberName)) {
       var members = containerSymbol.TypedSymbol.GetInstanceMembers();
       var membersAndIndices =
           members.Select((member, index) => (member, index)).ToArray();
@@ -270,7 +276,8 @@ internal static class AccessChainUtil {
         LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault())));
 
     // Ensures we didn't ultimately reach the same member as this.
-    if (upDownStack.Count == 0 &&
+    if (assertOrder &&
+        upDownStack.Count == 0 &&
         currentMemberName == thisMemberName &&
         !steppingIntoNewContainer) {
       diagnosticReporter?.ReportDiagnosticModel(
@@ -317,6 +324,7 @@ internal static class AccessChainUtil {
               diagnosticReporter!),
           subMemberPath,
           thisMemberName,
+          assertOrder,
           upDownStack,
           nodes,
           nodeDetails,

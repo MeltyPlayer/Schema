@@ -94,8 +94,8 @@ public class BinarySchemaReaderGenerator {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
         var valueName = alignStart.Method switch {
-            AlignSourceType.Const        => $"{alignStart.ConstAlign}",
-            AlignSourceType.OtherMember => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
+            AlignSourceType.Const       => $"{alignStart.ConstAlign}",
+            AlignSourceType.OtherMember => FormatAlignMember_(alignStart.OtherMember!),
         };
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
@@ -104,7 +104,7 @@ public class BinarySchemaReaderGenerator {
         var alignEnd = alignEndBinaryStep.Attribute;
         var valueName = alignEnd.Method switch {
             AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
-            AlignSourceType.OtherMember => $"{alignEnd.OtherMember!.Name.EscapeKeyword()}"
+            AlignSourceType.OtherMember => FormatAlignMember_(alignEnd.OtherMember!),
         };
         sw.WriteLine($"{READER}.Align({valueName});");
         break;
@@ -443,5 +443,15 @@ public class BinarySchemaReaderGenerator {
     sw.EnterBlock("else");
     falseHandler();
     sw.ExitBlock();
+  }
+
+  internal static string FormatAlignMember_(IMemberReference otherMember) {
+    var access =
+        $"this.{CodegenFormatting.FormatEscapedMemberPath(otherMember.Name)}";
+    return otherMember.PrimitiveType is SchemaPrimitiveType.Byte
+                                     or SchemaPrimitiveType.UInt16
+                                     or SchemaPrimitiveType.UInt32
+        ? access
+        : $"checked((uint) {access})";
   }
 }

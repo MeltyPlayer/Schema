@@ -199,24 +199,43 @@ internal sealed class MemberReferenceResolver {
       BetterSymbolCache symbolCache) {
     if (elementTypeInfo is INumberTypeInfo &&
         memberSymbol.GetAttribute<FixedPointAttribute>() is { } fpAttr) {
-      return SizeUtil.GetSize(fpAttr.IntegerType);
+      return SizeUtil.TryGetSize(fpAttr.IntegerType, out var fpSize)
+          ? fpSize
+          : null;
     }
 
     if (elementTypeInfo is IPrimitiveTypeInfo elemPrimInfo) {
       if (memberSymbol.GetAttribute<NumberFormatAttribute>() is { } numFmt &&
           numFmt.NumberType != SchemaNumberType.Undefined) {
-        return SizeUtil.GetSize(numFmt.NumberType);
+        return SchemaTypeSpec.TryGet(numFmt.NumberType.AsPrimitiveType(), out var numSpec)
+            ? numSpec.ByteSize
+            : null;
       }
       if (memberSymbol.GetAttribute<IntegerFormatAttribute>() is { } intFmt &&
           intFmt.IntegerType != SchemaIntegerType.Undefined) {
-        return SizeUtil.GetSize(intFmt.IntegerType);
+        return SizeUtil.TryGetSize(intFmt.IntegerType, out var intSize)
+            ? intSize
+            : null;
       }
       if (elemPrimInfo.TypeSymbol.IsEnum(out var enumUnderlying)) {
-        return SizeUtil.GetSize(enumUnderlying);
+        return SizeUtil.TryGetSize(enumUnderlying, out var enumSize)
+            ? enumSize
+            : null;
       }
       return SizeUtil.TryGetSize(elemPrimInfo.PrimitiveType, out var primSize)
           ? primSize
           : null;
+    }
+
+    if (elementTypeInfo is IStringTypeInfo &&
+        memberSymbol.GetAttribute<CharCountAttribute>() is {
+            Method: StringLengthType.Const,
+            ConstLength: var constCharCount
+        } &&
+        SizeUtil.TryGetEncodingCharLength(
+            GetStringEncoding_(memberSymbol.Symbol),
+            out var charByteSize)) {
+      return checked((int) constCharCount * charByteSize);
     }
 
     if (MemberReferenceUtil.IsKnownStruct(

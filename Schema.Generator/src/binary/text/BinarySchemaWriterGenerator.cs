@@ -98,8 +98,8 @@ public class BinarySchemaWriterGenerator {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
         var valueName = alignStart.Method switch {
-            AlignSourceType.Const        => $"{alignStart.ConstAlign}",
-            AlignSourceType.OtherMember => $"{alignStart.OtherMember.Name.EscapeKeyword()}"
+            AlignSourceType.Const       => $"{alignStart.ConstAlign}",
+            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(alignStart.OtherMember!),
         };
         var fillArg = alignStart.FillByte != 0 ? $", 0x{alignStart.FillByte:X2}" : "";
         sw.WriteLine($"{writerName}.Align({valueName}{fillArg});");
@@ -109,7 +109,7 @@ public class BinarySchemaWriterGenerator {
         var alignEnd = alignEndBinaryStep.Attribute;
         var valueName = alignEnd.Method switch {
             AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
-            AlignSourceType.OtherMember => $"{alignEnd.OtherMember!.Name.EscapeKeyword()}"
+            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(alignEnd.OtherMember!),
         };
         var fillArg = alignEnd.FillByte != 0 ? $", 0x{alignEnd.FillByte:X2}" : "";
         sw.WriteLine($"{writerName}.Align({valueName}{fillArg});");

@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.binary.text;
 using schema.binary.validators;
 using schema.util.diagnostics;
 using schema.util.generators;
@@ -37,6 +38,35 @@ public static class BitFieldParser {
           containerBetterSymbol,
           containerSymbol,
           BitFieldValidator.BITFIELD_REQUIRES_PARTIAL_STRUCT_RULE,
+          containerSymbol.Name);
+    }
+
+    var currentContainingSymbol = containerBetterSymbol.GetContainingType();
+    while (currentContainingSymbol != null) {
+      if (!currentContainingSymbol.TypedSymbol.IsPartial()) {
+        Report_(
+            containerBetterSymbol,
+            currentContainingSymbol.Symbol,
+            GeneratedSchemaTypeMustBePartialValidator.WRAPPING_TYPE_MUST_BE_PARTIAL_RULE,
+            currentContainingSymbol.Name);
+      }
+
+      currentContainingSymbol = currentContainingSymbol.GetContainingType();
+    }
+
+    if (containerSymbol.IsReadOnly) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          BitFieldValidator.BITFIELD_CANNOT_BE_READONLY_RULE,
+          containerSymbol.Name);
+    }
+
+    if (containerBetterSymbol.HasAttribute<BinarySchemaAttribute>()) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          BitFieldValidator.BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE,
           containerSymbol.Name);
     }
 
@@ -84,6 +114,16 @@ public static class BitFieldParser {
 
       // Primary constructor params / generated backing fields.
       if (memberSymbol.Name.Contains('<') || memberSymbol.Name.Contains('>')) {
+        continue;
+      }
+
+      if (memberSymbol.Name is "RawValue" or BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME) {
+        Report_(
+            containerBetterSymbol,
+            memberSymbol,
+            BitFieldValidator.BITFIELD_RESERVED_MEMBER_NAME_RULE,
+            memberSymbol.Name,
+            containerSymbol.Name);
         continue;
       }
 
@@ -172,17 +212,13 @@ public static class BitFieldParser {
         continue;
       }
 
-      if (kind == BitFieldMemberKind.SIGNED && count < 2) {
-        Report_(
-            containerBetterSymbol,
-            propSymbol,
-            BitFieldValidator.BITFIELD_SIGNED_MUST_BE_AT_LEAST_TWO_BITS_RULE,
-            propSymbol.Name,
-            count);
-        continue;
-      }
+      var shouldSignExtend =
+          kind == BitFieldMemberKind.SIGNED ||
+          (kind == BitFieldMemberKind.ENUM &&
+           underlyingIsSigned &&
+           (bitsAttr.SignExtend || HasNegativeEnumMember_(propSymbol.Type)));
 
-      if (kind == BitFieldMemberKind.ENUM && underlyingIsSigned && count < 2) {
+      if (shouldSignExtend && count < 2) {
         Report_(
             containerBetterSymbol,
             propSymbol,
@@ -266,6 +302,27 @@ public static class BitFieldParser {
       occupiedMask |= rangeMask;
       accountedBitCount += count;
 
+      var getModifierPrefix = "";
+      if (propSymbol.GetMethod is { } getMethod) {
+        if (getMethod.DeclaredAccessibility != Accessibility.NotApplicable &&
+            getMethod.DeclaredAccessibility != propSymbol.DeclaredAccessibility) {
+          getModifierPrefix += $"{FormatAccessibility_(getMethod.DeclaredAccessibility)} ";
+        }
+        if (getMethod.IsReadOnly) {
+          getModifierPrefix += "readonly ";
+        }
+      }
+
+      var setModifierPrefix = "";
+      var isInitOnly = false;
+      if (propSymbol.SetMethod is { } setMethod) {
+        isInitOnly = setMethod.IsInitOnly;
+        if (setMethod.DeclaredAccessibility != Accessibility.NotApplicable &&
+            setMethod.DeclaredAccessibility != propSymbol.DeclaredAccessibility) {
+          setModifierPrefix = $"{FormatAccessibility_(setMethod.DeclaredAccessibility)} ";
+        }
+      }
+
       memberModels.Add(new BitFieldMemberModel(
           AccessibilityText: FormatAccessibility_(propSymbol.DeclaredAccessibility),
           Name: propSymbol.Name,
@@ -274,10 +331,14 @@ public static class BitFieldParser {
           UnderlyingTypeName: underlyingTypeName,
           UnderlyingBitWidth: underlyingBitWidth,
           UnderlyingIsSigned: underlyingIsSigned,
+          ShouldSignExtend: shouldSignExtend,
           LsbShift: lsbShift,
           Count: count,
           HasGetter: propSymbol.GetMethod != null,
-          HasSetter: propSymbol.SetMethod != null));
+          GetModifierPrefix: getModifierPrefix,
+          HasSetter: propSymbol.SetMethod != null,
+          SetModifierPrefix: setModifierPrefix,
+          IsInitOnly: isInitOnly));
     }
 
     if (!bitFieldAttr.AllowUnusedBits &&
@@ -516,6 +577,24 @@ public static class BitFieldParser {
         Accessibility.ProtectedAndInternal => "private protected",
         _                                => "public",
     };
+
+  private static bool HasNegativeEnumMember_(ITypeSymbol enumType) {
+    foreach (var member in enumType.GetMembers().OfType<IFieldSymbol>()) {
+      if (!member.IsConst || member.ConstantValue == null) {
+        continue;
+      }
+
+      switch (member.ConstantValue) {
+        case sbyte sb when sb < 0:
+        case short sh when sh < 0:
+        case int i when i < 0:
+        case long l when l < 0:
+          return true;
+      }
+    }
+
+    return false;
+  }
 
   private static bool IsPartialProperty_(IPropertySymbol propSymbol)
     => propSymbol.DeclaringSyntaxReferences.Any(

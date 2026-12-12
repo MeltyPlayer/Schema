@@ -112,7 +112,7 @@ internal class AlignStartGeneratorTests {
         public partial class AlignWrapper {
           public void Read(IBinaryReader br) {
             this.Value = br.ReadUInt32();
-            br.Align(Value);
+            br.Align(this.Value);
             this.Field = br.ReadByte();
           }
         }
@@ -131,7 +131,7 @@ internal class AlignStartGeneratorTests {
               bw.MarkStartOfMember("Value");
               bw.WriteUInt32(this.Value);
               bw.MarkEndOfMember();
-              bw.Align(Value);
+              bw.Align(this.Value);
               bw.MarkStartOfMember("Field");
               bw.WriteByte(this.Field);
               bw.MarkEndOfMember();
@@ -190,7 +190,7 @@ internal class AlignStartGeneratorTests {
         public partial class AlignWrapper {
           public void Read(IBinaryReader br) {
             this.Wrapper.Read(br);
-            br.Align(Wrapper.Value);
+            br.Align(this.Wrapper.Value);
             this.Field = br.ReadByte();
           }
         }
@@ -209,7 +209,7 @@ internal class AlignStartGeneratorTests {
               bw.MarkStartOfMember("Wrapper");
               this.Wrapper.Write(bw);
               bw.MarkEndOfMember();
-              bw.Align(Wrapper.Value);
+              bw.Align(this.Wrapper.Value);
               bw.MarkStartOfMember("Field");
               bw.WriteByte(this.Field);
               bw.MarkEndOfMember();

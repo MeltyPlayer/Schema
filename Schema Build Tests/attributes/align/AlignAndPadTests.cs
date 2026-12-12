@@ -117,4 +117,32 @@ internal partial class AlignAndPadTests {
         bytes);
     await BinarySchemaAssert.WritesAndReadsIdentically(model);
   }
+
+  [BinarySchema]
+  [AlignEnd(nameof(Alignment))]
+  public partial class ContainerMemberAlignEndModel : IBinaryConvertible {
+    public int Alignment { get; set; }
+
+    [AlignEnd(nameof(SelfAlign))]
+    public ushort SelfAlign { get; set; }
+
+    public byte Tail { get; set; }
+  }
+
+  [Test]
+  public async Task TestContainerAndSelfMemberAlignEndRoundTrip() {
+    var model = new ContainerMemberAlignEndModel {
+        Alignment = 16,
+        SelfAlign = 4,
+        Tail = 0x5A,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    model.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Alignment (4) + SelfAlign (2) + align4 (2) = 8 + Tail (1) = 9 -> align16 = 16
+    Assert.AreEqual(16, bytes.Length);
+    await BinarySchemaAssert.WritesAndReadsIdentically(model);
+  }
 }

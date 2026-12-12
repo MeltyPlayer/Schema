@@ -176,5 +176,53 @@ public partial class BitFieldTests {
     Assert.AreEqual(-1, parsed.Control.SignedBias);
     Assert.AreEqual(0xFF, parsed.Flags[1].RawValue);
   }
+
+  public enum DefaultIntEnum2Bit { Zero = 0, One = 1, Two = 2, Three = 3 }
+  public enum DefaultIntEnum1Bit { Off = 0, On = 1 }
+  public enum Full32SignedEnum : int { Min = int.MinValue, Max = int.MaxValue }
+
+  [BitField(SchemaIntegerType.UInt32)]
+  [Endianness(Endianness.BigEndian)]
+  public partial struct ModernEnumBitField : IBinaryConvertible {
+    [Bits(1)]
+    public partial DefaultIntEnum1Bit Flag1 { get; set; }
+
+    [Bits(2)]
+    public partial DefaultIntEnum2Bit Mode2 { get; init; }
+
+    [Bits(3, SignExtend = true)]
+    public partial DefaultIntEnum2Bit SignedMode3 { get; private set; }
+
+    [Bits(26)]
+    public partial uint Rest { get; internal set; }
+
+    public ModernEnumBitField(DefaultIntEnum2Bit mode2, DefaultIntEnum2Bit signedMode3) {
+      this.Mode2 = mode2;
+      this.SignedMode3 = signedMode3;
+    }
+  }
+
+  [BitField(SchemaIntegerType.UInt32)]
+  public partial struct Full32EnumBitField : IBinaryConvertible {
+    [Bits(32)]
+    public partial Full32SignedEnum Full { get; set; }
+  }
+
+  [Test]
+  public async Task TestDefaultIntEnumsAccessorsAndFullWidthEnumRoundTrip() {
+    var bf = new ModernEnumBitField(DefaultIntEnum2Bit.Three, (DefaultIntEnum2Bit) (-1)) {
+        Flag1 = DefaultIntEnum1Bit.On,
+        Rest = 0x123456,
+    };
+
+    Assert.AreEqual(DefaultIntEnum1Bit.On, bf.Flag1);
+    Assert.AreEqual(DefaultIntEnum2Bit.Three, bf.Mode2);
+    Assert.AreEqual((DefaultIntEnum2Bit) (-1), bf.SignedMode3);
+    await BinarySchemaAssert.WritesAndReadsIdentically(bf);
+
+    var full = new Full32EnumBitField { Full = Full32SignedEnum.Min };
+    Assert.AreEqual(Full32SignedEnum.Min, full.Full);
+    await BinarySchemaAssert.WritesAndReadsIdentically(full);
+  }
 }
 

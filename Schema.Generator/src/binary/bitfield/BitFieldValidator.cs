@@ -66,6 +66,21 @@ public sealed class BitFieldValidator : IValueMemberValidator {
           "[Bits]/[PadBits] can only be used inside a [BitField] struct",
           "Member '{0}' uses [Bits] or [PadBits], which is only valid inside a [BitField] partial struct.");
 
+  public static readonly Rule BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE
+      = new(
+          "[BitField] cannot be combined with [BinarySchema]",
+          "Type '{0}' cannot specify both [BitField] and [BinarySchema].");
+
+  public static readonly Rule BITFIELD_CANNOT_BE_READONLY_RULE
+      = new(
+          "[BitField] struct cannot be readonly",
+          "Type '{0}' uses [BitField] and cannot be declared as readonly because RawValue and Read mutate the struct.");
+
+  public static readonly Rule BITFIELD_RESERVED_MEMBER_NAME_RULE
+      = new(
+          "[BitField] member uses reserved generated name",
+          "Member '{0}' in [BitField] struct '{1}' collides with generated member '{0}'.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,

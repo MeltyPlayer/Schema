@@ -244,5 +244,27 @@ internal class SequenceDiagnosticsTests {
     BinarySchemaTestUtil.AssertDiagnostics(
         nonDivisibleConstByteLength.Diagnostics,
         ScalingAndByteLengthValidator.CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE.DiagnosticDescriptor);
+
+    var varintByteLength = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadVarintByteLen : IBinaryConvertible {
+          [WByteLengthOf(nameof(Items))]
+          public byte ItemsBytes { get; private set; }
+
+          [NumberFormat(SchemaNumberType.ULeb128)]
+          [RByteLength(nameof(ItemsBytes))]
+          public ulong[] Items { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        varintByteLength.Diagnostics,
+        ScalingAndByteLengthValidator.BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE.DiagnosticDescriptor,
+        ScalingAndByteLengthValidator.BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE.DiagnosticDescriptor);
   }
 }

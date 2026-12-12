@@ -695,7 +695,7 @@ internal static class SequenceCodegen {
             if (!exclusiveUntil.IsPredicate) {
               if (elementType is IPrimitiveMemberType primitiveElementType) {
                 sw.WriteLine(
-                    $"{PrimitiveCodegen.GetWritePrimitiveText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+                    $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
               } else {
                 ElementCodegen.EmitWriteElementValue(
                     sw,

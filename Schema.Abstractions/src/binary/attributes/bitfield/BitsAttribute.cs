@@ -23,5 +23,6 @@ public sealed class BitsAttribute : Attribute {
   public byte Offset { get; }
   public byte Count { get; }
   public bool HasExplicitOffset { get; }
+  public bool SignExtend { get; set; }
 }
 
