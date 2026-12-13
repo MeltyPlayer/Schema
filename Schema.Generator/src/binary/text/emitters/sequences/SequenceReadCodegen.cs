@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 
+using schema.binary.attributes;
 using schema.util.symbols;
 using schema.util.text;
 
@@ -15,12 +16,12 @@ internal static class SequenceReadCodegen {
     var arrayType = target.SequenceTypeInfo;
     target.EmitInitializeNullableIfNeeded(sw);
 
-    if (arrayType.LengthSourceType == SequenceLengthType.UntilEndOfStream) {
+    if (arrayType.LengthSourceType == SequenceCountType.UntilEndOfStream) {
       EmitReadUntilEof_(sw, target);
       return;
     }
 
-    if (arrayType.LengthSourceType == SequenceLengthType.UntilSentinel &&
+    if (arrayType.LengthSourceType == SequenceCountType.UntilSentinel &&
         arrayType.Until is { } until) {
       EmitReadUntilSentinel_(sw, target, until);
       return;
@@ -35,7 +36,7 @@ internal static class SequenceReadCodegen {
         : 1;
 
     var hasConstLength =
-        arrayType.LengthSourceType == SequenceLengthType.ConstLength;
+        arrayType.LengthSourceType == SequenceCountType.ConstLength;
     var effectiveConstLength = arrayType.IsByteLength && hasConstLength
         ? arrayType.ConstLength / (uint) elemByteSize
         : arrayType.ConstLength;
@@ -45,19 +46,19 @@ internal static class SequenceReadCodegen {
     }
 
     var isImmediate =
-        arrayType.LengthSourceType == SequenceLengthType.ImmediateValue;
+        arrayType.LengthSourceType == SequenceCountType.ImmediateValue;
     var rawLengthName = arrayType.LengthSourceType switch {
-        SequenceLengthType.ImmediateValue => "c",
-        SequenceLengthType.OtherMember =>
+        SequenceCountType.ImmediateValue => "c",
+        SequenceCountType.OtherMember =>
             $"this.{CodegenFormatting.FormatEscapedMemberPath(arrayType.LengthMember!.Name)}",
-        SequenceLengthType.ConstLength =>
+        SequenceCountType.ConstLength =>
             $"{effectiveConstLength}",
-        SequenceLengthType.ReadOnly =>
+        SequenceCountType.ReadOnly =>
             $"{target.MemberAccessor}.{arrayType.LengthName}",
     };
     var lengthExpr = arrayType.IsByteLength &&
                      !hasConstLength &&
-                     arrayType.LengthSourceType != SequenceLengthType.ReadOnly &&
+                     arrayType.LengthSourceType != SequenceCountType.ReadOnly &&
                      elemByteSize > 1
         ? $"{rawLengthName} / {elemByteSize}"
         : rawLengthName;
@@ -73,7 +74,7 @@ internal static class SequenceReadCodegen {
       }
 
       if (arrayType.IsByteLength &&
-          arrayType.LengthSourceType != SequenceLengthType.ConstLength &&
+          arrayType.LengthSourceType != SequenceCountType.ConstLength &&
           elemByteSize > 1) {
         sw.WriteLine($"Asserts.True({rawLengthName} % {elemByteSize} == 0);");
       }
@@ -94,7 +95,7 @@ internal static class SequenceReadCodegen {
       return;
     }
 
-    if (arrayType.LengthSourceType != SequenceLengthType.ReadOnly) {
+    if (arrayType.LengthSourceType != SequenceCountType.ReadOnly) {
       var castText = GetSequenceLengthCastText_(arrayType, isImmediate);
 
       if (isImmediate) {
@@ -105,7 +106,7 @@ internal static class SequenceReadCodegen {
       }
 
       if (arrayType.IsByteLength &&
-          arrayType.LengthSourceType != SequenceLengthType.ConstLength &&
+          arrayType.LengthSourceType != SequenceCountType.ConstLength &&
           elemByteSize > 1) {
         sw.WriteLine($"Asserts.True({rawLengthName} % {elemByteSize} == 0);");
       }
@@ -128,7 +129,7 @@ internal static class SequenceReadCodegen {
       bool isImmediate) {
     if ((isImmediate &&
          !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
-        (arrayType.LengthSourceType == SequenceLengthType.OtherMember &&
+        (arrayType.LengthSourceType == SequenceCountType.OtherMember &&
          !arrayType.LengthMember!.PrimitiveType
           .AsIntegerType()
           .CanBeStoredInAnInt32())) {
@@ -431,7 +432,7 @@ internal static class SequenceReadCodegen {
     if (elementType is IStringType stringElementType) {
       if (stringElementType.IsReadOnly &&
           !target.HasExplicitTarget &&
-          sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly) {
+          sequenceMemberType.LengthSourceType == SequenceCountType.ReadOnly) {
         sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
         StringCodegen.EmitAssertStringValue(sw, stringElementType, "e");
         sw.ExitBlock();
@@ -454,7 +455,7 @@ internal static class SequenceReadCodegen {
       var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
       var needsNullInit =
           !isStruct &&
-          sequenceMemberType.LengthSourceType != SequenceLengthType.ReadOnly &&
+          sequenceMemberType.LengthSourceType != SequenceCountType.ReadOnly &&
           (sequenceType is SequenceType.MUTABLE_ARRAY
                            or SequenceType.MEMORY ||
            target.HasExplicitTarget);

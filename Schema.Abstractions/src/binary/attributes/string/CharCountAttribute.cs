@@ -9,18 +9,18 @@ public class CharCountAttribute : Attribute {
   ///   Parses a length with the given format immediately before the string.
   /// </summary>
   public CharCountAttribute(SchemaIntegerType lengthType) {
-    this.Method = StringLengthType.ImmediateValue;
+    this.Method = StringCountType.ImmediateValue;
     this.ImmediateLengthType = lengthType;
   }
 
-  public CharCountAttribute(int constLength) {
-    this.Method = StringLengthType.Const;
+  public CharCountAttribute(uint constLength) {
+    this.Method = StringCountType.Const;
     this.ConstLength = constLength;
   }
 
-  public StringLengthType Method { get; }
+  public StringCountType Method { get; }
 
   public SchemaIntegerType ImmediateLengthType { get; }
-  public int ConstLength { get; }
+  public uint ConstLength { get; }
 }
 

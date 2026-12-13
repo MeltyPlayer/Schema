@@ -135,7 +135,7 @@ internal class PointersToElementsTests {
           [ElementCount(SchemaIntegerType.Byte)]
           [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string?[] Names { get; set; } = [];
         }
         """,
@@ -523,7 +523,7 @@ internal class PointersToElementsTests {
         public sealed partial class DeferredSlotTable : IBinaryConvertible {
           [ElementCount(3)]
           [PointersToElements(SchemaIntegerType.UInt32)]
-          [WDeferWithin("data")]
+          [WDeferTo("data")]
           public Entry[] Slots { get; set; } = [];
         }
 

@@ -13,13 +13,13 @@ public static class DependencyExtensions {
        .OfType<ISchemaValueMember>()
        .Any(member =>
                 member.MemberType is ISequenceMemberType {
-                    LengthSourceType: not (SequenceLengthType.UntilEndOfStream
-                        or SequenceLengthType.UntilSentinel),
+                    LengthSourceType: not (SequenceCountType.UntilEndOfStream
+                        or SequenceCountType.UntilSentinel),
                     IsLengthConst: false,
                 } ||
                 member.MemberType is ISequenceMemberType {
                     SequenceType: SequenceType.IMMUTABLE_ARRAY,
-                    LengthSourceType: SequenceLengthType.UntilEndOfStream,
+                    LengthSourceType: SequenceCountType.UntilEndOfStream,
                 } immUntilEof &&
                 SizeUtil.TryGetSizeOfType(immUntilEof.ElementType, out _));
 
@@ -40,14 +40,14 @@ public static class DependencyExtensions {
                         MagicEncoding: not StringEncodingType.Ascii,
                     }) ||
                 member.MemberType is IStringType {
-                    LengthSourceType: StringLengthType.TerminatedBy,
+                    LengthSourceType: StringCountType.TerminatedBy,
                 } ||
                 member.MemberType is IStringType {
                     EncodingType: not StringEncodingType.Ascii,
                 } ||
                 member.MemberType is ISequenceMemberType {
                     ElementType: IStringType {
-                        LengthSourceType: StringLengthType.TerminatedBy,
+                        LengthSourceType: StringCountType.TerminatedBy,
                     },
                 } ||
                 member.MemberType is ISequenceMemberType {
@@ -95,7 +95,7 @@ public static class DependencyExtensions {
                 or IIntegerMemberType { HasValueMembers.Count: > 1 }
                 or ISequenceMemberType { IsByteLength: true }
                 or ISequenceMemberType {
-                    LengthSourceType: SequenceLengthType.UntilSentinel,
+                    LengthSourceType: SequenceCountType.UntilSentinel,
                     Until.IncludeTerminator: true,
                 });
 
@@ -109,8 +109,8 @@ public static class DependencyExtensions {
            member => member is {
                                    MemberType: ISequenceMemberType {
                                        LengthSourceType:
-                                       SequenceLengthType.UntilEndOfStream
-                                       or SequenceLengthType.UntilSentinel
+                                       SequenceCountType.UntilEndOfStream
+                                       or SequenceCountType.UntilSentinel
                                    }
                                }
                                or {

@@ -18,8 +18,8 @@ public sealed class UntilValidator : IValueMemberValidator {
   public static readonly Rule
       UNTIL_NOT_SUPPORTED_ON_ISEQUENCE_RULE
           = new(
-              $"{nameof(UntilSentinelAttribute)}/{nameof(UntilPredicateAttribute)} is not supported on IElements types",
-              $"Member '{{0}}' is an IElements type, which is not supported with [{nameof(UntilSentinelAttribute)}] or [{nameof(UntilPredicateAttribute)}].");
+              $"{nameof(UntilSentinelAttribute)}/{nameof(UntilPredicateAttribute)} is not supported on ISchemaSequence types",
+              $"Member '{{0}}' is an ISchemaSequence type, which is not supported with [{nameof(UntilSentinelAttribute)}] or [{nameof(UntilPredicateAttribute)}].");
 
   public static readonly Rule
       UNTIL_PREDICATE_NOT_FOUND_RULE

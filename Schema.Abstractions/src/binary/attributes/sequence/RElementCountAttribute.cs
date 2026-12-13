@@ -13,8 +13,8 @@ public class RElementCountAttribute : Attribute {
     this.OtherMemberName = otherMemberName;
   }
 
-  public SequenceLengthType Method
-    => SequenceLengthType.OtherMember;
+  public SequenceCountType Method
+    => SequenceCountType.OtherMember;
 
   public string OtherMemberName { get; }
 }

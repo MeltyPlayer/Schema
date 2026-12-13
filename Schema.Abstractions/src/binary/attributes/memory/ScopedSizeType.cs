@@ -1,4 +1,4 @@
-﻿namespace schema.binary;
+﻿namespace schema.binary.attributes;
 
 public enum ScopedSizeType {
   Unspecified,

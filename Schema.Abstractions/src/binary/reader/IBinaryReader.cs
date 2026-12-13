@@ -11,7 +11,7 @@ namespace schema.binary;
 public interface IBinaryReader
     : IDataReader,
       IEndiannessStack,
-      IPositionScopeStack,
+      IBasePositionStack,
       IProvidedStack,
       IReadableStream {
   void Close();
@@ -109,25 +109,25 @@ public interface IBinaryReader
   double[] ReadDoubles(long count);
   void ReadDoubles(Span<double> dst);
 
-  void AssertSn8(float expectedValue);
-  float ReadSn8();
-  float[] ReadSn8s(long count);
-  void ReadSn8s(Span<float> dst);
+  void AssertSNorm8(float expectedValue);
+  float ReadSNorm8();
+  float[] ReadSNorm8s(long count);
+  void ReadSNorm8s(Span<float> dst);
 
-  void AssertUn8(float expectedValue);
-  float ReadUn8();
-  float[] ReadUn8s(long count);
-  void ReadUn8s(Span<float> dst);
+  void AssertUNorm8(float expectedValue);
+  float ReadUNorm8();
+  float[] ReadUNorm8s(long count);
+  void ReadUNorm8s(Span<float> dst);
 
-  void AssertSn16(float expectedValue);
-  float ReadSn16();
-  float[] ReadSn16s(long count);
-  void ReadSn16s(Span<float> dst);
+  void AssertSNorm16(float expectedValue);
+  float ReadSNorm16();
+  float[] ReadSNorm16s(long count);
+  void ReadSNorm16s(Span<float> dst);
 
-  void AssertUn16(float expectedValue);
-  float ReadUn16();
-  float[] ReadUn16s(long count);
-  void ReadUn16s(Span<float> dst);
+  void AssertUNorm16(float expectedValue);
+  float ReadUNorm16();
+  float[] ReadUNorm16s(long count);
+  void ReadUNorm16s(Span<float> dst);
 
   void AssertChar(StringEncodingType encodingType, char expectedValue);
   char ReadChar(StringEncodingType encodingType);

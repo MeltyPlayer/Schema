@@ -590,8 +590,8 @@ public class NumbersTests {
     using var br = new SchemaBinaryReader(bytes, endianness);
     this.ReadAndAssert_(br,
                         expectedValues,
-                        br.ReadSn8s,
-                        br.ReadSn8s);
+                        br.ReadSNorm8s,
+                        br.ReadSNorm8s);
   }
 
   [Test]
@@ -607,8 +607,8 @@ public class NumbersTests {
     using var br = new SchemaBinaryReader(bytes, endianness);
     this.ReadAndAssert_(br,
                         expectedValues,
-                        br.ReadUn8s,
-                        br.ReadUn8s);
+                        br.ReadUNorm8s,
+                        br.ReadUNorm8s);
   }
 
 
@@ -667,8 +667,8 @@ public class NumbersTests {
     using var br = new SchemaBinaryReader(bytes, endianness);
     this.ReadAndAssert_(br,
                         expectedValues,
-                        br.ReadSn16s,
-                        br.ReadSn16s);
+                        br.ReadSNorm16s,
+                        br.ReadSNorm16s);
   }
 
   [Test]
@@ -688,8 +688,8 @@ public class NumbersTests {
     using var br = new SchemaBinaryReader(bytes, endianness);
     this.ReadAndAssert_(br,
                         expectedValues,
-                        br.ReadUn16s,
-                        br.ReadUn16s);
+                        br.ReadUNorm16s,
+                        br.ReadUNorm16s);
   }
 
   [Test]
@@ -699,9 +699,9 @@ public class NumbersTests {
     using var br = new SchemaBinaryReader(raw, Endianness.LittleEndian);
     Assert.AreEqual(count, br.ReadHalves(count).Length);
     br.Position = 0;
-    Assert.AreEqual(count, br.ReadSn16s(count).Length);
+    Assert.AreEqual(count, br.ReadSNorm16s(count).Length);
     br.Position = 0;
-    Assert.AreEqual(count, br.ReadUn16s(count).Length);
+    Assert.AreEqual(count, br.ReadUNorm16s(count).Length);
 
     using var assertBr = new SchemaBinaryReader(
         new byte[] { 0x00, 0x3C, 0x00, 0x00, 0xC0, 0x7F, 0x00, 0x00, 0x80, 0x3F },

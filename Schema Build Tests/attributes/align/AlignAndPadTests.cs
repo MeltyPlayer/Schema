@@ -11,7 +11,7 @@ namespace schema.binary.align;
 
 internal partial class AlignAndPadTests {
   [BinarySchema]
-  [PositionOrigin]
+  [BasePosition]
   [PadEnd(2)]
   [AlignEnd(4)]
   public partial class AlignEndAndPadEndModel : IBinaryConvertible {

@@ -32,14 +32,14 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
   public static readonly Rule
       WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
           = new(
-              $"{nameof(WByteLengthOfAttribute)} can only be used on integers",
-              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WByteLengthOfAttribute)}.");
+              $"{nameof(WSequenceByteCountOfAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WSequenceByteCountOfAttribute)}.");
 
   public static readonly Rule
       CONFLICTING_WRITE_ATTRIBUTES_RULE
           = new(
               "Member cannot combine incompatible computed write attributes",
-              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WElementCountOf]/[WCharCountOf]/[WByteLengthOf], [WHasValue]).");
+              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WElementCountOf]/[WCharCountOf]/[WSequenceByteCountOf], [WHasValue]).");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -53,7 +53,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     var hasLengthOf =
         memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
-        memberSymbol.HasAttribute<WByteLengthOfAttribute>();
+        memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>();
     var hasHasValue = memberSymbol.HasAttribute<WHasValueAttribute>();
     var writeKindCount =
         (hasPointerTo ? 1 : 0) +
@@ -84,7 +84,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     if (memberSymbol.HasAttribute<WSizeOfStreamAttribute>()) {
       memberSymbol.Report(WSIZE_OF_STREAM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
-    if (memberSymbol.HasAttribute<WByteLengthOfAttribute>()) {
+    if (memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>()) {
       memberSymbol.Report(WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
   }

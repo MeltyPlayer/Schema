@@ -356,7 +356,7 @@ public class NumberTests {
                                    byte[] bytes,
                                    float expectedValue) {
     using var br = new SchemaBinaryReader(bytes, endianness);
-    this.ReadAndAssert_(br, expectedValue, br.ReadSn8, br.AssertSn8);
+    this.ReadAndAssert_(br, expectedValue, br.ReadSNorm8, br.AssertSNorm8);
   }
 
   [Test]
@@ -374,7 +374,7 @@ public class NumberTests {
                                    byte[] bytes,
                                    float expectedValue) {
     using var br = new SchemaBinaryReader(bytes, endianness);
-    this.ReadAndAssert_(br, expectedValue, br.ReadUn8, br.AssertUn8);
+    this.ReadAndAssert_(br, expectedValue, br.ReadUNorm8, br.AssertUNorm8);
   }
 
 
@@ -403,7 +403,7 @@ public class NumberTests {
                                     byte[] bytes,
                                     float expectedValue) {
     using var br = new SchemaBinaryReader(bytes, endianness);
-    this.ReadAndAssert_(br, expectedValue, br.ReadSn16, br.AssertSn16);
+    this.ReadAndAssert_(br, expectedValue, br.ReadSNorm16, br.AssertSNorm16);
   }
 
   [Test]
@@ -421,6 +421,6 @@ public class NumberTests {
                                     byte[] bytes,
                                     float expectedValue) {
     using var br = new SchemaBinaryReader(bytes, endianness);
-    this.ReadAndAssert_(br, expectedValue, br.ReadUn16, br.AssertUn16);
+    this.ReadAndAssert_(br, expectedValue, br.ReadUNorm16, br.AssertUNorm16);
   }
 }

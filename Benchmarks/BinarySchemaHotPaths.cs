@@ -113,7 +113,7 @@ public partial class BinarySchemaHotPaths {
     {
       using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
       for (var i = 0; i < 64; ++i) {
-        bw.WriteStringWithExactLength($"slot_{i:D2}", 16);
+        bw.WriteStringWithExactCharCount($"slot_{i:D2}", 16);
       }
       var ms = new MemoryStream();
       bw.CompleteAndCopyTo(ms);
@@ -193,7 +193,7 @@ public partial class BinarySchemaHotPaths {
   [Benchmark]
   public float ReadSpecialNumbers() {
     using var br = new SchemaBinaryReader(this.specialBytes_, Endianness.LittleEndian);
-    br.ReadUn8s(this.floatDst_);
+    br.ReadUNorm8s(this.floatDst_);
     br.ReadInt24s(this.int24Dst_);
     br.ReadHalves(this.floatDst_);
     return this.floatDst_[0] + this.int24Dst_[0];

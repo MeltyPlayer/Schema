@@ -142,7 +142,7 @@ internal static class SchemaTypeGraphExtractor {
     var rwEntries = new List<RwRoleEntry>();
     var deferredMembers = new HashSet<string>(StringComparer.Ordinal);
     var hasPositionOriginBoundary =
-        symbol.HasAttribute(typeof(PositionOriginAttribute));
+        symbol.HasAttribute(typeof(BasePositionAttribute));
 
     foreach (var attrData in symbol.GetAttributes()) {
       if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
@@ -231,7 +231,7 @@ internal static class SchemaTypeGraphExtractor {
             memberProvideKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray()));
       }
 
-      if (member.HasAttribute(typeof(InjectIntoContextAttribute))) {
+      if (member.HasAttribute(typeof(InjectFromContextAttribute))) {
         if (memberType != null &&
             !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
           requiredInjects.Add(new RequiredInjectEntry(
@@ -253,7 +253,7 @@ internal static class SchemaTypeGraphExtractor {
 
       var memberUnionCases = new List<ITypeSymbol>();
       foreach (var attrData in member.GetAttributes()) {
-        if (attrData.AttributeClass?.IsType<WDeferWithinAttribute>() == true) {
+        if (attrData.AttributeClass?.IsType<WDeferToAttribute>() == true) {
           deferredMembers.Add(member.Name);
           if (attrData.ConstructorArguments.Length >= 1 &&
               attrData.ConstructorArguments[0].Value is string secName &&
@@ -531,7 +531,7 @@ internal static class SchemaTypeGraphExtractor {
         }
 
         switch (invokedMethod.Name) {
-          case nameof(IPositionScopeStack.PushPositionScope): {
+          case nameof(IBasePositionStack.PushBasePosition): {
             hasPositionOriginBoundary = true;
             break;
           }
@@ -617,7 +617,7 @@ internal static class SchemaTypeGraphExtractor {
        (type.IsType<IBinaryReader>() ||
         type.IsType<IBinaryWriter>() ||
         type.IsType<ITopLevelBinaryWriter>() ||
-        type.IsType<IPositionScopeStack>() ||
+        type.IsType<IBasePositionStack>() ||
         type.IsType<IProvidedStack>() ||
         type.Name is "SchemaBinaryReader" or "SchemaBinaryWriter");
 
@@ -654,12 +654,12 @@ internal static class SchemaTypeGraphExtractor {
     } else if (attrClass.IsType<WElementCountOfAttribute>()) {
       role = RwRoleKind.W_LENGTH_OF_SEQUENCE;
       attrDisplayName = "WElementCountOf";
-    } else if (attrClass.IsType<RByteLengthAttribute>()) {
+    } else if (attrClass.IsType<RSequenceByteCountAttribute>()) {
       role = RwRoleKind.R_BYTE_LENGTH;
-      attrDisplayName = "RByteLength";
-    } else if (attrClass.IsType<WByteLengthOfAttribute>()) {
+      attrDisplayName = "RSequenceByteCount";
+    } else if (attrClass.IsType<WSequenceByteCountOfAttribute>()) {
       role = RwRoleKind.W_BYTE_LENGTH_OF;
-      attrDisplayName = "WByteLengthOf";
+      attrDisplayName = "WSequenceByteCountOf";
     } else if (attrClass.IsType<RCharCountAttribute>()) {
       role = RwRoleKind.R_STRING_LENGTH;
       attrDisplayName = "RCharCount";
@@ -863,7 +863,7 @@ internal static class SchemaTypeGraphExtractor {
         return;
       }
 
-      if (foundMember.HasAttribute(typeof(InjectIntoContextAttribute))) {
+      if (foundMember.HasAttribute(typeof(InjectFromContextAttribute))) {
         resolved = true;
         isViaInject = true;
         return;

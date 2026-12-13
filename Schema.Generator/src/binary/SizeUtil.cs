@@ -31,11 +31,11 @@ public static class SizeUtil {
         return true;
       }
       case IStringType stringType: {
-        if (stringType.LengthSourceType is StringLengthType.Const &&
+        if (stringType.LengthSourceType is StringCountType.Const &&
             TryGetEncodingCharLength(
                 stringType.EncodingType,
                 out var charSize)) {
-          size = stringType.ConstLength * charSize;
+          size = checked((int) stringType.ConstLength * charSize);
           return true;
         }
 
@@ -51,7 +51,7 @@ public static class SizeUtil {
           break;
         }
 
-        if (sequenceType.LengthSourceType is SequenceLengthType
+        if (sequenceType.LengthSourceType is SequenceCountType
                 .ConstLength) {
           if (sequenceType.IsByteLength) {
             if (TryGetSizeOfType(sequenceType.ElementType, out var elementSize) &&

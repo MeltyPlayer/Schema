@@ -3,25 +3,25 @@ using System;
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class ByteLengthAttribute : Attribute {
+public class SequenceByteCountAttribute : Attribute {
   /// <summary>
   ///   Parses an integer byte length with the given format immediately before the sequence.
   /// </summary>
-  public ByteLengthAttribute(SchemaIntegerType lengthType) {
-    this.Method = SequenceLengthType.ImmediateValue;
+  public SequenceByteCountAttribute(SchemaIntegerType lengthType) {
+    this.Method = SequenceCountType.ImmediateValue;
     this.LengthType = lengthType;
   }
 
   /// <summary>
   ///   Uses a constant byte length for the sequence.
   /// </summary>
-  public ByteLengthAttribute(uint constByteLength) {
-    this.Method = SequenceLengthType.ConstLength;
-    this.ConstByteLength = constByteLength;
+  public SequenceByteCountAttribute(uint constByteCount) {
+    this.Method = SequenceCountType.ConstLength;
+    this.ConstByteCount = constByteCount;
   }
 
-  public SequenceLengthType Method { get; }
+  public SequenceCountType Method { get; }
   public SchemaIntegerType LengthType { get; }
-  public uint ConstByteLength { get; }
+  public uint ConstByteCount { get; }
 }
 

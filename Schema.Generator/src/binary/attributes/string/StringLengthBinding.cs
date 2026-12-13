@@ -1,10 +1,10 @@
 namespace schema.binary.attributes;
 
 public interface IStringLengthAttribute {
-  StringLengthType Method { get; }
+  StringCountType Method { get; }
   SchemaIntegerType ImmediateLengthType { get; }
   IMemberReference? OtherMember { get; }
-  int ConstLength { get; }
+  uint ConstLength { get; }
 }
 
 /// <summary>
@@ -12,8 +12,8 @@ public interface IStringLengthAttribute {
 ///   <see cref="RCharCountAttribute"/>.
 /// </summary>
 public sealed record BoundStringLength(
-    StringLengthType Method,
+    StringCountType Method,
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? OtherMember,
-    int ConstLength) : IStringLengthAttribute;
+    uint ConstLength) : IStringLengthAttribute;
 

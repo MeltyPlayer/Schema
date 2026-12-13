@@ -9,7 +9,7 @@ public class ElementCountAttribute : Attribute {
   ///   Parses an integer length with the given format immediately before the array.
   /// </summary>
   public ElementCountAttribute(SchemaIntegerType lengthType) {
-    this.Method = SequenceLengthType.ImmediateValue;
+    this.Method = SequenceCountType.ImmediateValue;
     this.LengthType = lengthType;
   }
 
@@ -17,11 +17,11 @@ public class ElementCountAttribute : Attribute {
   ///   Uses a constant integer for the length.
   /// </summary>
   public ElementCountAttribute(uint constLength) {
-    this.Method = SequenceLengthType.ConstLength;
+    this.Method = SequenceCountType.ConstLength;
     this.ConstLength = constLength;
   }
 
-  public SequenceLengthType Method { get; }
+  public SequenceCountType Method { get; }
 
   public SchemaIntegerType LengthType { get; }
   public uint ConstLength { get; }

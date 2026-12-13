@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
+using schema.binary.attributes;
 using schema.util.generators;
 
 namespace schema.binary.steps;
@@ -117,7 +118,7 @@ public static partial class BinaryStepExtensions {
 
         var hasSequenceImmediateLength =
             resolvedMemberType is ISequenceMemberType {
-                LengthSourceType: SequenceLengthType.ImmediateValue
+                LengthSourceType: SequenceCountType.ImmediateValue
             };
         if (hasSequenceImmediateLength && valueMember.Expectations.Count > 0) {
           innerMemberSteps.Add(new WriteSequenceImmediateLengthBinaryStep {
@@ -314,7 +315,7 @@ public static partial class BinaryStepExtensions {
       ];
     }
 
-    if (container.HasPositionOrigin) {
+    if (container.HasBasePosition) {
       steps = [new PositionScopeBinaryStep { Children = steps.ToEquatableArray() }];
     }
 

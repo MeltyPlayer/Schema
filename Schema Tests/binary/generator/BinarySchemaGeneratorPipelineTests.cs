@@ -684,10 +684,10 @@ internal class BinarySchemaGeneratorPipelineTests {
 
         [BinarySchema]
         public partial class CombinedPacket : IBinaryConvertible {
-          [WByteLengthOf(nameof(trailing_))]
+          [WSequenceByteCountOf(nameof(trailing_))]
           private uint byteLen_;
 
-          [RByteLength(nameof(byteLen_))]
+          [RSequenceByteCount(nameof(byteLen_))]
           public uint[] trailing_ { get; set; } = [];
         }
 
@@ -833,7 +833,7 @@ internal class BinarySchemaGeneratorPipelineTests {
 
                       [BinarySchema]
                       public partial class MemoryItem : IBinaryConvertible {
-                        [InjectIntoContext]
+                        [InjectFromContext]
                         public SplitHost Host { get; private set; } = null!;
 
                         public byte Tag { get; set; }
@@ -848,7 +848,7 @@ internal class BinarySchemaGeneratorPipelineTests {
                       namespace foo.partialsplit;
 
                       [BinarySchema]
-                      [ProvideFromContext]
+                      [ProvideToContext]
                       public partial class SplitHost : IBinaryConvertible {
                         [ElementCount(2)]
                         public Memory<MemoryItem> MemItems { get; set; }
@@ -860,7 +860,7 @@ internal class BinarySchemaGeneratorPipelineTests {
                       }
 
                       public sealed class CustomReadOnlySeq
-                          : IReadOnlyElements<CustomReadOnlySeq, byte> {
+                          : IReadOnlySchemaSequence<CustomReadOnlySeq, byte> {
                         public int Count => 0;
                         public byte this[int index] => 0;
                         public System.Collections.Generic.IEnumerator<byte> GetEnumerator()
@@ -878,8 +878,8 @@ internal class BinarySchemaGeneratorPipelineTests {
     Assert.IsEmpty(result.Diagnostics);
 
     // Non-injectable Memory<MemoryItem> child missing provider should still report diagnostic.
-    var badPart2 = sourcePart2.Replace("[ProvideFromContext]\r\n", "")
-                              .Replace("[ProvideFromContext]\n", "");
+    var badPart2 = sourcePart2.Replace("[ProvideToContext]\r\n", "")
+                              .Replace("[ProvideToContext]\n", "");
     var badComp = compilation.ReplaceSyntaxTree(
         tree2,
         CSharpSyntaxTree.ParseText(badPart2, path: "Part2.cs"));

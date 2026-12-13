@@ -1,5 +1,6 @@
 ﻿using Microsoft.CodeAnalysis;
 
+using schema.binary.attributes;
 using schema.util.diagnostics;
 
 
@@ -24,7 +25,7 @@ internal class SupportedElementTypeAsserter {
     }
 
     if (sequenceMemberType.SequenceType == SequenceType.MULTI_DIM_ARRAY &&
-        sequenceMemberType.LengthSourceType != SequenceLengthType.ReadOnly) {
+        sequenceMemberType.LengthSourceType != SequenceCountType.ReadOnly) {
       diagnosticReporter.ReportDiagnostic(Rules.UnsupportedArrayType);
       return;
     }
@@ -41,7 +42,7 @@ internal class SupportedElementTypeAsserter {
       if (elementTypeInfo.Kind == SchemaTypeKind.SEQUENCE) {
         var isPreallocatedJagged =
             sequenceTypeInfo.SequenceType == SequenceType.MUTABLE_ARRAY &&
-            sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly &&
+            sequenceMemberType.LengthSourceType == SequenceCountType.ReadOnly &&
             elementTypeInfo is ISequenceTypeInfo {
                 SequenceType: SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY,
                 ElementTypeInfo: var innerElementTypeInfo

@@ -27,13 +27,13 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
 
   public static readonly Rule BYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
-          $"{nameof(ByteLengthAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(ByteLengthAttribute)}.");
+          $"{nameof(SequenceByteCountAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have a {nameof(SequenceByteCountAttribute)}.");
 
   public static readonly Rule RBYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE
       = new(
-          $"{nameof(RByteLengthAttribute)} can only be used on sequences",
-          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(RByteLengthAttribute)}.");
+          $"{nameof(RSequenceByteCountAttribute)} can only be used on sequences",
+          $"Member '{{0}}' is not a sequence, so it cannot have an {nameof(RSequenceByteCountAttribute)}.");
 
   public static readonly Rule UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE
       = new(
@@ -48,8 +48,8 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
       var hasLengthAttr =
           memberSymbol.HasAttribute<ElementCountAttribute>() ||
           memberSymbol.HasAttribute<RElementCountAttribute>() ||
-          memberSymbol.HasAttribute<ByteLengthAttribute>() ||
-          memberSymbol.HasAttribute<RByteLengthAttribute>();
+          memberSymbol.HasAttribute<SequenceByteCountAttribute>() ||
+          memberSymbol.HasAttribute<RSequenceByteCountAttribute>();
       var hasUntilEof = memberSymbol.HasAttribute<RUntilEofAttribute>();
 
       if (!seqInfo.IsLengthConst &&
@@ -81,10 +81,10 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
         memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
       memberSymbol.Report(UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
-    if (memberSymbol.HasAttribute<ByteLengthAttribute>()) {
+    if (memberSymbol.HasAttribute<SequenceByteCountAttribute>()) {
       memberSymbol.Report(BYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
-    if (memberSymbol.HasAttribute<RByteLengthAttribute>()) {
+    if (memberSymbol.HasAttribute<RSequenceByteCountAttribute>()) {
       memberSymbol.Report(RBYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE);
     }
   }

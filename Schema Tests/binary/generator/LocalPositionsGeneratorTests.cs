@@ -15,7 +15,7 @@ internal class PositionScopeGeneratorTests {
         namespace foo.bar;
         
         [BinarySchema]
-        [PositionOrigin]
+        [BasePosition]
         public partial class PositionScopeWrapper : IBinaryConvertible {
           public byte Value { get; set; }
         }
@@ -42,9 +42,9 @@ internal class PositionScopeGeneratorTests {
 
         public partial class PositionScopeWrapper {
           public void Read(IBinaryReader br) {
-            br.PushPositionScope();
+            br.PushBasePosition();
             this.Value = br.ReadByte();
-            br.PopPositionScope();
+            br.PopBasePosition();
           }
         }
 
@@ -59,11 +59,11 @@ internal class PositionScopeGeneratorTests {
           public void Write(IBinaryWriter bw) {
             bw.PushContainerScope();
             try {
-              bw.PushPositionScope();
+              bw.PushBasePosition();
               bw.MarkStartOfMember("Value");
               bw.WriteByte(this.Value);
               bw.MarkEndOfMember();
-              bw.PopPositionScope();
+              bw.PopBasePosition();
             }
             finally {
               bw.PopContainerScope();

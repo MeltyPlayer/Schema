@@ -311,7 +311,7 @@ public class BinarySchemaWriterGenerator {
         if (padStartStep.FillByte == 0) {
           sw.WriteLine($"{writerName}.WriteZeros({padStartStep.Count});");
         } else {
-          sw.WriteLine($"{writerName}.Fill({padStartStep.Count}, 0x{padStartStep.FillByte:X2});");
+          sw.WriteLine($"{writerName}.WriteRepeated(0x{padStartStep.FillByte:X2}, {padStartStep.Count});");
         }
         break;
       }
@@ -319,7 +319,7 @@ public class BinarySchemaWriterGenerator {
         if (padEndStep.FillByte == 0) {
           sw.WriteLine($"{writerName}.WriteZeros({padEndStep.Count});");
         } else {
-          sw.WriteLine($"{writerName}.Fill({padEndStep.Count}, 0x{padEndStep.FillByte:X2});");
+          sw.WriteLine($"{writerName}.WriteRepeated(0x{padEndStep.FillByte:X2}, {padEndStep.Count});");
         }
         break;
       }
@@ -359,9 +359,9 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
-        sw.WriteLine($"{writerName}.PushPositionScope();");
+        sw.WriteLine($"{writerName}.PushBasePosition();");
         HandleSteps_(sw, positionScopeBinaryStep.Children, writerName, selfAccessor, ctx);
-        sw.WriteLine($"{writerName}.PopPositionScope();");
+        sw.WriteLine($"{writerName}.PopBasePosition();");
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

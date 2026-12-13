@@ -46,10 +46,10 @@ internal sealed class WriteContext {
         ? this.queues_.GetLocalPosition(absolutePosition)
         : absolutePosition;
 
-  public void PushPositionScope(long absolutePosition)
-    => this.GetOrCreateQueues_().PushPositionScope(absolutePosition);
+  public void PushBasePosition(long absolutePosition)
+    => this.GetOrCreateQueues_().PushBasePosition(absolutePosition);
 
-  public void PopPositionScope() => this.GetOrCreateQueues_().PopPositionScope();
+  public void PopBasePosition() => this.GetOrCreateQueues_().PopBasePosition();
 
   public WriterLabel CreateLabel() => this.GetOrCreateLabels_().Create();
 

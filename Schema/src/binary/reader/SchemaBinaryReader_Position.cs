@@ -68,14 +68,14 @@ public sealed partial class SchemaBinaryReader {
   public long GetAbsolutePosition() => this.AbsolutePositionInternal_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushPositionScope() {
+  public void PushBasePosition() {
     (this.positionStack_ ??= new()).Push(this.currentBaseOffset_);
     this.currentBaseOffset_ = this.AbsolutePositionInternal_;
     ++this.positionStackCount_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopPositionScope() {
+  public void PopBasePosition() {
     Asserts.True(
         this.positionStackCount_ > this.currentScopeMinPositionStackCount_);
     this.currentBaseOffset_ = this.positionStack_!.Pop();

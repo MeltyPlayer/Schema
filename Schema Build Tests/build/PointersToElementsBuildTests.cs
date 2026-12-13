@@ -37,7 +37,7 @@ internal partial class PointersToElementsBuildTests {
   }
 
   [BinarySchema]
-  [PositionOrigin]
+  [BasePosition]
   [WEmitDeferredAtEnd("Entries")]
   [WEmitDeferredAtEnd("Names")]
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
@@ -45,12 +45,12 @@ internal partial class PointersToElementsBuildTests {
 
     [ElementCount(SchemaIntegerType.UInt16)]
     [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
-    [WDeferWithin("Entries")]
+    [WDeferTo("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
     [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
     [NullTerminated]
-    [WDeferWithin("Names")]
+    [WDeferTo("Names")]
     public string?[] Names { get; } = new string?[3];
 
     public byte HeaderEnd { get; set; }
@@ -107,7 +107,7 @@ internal partial class PointersToElementsBuildTests {
     src.Names[2] = "Two";
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0x11223344); // outer offset 4 to test [PositionOrigin]
+    bw.WriteUInt32(0x11223344); // outer offset 4 to test [BasePosition]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
@@ -160,7 +160,7 @@ internal partial class PointersToElementsBuildTests {
 
     [RElementCount(nameof(count_))]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferWithin("strings")]
+    [WDeferTo("strings")]
     [NullTerminated]
     public string[] Values { get; set; } = [];
 
@@ -169,7 +169,7 @@ internal partial class PointersToElementsBuildTests {
 
     [RElementCount(nameof(listCount_))]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferWithin("strings")]
+    [WDeferTo("strings")]
     [NullTerminated]
     public List<string> ListValues { get; set; } = [];
   }
@@ -202,12 +202,12 @@ internal partial class PointersToElementsBuildTests {
   public sealed partial class PointerMemorySequencesTable : IBinaryConvertible {
     [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferWithin("Chunks")]
+    [WDeferTo("Chunks")]
     public System.Memory<PointerMemoryChunk> MutableChunks { get; set; }
 
     [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferWithin("Chunks")]
+    [WDeferTo("Chunks")]
     public System.ReadOnlyMemory<PointerMemoryChunk> ReadOnlyChunks {
       get;
       set;
@@ -215,12 +215,12 @@ internal partial class PointersToElementsBuildTests {
 
     [ElementCount(SchemaIntegerType.Byte)]
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferWithin("Chunks")]
+    [WDeferTo("Chunks")]
     public System.Collections.Immutable.ImmutableArray<PointerMemoryChunk>
         ImmutableChunks { get; set; }
 
     [PointersToElements(SchemaIntegerType.UInt32)]
-    [WDeferWithin("Chunks")]
+    [WDeferTo("Chunks")]
     public System.Memory<PointerMemoryChunk> PreallocatedChunks { get; } =
       new[] { new PointerMemoryChunk(), new PointerMemoryChunk() };
   }

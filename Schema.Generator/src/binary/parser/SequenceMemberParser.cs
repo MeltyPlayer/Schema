@@ -80,8 +80,8 @@ internal static class SequenceMemberParser {
           seqTypeInfo.ElementTypeInfo.TypeSymbol);
       sequenceMemberType = sequenceMemberType with {
           LengthSourceType =
-          sequenceMemberType.LengthSourceType == SequenceLengthType.Unspecified
-              ? SequenceLengthType.UntilSentinel
+          sequenceMemberType.LengthSourceType == SequenceCountType.Unspecified
+              ? SequenceCountType.UntilSentinel
               : sequenceMemberType.LengthSourceType,
           Until = untilModel,
       };
@@ -91,8 +91,8 @@ internal static class SequenceMemberParser {
           sequenceMemberType.ElementType);
       sequenceMemberType = sequenceMemberType with {
           LengthSourceType =
-          sequenceMemberType.LengthSourceType == SequenceLengthType.Unspecified
-              ? SequenceLengthType.UntilSentinel
+          sequenceMemberType.LengthSourceType == SequenceCountType.Unspecified
+              ? SequenceCountType.UntilSentinel
               : sequenceMemberType.LengthSourceType,
           Until = untilModel,
       };

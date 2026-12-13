@@ -3,7 +3,7 @@
 public interface IBinary { }
 
 public interface IBinarySerializable : IBinary {
-  void Write(IBinaryWriter ew);
+  void Write(IBinaryWriter bw);
 }
 
 public interface IBinaryDeserializable : IBinary {

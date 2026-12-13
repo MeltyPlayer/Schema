@@ -121,47 +121,47 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringWithExactLength(string value, int charCount)
-    => this.WriteStringWithExactLength(
+  public void WriteStringWithExactCharCount(string value, int charCount)
+    => this.WriteStringWithExactCharCount(
         StringEncodingType.Ascii,
         value.AsSpan(),
         charCount);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringWithExactLength(ReadOnlySpan<char> values, int charCount)
-    => this.WriteStringWithExactLength(
+  public void WriteStringWithExactCharCount(ReadOnlySpan<char> values, int charCount)
+    => this.WriteStringWithExactCharCount(
         StringEncodingType.Ascii,
         values,
         charCount);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringWithExactLength(
+  public void WriteStringWithExactCharCount(
       StringEncodingType encodingType,
       string value,
       int charCount)
-    => this.WriteStringWithExactLength(
+    => this.WriteStringWithExactCharCount(
         encodingType,
         value.AsSpan(),
         charCount);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringWithExactLength(
+  public void WriteStringWithExactCharCount(
       StringEncodingType encodingType,
       ReadOnlySpan<char> values,
       int charCount)
-    => this.WriteStringWithExactLength(
+    => this.WriteStringWithExactCharCount(
         encodingType.GetEncoding(this.Endianness),
         values,
         charCount);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteStringWithExactLength(
+  public void WriteStringWithExactCharCount(
       Encoding encoding,
       string value,
       int charCount)
-    => this.WriteStringWithExactLength(encoding, value.AsSpan(), charCount);
+    => this.WriteStringWithExactCharCount(encoding, value.AsSpan(), charCount);
 
-  public void WriteStringWithExactLength(
+  public void WriteStringWithExactCharCount(
       Encoding encoding,
       ReadOnlySpan<char> values,
       int charCount) {

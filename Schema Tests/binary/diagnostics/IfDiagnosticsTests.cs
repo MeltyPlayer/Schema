@@ -402,7 +402,7 @@ internal class IfDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class InjectProvider : IBinaryDeserializable {
-          [ProvideFromContext]
+          [ProvideToContext]
           public int Value { get; set; }
 
           public BadInjectWithBinaryAttr Child { get; } = new();
@@ -410,7 +410,7 @@ internal class IfDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class BadInjectWithBinaryAttr : IBinaryDeserializable {
-          [InjectIntoContext]
+          [InjectFromContext]
           [IntegerFormat(SchemaIntegerType.Byte)]
           public int HeaderVal { get; set; }
         }

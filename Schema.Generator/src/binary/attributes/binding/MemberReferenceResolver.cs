@@ -229,7 +229,7 @@ internal sealed class MemberReferenceResolver {
 
     if (elementTypeInfo is IStringTypeInfo &&
         memberSymbol.GetAttribute<CharCountAttribute>() is {
-            Method: StringLengthType.Const,
+            Method: StringCountType.Const,
             ConstLength: var constCharCount
         } &&
         SizeUtil.TryGetEncodingCharLength(
@@ -275,5 +275,5 @@ internal sealed class MemberReferenceResolver {
                => fieldSymbol.DeclaredAccessibility == Accessibility.Private,
        } ||
        symbol.HasAttribute<IgnoreAttribute>() ||
-       symbol.HasAttribute<InjectIntoContextAttribute>();
+       symbol.HasAttribute<InjectFromContextAttribute>();
 }

@@ -38,12 +38,12 @@ internal static class StringMemberParser {
     var lengthSourceType =
         stringLengthAttribute?.Method ??
         (terminatedByAttribute != null
-            ? StringLengthType.TerminatedBy
+            ? StringCountType.TerminatedBy
             : isNullTerminated
-                ? StringLengthType.NullTerminated
+                ? StringCountType.NullTerminated
                 : targetStringType.IsReadOnly
-                    ? StringLengthType.Unspecified
-                    : StringLengthType.NullTerminated);
+                    ? StringCountType.Unspecified
+                    : StringCountType.NullTerminated);
 
     var updatedStringType = targetStringType with {
         EncodingType =
@@ -51,15 +51,15 @@ internal static class StringMemberParser {
         IsNullTerminated = isNullTerminated,
         LengthSourceType = lengthSourceType,
         ConstLength =
-        lengthSourceType == StringLengthType.Const
+        lengthSourceType == StringCountType.Const
             ? stringLengthAttribute!.ConstLength
             : targetStringType.ConstLength,
         ImmediateLengthType =
-        lengthSourceType == StringLengthType.ImmediateValue
+        lengthSourceType == StringCountType.ImmediateValue
             ? stringLengthAttribute!.ImmediateLengthType
             : targetStringType.ImmediateLengthType,
         LengthMember =
-        lengthSourceType == StringLengthType.OtherMember
+        lengthSourceType == StringCountType.OtherMember
             ? stringLengthAttribute!.OtherMember
             : targetStringType.LengthMember,
         Terminator =

@@ -20,8 +20,8 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
   public static readonly Rule
       POINTERS_TO_ELEMENTS_NOT_SUPPORTED_ON_ISEQUENCE_RULE
           = new(
-              $"{nameof(PointersToElementsAttribute)} is not supported on IElements types",
-              $"Member '{{0}}' is an IElements type, which is not supported with pointers-to-elements attributes.");
+              $"{nameof(PointersToElementsAttribute)} is not supported on ISchemaSequence types",
+              $"Member '{{0}}' is an ISchemaSequence type, which is not supported with pointers-to-elements attributes.");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE
@@ -82,13 +82,13 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
     }
 
     if (sequenceMemberType.LengthSourceType ==
-        SequenceLengthType.UntilEndOfStream) {
+        SequenceCountType.UntilEndOfStream) {
       memberSymbol.Report(
           POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE);
     }
 
     if (sequenceMemberType.LengthSourceType ==
-        SequenceLengthType.UntilSentinel ||
+        SequenceCountType.UntilSentinel ||
         memberSymbol.HasAttribute<UntilSentinelAttribute>() ||
         memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
       memberSymbol.Report(POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE);

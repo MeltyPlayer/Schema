@@ -1,3 +1,4 @@
+using schema.binary.attributes;
 using schema.util.asserts;
 using schema.util.symbols;
 using schema.util.text;
@@ -70,7 +71,7 @@ internal static class SequenceCodegen {
       string writerName,
       string selfAccessor = "this") {
     if (sequenceMemberType.LengthSourceType !=
-        SequenceLengthType.ImmediateValue) {
+        SequenceCountType.ImmediateValue) {
       return;
     }
 

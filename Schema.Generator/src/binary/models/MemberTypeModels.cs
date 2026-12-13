@@ -95,13 +95,13 @@ public interface IStringType : IMemberType {
   ///   If this is set on a null-terminated string, this will function as
   ///   the max length (minus one, since the null-terminator is included).
   /// </summary>
-  StringLengthType LengthSourceType { get; }
+  StringCountType LengthSourceType { get; }
 
   StringEncodingType EncodingType { get; }
   bool IsNullTerminated { get; }
   SchemaIntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
-  int ConstLength { get; }
+  uint ConstLength { get; }
   char Terminator { get; }
 }
 
@@ -166,7 +166,7 @@ public interface ISequenceMemberType : IMemberType {
   string ElementQualifiedName { get; }
   string ElementNonNullableQualifiedName { get; }
 
-  SequenceLengthType LengthSourceType { get; }
+  SequenceCountType LengthSourceType { get; }
   SchemaIntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
@@ -242,10 +242,10 @@ public sealed record StringType(
     bool IsNullable,
     StringEncodingType EncodingType,
     bool IsNullTerminated,
-    StringLengthType LengthSourceType,
+    StringCountType LengthSourceType,
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
-    int ConstLength,
+    uint ConstLength,
     char Terminator) : IStringType;
 
 public sealed record SequenceMemberType(
@@ -257,7 +257,7 @@ public sealed record SequenceMemberType(
     string NonNullableQualifiedName,
     string ElementQualifiedName,
     string ElementNonNullableQualifiedName,
-    SequenceLengthType LengthSourceType,
+    SequenceCountType LengthSourceType,
     SchemaIntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     uint ConstLength,

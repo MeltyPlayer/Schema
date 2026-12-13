@@ -120,7 +120,7 @@ internal partial class StringLengthAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              bw.WriteStringWithExactLength(this.Field, 3);
+              bw.WriteStringWithExactCharCount(this.Field, 3);
               bw.MarkEndOfMember();
             }
             finally {
@@ -144,7 +144,7 @@ internal partial class StringLengthAttributeTests {
         
         [BinarySchema]
         public partial class StringWrapper {
-          [CharCount((int) 0)]
+          [CharCount((uint) 0)]
           public string Field;
         }
         """,
@@ -186,7 +186,7 @@ internal partial class StringLengthAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              bw.WriteStringWithExactLength(this.Field, 0);
+              bw.WriteStringWithExactCharCount(this.Field, 0);
               bw.MarkEndOfMember();
             }
             finally {

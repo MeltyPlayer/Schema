@@ -11,18 +11,18 @@ namespace schema.binary.validators;
 public sealed class InjectValidator : IContainerValidator {
   public static readonly Rule
       INJECT_MEMBER_MUST_BE_MUTABLE_RULE = new(
-          $"[{nameof(InjectIntoContextAttribute)}] member must be mutable",
-          $"Member '{{0}}' with [{nameof(InjectIntoContextAttribute)}] cannot be readonly, getter-only, or init-only.");
+          $"[{nameof(InjectFromContextAttribute)}] member must be mutable",
+          $"Member '{{0}}' with [{nameof(InjectFromContextAttribute)}] cannot be readonly, getter-only, or init-only.");
 
   public static readonly Rule
       INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE = new(
-          $"[{nameof(InjectIntoContextAttribute)}] cannot be combined with serialization or [{nameof(ProvideFromContextAttribute)}] attributes",
-          $"Member '{{0}}' with [{nameof(InjectIntoContextAttribute)}] cannot be combined with [{nameof(IgnoreAttribute)}], [{nameof(ProvideFromContextAttribute)}], [{nameof(RPositionAttribute)}], or section/union attributes.");
+          $"[{nameof(InjectFromContextAttribute)}] cannot be combined with serialization or [{nameof(ProvideToContextAttribute)}] attributes",
+          $"Member '{{0}}' with [{nameof(InjectFromContextAttribute)}] cannot be combined with [{nameof(IgnoreAttribute)}], [{nameof(ProvideToContextAttribute)}], [{nameof(RPositionAttribute)}], or section/union attributes.");
 
   public static readonly Rule
       INJECT_CANNOT_TARGET_MARKER_TYPE_RULE = new(
-          $"[{nameof(InjectIntoContextAttribute)}] cannot target marker type",
-          $"Member '{{0}}' cannot inject marker type '{{1}}' via [{nameof(InjectIntoContextAttribute)}].");
+          $"[{nameof(InjectFromContextAttribute)}] cannot target marker type",
+          $"Member '{{0}}' cannot inject marker type '{{1}}' via [{nameof(InjectFromContextAttribute)}].");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     foreach (var member in containerSymbol.TypedSymbol.GetInstanceMembers()) {
@@ -31,7 +31,7 @@ public sealed class InjectValidator : IContainerValidator {
       }
 
       var memberBetter = containerSymbol.GetMember(member);
-      if (!memberBetter.HasAttribute<InjectIntoContextAttribute>()) {
+      if (!memberBetter.HasAttribute<InjectFromContextAttribute>()) {
         continue;
       }
 
@@ -46,7 +46,7 @@ public sealed class InjectValidator : IContainerValidator {
 
       var hasConflictingBinaryAttribute = member.GetAttributes().Any(
           a => a.AttributeClass is { } cls &&
-               !cls.IsType<InjectIntoContextAttribute>() &&
+               !cls.IsType<InjectFromContextAttribute>() &&
                cls.ToDisplayString()
                   .StartsWith("schema.binary.attributes.",
                               System.StringComparison.Ordinal));

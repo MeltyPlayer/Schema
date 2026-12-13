@@ -295,7 +295,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
         public SequenceImpl<int> Values { get; set; }
       }
 
-      public class SequenceImpl<T> : IElements<SequenceImpl<T>, T> { }
+      public class SequenceImpl<T> : ISchemaSequence<SequenceImpl<T>, T> { }
       """);
     BinarySchemaTestUtil.AssertDiagnostics(
         structure.Diagnostics,

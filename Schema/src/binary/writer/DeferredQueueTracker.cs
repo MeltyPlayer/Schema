@@ -55,10 +55,10 @@ internal sealed class DeferredQueueTracker {
   public long GetLocalPosition(long absolutePosition)
     => absolutePosition - this.frames_.Peek().LocalBase;
 
-  public void PushPositionScope(long absolutePosition)
+  public void PushBasePosition(long absolutePosition)
     => this.frames_.Push(new PositionScopeFrame(absolutePosition));
 
-  public void PopPositionScope() {
+  public void PopBasePosition() {
     Asserts.True(this.frames_.Count >= 2);
     var closing = this.frames_.Pop();
 
@@ -257,7 +257,7 @@ internal sealed class DeferredQueueTracker {
     if (unemitted != null && unemitted.Count > 0) {
       var list = string.Join(", ", unemitted.Select(n => $"'{n}'"));
       throw new InvalidOperationException(
-          $"Queue(s) {list} had items deferred via WDeferWithin/DeferToQueue but were never emitted.");
+          $"Queue(s) {list} had items deferred via WDeferTo/DeferToQueue but were never emitted.");
     }
   }
 }

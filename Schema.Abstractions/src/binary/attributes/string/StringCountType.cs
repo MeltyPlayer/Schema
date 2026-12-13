@@ -1,6 +1,6 @@
 ﻿namespace schema.binary.attributes;
 
-public enum StringLengthType {
+public enum StringCountType {
   Unspecified,
   ImmediateValue,
   OtherMember,

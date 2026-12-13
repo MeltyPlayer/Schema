@@ -179,7 +179,7 @@ public static partial class BinaryStepExtensions {
           var valueMember = memberBinaryStep.Member as ISchemaValueMember;
 
           if (valueMember?.MemberType is IStringType {
-                  LengthSourceType: StringLengthType.ImmediateValue,
+                  LengthSourceType: StringCountType.ImmediateValue,
                   ImmediateLengthType: var immediateStringLengthType,
               }) {
             stepOffsets.Add(new LabelledOffset {
@@ -193,7 +193,7 @@ public static partial class BinaryStepExtensions {
             }
           }
           if (valueMember?.MemberType is ISequenceMemberType {
-                  LengthSourceType: SequenceLengthType.ImmediateValue,
+                  LengthSourceType: SequenceCountType.ImmediateValue,
                   ImmediateLengthType: var immediateSequenceLengthType,
               }) {
             stepOffsets.Add(new LabelledOffset {
@@ -217,7 +217,7 @@ public static partial class BinaryStepExtensions {
               // [RPosition] inspects br.Position without consuming bytes.
             } else if (valueMember.MemberType is ISequenceMemberType {
                            PointersToElements: { } pointersToElements,
-                           LengthSourceType: SequenceLengthType.ConstLength,
+                           LengthSourceType: SequenceCountType.ConstLength,
                        } ptrSequenceType &&
                        SizeUtil.TryGetSize(
                            pointersToElements.PointerType,

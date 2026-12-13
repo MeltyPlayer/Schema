@@ -45,19 +45,19 @@ internal static class StringCodegen {
       sw.EnterBlock("else");
     }
 
-    if (stringType.LengthSourceType == StringLengthType.NullTerminated) {
+    if (stringType.LengthSourceType == StringCountType.NullTerminated) {
       WriteAssignString($"{READER_}.ReadNullTerminatedString({encodingArg})");
-    } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
+    } else if (stringType.LengthSourceType == StringCountType.TerminatedBy) {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
       WriteAssignString($"{READER_}.ReadUpTo({encodingWithComma}{charLiteral})");
-    } else if (stringType.LengthSourceType == StringLengthType.Const) {
+    } else if (stringType.LengthSourceType == StringCountType.Const) {
       var constLength = stringType.ConstLength;
       var readValue = constLength == 0
           ? "\"\""
           : $"{READER_}.ReadString({encodingWithComma}{constLength})";
       WriteAssignString(readValue);
-    } else if (stringType.LengthSourceType == StringLengthType.ImmediateValue) {
+    } else if (stringType.LengthSourceType == StringCountType.ImmediateValue) {
       var readType =
           SchemaGeneratorUtil.GetIntLabel(stringType.ImmediateLengthType);
       if (!inBlock && !member.IsShared) {
@@ -75,7 +75,7 @@ internal static class StringCodegen {
       if (!inBlock && !member.IsShared) {
         sw.ExitBlock();
       }
-    } else if (stringType.LengthSourceType == StringLengthType.OtherMember) {
+    } else if (stringType.LengthSourceType == StringCountType.OtherMember) {
       var lengthMember = stringType.LengthMember!;
       var lengthPath = CodegenFormatting.FormatEscapedMemberPath(lengthMember.Name);
       var castText = lengthMember.PrimitiveType == SchemaPrimitiveType.UInt64
@@ -101,10 +101,10 @@ internal static class StringCodegen {
       string expectedExpr) {
     var (_, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
-    if (stringType.LengthSourceType == StringLengthType.NullTerminated) {
+    if (stringType.LengthSourceType == StringCountType.NullTerminated) {
       sw.WriteLine(
           $"{READER_}.AssertNullTerminatedString({encodingWithComma}{expectedExpr});");
-    } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
+    } else if (stringType.LengthSourceType == StringCountType.TerminatedBy) {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
       sw.WriteLine(
@@ -124,23 +124,23 @@ internal static class StringCodegen {
     var (encodingArg, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringElementType.EncodingType);
 
-    if (stringElementType.LengthSourceType == StringLengthType.NullTerminated) {
+    if (stringElementType.LengthSourceType == StringCountType.NullTerminated) {
       return $"{READER_}.ReadNullTerminatedString({encodingArg})";
     }
 
-    if (stringElementType.LengthSourceType == StringLengthType.TerminatedBy) {
+    if (stringElementType.LengthSourceType == StringCountType.TerminatedBy) {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringElementType.Terminator);
       return $"{READER_}.ReadUpTo({encodingWithComma}{charLiteral})";
     }
 
-    if (stringElementType.LengthSourceType == StringLengthType.Const) {
+    if (stringElementType.LengthSourceType == StringCountType.Const) {
       return stringElementType.ConstLength == 0
           ? "\"\""
           : $"{READER_}.ReadString({encodingWithComma}{stringElementType.ConstLength})";
     }
 
-    if (stringElementType.LengthSourceType == StringLengthType.ImmediateValue) {
+    if (stringElementType.LengthSourceType == StringCountType.ImmediateValue) {
       var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
           stringElementType.ImmediateLengthType);
       var lenCast = stringElementType.ImmediateLengthType is SchemaIntegerType.UInt64
@@ -153,7 +153,7 @@ internal static class StringCodegen {
     }
 
     if (includeOtherMemberLength &&
-        stringElementType.LengthSourceType == StringLengthType.OtherMember) {
+        stringElementType.LengthSourceType == StringCountType.OtherMember) {
       var lenMember = stringElementType.LengthMember!;
       var lenPath = CodegenFormatting.FormatEscapedMemberPath(lenMember.Name);
       var castText = lenMember.PrimitiveType == SchemaPrimitiveType.UInt64
@@ -186,22 +186,22 @@ internal static class StringCodegen {
     var (_, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
 
-    if (stringType.LengthSourceType == StringLengthType.NullTerminated ||
+    if (stringType.LengthSourceType == StringCountType.NullTerminated ||
         (!defaultUnspecifiedAsRaw &&
-         stringType.LengthSourceType == StringLengthType.Unspecified)) {
+         stringType.LengthSourceType == StringCountType.Unspecified)) {
       sw.WriteLine(
           $"{writerName}.WriteNullTerminatedString({encodingWithComma}{valueExpr});");
-    } else if (stringType.LengthSourceType == StringLengthType.TerminatedBy) {
+    } else if (stringType.LengthSourceType == StringCountType.TerminatedBy) {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
       sw.WriteLine(
           $"{writerName}.WriteString(StringEncodingType.{stringType.EncodingType}, {valueExpr});");
       sw.WriteLine(
           $"{writerName}.WriteChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
-    } else if (stringType.LengthSourceType == StringLengthType.Const) {
+    } else if (stringType.LengthSourceType == StringCountType.Const) {
       sw.WriteLine(
-          $"{writerName}.WriteStringWithExactLength({encodingWithComma}{valueExpr}, {stringType.ConstLength});");
-    } else if (stringType.LengthSourceType == StringLengthType.ImmediateValue) {
+          $"{writerName}.WriteStringWithExactCharCount({encodingWithComma}{valueExpr}, {stringType.ConstLength});");
+    } else if (stringType.LengthSourceType == StringCountType.ImmediateValue) {
       var immediateLengthType = stringType.ImmediateLengthType;
       var castText = !immediateLengthType.CanAcceptAnInt32()
           ? $"({immediateLengthType.GetTypeName()}) "

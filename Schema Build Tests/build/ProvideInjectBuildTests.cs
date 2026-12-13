@@ -28,9 +28,9 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [PositionOrigin]
+  [BasePosition]
   [WEmitDeferredAtEnd("Payloads")]
-  [ProvideFromContext]
+  [ProvideToContext]
   public sealed partial class ArchiveRoot
       : IBinaryConvertible, IModelHeader {
     public byte Version { get; set; }
@@ -41,7 +41,7 @@ internal partial class ProvideInjectBuildTests {
     public bool IncludeMagicTag { get; private set; }
 
     [Ignore]
-    [ProvideFromContext(typeof(IGameConfig))]
+    [ProvideToContext(typeof(IGameConfig))]
     public RuntimeGameConfig DerivedConfig => new(this.Version >= 2);
 
     public MiddleGroup Middle { get; } = new();
@@ -60,19 +60,19 @@ internal partial class ProvideInjectBuildTests {
     public uint LeafPtr { get; private set; }
 
     [RAtPointer(nameof(LeafPtr))]
-    [WDeferWithin("Payloads")]
+    [WDeferTo("Payloads")]
     public DeepLeaf Leaf { get; } = new();
   }
 
   [BinarySchema]
   public sealed partial class DeepLeaf : IBinaryConvertible {
-    [InjectIntoContext]
+    [InjectFromContext]
     private IModelHeader header_ = null!;
 
-    [InjectIntoContext]
+    [InjectFromContext]
     private IGameConfig config_ = null!;
 
-    [InjectIntoContext]
+    [InjectFromContext]
     public int? CallerBias { get; set; }
 
     [Ignore]
@@ -130,7 +130,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [ProvideFromContext]
+  [ProvideToContext]
   public sealed partial class SameInterfaceOuter : IBinaryConvertible, IModelHeader {
     public byte ItemCount { get; private set; }
 
@@ -147,9 +147,9 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [ProvideFromContext]
+  [ProvideToContext]
   public sealed partial class SameInterfaceInner : IBinaryConvertible, IModelHeader {
-    [InjectIntoContext]
+    [InjectFromContext]
     private IModelHeader outerHeader_ = null!;
 
     public byte ItemCount { get; private set; }
@@ -170,7 +170,7 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public sealed partial class InnerChild : IBinaryConvertible {
-    [InjectIntoContext]
+    [InjectFromContext]
     private IModelHeader nearestHeader_ = null!;
 
     [RElementCount(nameof(nearestHeader_) + "." + nameof(IModelHeader.ItemCount))]
@@ -203,7 +203,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [ProvideFromContext]
+  [ProvideToContext]
   public sealed partial class OuterAcrossLocalSpace : IBinaryConvertible, IModelHeader {
     public byte ItemCount { get; private set; }
 
@@ -219,7 +219,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [PositionOrigin]
+  [BasePosition]
   public sealed partial class LocalSpaceMiddle : IBinaryConvertible {
     [WPointerTo(nameof(Leaf))]
     public uint LeafOffset { get; private set; }
@@ -230,7 +230,7 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public sealed partial class LocalSpaceLeaf : IBinaryConvertible {
-    [InjectIntoContext]
+    [InjectFromContext]
     private IModelHeader header_ = null!;
 
     [RElementCount(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
@@ -260,7 +260,7 @@ internal partial class ProvideInjectBuildTests {
 
   [BinarySchema]
   public partial class OptionalStructInjectContainer : IBinaryConvertible {
-    [InjectIntoContext]
+    [InjectFromContext]
     public OptionalStructContext? MissingContext { get; set; }
 
     public byte Value { get; set; }

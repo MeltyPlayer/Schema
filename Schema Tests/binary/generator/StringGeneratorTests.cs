@@ -65,7 +65,7 @@ internal class StringGeneratorTests {
               bw.PushContainerScope();
               try {
                 bw.MarkStartOfMember("Field");
-                bw.WriteStringWithExactLength(StringEncodingType.{{encodingType}}, this.Field, 10);
+                bw.WriteStringWithExactCharCount(StringEncodingType.{{encodingType}}, this.Field, 10);
                 bw.MarkEndOfMember();
               }
               finally {
@@ -214,7 +214,7 @@ internal class StringGeneratorTests {
             try {
               bw.MarkStartOfMember("Names");
               foreach (var e in this.Names) {
-                bw.WriteStringWithExactLength(e, 8);
+                bw.WriteStringWithExactCharCount(e, 8);
               }
               bw.MarkEndOfMember();
             }

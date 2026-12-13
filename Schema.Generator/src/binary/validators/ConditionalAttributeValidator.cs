@@ -51,7 +51,7 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
   public static readonly Rule CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE
       = new(
           "Conditional attributes cannot combine with computed write attributes",
-          "Member '{0}' cannot combine conditional attributes ([If], [RIf], [RIfNot], [RIfFlag]) with computed write attributes ([WElementCountOf], [WCharCountOf], [WByteLengthOf], [WSizeOfMember], [WSizeOfStream], [WPointerTo], [WPointerToOrNull], [WHasValue]).");
+          "Member '{0}' cannot combine conditional attributes ([If], [RIf], [RIfNot], [RIfFlag]) with computed write attributes ([WElementCountOf], [WCharCountOf], [WSequenceByteCountOf], [WSizeOfMember], [WSizeOfStream], [WPointerTo], [WPointerToOrNull], [WHasValue]).");
 
   public void Validate(
       IBetterSymbol memberSymbol,
@@ -91,7 +91,7 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
     var hasComputedWrite =
         memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
-        memberSymbol.HasAttribute<WByteLengthOfAttribute>() ||
+        memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfMemberAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfStreamAttribute>() ||
         memberSymbol.HasAttribute<WPointerToAttribute>() ||

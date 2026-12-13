@@ -67,8 +67,8 @@ internal static class RwCounterpartGraphValidator {
         var (isReadSide, expectedRole, expectedAttrName) = entry.Role switch {
             RwRoleKind.R_SEQUENCE_LENGTH => (true, RwRoleKind.W_LENGTH_OF_SEQUENCE, "WElementCountOf"),
             RwRoleKind.W_LENGTH_OF_SEQUENCE => (false, RwRoleKind.R_SEQUENCE_LENGTH, "RElementCount"),
-            RwRoleKind.R_BYTE_LENGTH => (true, RwRoleKind.W_BYTE_LENGTH_OF, "WByteLengthOf"),
-            RwRoleKind.W_BYTE_LENGTH_OF => (false, RwRoleKind.R_BYTE_LENGTH, "RByteLength"),
+            RwRoleKind.R_BYTE_LENGTH => (true, RwRoleKind.W_BYTE_LENGTH_OF, "WSequenceByteCountOf"),
+            RwRoleKind.W_BYTE_LENGTH_OF => (false, RwRoleKind.R_BYTE_LENGTH, "RSequenceByteCount"),
             RwRoleKind.R_STRING_LENGTH => (true, RwRoleKind.W_LENGTH_OF_STRING, "WCharCountOf"),
             RwRoleKind.W_LENGTH_OF_STRING => (false, RwRoleKind.R_STRING_LENGTH, "RCharCount"),
             RwRoleKind.R_AT_POSITION => (true, RwRoleKind.W_POINTER_TO, "WPointerTo"),

@@ -196,13 +196,13 @@ internal class ScopedReadTests {
     Assert.AreEqual(8, br.Length);
 
     br.Position = 5;
-    br.PushPositionScope();
+    br.PushBasePosition();
     br.ScopedReadAt(-3, 2, () => {
       Assert.AreEqual(-3, br.Position);
       Assert.AreEqual(-1, br.Length);
       Assert.AreEqual(0x0403, br.ReadUInt16());
     });
-    br.PopPositionScope();
+    br.PopBasePosition();
   }
 
   [Test]

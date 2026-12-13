@@ -16,22 +16,22 @@ internal class SequenceLengthParser : IAttributeParser {
         memberBetterSymbol.GetAttribute<RUntilEofAttribute>();
 
     if (memberType is SequenceMemberType {
-            LengthSourceType: SequenceLengthType.Unspecified
+            LengthSourceType: SequenceCountType.Unspecified
         } sequenceMemberType) {
       if (lengthAttribute != null) {
         return lengthAttribute.Method switch {
-            SequenceLengthType.ImmediateValue => sequenceMemberType with {
-                LengthSourceType = SequenceLengthType.ImmediateValue,
+            SequenceCountType.ImmediateValue => sequenceMemberType with {
+                LengthSourceType = SequenceCountType.ImmediateValue,
                 ImmediateLengthType = lengthAttribute.LengthType,
                 IsByteLength = lengthAttribute.IsByteLength,
             },
-            SequenceLengthType.OtherMember => sequenceMemberType with {
-                LengthSourceType = SequenceLengthType.OtherMember,
+            SequenceCountType.OtherMember => sequenceMemberType with {
+                LengthSourceType = SequenceCountType.OtherMember,
                 LengthMember = lengthAttribute.OtherMember,
                 IsByteLength = lengthAttribute.IsByteLength,
             },
-            SequenceLengthType.ConstLength => sequenceMemberType with {
-                LengthSourceType = SequenceLengthType.ConstLength,
+            SequenceCountType.ConstLength => sequenceMemberType with {
+                LengthSourceType = SequenceCountType.ConstLength,
                 ConstLength = lengthAttribute.ConstLength,
                 IsByteLength = lengthAttribute.IsByteLength,
             },
@@ -41,7 +41,7 @@ internal class SequenceLengthParser : IAttributeParser {
 
       if (untilEndOfStreamAttribute != null) {
         return sequenceMemberType with {
-            LengthSourceType = SequenceLengthType.UntilEndOfStream,
+            LengthSourceType = SequenceCountType.UntilEndOfStream,
         };
       }
     }

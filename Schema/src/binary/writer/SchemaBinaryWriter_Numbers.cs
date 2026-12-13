@@ -13,14 +13,14 @@ public sealed partial class SchemaBinaryWriter {
     => this.impl_.WriteBytes(values);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteZeros(uint count) => this.Fill(count, 0);
+  public void WriteZeros(uint count) => this.WriteRepeated(0, count);
 
-  public void Fill(uint count, byte fillByte) {
+  public void WriteRepeated(byte value, uint count) {
     if (count == 0) {
       return;
     }
 
-    this.impl_.Fill(count, fillByte);
+    this.impl_.Fill(count, value);
   }
 
 

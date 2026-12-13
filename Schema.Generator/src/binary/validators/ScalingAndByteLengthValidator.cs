@@ -32,12 +32,12 @@ public sealed class ScalingAndByteLengthValidator
   public static readonly Rule BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE
       = new(
           "ByteLength sequence requires fixed-size elements",
-          "Member '{0}' uses [ByteLength] / [RByteLength] / [WByteLengthOf], which requires an inline sequence whose element type has a fixed byte size.");
+          "Member '{0}' uses [SequenceByteCount] / [RSequenceByteCount] / [WSequenceByteCountOf], which requires an inline sequence whose element type has a fixed byte size.");
 
   public static readonly Rule CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE
       = new(
           "Const ByteLength must be a multiple of element byte size",
-          "Member '{0}' specifies a constant [ByteLength] that is not evenly divisible by the element byte size.");
+          "Member '{0}' specifies a constant [SequenceByteCount] that is not evenly divisible by the element byte size.");
 
   public static readonly Rule VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE
       = new(
@@ -70,11 +70,11 @@ public sealed class ScalingAndByteLengthValidator
 
     var hasUndefinedImmediateType =
         (boundAttributes.GetSequenceLength() is {
-             Method: SequenceLengthType.ImmediateValue,
+             Method: SequenceCountType.ImmediateValue,
              LengthType: SchemaIntegerType.Undefined
          }) ||
         (boundAttributes.GetStringLength() is {
-             Method: StringLengthType.ImmediateValue,
+             Method: StringCountType.ImmediateValue,
              ImmediateLengthType: SchemaIntegerType.Undefined
          }) ||
         (valueMember.ScopedSize is {
@@ -119,7 +119,7 @@ public sealed class ScalingAndByteLengthValidator
           elemSize > 0;
       if (!hasValidElemSize) {
         memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
-      } else if (byteLengthSeq.LengthSourceType == SequenceLengthType.ConstLength &&
+      } else if (byteLengthSeq.LengthSourceType == SequenceCountType.ConstLength &&
                  SizeUtil.TryGetSizeOfType(byteLengthSeq.ElementType, out var fixedElemSize) &&
                  byteLengthSeq.ConstLength % (uint) fixedElemSize != 0) {
         memberSymbol.Report(CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE);

@@ -42,7 +42,7 @@ public static class BinarySchemaSymbolUtil {
       this ISymbol symbol,
       INamedTypeSymbol? ownerType = null)
     => symbol.HasAttribute<IgnoreAttribute>() ||
-       symbol.HasAttribute<InjectIntoContextAttribute>() ||
+       symbol.HasAttribute<InjectFromContextAttribute>() ||
        (ownerType != null &&
         ((symbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
           ownerType.IsChild(out _)) ||

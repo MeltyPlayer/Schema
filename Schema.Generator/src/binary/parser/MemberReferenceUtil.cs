@@ -161,12 +161,12 @@ internal static class MemberReferenceUtil {
             ElementNonNullableQualifiedName: elementNonNullableQualifiedName,
             LengthSourceType:
             sequenceTypeInfo.IsLengthConst
-                ? SequenceLengthType.ReadOnly
+                ? SequenceCountType.ReadOnly
                 : sequenceTypeInfo
                   .TypeSymbol
                   .HasAttribute<RUntilEofAttribute>()
-                    ? SequenceLengthType.UntilEndOfStream
-                    : SequenceLengthType.Unspecified,
+                    ? SequenceCountType.UntilEndOfStream
+                    : SequenceCountType.Unspecified,
             ImmediateLengthType: default,
             LengthMember: null,
             ConstLength: 0,

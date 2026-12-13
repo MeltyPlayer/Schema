@@ -206,7 +206,7 @@ internal class PointerBaseAndSharedTests {
 
           [RAtPointer(nameof(NodeOffset))]
           [SharedReference]
-          [WDeferWithin("Pool")]
+          [WDeferTo("Pool")]
           public SharedItem Node { get; set; } = new();
         }
         """,

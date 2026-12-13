@@ -23,8 +23,8 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
   public static readonly Rule
       WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE
           = new(
-              $"{nameof(WByteLengthOfAttribute)} must point to a sequence",
-              $"Member '{{0}}''s {nameof(WByteLengthOfAttribute)} points to a member that is not a sequence.");
+              $"{nameof(WSequenceByteCountOfAttribute)} must point to a sequence",
+              $"Member '{{0}}''s {nameof(WSequenceByteCountOfAttribute)} points to a member that is not a sequence.");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,

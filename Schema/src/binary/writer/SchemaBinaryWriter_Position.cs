@@ -148,9 +148,9 @@ public sealed partial class SchemaBinaryWriter {
     => this.context_.AliasLabelToSharedStart(label, handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushPositionScope()
-    => this.context_.PushPositionScope(this.impl_.Position);
+  public void PushBasePosition()
+    => this.context_.PushBasePosition(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopPositionScope() => this.context_.PopPositionScope();
+  public void PopBasePosition() => this.context_.PopBasePosition();
 }

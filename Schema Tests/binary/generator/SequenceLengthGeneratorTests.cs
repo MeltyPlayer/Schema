@@ -267,7 +267,7 @@ internal class SequenceLengthGeneratorTests {
           public SequenceImpl<int, int> Field { get; } = new();
         }
 
-        public class SequenceImpl<T1, T2> : IElements<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
+        public class SequenceImpl<T1, T2> : ISchemaSequence<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
         }
         """,
         """

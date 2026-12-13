@@ -228,10 +228,10 @@ internal partial class UntilAndTerminatedByBuildTests {
 
   [BinarySchema]
   public partial class VarintAndFixedPointUntilSchema : IBinaryConvertible {
-    [WByteLengthOf(nameof(FixedNames))]
+    [WSequenceByteCountOf(nameof(FixedNames))]
     public byte NamesByteLen { get; private set; }
 
-    [RByteLength(nameof(NamesByteLen))]
+    [RSequenceByteCount(nameof(NamesByteLen))]
     [CharCount(4)]
     public string[] FixedNames { get; set; } = ["abcd", "efgh"];
 

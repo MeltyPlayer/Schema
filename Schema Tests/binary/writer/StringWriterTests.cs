@@ -15,9 +15,9 @@ internal class StringWriterTests {
   public async Task TestWriteStringWithExactLengthMultibytePaddingAndTruncation() {
     var bw = new SchemaBinaryWriter();
     // "你好世界" has 4 chars; truncating to 3 chars writes "你好世" (9 UTF-8 bytes).
-    bw.WriteStringWithExactLength(StringEncodingType.Utf8, "你好世界", 3);
+    bw.WriteStringWithExactCharCount(StringEncodingType.Utf8, "你好世界", 3);
     // "Hi" has 2 chars; padded to 8 UTF-16 LE chars with 6 NUL chars (16 bytes).
-    bw.WriteStringWithExactLength(StringEncodingType.Utf16, "Hi", 8);
+    bw.WriteStringWithExactCharCount(StringEncodingType.Utf16, "Hi", 8);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(25, bytes.Length);
@@ -34,7 +34,7 @@ internal class StringWriterTests {
 
     var bw = new SchemaBinaryWriter();
     bw.WriteString(StringEncodingType.Ascii, largeAscii);
-    bw.WriteStringWithExactLength(StringEncodingType.Utf8, largeUtf8, 2048);
+    bw.WriteStringWithExactCharCount(StringEncodingType.Utf8, largeUtf8, 2048);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(2048 + 600 * 3 + 1448, bytes.Length);
@@ -47,7 +47,7 @@ internal class StringWriterTests {
   [Test]
   public async Task TestWriteStringWithExactLengthSmallerThanFirstScalarAndUtf32Be() {
     var bw = new SchemaBinaryWriter(Endianness.BigEndian);
-    bw.WriteStringWithExactLength(StringEncodingType.Utf8, "😀", 1);
+    bw.WriteStringWithExactCharCount(StringEncodingType.Utf8, "😀", 1);
     bw.WriteNullTerminatedString(StringEncodingType.Utf32, "hi");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
@@ -61,7 +61,7 @@ internal class StringWriterTests {
   [Test]
   public async Task TestWriteStringWithExactLengthSurrogateReplacementPadding() {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
-    bw.WriteStringWithExactLength(Encoding.ASCII, "A😀", 4);
+    bw.WriteStringWithExactCharCount(Encoding.ASCII, "A😀", 4);
     bw.WriteByte(0x7F);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);

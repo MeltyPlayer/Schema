@@ -22,7 +22,7 @@ public class PositionTests {
     Assert.AreEqual(5, br.Position);
     Assert.AreEqual(100, br.Length);
 
-    br.PushPositionScope();
+    br.PushBasePosition();
     {
       Assert.AreEqual(0, br.Position);
       Assert.AreEqual(95, br.Length);
@@ -31,7 +31,7 @@ public class PositionTests {
       Assert.AreEqual(5, br.Position);
       Assert.AreEqual(95, br.Length);
 
-      br.PushPositionScope();
+      br.PushBasePosition();
       {
         Assert.AreEqual(0, br.Position);
         Assert.AreEqual(90, br.Length);
@@ -40,11 +40,11 @@ public class PositionTests {
         Assert.AreEqual(5, br.Position);
         Assert.AreEqual(90, br.Length);
       }
-      br.PopPositionScope();
+      br.PopBasePosition();
       Assert.AreEqual(10, br.Position);
       Assert.AreEqual(95, br.Length);
     }
-    br.PopPositionScope();
+    br.PopBasePosition();
     Assert.AreEqual(15, br.Position);
     Assert.AreEqual(100, br.Length);
   }
@@ -61,7 +61,7 @@ public class PositionTests {
     Assert.AreEqual(5, br.Position);
     Assert.AreEqual(100, br.Length);
 
-    br.PushPositionScope();
+    br.PushBasePosition();
     {
       Assert.AreEqual(0, br.Position);
       Assert.AreEqual(95, br.Length);
@@ -79,7 +79,7 @@ public class PositionTests {
           });
       Assert.AreEqual(3, br.Position);
     }
-    br.PopPositionScope();
+    br.PopBasePosition();
 
     Assert.AreEqual(8, br.Position);
     Assert.AreEqual(100, br.Length);
@@ -123,7 +123,7 @@ public class PositionTests {
     Assert.Throws<ArgumentOutOfRangeException>(() => br.Align(0));
 
     br.Position = 10;
-    br.PushPositionScope();
+    br.PushBasePosition();
     br.Position = -3; // absolute 7
     br.Align(4);      // aligns local -3 -> 0 (absolute 10)
     Assert.AreEqual(0, br.Position);
@@ -134,13 +134,13 @@ public class PositionTests {
   public async Task TestWriterAlignRespectsPositionScope() {
     var bw = new SchemaBinaryWriter();
     bw.WriteByte(0xAA); // absolute 1
-    bw.PushPositionScope();
+    bw.PushBasePosition();
     bw.WriteByte(0xBB); // local 1, absolute 2
     bw.Align(4);        // local 1 -> 4, writes 3 zero bytes
     Assert.AreEqual(4, bw.GetLocalPosition());
     Assert.Throws<ArgumentOutOfRangeException>(() => bw.Align(0));
     bw.WriteByte(0xCC);
-    bw.PopPositionScope();
+    bw.PopBasePosition();
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB, 0, 0, 0, 0xCC }, bytes);

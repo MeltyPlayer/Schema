@@ -106,13 +106,13 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteUn8(float value) {
+  public void WriteUNorm8(float value) {
     var clamped = Math.Min(Math.Max(value, 0f), 1f);
     var un8 = (byte) Math.Round(clamped * 255f);
     this.WriteByte(un8);
   }
 
-  public void WriteUn8s(ReadOnlySpan<float> values) {
+  public void WriteUNorm8s(ReadOnlySpan<float> values) {
     if (values.IsEmpty) {
       return;
     }
@@ -133,13 +133,13 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteSn8(float value) {
+  public void WriteSNorm8(float value) {
     var clamped = Math.Min(Math.Max(value, -1f), 1f);
     var sn8 = (byte) (sbyte) Math.Round(clamped * 127f);
     this.WriteByte(sn8);
   }
 
-  public void WriteSn8s(ReadOnlySpan<float> values) {
+  public void WriteSNorm8s(ReadOnlySpan<float> values) {
     if (values.IsEmpty) {
       return;
     }
@@ -160,13 +160,13 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteUn16(float value) {
+  public void WriteUNorm16(float value) {
     var clamped = Math.Min(Math.Max(value, 0f), 1f);
     var un16 = (ushort) Math.Round(clamped * 65535f);
     this.WriteUInt16(un16);
   }
 
-  public void WriteUn16s(ReadOnlySpan<float> values) {
+  public void WriteUNorm16s(ReadOnlySpan<float> values) {
     if (values.IsEmpty) {
       return;
     }
@@ -187,13 +187,13 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteSn16(float value) {
+  public void WriteSNorm16(float value) {
     var clamped = Math.Min(Math.Max(value, -1f), 1f);
     var sn16 = (short) Math.Round(clamped * 32767f);
     this.WriteInt16(sn16);
   }
 
-  public void WriteSn16s(ReadOnlySpan<float> values) {
+  public void WriteSNorm16s(ReadOnlySpan<float> values) {
     if (values.IsEmpty) {
       return;
     }

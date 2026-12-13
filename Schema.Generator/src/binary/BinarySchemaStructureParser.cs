@@ -27,7 +27,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         NeedsRead: needsRead,
         NeedsWrite: needsWrite,
         Members: EquatableArray<ISchemaMember>.Empty,
-        HasPositionOrigin: false,
+        HasBasePosition: false,
         Endianness: null,
         AlignEnd: null,
         PadEnd: null,
@@ -69,7 +69,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     var hasPositionOrigin =
-        containerSymbol.HasAttribute<PositionOriginAttribute>();
+        containerSymbol.HasAttribute<BasePositionAttribute>();
     var containerEndianness =
         new EndiannessParser().GetEndianness(containerBetterSymbol);
     var alignEndAttribute = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
@@ -158,7 +158,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         continue;
       }
 
-      if (memberBetterSymbol.HasAttribute<InjectIntoContextAttribute>()) {
+      if (memberBetterSymbol.HasAttribute<InjectFromContextAttribute>()) {
         injectedMembers.Add(
             ParseInjectMember_(containerSymbol, memberSymbol, parsedMember.Item3));
         continue;
@@ -211,7 +211,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         NeedsRead: needsRead,
         NeedsWrite: needsWrite,
         Members: membersWithSymbols.Select(pair => pair.Member).ToEquatableArray(),
-        HasPositionOrigin: hasPositionOrigin,
+        HasBasePosition: hasPositionOrigin,
         Endianness: containerEndianness,
         AlignEnd: alignEnd,
         PadEnd: padEnd,

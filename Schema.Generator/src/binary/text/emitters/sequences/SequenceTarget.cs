@@ -1,3 +1,4 @@
+using schema.binary.attributes;
 using schema.util.asserts;
 using schema.util.symbols;
 using schema.util.text;
@@ -47,7 +48,7 @@ internal sealed class SequenceTarget {
         (this.SequenceTypeInfo.PointersToElements != null &&
          this.Kind == SequenceType.MEMORY &&
          !this.SequenceTypeInfo.IsLengthConst)) &&
-       this.SequenceTypeInfo.LengthSourceType != SequenceLengthType.ReadOnly;
+       this.SequenceTypeInfo.LengthSourceType != SequenceCountType.ReadOnly;
 
   public bool NeedsSpanSafeDeferredPointerAssign
     => !this.HasExplicitTarget &&

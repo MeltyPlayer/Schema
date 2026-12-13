@@ -9,11 +9,11 @@ namespace schema.binary;
 public delegate long ComputedFixupHandler(ReadOnlySpan<byte> bytes);
 
 public interface IBinaryWriter
-    : IDataWriter, IEndiannessStack, IPositionScopeStack, IProvidedStack {
+    : IDataWriter, IEndiannessStack, IBasePositionStack, IProvidedStack {
   void Align(uint amt);
   void Align(uint amt, byte fillByte);
   void WriteZeros(uint count);
-  void Fill(uint count, byte fillByte);
+  void WriteRepeated(byte value, uint count);
 
   void WriteBytes(ReadOnlySpan<byte> values);
 
@@ -56,17 +56,17 @@ public interface IBinaryWriter
 
   void WriteDoubles(ReadOnlySpan<double> values);
 
-  void WriteUn8(float value);
-  void WriteUn8s(ReadOnlySpan<float> values);
+  void WriteUNorm8(float value);
+  void WriteUNorm8s(ReadOnlySpan<float> values);
 
-  void WriteSn8(float value);
-  void WriteSn8s(ReadOnlySpan<float> values);
+  void WriteSNorm8(float value);
+  void WriteSNorm8s(ReadOnlySpan<float> values);
 
-  void WriteUn16(float value);
-  void WriteUn16s(ReadOnlySpan<float> values);
+  void WriteUNorm16(float value);
+  void WriteUNorm16s(ReadOnlySpan<float> values);
 
-  void WriteSn16(float value);
-  void WriteSn16s(ReadOnlySpan<float> values);
+  void WriteSNorm16(float value);
+  void WriteSNorm16s(ReadOnlySpan<float> values);
 
   void WriteChar(StringEncodingType encodingType, char value);
   void WriteChars(StringEncodingType encodingType, ReadOnlySpan<char> values);
@@ -86,21 +86,21 @@ public interface IBinaryWriter
   void WriteNullTerminatedString(Encoding encoding, string value);
   void WriteNullTerminatedString(Encoding encoding, ReadOnlySpan<char> values);
 
-  void WriteStringWithExactLength(string value, int charCount);
-  void WriteStringWithExactLength(ReadOnlySpan<char> values, int charCount);
+  void WriteStringWithExactCharCount(string value, int charCount);
+  void WriteStringWithExactCharCount(ReadOnlySpan<char> values, int charCount);
 
-  void WriteStringWithExactLength(StringEncodingType encodingType,
-                                  string value,
-                                  int charCount);
-  void WriteStringWithExactLength(StringEncodingType encodingType,
-                                  ReadOnlySpan<char> values,
-                                  int charCount);
-  void WriteStringWithExactLength(Encoding encoding,
-                                  string value,
-                                  int charCount);
-  void WriteStringWithExactLength(Encoding encoding,
-                                  ReadOnlySpan<char> values,
-                                  int charCount);
+  void WriteStringWithExactCharCount(StringEncodingType encodingType,
+                                     string value,
+                                     int charCount);
+  void WriteStringWithExactCharCount(StringEncodingType encodingType,
+                                     ReadOnlySpan<char> values,
+                                     int charCount);
+  void WriteStringWithExactCharCount(Encoding encoding,
+                                     string value,
+                                     int charCount);
+  void WriteStringWithExactCharCount(Encoding encoding,
+                                     ReadOnlySpan<char> values,
+                                     int charCount);
 
   void Close();
 

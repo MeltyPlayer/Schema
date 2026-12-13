@@ -28,11 +28,11 @@ internal class SectionAttributeTests {
 
           [RAtPointer(nameof(LabelPtr))]
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Label { get; set; } = "";
 
           [RAtPointer(nameof(PayloadPtr))]
-          [WDeferWithin("Data")]
+          [WDeferTo("Data")]
           public uint Payload { get; set; }
         }
         """,
@@ -133,7 +133,7 @@ internal class SectionAttributeTests {
 
           [RAtPointerOrNull(nameof(NamePtr), 0)]
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string? Name { get; set; }
         }
         """,
@@ -240,7 +240,7 @@ internal class SectionAttributeTests {
         [WEmitDeferredAtEnd("Strings")]
         [WEmitDeferredAtEnd("Strings")]
         public sealed partial class DupEmit : IBinaryConvertible {
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           [NullTerminated]
           public string Name { get; set; } = "";
         }
@@ -259,7 +259,7 @@ internal class SectionAttributeTests {
 
         [BinarySchema]
         public sealed partial class InvalidMember : IBinaryConvertible {
-          [WDeferWithin("")]
+          [WDeferTo("")]
           public int Value { get; set; }
         }
         """);
@@ -295,7 +295,7 @@ internal class SectionAttributeTests {
 
           [RAtPointer(nameof(NamePtr))]
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
 
@@ -310,7 +310,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class UnionChild : IUnionChild {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Tag { get; set; } = "";
         }
         """);
@@ -329,7 +329,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class Orphan : IBinaryConvertible {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -348,7 +348,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class Child : IBinaryConvertible {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
 
@@ -376,7 +376,7 @@ internal class SectionAttributeTests {
 
   [Test]
   public void TestLocalSpaceAndManualSerializableAndShadowingValidation() {
-    // [PositionOrigin] on Child blocks escaping to Parent: Parent gets unused, Child gets missing
+    // [BasePosition] on Child blocks escaping to Parent: Parent gets unused, Child gets missing
     var attrLocalBoundary = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -391,10 +391,10 @@ internal class SectionAttributeTests {
         }
 
         [BinarySchema]
-        [PositionOrigin]
+        [BasePosition]
         public sealed partial class LocalChild : IBinaryConvertible {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -409,7 +409,7 @@ internal class SectionAttributeTests {
         attrMap["LocalChild"].Diagnostics,
         QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
 
-    // Manual IBinarySerializable with PushPositionScope() acts as leaf boundary too!
+    // Manual IBinarySerializable with PushBasePosition() acts as leaf boundary too!
     var manualLocalBoundary = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -427,16 +427,16 @@ internal class SectionAttributeTests {
           public SectionChild Child { get; set; } = new();
 
           public void Write(IBinaryWriter bw) {
-            bw.PushPositionScope();
+            bw.PushBasePosition();
             this.Child.Write(bw);
-            bw.PopPositionScope();
+            bw.PopBasePosition();
           }
         }
 
         [BinarySchema]
         public sealed partial class SectionChild : IBinaryConvertible {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -451,7 +451,7 @@ internal class SectionAttributeTests {
         QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(manualMap["SectionChild"].Diagnostics);
 
-    // Downward tracking through manual IBinarySerializable without PushPositionScope works cleanly
+    // Downward tracking through manual IBinarySerializable without PushBasePosition works cleanly
     var manualPassthrough = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -473,7 +473,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class SectionChild : IBinaryConvertible {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -504,7 +504,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         public sealed partial class Child : IBinaryConvertible {
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Name { get; set; } = "";
         }
         """);
@@ -536,7 +536,7 @@ internal class SectionAttributeTests {
           public NodeA? Back { get; set; }
 
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Tag { get; set; } = "";
         }
         """);
@@ -573,7 +573,7 @@ internal class SectionAttributeTests {
 
           [RAtPointer(nameof(LabelPtr))]
           [NullTerminated]
-          [WDeferWithin("Strings")]
+          [WDeferTo("Strings")]
           public string Label { get; set; } = "";
 
           [WElementCountOf(nameof(Children))]
@@ -619,7 +619,7 @@ internal class SectionAttributeTests {
           [WEmitDeferredAt("Body")]
           public uint Marker { get; set; }
 
-          [WDeferWithin("Body")]
+          [WDeferTo("Body")]
           public uint Payload { get; set; }
         }
         """);
@@ -657,7 +657,7 @@ internal class SectionAttributeTests {
           public uint PayloadOffset { get; private set; }
 
           [RAtPointer(nameof(PayloadOffset))]
-          [WDeferWithin("Body")]
+          [WDeferTo("Body")]
           public uint Payload { get; set; }
 
           [WEmitDeferredAt("Body")]

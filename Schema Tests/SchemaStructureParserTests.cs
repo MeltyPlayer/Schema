@@ -1,5 +1,7 @@
 ﻿using NUnit.Framework;
 
+using schema.binary.attributes;
+
 
 namespace schema.binary;
 
@@ -161,7 +163,7 @@ public partial class SchemaStructureParserTests {
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
                     arrayType.SequenceType);
-    Assert.AreEqual(SequenceLengthType.ReadOnly,
+    Assert.AreEqual(SequenceCountType.ReadOnly,
                     arrayType.LengthSourceType);
 
     var primitiveType = (arrayType.ElementType as IPrimitiveMemberType)!;
@@ -192,7 +194,7 @@ public partial class SchemaStructureParserTests {
     var arrayType = (memberType as ISequenceMemberType)!;
     Assert.AreEqual(SequenceType.MUTABLE_ARRAY,
                     arrayType.SequenceType);
-    Assert.AreEqual(SequenceLengthType.ReadOnly,
+    Assert.AreEqual(SequenceCountType.ReadOnly,
                     arrayType.LengthSourceType);
 
     var primitiveType = (arrayType.ElementType as IPrimitiveMemberType)!;

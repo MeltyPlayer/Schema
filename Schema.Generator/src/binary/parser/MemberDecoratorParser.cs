@@ -52,7 +52,7 @@ internal static class MemberDecoratorParser {
         memberBetterSymbol);
     var scopedSizeAttribute = boundAttributes.GetScopedSize();
     var queueName =
-        memberBetterSymbol.GetAttribute<WDeferWithinAttribute>()?.Name;
+        memberBetterSymbol.GetAttribute<WDeferToAttribute>()?.Name;
     var isShared = memberBetterSymbol.HasAttribute<SharedReferenceAttribute>();
     var endianness =
         new EndiannessParser().GetEndianness(memberBetterSymbol);

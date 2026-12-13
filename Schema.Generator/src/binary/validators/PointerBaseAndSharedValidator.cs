@@ -26,7 +26,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule SELF_RELATIVE_OFFSET_MUST_BE_SERIALIZED_RULE
       = new(
           "SelfRelative RAtPointer offset must refer to a serialized member",
-          "Member '{0}' uses SelfRelative = true with an offset that is marked [Ignore], [InjectIntoContext], or [RPosition].");
+          "Member '{0}' uses SelfRelative = true with an offset that is marked [Ignore], [InjectFromContext], or [RPosition].");
 
   public static readonly Rule AT_POINTER_OFFSET_MUST_BE_INTEGER_RULE
       = new(
@@ -41,7 +41,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule SHARED_REQUIRES_POINTER_OR_POSITION_RULE
       = new(
           "[SharedReference] requires an out-of-line or section attribute",
-          "Member '{0}' uses [SharedReference], which can only be combined with [RAtPointer], [RAtPointerOrNull], [PointersToElements*], or [WDeferWithin].");
+          "Member '{0}' uses [SharedReference], which can only be combined with [RAtPointer], [RAtPointerOrNull], [PointersToElements*], or [WDeferTo].");
 
   public static readonly Rule SHARED_REQUIRES_REFERENCE_TYPE_RULE
       = new(
@@ -92,7 +92,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
         }
 
         if (atPos.SelfRelative &&
-            (offsetSymbol.HasAttribute<InjectIntoContextAttribute>() ||
+            (offsetSymbol.HasAttribute<InjectFromContextAttribute>() ||
              offsetSymbol.HasAttribute<IgnoreAttribute>() ||
              offsetSymbol.HasAttribute<RPositionAttribute>())) {
           memberSymbol.Report(SELF_RELATIVE_OFFSET_MUST_BE_SERIALIZED_RULE);
@@ -167,7 +167,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>() ||
-        memberSymbol.HasAttribute<WDeferWithinAttribute>();
+        memberSymbol.HasAttribute<WDeferToAttribute>();
     if (!hasSupportedAttr) {
       memberSymbol.Report(SHARED_REQUIRES_POINTER_OR_POSITION_RULE);
       return;

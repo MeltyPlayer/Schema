@@ -142,7 +142,7 @@ internal partial class PointerToTests {
   }
 
   [BinarySchema]
-  [PositionOrigin]
+  [BasePosition]
   public partial class InnerLocalSpace : IBinarySerializable {
     [WPointerTo(nameof(Data))]
     public byte InnerPtr { get; private set; }
@@ -213,7 +213,7 @@ internal partial class PointerToTests {
     [ElementCount(SchemaIntegerType.Byte)]
     public ArrayChild[] Items { get; set; } = [];
 
-    [WDeferWithin("DeferredChildren")]
+    [WDeferTo("DeferredChildren")]
     public DeferredChild? Deferred { get; set; }
 
     public byte Footer { get; set; }
@@ -283,15 +283,15 @@ internal partial class PointerToTests {
     [WPointerToOrNull(nameof(NullOrSectorTarget), nullValue: -1, BytesPerUnit = 12)]
     public sbyte Stride12Ptr { get; private set; }
 
-    [WByteLengthOf(nameof(UIntTable))]
+    [WSequenceByteCountOf(nameof(UIntTable))]
     public ushort UIntTableBytes { get; private set; }
 
-    [RByteLength(nameof(UIntTableBytes))]
+    [RSequenceByteCount(nameof(UIntTableBytes))]
     public uint[] UIntTable { get; set; } = [];
 
     [ElementCount(SchemaIntegerType.UInt16)]
     [PointersToElements(SchemaIntegerType.UInt16, BytesPerUnit = 4)]
-    [WDeferWithin("PtrQueue")]
+    [WDeferTo("PtrQueue")]
     public uint[] ScaledArrayItems { get; set; } = [];
 
     [AlignStart(4)]

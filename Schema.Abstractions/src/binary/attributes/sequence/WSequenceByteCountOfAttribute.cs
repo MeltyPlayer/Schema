@@ -8,7 +8,7 @@ namespace schema.binary.attributes;
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property,
                 AllowMultiple = true)]
-public class WByteLengthOfAttribute(string otherMemberName) : Attribute {
+public class WSequenceByteCountOfAttribute(string otherMemberName) : Attribute {
   public string OtherMemberName { get; } = otherMemberName;
 }
 

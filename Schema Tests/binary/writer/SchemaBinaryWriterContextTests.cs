@@ -161,10 +161,10 @@ public sealed class SchemaBinaryWriterContextTests {
     var bw = new SchemaBinaryWriter();
     bw.PushQueueScope("Strings");
 
-    bw.PushPositionScope();
+    bw.PushBasePosition();
     // Adding inside a new local space cannot escape to outer "Strings"!
     bw.DeferToQueue("Strings", _bw => _bw.WriteByte(0x42));
-    bw.PopPositionScope();
+    bw.PopBasePosition();
 
     bw.PopAndEmitQueueScope("Strings");
 
@@ -312,7 +312,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.WriteByte(0x12);
     bw.WriteByte(0x34);
     bw.MarkLabel(bodyEnd);
-    bw.Fill(2, 0xAA);
+    bw.WriteRepeated(0xAA, 2);
     bw.MarkLabel(docEnd);
 
     using var ms = new MemoryStream();
@@ -334,7 +334,7 @@ public sealed class SchemaBinaryWriterContextTests {
     dw.WriteUInt64(0x1122334455667788UL);
     bw.WriteString(Encoding.UTF8, "hi".AsSpan());
     bw.WriteNullTerminatedString(Encoding.UTF8, "ok".AsSpan());
-    bw.WriteStringWithExactLength(Encoding.UTF8, "xy".AsSpan(), 4);
+    bw.WriteStringWithExactCharCount(Encoding.UTF8, "xy".AsSpan(), 4);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);

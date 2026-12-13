@@ -256,27 +256,27 @@ public sealed class BoundMemberAttributes {
             rAttr.OtherMemberName,
             out var otherMember)) {
       return this.sequenceLength_ = new BoundSequenceLength(
-          SequenceLengthType.OtherMember,
+          SequenceCountType.OtherMember,
           default,
           otherMember,
           default);
     }
 
-    if (this.memberSymbol_.GetAttribute<ByteLengthAttribute>() is { } byteAttr) {
+    if (this.memberSymbol_.GetAttribute<SequenceByteCountAttribute>() is { } byteAttr) {
       return this.sequenceLength_ = new BoundSequenceLength(
           byteAttr.Method,
           byteAttr.LengthType,
           null,
-          byteAttr.ConstByteLength,
+          byteAttr.ConstByteCount,
           IsByteLength: true);
     }
 
-    if (this.memberSymbol_.GetAttribute<RByteLengthAttribute>() is { } rByteAttr &&
+    if (this.memberSymbol_.GetAttribute<RSequenceByteCountAttribute>() is { } rByteAttr &&
         this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
             rByteAttr.OtherMemberName,
             out var byteMember)) {
       return this.sequenceLength_ = new BoundSequenceLength(
-          SequenceLengthType.OtherMember,
+          SequenceCountType.OtherMember,
           default,
           byteMember,
           default,
@@ -299,7 +299,7 @@ public sealed class BoundMemberAttributes {
         results.Add(new BoundLengthOfSequence(otherMember, IsByteLength: false));
       }
     }
-    foreach (var attr in this.memberSymbol_.GetAttributes<WByteLengthOfAttribute>()) {
+    foreach (var attr in this.memberSymbol_.GetAttributes<WSequenceByteCountOfAttribute>()) {
       if (this.Resolver.TryGetWriteTargetRelativeToContainer(
               attr.OtherMemberName,
               out var otherMember)) {
@@ -329,7 +329,7 @@ public sealed class BoundMemberAttributes {
             rAttr.OtherMemberName,
             out var otherMember)) {
       return this.stringLength_ = new BoundStringLength(
-          StringLengthType.OtherMember,
+          StringCountType.OtherMember,
           default,
           otherMember,
           default);

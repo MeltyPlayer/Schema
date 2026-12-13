@@ -15,7 +15,7 @@ public sealed class QueueValidator
     : IContainerValidator, IValueMemberValidator {
   public static readonly Rule QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE
       = new(
-          $"{nameof(WDeferWithinAttribute)} name must not be empty",
+          $"{nameof(WDeferToAttribute)} name must not be empty",
           $"Member or container '{{0}}' has a queue attribute with an empty name.");
 
   public static readonly Rule DUPLICATE_EMIT_QUEUE_RULE
@@ -63,7 +63,7 @@ public sealed class QueueValidator
 
       var isIgnoredOrInjected =
           memberBetter.HasAttribute<IgnoreAttribute>() ||
-          memberBetter.HasAttribute<InjectIntoContextAttribute>();
+          memberBetter.HasAttribute<InjectFromContextAttribute>();
       var isNonWriteMethod =
           member is IMethodSymbol && !memberBetter.HasAttribute<WLogicAttribute>();
       if (isIgnoredOrInjected || isNonWriteMethod) {
@@ -114,7 +114,7 @@ public sealed class QueueValidator
 
       var memberBetter = containerSymbol.GetMember(member);
       if (memberBetter.HasAttribute<IgnoreAttribute>() ||
-          memberBetter.HasAttribute<InjectIntoContextAttribute>()) {
+          memberBetter.HasAttribute<InjectFromContextAttribute>()) {
         continue;
       }
 
@@ -131,7 +131,7 @@ public sealed class QueueValidator
         }
       }
 
-      if (memberBetter.TryGetAttribute<WDeferWithinAttribute>(out var deferAttr)) {
+      if (memberBetter.TryGetAttribute<WDeferToAttribute>(out var deferAttr)) {
         CheckUsedQueue(deferAttr.Name);
       }
 
@@ -154,7 +154,7 @@ public sealed class QueueValidator
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (!memberSymbol.TryGetAttribute<WDeferWithinAttribute>(out var queueAttr)) {
+    if (!memberSymbol.TryGetAttribute<WDeferToAttribute>(out var queueAttr)) {
       return;
     }
 

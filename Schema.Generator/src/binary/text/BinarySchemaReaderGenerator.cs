@@ -244,9 +244,9 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
-        sw.WriteLine($"{READER}.PushPositionScope();");
+        sw.WriteLine($"{READER}.PushBasePosition();");
         HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock);
-        sw.WriteLine($"{READER}.PopPositionScope();");
+        sw.WriteLine($"{READER}.PopBasePosition();");
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

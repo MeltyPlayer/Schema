@@ -356,8 +356,8 @@ public class SchemaReaderGeneratorTests {
               var e = this.others[i] ??= new Other();
               e.Read(br);
             }
-            this.normalized = br.ReadUn16();
-            br.AssertUn16(this.constNormalized);
+            this.normalized = br.ReadUNorm16();
+            br.AssertUNorm16(this.constNormalized);
           }
         }
 

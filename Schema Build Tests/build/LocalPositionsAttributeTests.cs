@@ -17,7 +17,7 @@ internal partial class PositionScopeAttributeTests {
   }
 
   [BinarySchema]
-  [PositionOrigin]
+  [BasePosition]
   public partial class Child : IBinaryConvertible {
     [WPointerTo(nameof(Field))]
     private byte fieldPointer_ = 1;

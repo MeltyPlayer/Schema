@@ -1,9 +1,7 @@
 using System;
 
-using schema.binary.attributes;
 
-
-namespace schema.binary;
+namespace schema.binary.attributes;
 
 /// <summary>
 ///   Generates a bit-packed <c>partial struct</c> backed by a single unsigned

@@ -344,22 +344,22 @@ public static class SequencesUtil {
 
 
   public static void ResizeSequenceInPlace<TSequence, T>(
-      IElements<TSequence, T> list,
-      int length) where TSequence : IElements<TSequence, T> {
+      ISchemaSequence<TSequence, T> list,
+      int length) where TSequence : ISchemaSequence<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
     list.ResizeInPlace(length);
   }
 
   public static TSequence CloneAndResizeSequence<TSequence, T>(
-      IConstLengthElements<TSequence, T> list,
-      int length) where TSequence : IConstLengthElements<TSequence, T> {
+      IConstLengthSchemaSequence<TSequence, T> list,
+      int length) where TSequence : IConstLengthSchemaSequence<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
     return list.CloneWithNewLength(length);
   }
 
   public static TSequence CloneAndResizeSequence<TSequence, T>(
-      IReadOnlyElements<TSequence, T> list,
-      int length) where TSequence : IReadOnlyElements<TSequence, T> {
+      IReadOnlySchemaSequence<TSequence, T> list,
+      int length) where TSequence : IReadOnlySchemaSequence<TSequence, T> {
     SequencesUtil.AssertLengthNonnegative_(length);
     return list.CloneWithNewLength(length);
   }

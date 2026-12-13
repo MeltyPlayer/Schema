@@ -98,7 +98,7 @@ internal class SwitchOnUnionTests {
             bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Magic");
-              bw.WriteStringWithExactLength(this.Magic, 4);
+              bw.WriteStringWithExactCharCount(this.Magic, 4);
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Section");
               switch (this.Section) {

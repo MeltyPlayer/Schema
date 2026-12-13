@@ -530,10 +530,10 @@ public class SchemaWriterGeneratorTests {
               }
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("normalized");
-              bw.WriteUn16(this.normalized);
+              bw.WriteUNorm16(this.normalized);
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("constNormalized");
-              bw.WriteUn16(this.constNormalized);
+              bw.WriteUNorm16(this.constNormalized);
               bw.MarkEndOfMember();
             }
             finally {

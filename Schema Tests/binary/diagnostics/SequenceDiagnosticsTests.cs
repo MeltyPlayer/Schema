@@ -72,7 +72,7 @@ internal class SequenceDiagnosticsTests {
                                                         public int Count { get; set; }
                                                       }
                                                     
-                                                      public class SequenceImpl<T> : IElements<SequenceImpl<T>, T> { 
+                                                      public class SequenceImpl<T> : ISchemaSequence<SequenceImpl<T>, T> { 
                                                       }
                                                     }
                                                     """);
@@ -101,7 +101,7 @@ internal class SequenceDiagnosticsTests {
                                                         public int Count { get; set; }
                                                       }
                                                     
-                                                      public class SequenceImpl<T1, T2> : IElements<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
+                                                      public class SequenceImpl<T1, T2> : ISchemaSequence<SequenceImpl<(T1 First, T2 Second)>, (T1 First, T2 Second)> { 
                                                       }
                                                     }
                                                     """);
@@ -214,7 +214,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class BadByteLengthSeq : IBinaryDeserializable {
-          [ByteLength(SchemaIntegerType.UInt32)]
+          [SequenceByteCount(SchemaIntegerType.UInt32)]
           public VariableElem[] Items { get; set; } = [];
         }
 
@@ -237,7 +237,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class BadConstByteLen : IBinaryDeserializable {
-          [ByteLength(10)]
+          [SequenceByteCount(10)]
           public int[] Items { get; set; } = [];
         }
         """);
@@ -254,11 +254,11 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class BadVarintByteLen : IBinaryConvertible {
-          [WByteLengthOf(nameof(Items))]
+          [WSequenceByteCountOf(nameof(Items))]
           public byte ItemsBytes { get; private set; }
 
           [NumberFormat(SchemaNumberType.ULeb128)]
-          [RByteLength(nameof(ItemsBytes))]
+          [RSequenceByteCount(nameof(ItemsBytes))]
           public ulong[] Items { get; set; } = [];
         }
         """);
@@ -347,7 +347,7 @@ internal class SequenceDiagnosticsTests {
 
         public class PlainElem;
 
-        public class CustomConstList : IConstLengthElements<CustomConstList, PlainElem> {
+        public class CustomConstList : IConstLengthSchemaSequence<CustomConstList, PlainElem> {
           public int Count => 0;
           public PlainElem this[int index] { get => null!; set { } }
           public PlainElem GetDefault() => new();

@@ -131,7 +131,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           [WPointerTo(nameof(Payload))]
           public uint Offset { get; private set; }
 
-          [WDeferWithin("q")]
+          [WDeferTo("q")]
           public byte Payload { get; set; }
         }
         """);
@@ -285,9 +285,9 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         namespace foo.bar;
 
-        [PositionOrigin]
+        [BasePosition]
         public sealed partial class ForgotBinarySchema : IBinaryConvertible {
-          [WDeferWithin("Data")]
+          [WDeferTo("Data")]
           public int Value { get; set; }
         }
         """);
@@ -339,7 +339,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
                 public int Offset { get; set; }
               }
 
-              [PositionOrigin]
+              [BasePosition]
               public sealed partial class SplitPartial {
                 [RAtPointer(nameof(Offset))]
                 public byte Payload { get; set; }
@@ -364,7 +364,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
               namespace foo.e2e;
 
-              [PositionOrigin]
+              [BasePosition]
               public sealed class MissingAttrOnType {
                 [RPosition]
                 public long Pos { get; set; }
@@ -513,7 +513,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         public sealed partial class UnpairedByteLength : IBinaryConvertible {
           public uint TableBytes { get; private set; }
 
-          [RByteLength(nameof(TableBytes))]
+          [RSequenceByteCount(nameof(TableBytes))]
           public uint[] Values { get; set; } = [];
         }
         """);

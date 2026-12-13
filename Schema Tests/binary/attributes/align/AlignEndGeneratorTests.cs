@@ -309,7 +309,7 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [PositionOrigin]
+        [BasePosition]
         [AlignEnd(0x4)]
         public partial class LocalAlignWrapper : IBinaryConvertible {
           public byte Field { get; set; }
@@ -336,10 +336,10 @@ internal class AlignEndGeneratorTests {
 
         public partial class LocalAlignWrapper {
           public void Read(IBinaryReader br) {
-            br.PushPositionScope();
+            br.PushBasePosition();
             this.Field = br.ReadByte();
             br.Align(4);
-            br.PopPositionScope();
+            br.PopBasePosition();
           }
         }
 
@@ -354,12 +354,12 @@ internal class AlignEndGeneratorTests {
           public void Write(IBinaryWriter bw) {
             bw.PushContainerScope();
             try {
-              bw.PushPositionScope();
+              bw.PushBasePosition();
               bw.MarkStartOfMember("Field");
               bw.WriteByte(this.Field);
               bw.MarkEndOfMember();
               bw.Align(4);
-              bw.PopPositionScope();
+              bw.PopBasePosition();
             }
             finally {
               bw.PopContainerScope();

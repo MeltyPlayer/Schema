@@ -13,7 +13,7 @@ public class RCharCountAttribute : Attribute {
     this.OtherMemberName = otherMemberName;
   }
 
-  public StringLengthType Method => StringLengthType.OtherMember;
+  public StringCountType Method => StringCountType.OtherMember;
 
   public string OtherMemberName { get; }
 }

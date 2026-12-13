@@ -138,22 +138,22 @@ public sealed partial class SchemaBinaryReader {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertSn8(float expectedValue)
-    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadSn8());
+  public void AssertSNorm8(float expectedValue)
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadSNorm8());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadSn8() => SchemaBinaryReader.ConvertSn8_(this.ReadByte());
+  public float ReadSNorm8() => SchemaBinaryReader.ConvertSn8_(this.ReadByte());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float[] ReadSn8s(long count) {
+  public float[] ReadSNorm8s(long count) {
     this.AssertCanReadElements_(count, sizeof(byte));
     var newArray = AllocateUninitializedArray_<float>(checked((int) count));
-    this.ReadSn8s(newArray);
+    this.ReadSNorm8s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadSn8s(Span<float> dst) {
+  public void ReadSNorm8s(Span<float> dst) {
     if (dst.IsEmpty) {
       return;
     }
@@ -168,22 +168,22 @@ public sealed partial class SchemaBinaryReader {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertUn8(float expectedValue)
-    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadUn8());
+  public void AssertUNorm8(float expectedValue)
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadUNorm8());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadUn8() => SchemaBinaryReader.ConvertUn8_(this.ReadByte());
+  public float ReadUNorm8() => SchemaBinaryReader.ConvertUn8_(this.ReadByte());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float[] ReadUn8s(long count) {
+  public float[] ReadUNorm8s(long count) {
     this.AssertCanReadElements_(count, sizeof(byte));
     var newArray = AllocateUninitializedArray_<float>(checked((int) count));
-    this.ReadUn8s(newArray);
+    this.ReadUNorm8s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUn8s(Span<float> dst) {
+  public void ReadUNorm8s(Span<float> dst) {
     if (dst.IsEmpty) {
       return;
     }
@@ -198,23 +198,23 @@ public sealed partial class SchemaBinaryReader {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertSn16(float expectedValue)
-    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadSn16());
+  public void AssertSNorm16(float expectedValue)
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadSNorm16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadSn16()
+  public float ReadSNorm16()
     => SchemaBinaryReader.ConvertSn16_(this.ReadInt16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float[] ReadSn16s(long count) {
+  public float[] ReadSNorm16s(long count) {
     this.AssertCanReadElements_(count, sizeof(short));
     var newArray = AllocateUninitializedArray_<float>(checked((int) count));
-    this.ReadSn16s(newArray);
+    this.ReadSNorm16s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadSn16s(Span<float> dst) {
+  public void ReadSNorm16s(Span<float> dst) {
     if (dst.IsEmpty) {
       return;
     }
@@ -228,23 +228,23 @@ public sealed partial class SchemaBinaryReader {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertUn16(float expectedValue)
-    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadUn16());
+  public void AssertUNorm16(float expectedValue)
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadUNorm16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadUn16()
+  public float ReadUNorm16()
     => SchemaBinaryReader.ConvertUn16_(this.ReadUInt16());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float[] ReadUn16s(long count) {
+  public float[] ReadUNorm16s(long count) {
     this.AssertCanReadElements_(count, sizeof(ushort));
     var newArray = AllocateUninitializedArray_<float>(checked((int) count));
-    this.ReadUn16s(newArray);
+    this.ReadUNorm16s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUn16s(Span<float> dst) {
+  public void ReadUNorm16s(Span<float> dst) {
     if (dst.IsEmpty) {
       return;
     }

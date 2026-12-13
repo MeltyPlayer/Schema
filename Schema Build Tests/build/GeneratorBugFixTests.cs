@@ -115,7 +115,7 @@ internal partial class GeneratorBugFixTests {
 
     [RElementCount(nameof(@new))]
     [PointersToElements(SchemaIntegerType.UInt64)]
-    [WDeferWithin("data")]
+    [WDeferTo("data")]
     public List<string> @object { get; set; } = [];
 
     [WCharCountOf(nameof(NullableText))]
@@ -129,7 +129,7 @@ internal partial class GeneratorBugFixTests {
     public uint NegativeUIntPtr { get; private set; }
 
     [RAtPointerOrNull(nameof(NegativeUIntPtr), -1)]
-    [WDeferWithin("data")]
+    [WDeferTo("data")]
     public uint? UlongTarget { get; set; }
 
     [WSizeOfMember(nameof(UlongScoped))]
@@ -219,7 +219,7 @@ internal partial class GeneratorBugFixTests {
   [WEmitDeferredAtEnd("q")]
   public sealed partial class FallbackPayload : IUnionPayload {
     [ElementCount(SchemaIntegerType.Byte)]
-    [WDeferWithin("q")]
+    [WDeferTo("q")]
     public byte[] Extra { get; set; } = [];
   }
 
