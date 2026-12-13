@@ -23,11 +23,10 @@ internal static class ChunkLoopParser {
       return null;
     }
 
-    ITypeSymbol? tagTypeSymbol = null;
-    if (chunkLoopAttrData.ConstructorArguments.Length > 0 &&
-        chunkLoopAttrData.ConstructorArguments[0].Value is ITypeSymbol ctorTypeSym) {
-      tagTypeSymbol = ctorTypeSym.AsNonNullable();
-    }
+    WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+        chunkLoopAttrData,
+        out var rawTagTypeSymbol);
+    var tagTypeSymbol = rawTagTypeSymbol?.AsNonNullable();
 
     var tagIntType = chunkLoopAttr.TagIntegerType;
     SwitchTagKind tagKind;

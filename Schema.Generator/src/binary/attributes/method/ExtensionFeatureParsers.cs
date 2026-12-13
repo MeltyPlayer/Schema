@@ -21,11 +21,14 @@ internal static class ExtensionFeatureParsers {
     var attrData = targetSymbol.Symbol
                                .GetAttributeData<TransformAttribute>()
                                .FirstOrDefault();
-    if (attrData == null || attrData.ConstructorArguments.Length != 1) {
+    if (attrData == null) {
       return null;
     }
 
-    if (attrData.ConstructorArguments[0].Value is not ITypeSymbol rawType) {
+    if (!WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+            attrData,
+            out var rawType) ||
+        rawType == null) {
       return new TransformModel("", IsValid: false);
     }
 
@@ -48,14 +51,17 @@ internal static class ExtensionFeatureParsers {
     var attrData = memberSymbol.Symbol
                                .GetAttributeData<BinaryConverterAttribute>()
                                .FirstOrDefault();
-    if (attrData == null || attrData.ConstructorArguments.Length != 1) {
+    if (attrData == null) {
       return null;
     }
 
     var memberQualified =
         containerSymbol.GetQualifiedNameFromCurrentSymbol(memberTypeInfo.TypeSymbol);
 
-    if (attrData.ConstructorArguments[0].Value is not ITypeSymbol rawConverterType) {
+    if (!WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+            attrData,
+            out var rawConverterType) ||
+        rawConverterType == null) {
       return new ConverterMemberType(
           memberTypeInfo.IsReadOnly,
           memberTypeInfo.IsNullable,

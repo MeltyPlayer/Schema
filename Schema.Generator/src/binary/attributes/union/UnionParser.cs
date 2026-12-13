@@ -97,11 +97,10 @@ internal static class UnionParser {
       return false;
     }
 
-    var tagTypeSymbol =
-        inlineAttrData.ConstructorArguments.Length > 0 &&
-        inlineAttrData.ConstructorArguments[0].Value is ITypeSymbol ctorTypeSym
-            ? ctorTypeSym.AsNonNullable()
-            : null;
+    WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+        inlineAttrData,
+        out var rawTagTypeSymbol);
+    var tagTypeSymbol = rawTagTypeSymbol?.AsNonNullable();
     var tagIntType = inlineAttr.TagIntegerType;
     var hasInvalidTagType =
         (tagTypeSymbol == null || tagTypeSymbol.SpecialType != SpecialType.System_String) &&

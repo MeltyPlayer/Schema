@@ -116,4 +116,63 @@ internal class SchemaTextReaderNumbersTests {
     CollectionAssert.AreEqual(new int[] { 1, 2, 3 }, trSpan.ReadInt32s(seps, terms));
     CollectionAssert.AreEqual(new int?[] { 4, null, 5 }, trSpan.ReadInt32sIncludingEmpty(seps, terms));
   }
+
+  [Test]
+  public void TestAllNumericTypesAndOverloads() {
+    ReadOnlySpan<string> sSeps = [","];
+    ReadOnlySpan<string> sTerms = ["\n"];
+
+    var lines = string.Join(
+        '\n',
+        "-5, 12",
+        "-0x05, 0x0C",
+        "-1000, 1000",
+        "-0x0100, 0x0100",
+        "100, 65000",
+        "0x0064, 0xFDE8",
+        "0x00000010, -0x00000010",
+        "1, 4000000000",
+        "0x00000001, 0xEE6B2800",
+        "-9000000000000, 9000000000000",
+        "-0x1000000000, 0x1000000000",
+        "1, 18000000000000000000",
+        "0x1, 0xF9CA5A1351740000",
+        "-1.25, 2.5");
+
+    using var tr = new SchemaTextReader(lines);
+    CollectionAssert.AreEqual(new sbyte[] { -5, 12 }, tr.ReadSBytes(sSeps, sTerms));
+    CollectionAssert.AreEqual(new sbyte[] { -5, 12 }, tr.ReadHexSBytes(sSeps, sTerms));
+    CollectionAssert.AreEqual(new short[] { -1000, 1000 }, tr.ReadInt16s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new short[] { -256, 256 }, tr.ReadHexInt16s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ushort[] { 100, 65000 }, tr.ReadUInt16s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ushort[] { 100, 65000 }, tr.ReadHexUInt16s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new int[] { 16, -16 }, tr.ReadHexInt32s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new uint[] { 1u, 4000000000u }, tr.ReadUInt32s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new uint[] { 1u, 4000000000u }, tr.ReadHexUInt32s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new long[] { -9000000000000L, 9000000000000L }, tr.ReadInt64s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new long[] { -0x1000000000L, 0x1000000000L }, tr.ReadHexInt64s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ulong[] { 1UL, 18000000000000000000UL }, tr.ReadUInt64s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ulong[] { 1UL, 0xF9CA5A1351740000UL }, tr.ReadHexUInt64s(sSeps, sTerms));
+    CollectionAssert.AreEqual(new[] { -1.25d, 2.5d }, tr.ReadDoubles(sSeps, sTerms));
+
+    var emptyLines = string.Join(
+        '\n',
+        "-1,,2",
+        "-0x1,,0x2",
+        "-10,,20",
+        "10,,20",
+        "1,,2",
+        "-1000000000000,,1000000000000",
+        "1,,18000000000000000000",
+        "-1.5,,1.5");
+    using var trE = new SchemaTextReader(emptyLines);
+    CollectionAssert.AreEqual(new sbyte?[] { -1, null, 2 }, trE.ReadSBytesIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new sbyte?[] { -1, null, 2 }, trE.ReadHexSBytesIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new short?[] { -10, null, 20 }, trE.ReadInt16sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ushort?[] { 10, null, 20 }, trE.ReadUInt16sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new uint?[] { 1u, null, 2u }, trE.ReadUInt32sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new long?[] { -1000000000000L, null, 1000000000000L }, trE.ReadInt64sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ulong?[] { 1UL, null, 18000000000000000000UL }, trE.ReadUInt64sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new double?[] { -1.5d, null, 1.5d }, trE.ReadDoublesIncludingEmpty(sSeps, sTerms));
+  }
 }

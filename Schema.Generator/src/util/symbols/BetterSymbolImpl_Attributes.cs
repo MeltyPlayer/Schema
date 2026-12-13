@@ -61,11 +61,14 @@ internal static class SchemaAttributeTypes {
       return false;
     }
 
-    // SwitchCaseAttribute, SwitchDefaultAttribute, and ProvideToContextAttribute take a Type constructor argument which Roslyn
-    // represents as ITypeSymbol; they are bound directly from AttributeData instead of runtime reflection.
+    // SwitchCaseAttribute, SwitchDefaultAttribute, ProvideToContextAttribute, TransformAttribute, and
+    // BinaryConverterAttribute take a Type argument or generic type parameter and are bound directly from AttributeData
+    // instead of runtime reflection.
     if (attributeClass.IsType<SwitchCaseAttribute>() ||
         attributeClass.IsType<SwitchDefaultAttribute>() ||
-        attributeClass.IsType<ProvideToContextAttribute>()) {
+        attributeClass.IsType<ProvideToContextAttribute>() ||
+        attributeClass.IsAttribute<TransformAttribute>() ||
+        attributeClass.IsAttribute<BinaryConverterAttribute>()) {
       return false;
     }
 

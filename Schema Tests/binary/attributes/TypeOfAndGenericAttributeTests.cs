@@ -548,4 +548,200 @@ internal class TypeOfAndGenericAttributeTests {
     Assert.AreEqual(NumberType.Half, new NumberFormatAttribute(typeof(Half)).NumberType);
     Assert.AreEqual(NumberType.Undefined, new NumberFormatAttribute(typeof(string)).NumberType);
   }
+
+  [Test]
+  public void TestChunkLoopAndSwitchOnElementsGenericAttributes() {
+    const string usingsAndNamespace =
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+        """;
+
+    const string commonTypes =
+        """
+        public enum ItemKind : byte { A = 1, B = 2 }
+
+        public interface ILeaf : IBinaryConvertible;
+
+        [BinarySchema]
+        public partial class LeafA : ILeaf { public int V { get; set; } }
+
+        [BinarySchema]
+        public partial class LeafB : ILeaf { public short S { get; set; } }
+        """;
+
+    var enumChunkGen = BinarySchemaTestUtil.GenerateAll(
+        $$"""
+        {{usingsAndNamespace}}
+
+        [BinarySchema]
+        [ChunkLoop<ItemKind>(IntegerType.UInt16, Align = 4)]
+        public partial class EnumChunkHost : IBinaryConvertible {
+          [Chunk(ItemKind.A)]
+          public LeafA? ItemA { get; set; }
+
+          [Chunk(ItemKind.B)]
+          public List<LeafB> ItemBs { get; } = [];
+        }
+
+        {{commonTypes}}
+        """);
+    Assert.That(enumChunkGen.Reader, Does.Contain("br.ReadUInt16()"));
+    Assert.That(enumChunkGen.Reader, Does.Contain("br.Align(4)"));
+
+    var stringChunkGen = BinarySchemaTestUtil.GenerateAll(
+        $$"""
+        {{usingsAndNamespace}}
+
+        [BinarySchema]
+        [ChunkLoop<string>(TagCharCount = 4)]
+        public partial class StringChunkHost : IBinaryConvertible {
+          [Chunk("LFA ")]
+          public LeafA? ItemA { get; set; }
+        }
+
+        {{commonTypes}}
+        """);
+    Assert.That(stringChunkGen.Reader, Does.Contain("br.ReadString(4)"));
+
+    var switchGen = BinarySchemaTestUtil.GenerateAll(
+        $$"""
+        {{usingsAndNamespace}}
+
+        [BinarySchema]
+        public partial class SwitchElementsHost : IBinaryConvertible {
+          [WElementCountOf(nameof(Items))]
+          private byte count_;
+
+          [RElementCount(nameof(count_))]
+          [SwitchOnElements<ItemKind>(SizeType = IntegerType.UInt16)]
+          [SwitchCase(ItemKind.A, typeof(LeafA))]
+          [SwitchCase(ItemKind.B, typeof(LeafB))]
+          public ILeaf[] Items { get; set; } = [];
+
+          [WElementCountOf(nameof(Ids))]
+          private byte idCount_;
+
+          [RElementCount(nameof(idCount_))]
+          [SwitchOnElements<uint>]
+          [SwitchCase(1u, typeof(LeafA))]
+          [SwitchDefault(null)]
+          public ILeaf?[] Ids { get; set; } = [];
+        }
+
+        {{commonTypes}}
+        """);
+    Assert.That(switchGen.Reader, Does.Contain("switch (_tag)"));
+    Assert.That(switchGen.Reader, Does.Contain("br.ReadUInt32()"));
+
+    var badGen = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [ChunkLoop<float>]
+        public partial class BadChunkTag : IBinaryDeserializable {
+          [Chunk(1)]
+          public Leaf? Item { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class BadSwitchTag : IBinaryDeserializable {
+          [RUntilEof]
+          [SwitchOnElements<float>]
+          [SwitchDefault(typeof(Leaf))]
+          public Leaf[] Items { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class Leaf : IBinaryDeserializable { public int V { get; set; } }
+        """);
+
+    Assert.That(
+        badGen.Select(d => d.Id),
+        Does.Contain(validators.ChunkLoopValidator.CHUNK_LOOP_INVALID_TAG_TYPE_RULE.DiagnosticDescriptor.Id));
+    Assert.That(
+        badGen.Select(d => d.Id),
+        Does.Contain(validators.UnionValidator.INLINE_SWITCH_INVALID_TAG_TYPE_RULE.DiagnosticDescriptor.Id));
+  }
+
+  [Test]
+  public void TestTransformBinaryConverterAndInnerGenericAttributes() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class FlipTransform : IBinaryTransform {
+          public byte[] Decode(ReadOnlySpan<byte> encoded) => encoded.ToArray();
+          public byte[] Encode(ReadOnlySpan<byte> decoded) => decoded.ToArray();
+        }
+
+        public sealed class IntWrapConverter : IBinaryConverter<int> {
+          public int Read(IBinaryReader br) => br.ReadInt32();
+          public void Write(IBinaryWriter bw, int value) => bw.WriteInt32(value);
+        }
+
+        [BinarySchema]
+        [Transform<FlipTransform>]
+        public partial class TransformedHost : IBinaryConvertible {
+          [BinaryConverter<IntWrapConverter>]
+          public int Converted { get; set; }
+
+          [ScopedSize(IntegerType.UInt16)]
+          [Transform<FlipTransform>]
+          public Payload Inner { get; } = new();
+
+          [ElementCount<byte>]
+          [InnerElementCount<byte>]
+          public short[][] Jagged { get; set; } = [];
+
+          [ElementCount<byte>]
+          [InnerCharCount<byte>]
+          public string[] Labels { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class Payload : IBinaryConvertible {
+          public byte X { get; set; }
+        }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("BeginTransformRead(static _raw => new FlipTransform().Decode(_raw))"));
+    Assert.That(gen.Writer, Does.Contain("BeginTransformWrite()"));
+    Assert.That(gen.Reader, Does.Contain("new IntWrapConverter().Read(br)"));
+    Assert.That(gen.Writer, Does.Contain("new IntWrapConverter().Write(bw, this.Converted)"));
+
+    var badConv = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class WrongConverter : IBinaryConverter<string> {
+          public string Read(IBinaryReader br) => "";
+          public void Write(IBinaryWriter bw, string value) { }
+        }
+
+        [BinarySchema]
+        public partial class BadGenericConverter : IBinaryConvertible {
+          [BinaryConverter<WrongConverter>]
+          public int Converted { get; set; }
+        }
+        """);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badConv,
+        validators.ExtensionFeatureValidators.BINARY_CONVERTER_INVALID_TYPE_RULE.DiagnosticDescriptor);
+  }
 }

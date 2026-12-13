@@ -480,5 +480,38 @@ internal class ExtensionFeaturesTests {
         ExtensionFeatureValidators.BLITTABLE_REQUIRES_SEQUENTIAL_PACK1_RULE.DiagnosticDescriptor,
         ExtensionFeatureValidators.BLITTABLE_UNSUPPORTED_MEMBERS_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestBlittableWithRangeAndAssertValidationGeneration() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System.Runtime.InteropServices;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Assert(nameof(AreOrdered))]
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        public partial struct ValidatedVertex : IBinaryConvertible, IBinaryBlittable {
+          [ValidateRange(0, 100)]
+          public int Min { get; set; }
+
+          [Assert(nameof(IsPositive))]
+          public int Max { get; set; }
+
+          private static bool IsPositive(int v) => v > 0;
+          private bool AreOrdered() => this.Min <= this.Max;
+        }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("TryReadBlittable"));
+    Assert.That(gen.Reader, Does.Contain("Asserts.True(this.Min >= ((int)0) && this.Min <= ((int)100))"));
+    Assert.That(gen.Reader, Does.Contain("Asserts.True(IsPositive(this.Max))"));
+    Assert.That(gen.Reader, Does.Contain("Asserts.True(this.AreOrdered())"));
+    Assert.That(gen.Writer, Does.Contain("TryWriteBlittable"));
+    Assert.That(gen.Writer, Does.Contain("Asserts.True(this.AreOrdered())"));
+  }
 }
 

@@ -127,7 +127,9 @@ public class BinarySchemaWriterGenerator {
   private readonly record struct WriteEmissionContext(
       bool IsValueType,
       bool EmitMemberScopes,
-      HashSet<string> TargetedChildMembers);
+      HashSet<string> TargetedChildMembers,
+      int TransformDepth = 0,
+      int ScopedSizeDepth = 0);
 
   private static void CollectScopeTrackingInfo_(
       IBinarySchemaContainer container,
@@ -539,11 +541,13 @@ public class BinarySchemaWriterGenerator {
       }
       case ScopedSizeBinaryStep scopedSizeBinaryStep: {
         var attr = scopedSizeBinaryStep.Attribute;
+        var scopedSuffix = ctx.ScopedSizeDepth == 0 ? "" : $"_{ctx.ScopedSizeDepth}";
+        var childCtx = ctx with { ScopedSizeDepth = ctx.ScopedSizeDepth + 1 };
         if (attr.Method == ScopedSizeType.ImmediateValue) {
           var sizeType = attr.SizeType;
-          var sizePatchVar = $"_sizePatch_{writerName}";
-          var scopedStartVar = $"_scopedStart_{writerName}";
-          var subSizeVar = $"_subSize_{writerName}";
+          var sizePatchVar = $"_sizePatch_{writerName}{scopedSuffix}";
+          var scopedStartVar = $"_scopedStart_{writerName}{scopedSuffix}";
+          var subSizeVar = $"_subSize_{writerName}{scopedSuffix}";
           var biasedExpr = attr.IncludedHeaderBytes == 0
               ? subSizeVar
               : $"{subSizeVar} + ({attr.IncludedHeaderBytes})";
@@ -553,7 +557,7 @@ public class BinarySchemaWriterGenerator {
               $"var {sizePatchVar} = {writerName}.ReservePatch(IntegerType.{sizeType});");
           sw.WriteLine(
               $"var {scopedStartVar} = {writerName}.GetAbsolutePosition();");
-          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName, selfAccessor, ctx);
+          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName, selfAccessor, childCtx);
           sw.WriteLine(
               $"var {subSizeVar} = {writerName}.GetAbsolutePosition() - {scopedStartVar};");
           if (attr.BytesPerUnit > 1) {
@@ -569,12 +573,12 @@ public class BinarySchemaWriterGenerator {
               $"{writerName}.ResolvePatch({sizePatchVar}, {resolvedExpr});");
           sw.ExitBlock();
         } else if (attr.Method == ScopedSizeType.ConstSize) {
-          var scopedStartVar = $"_scopedStart_{writerName}";
-          var subSizeVar = $"_subSize_{writerName}";
+          var scopedStartVar = $"_scopedStart_{writerName}{scopedSuffix}";
+          var subSizeVar = $"_subSize_{writerName}{scopedSuffix}";
           sw.EnterBlock();
           sw.WriteLine(
               $"var {scopedStartVar} = {writerName}.GetAbsolutePosition();");
-          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName, selfAccessor, ctx);
+          HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName, selfAccessor, childCtx);
           sw.WriteLine(
               $"var {subSizeVar} = {writerName}.GetAbsolutePosition() - {scopedStartVar};");
           sw.WriteLine($"Asserts.True({subSizeVar} <= {attr.ConstSize});");
@@ -589,17 +593,19 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case TransformBinaryStep transformStep: {
+        var txOkVar = ctx.TransformDepth == 0 ? "_txOk" : $"_txOk_{ctx.TransformDepth}";
+        var childCtx = ctx with { TransformDepth = ctx.TransformDepth + 1 };
         sw.EnterBlock();
         sw.WriteLine($"{writerName}.BeginTransformWrite();");
-        sw.WriteLine("var _txOk = false;");
+        sw.WriteLine($"var {txOkVar} = false;");
         sw.EnterBlock("try");
-        HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, ctx);
+        HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
         sw.WriteLine(
             $"{writerName}.EndTransformWrite(static _raw => new {transformStep.Transform.TransformQualifiedName}().Encode(_raw));");
-        sw.WriteLine("_txOk = true;");
+        sw.WriteLine($"{txOkVar} = true;");
         sw.ExitBlock();
         sw.EnterBlock("finally");
-        sw.EnterBlock("if (!_txOk)");
+        sw.EnterBlock($"if (!{txOkVar})");
         sw.WriteLine($"{writerName}.AbortTransformWrite();");
         sw.ExitBlock();
         sw.ExitBlock();

@@ -362,5 +362,27 @@ public partial class ExtensionFeaturesBuildTests {
     using var br = new SchemaBinaryReader(badBytes);
     Assert.Throws<Asserts.AssertionException>(() => br.ReadNew<ValidatedPacket>());
   }
+
+  [BinarySchema]
+  [Transform<Xor5ATransform>]
+  public partial struct GenericTransformedPacket : IBinaryConvertible {
+    public GenericTransformedPacket() { }
+
+    [BinaryConverter<Rgb24Converter>]
+    public RgbColor Tint { get; set; }
+
+    [ScopedSize<ushort>]
+    [Transform<Xor5ATransform>]
+    public InnerPayload Inner { get; } = new();
+  }
+
+  [Test]
+  public async Task TestGenericTransformAndBinaryConverterRoundTrip() {
+    var src = new GenericTransformedPacket {
+        Tint = new RgbColor(10, 20, 30),
+    };
+    src.Inner.Values = [100, 200, 300];
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+  }
 }
 

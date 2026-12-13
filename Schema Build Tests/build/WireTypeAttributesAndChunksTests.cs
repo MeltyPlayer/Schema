@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -131,5 +132,63 @@ internal partial class WireTypeAttributesAndChunksTests {
     Assert.AreEqual("TEST", roundTrippedMagic.Magic);
     Assert.AreEqual(7, roundTrippedMagic.Data.Channel);
     Assert.IsFalse(roundTrippedMagic.Data.Active);
+  }
+
+  public enum PacketTag : ushort { ALPHA = 1, BETA = 2 }
+
+  [BinarySchema]
+  public partial class AlphaPayload : IBinaryConvertible {
+    public int Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class BetaPayload : IBinaryConvertible {
+    public byte ByteVal { get; set; }
+  }
+
+  [BinarySchema]
+  [ChunkLoop<PacketTag>(IntegerType.UInt16, Align = 4)]
+  public partial class GenericChunkLoopContainer : IBinaryConvertible {
+    [Chunk(PacketTag.ALPHA)]
+    public AlphaPayload? Alpha { get; set; }
+
+    [Chunk(PacketTag.BETA)]
+    public List<BetaPayload> Betas { get; } = [];
+  }
+
+  [BinarySchema]
+  public partial class GenericSwitchAndInnerHost : IBinaryConvertible {
+    [WElementCountOf(nameof(Items))]
+    private byte count_;
+
+    [RElementCount(nameof(count_))]
+    [SwitchOnElements<PacketTag>(SizeType = IntegerType.UInt16)]
+    [SwitchCase(PacketTag.ALPHA, typeof(AlphaPayload))]
+    [SwitchCase(PacketTag.BETA, typeof(BetaPayload))]
+    public IBinaryConvertible[] Items { get; set; } = [];
+
+    [ElementCount<byte>]
+    [InnerElementCount<byte>]
+    public short[][] Matrix { get; set; } = [];
+
+    [ElementCount<byte>]
+    [InnerCharCount<byte>]
+    public string[] Names { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestChunkLoopSwitchOnElementsAndInnerGenericAttributesRoundTrip() {
+    var chunkContainer = new GenericChunkLoopContainer {
+        Alpha = new AlphaPayload { Value = 0x11223344 },
+        Betas = { new BetaPayload { ByteVal = 7 }, new BetaPayload { ByteVal = 9 } },
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(chunkContainer);
+
+    var host = new GenericSwitchAndInnerHost {
+        Items = [new BetaPayload { ByteVal = 42 }, new AlphaPayload { Value = -99 }],
+        Matrix = [[1, 2], [3]],
+        Names = ["one", "two"],
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(host);
   }
 }

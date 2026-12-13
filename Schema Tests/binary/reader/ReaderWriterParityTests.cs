@@ -2,11 +2,15 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.util.asserts;
 using schema.util.streams;
 
 
@@ -396,6 +400,188 @@ internal class ReaderWriterParityTests {
       try { _ = p.AsNumberType(); } catch (ArgumentOutOfRangeException) { }
       try { _ = p.AsIntegerType(); } catch (ArgumentOutOfRangeException) { }
     }
+  }
+
+  [Test]
+  public void TestWriteAndReadArrayOverloadsAndDynamicInt64() {
+    foreach (var endianness in new[] { Endianness.LittleEndian, Endianness.BigEndian }) {
+      var bw = new SchemaBinaryWriter(endianness);
+      bw.WriteRepeated(0xAB, 0);
+      bw.WriteRepeated(0xCD, 3);
+      bw.WriteSBytes([-1, 0, 127]);
+      bw.WriteInt16s([-1000, 1000]);
+      bw.WriteUInt16s([0x1234, 0xABCD]);
+      bw.WriteInt32s([-100000, 100000]);
+      bw.WriteUInt32s([0x12345678u, 0x9ABCDEF0u]);
+      bw.WriteInt64s([-1234567890123L, 1234567890123L]);
+      bw.WriteUInt64s([0x0102030405060708UL]);
+      bw.WriteSingles([-1.5f, 2.25f]);
+      bw.WriteDoubles([-3.5d, 4.75d]);
+
+      IntegerType[] kinds = [
+          IntegerType.Byte, IntegerType.SByte,
+          IntegerType.Int16, IntegerType.UInt16,
+          IntegerType.Int24, IntegerType.UInt24,
+          IntegerType.Int32, IntegerType.UInt32,
+          IntegerType.Int64, IntegerType.UInt64,
+          IntegerType.ULeb128, IntegerType.SLeb128,
+          IntegerType.Vlq, IntegerType.ZigZag32, IntegerType.ZigZag64,
+      ];
+      foreach (var kind in kinds) {
+        bw.WriteInt64(kind, 7);
+        bw.WriteUInt64(kind, 9);
+      }
+
+      Assert.Throws<ArgumentOutOfRangeException>(() => bw.WriteInt64(IntegerType.Undefined, 0));
+      Assert.Throws<ArgumentOutOfRangeException>(() => bw.WriteUInt64(IntegerType.Undefined, 0));
+
+      using var ms = new MemoryStream();
+      bw.CompleteAndCopyTo(ms);
+
+      using var br = new SchemaBinaryReader(ms.ToArray(), endianness);
+      CollectionAssert.AreEqual(new byte[] { 0xCD, 0xCD, 0xCD }, br.ReadBytes(3));
+      CollectionAssert.AreEqual(new sbyte[] { -1, 0, 127 }, br.ReadSBytes(3));
+      CollectionAssert.AreEqual(new short[] { -1000, 1000 }, br.ReadInt16s(2));
+      CollectionAssert.AreEqual(new ushort[] { 0x1234, 0xABCD }, br.ReadUInt16s(2));
+      CollectionAssert.AreEqual(new int[] { -100000, 100000 }, br.ReadInt32s(2));
+      CollectionAssert.AreEqual(new uint[] { 0x12345678u, 0x9ABCDEF0u }, br.ReadUInt32s(2));
+      CollectionAssert.AreEqual(new long[] { -1234567890123L, 1234567890123L }, br.ReadInt64s(2));
+      CollectionAssert.AreEqual(new ulong[] { 0x0102030405060708UL }, br.ReadUInt64s(1));
+      CollectionAssert.AreEqual(new[] { -1.5f, 2.25f }, br.ReadSingles(2));
+      CollectionAssert.AreEqual(new[] { -3.5d, 4.75d }, br.ReadDoubles(2));
+      foreach (var kind in kinds) {
+        Assert.AreEqual(7L, br.ReadInt64(kind));
+        Assert.AreEqual(9UL, br.ReadUInt64(kind));
+      }
+      Assert.True(br.Eof);
+    }
+  }
+
+  [StructLayout(LayoutKind.Sequential, Pack = 1)]
+  private unsafe struct LargeBlittable {
+    public fixed byte Data[300];
+  }
+
+  [StructLayout(LayoutKind.Sequential, Pack = 1)]
+  private struct SmallBlittable {
+    public int A;
+    public short B;
+  }
+
+  [Test]
+  public async Task TestWriterBomTransformsBlittableAndAsync() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteBom(Endianness.BigEndian);
+    bw.WriteBom(Endianness.LittleEndian);
+    bw.WriteBomUInt16(0xFEFF);
+    bw.WriteBomUInt16(0xFFFE);
+    Assert.Throws<InvalidDataException>(() => bw.WriteBomUInt16(0x1234));
+
+    Assert.Throws<ArgumentNullException>(() => bw.EndTransformWrite(null!));
+    Assert.Throws<InvalidOperationException>(() => bw.EndTransformWrite(static s => s.ToArray()));
+    Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite((BinaryTransformHandler) null!, () => { }));
+    Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite(static s => s.ToArray(), null!));
+    Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite((Stream) null!, () => { }));
+    Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite(new MemoryStream(), null!));
+
+    bw.AbortTransformWrite();
+    Assert.Throws<InvalidOperationException>(() => bw.ScopedWrite(static s => s.ToArray(), () => {
+      throw new InvalidOperationException("boom");
+    }));
+
+    bw.ScopedWrite(static raw => {
+      var dst = new byte[raw.Length];
+      for (var i = 0; i < raw.Length; ++i) {
+        dst[i] = (byte) (raw[i] ^ 0xFF);
+      }
+      return dst;
+    }, () => bw.WriteUInt32(0x11223344u));
+
+    var large = new LargeBlittable();
+    unsafe {
+      large.Data[0] = 0xAA;
+      large.Data[299] = 0x55;
+    }
+    Assert.True(bw.TryWriteBlittable(in large));
+    Assert.True(bw.TryWriteBlittables<SmallBlittable>([
+        new SmallBlittable { A = 1, B = 2 },
+        new SmallBlittable { A = 3, B = 4 },
+    ]));
+
+    using var asyncStream = new MemoryStream();
+    await bw.CompleteAndCopyToAsync(asyncStream);
+    Assert.Greater(asyncStream.Length, 300);
+
+    var bw2 = new SchemaBinaryWriter();
+    bw2.WriteUInt32(0x11223344u);
+    var writable = new WritableStream(new MemoryStream());
+    await bw2.CompleteAndCopyToAsync(writable);
+
+    var bw3 = new SchemaBinaryWriter();
+    bw3.WriteUInt32(0x11223344u);
+    using var cts = new CancellationTokenSource();
+    cts.Cancel();
+    Assert.Throws<OperationCanceledException>(
+        () => bw3.CompleteAndCopyToAsync(writable, cts.Token));
+
+    var opp = new SchemaBinaryWriter(EndiannessUtil.SystemEndianness.GetOpposite());
+    Assert.False(opp.TryWriteBlittable(in large));
+    Assert.False(opp.TryWriteBlittables<SmallBlittable>([new SmallBlittable { A = 1, B = 2 }]));
+  }
+
+  private sealed class SampleDeserializable : IBinaryDeserializable {
+    public int Value { get; private set; }
+    public void Read(IBinaryReader br) => this.Value = br.ReadInt32();
+  }
+
+  private sealed class FailsWithSchemaAssert : IBinaryDeserializable {
+    public void Read(IBinaryReader br) {
+      br.ReadByte();
+      br.AssertByte(0xFF);
+    }
+  }
+
+  private sealed class FailsWithAsserts : IBinaryDeserializable {
+    public void Read(IBinaryReader br) {
+      br.ReadByte();
+      Asserts.True(false);
+    }
+  }
+
+  private sealed class FailsWithUnexpected : IBinaryDeserializable {
+    public void Read(IBinaryReader br) {
+      br.ReadByte();
+      throw new InvalidOperationException("unexpected");
+    }
+  }
+
+  [Test]
+  public void TestBinaryReaderNewAndTryReadNewPaths() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteInt32s([10, 20, 30]);
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+
+    using var br = new SchemaBinaryReader(ms.ToArray(), Endianness.LittleEndian);
+    Assert.AreEqual(10, br.ReadNew<SampleDeserializable>().Value);
+    var two = br.ReadNews<SampleDeserializable>(2);
+    CollectionAssert.AreEqual(new[] { 20, 30 }, new[] { two[0].Value, two[1].Value });
+    Assert.True(br.Eof);
+
+    using var empty = new SchemaBinaryReader([], Endianness.LittleEndian);
+    Assert.False(empty.TryReadNew<SampleDeserializable>(out var missing));
+    Assert.IsNull(missing);
+    Assert.AreEqual(0, empty.Position);
+
+    using var badByte = new SchemaBinaryReader([0x01, 0x02], Endianness.LittleEndian);
+    Assert.False(badByte.TryReadNew<FailsWithSchemaAssert>(out _));
+    Assert.AreEqual(0, badByte.Position);
+
+    Assert.False(badByte.TryReadNew<FailsWithAsserts>(out _));
+    Assert.AreEqual(0, badByte.Position);
+
+    Assert.Throws<InvalidOperationException>(() => badByte.TryReadNew<FailsWithUnexpected>(out _));
+    Assert.AreEqual(0, badByte.Position);
   }
 }
 
