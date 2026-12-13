@@ -39,6 +39,8 @@ public interface ISchemaValueMember : ISchemaMember {
   EquatableArray<ProvideModel> Provides { get; }
   bool ProvideRequiresNullCheck { get; }
   EquatableArray<FixedExpectationModel> Expectations { get; }
+  bool IsNotEof { get; }
+  bool IsChunkMember { get; }
 }
 
 public sealed record SchemaMethodMember(
@@ -74,4 +76,6 @@ public sealed record SchemaValueMember(
     byte PadStartFillByte = 0,
     byte PadEndFillByte = 0,
     EquatableArray<FixedExpectationModel> Expectations = default,
-    EquatableArray<string> EmitQueuesBefore = default) : ISchemaValueMember;
+    EquatableArray<string> EmitQueuesBefore = default,
+    bool IsNotEof = false,
+    bool IsChunkMember = false) : ISchemaValueMember;

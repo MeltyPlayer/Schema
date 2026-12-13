@@ -16,6 +16,16 @@ internal static class SequenceReadCodegen {
     var arrayType = target.SequenceTypeInfo;
     target.EmitInitializeNullableIfNeeded(sw);
 
+    if (arrayType.InlineSwitchTag is { } inlineSwitchTag) {
+      UnionCodegen.EmitInlineSwitchReadSequence(
+          sw,
+          arrayType,
+          target.Member,
+          inlineSwitchTag,
+          target);
+      return;
+    }
+
     if (arrayType.LengthSourceType == SequenceCountType.UntilEndOfStream) {
       EmitReadUntilEof_(sw, target);
       return;
@@ -67,7 +77,7 @@ internal static class SequenceReadCodegen {
         SequenceCountType.ConstLength =>
             $"{effectiveConstLength}",
         SequenceCountType.ReadOnly =>
-            $"{target.MemberAccessor}.{arrayType.LengthName}",
+            $"{target.Target}.{arrayType.LengthName}",
     };
     var lengthExpr = arrayType.IsByteLength &&
                      !hasConstLength &&
@@ -112,10 +122,16 @@ internal static class SequenceReadCodegen {
       var castText = GetSequenceLengthCastText_(arrayType, isImmediate);
 
       if (isImmediate) {
-        var readType = SchemaGeneratorUtil.GetIntLabel(
-            arrayType.ImmediateLengthType);
-        sw.EnterBlock()
-          .WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
+        sw.EnterBlock();
+        if (arrayType.LengthWidthChain is { } lengthWidthChain) {
+          var widthExpr =
+              $"{target.SelfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(lengthWidthChain.RawPath)}";
+          sw.WriteLine($"var {rawLengthName} = {READER_}.ReadUInt64({widthExpr});");
+        } else {
+          var readType = SchemaGeneratorUtil.GetIntLabel(
+              arrayType.ImmediateLengthType);
+          sw.WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
+        }
       }
 
       if (arrayType.IsByteLength &&
@@ -127,7 +143,11 @@ internal static class SequenceReadCodegen {
       var formattedLen = lengthExpr != rawLengthName && castText.Length > 0
           ? $"{castText}({lengthExpr})"
           : $"{castText}{lengthExpr}";
-      SequenceCodegen.EmitResizeArray(sw, target.Member, formattedLen);
+      SequenceCodegen.EmitResizeArray(
+          sw,
+          target.Member,
+          formattedLen,
+          target.HasExplicitTarget ? target.Target : null);
 
       if (isImmediate) {
         sw.ExitBlock();
@@ -141,7 +161,8 @@ internal static class SequenceReadCodegen {
       ISequenceMemberType arrayType,
       bool isImmediate) {
     if ((isImmediate &&
-         !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
+         (arrayType.LengthWidthChain != null ||
+          !arrayType.ImmediateLengthType.CanBeStoredInAnInt32())) ||
         (arrayType.LengthSourceType == SequenceCountType.OtherMember &&
          !arrayType.LengthMember!.PrimitiveType
           .AsIntegerType()
@@ -157,7 +178,7 @@ internal static class SequenceReadCodegen {
     var arrayType = target.SequenceTypeInfo;
     var sequenceType = target.Kind;
     var qualifiedElementName = arrayType.ElementQualifiedName;
-    var memberAccessor = target.MemberAccessor;
+    var memberAccessor = target.Target;
 
     var isMutableArray = sequenceType == SequenceType.MUTABLE_ARRAY;
     var isImmutableArray = sequenceType == SequenceType.IMMUTABLE_ARRAY;
@@ -263,7 +284,7 @@ internal static class SequenceReadCodegen {
     var arrayType = target.SequenceTypeInfo;
     var sequenceType = target.Kind;
     var qualifiedElementName = arrayType.ElementQualifiedName;
-    var memberAccessor = target.MemberAccessor;
+    var memberAccessor = target.Target;
     var isArray =
         sequenceType is SequenceType.MUTABLE_ARRAY
                         or SequenceType.MEMORY
@@ -389,27 +410,39 @@ internal static class SequenceReadCodegen {
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      sw.EnterBlock($"foreach (var _row in {target.Target})");
-      if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
-                                or SequenceType.MEMORY &&
-          SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+      if (innerSeq.LengthSourceType is SequenceCountType.Unspecified
+                                    or SequenceCountType.ReadOnly) {
+        sw.EnterBlock($"foreach (var _row in {target.Target})");
+        if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
+                                  or SequenceType.MEMORY &&
+            SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+                innerSeq.ElementType,
+                out var innerLabel)) {
+          var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+          sw.WriteLine(
+              $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(innerLabel)}({rowTarget});");
+        } else {
+          var rowSpanAccess = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+          sw.EnterBlock($"for (var _j = 0; _j < _row.{innerSeq.LengthName}; ++_j)");
+          ElementCodegen.EmitReadAssignedElement(
+              sw,
               innerSeq.ElementType,
-              out var innerLabel)) {
-        var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
-        sw.WriteLine(
-            $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(innerLabel)}({rowTarget});");
+              innerSeq.ElementNonNullableQualifiedName,
+              $"{rowSpanAccess}[_j] = ",
+              ";");
+          sw.ExitBlock();
+        }
+        sw.ExitBlock();
       } else {
-        var rowSpanAccess = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
-        sw.EnterBlock($"for (var _j = 0; _j < _row.{innerSeq.LengthName}; ++_j)");
+        sw.EnterBlock($"for (var _rowIdx = 0; _rowIdx < {target.LengthExpr}; ++_rowIdx)");
         ElementCodegen.EmitReadAssignedElement(
             sw,
-            innerSeq.ElementType,
-            innerSeq.ElementNonNullableQualifiedName,
-            $"{rowSpanAccess}[_j] = ",
+            innerSeq,
+            sequenceMemberType.ElementNonNullableQualifiedName,
+            $"{target.ReadIndexTarget}[_rowIdx] = ",
             ";");
         sw.ExitBlock();
       }
-      sw.ExitBlock();
       return;
     }
 

@@ -52,6 +52,9 @@ public interface IBinaryWriter
   void WriteZigZag64(long value);
   void WriteZigZag64s(ReadOnlySpan<long> values);
 
+  void WriteInt64(IntegerType integerType, long value);
+  void WriteUInt64(IntegerType integerType, ulong value);
+
   void WriteDecimal(decimal value);
   void WriteDecimals(ReadOnlySpan<decimal> values);
 

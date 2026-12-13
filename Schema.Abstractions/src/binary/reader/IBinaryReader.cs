@@ -112,6 +112,11 @@ public interface IBinaryReader
   long[] ReadZigZag64s(long count);
   void ReadZigZag64s(Span<long> dst);
 
+  long ReadInt64(IntegerType integerType);
+  void AssertInt64(IntegerType integerType, long expectedValue);
+  ulong ReadUInt64(IntegerType integerType);
+  void AssertUInt64(IntegerType integerType, ulong expectedValue);
+
   void AssertDecimal(decimal expectedValue);
   decimal ReadDecimal();
   decimal[] ReadDecimals(long count);

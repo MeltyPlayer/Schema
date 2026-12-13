@@ -39,6 +39,7 @@ public interface IBinarySchemaContainer {
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
   string? ChildOfParentTypeName { get; }
+  ChunkLoopModel? ChunkLoop { get; }
 
   bool HasAnyProvides { get; }
 
@@ -86,6 +87,34 @@ public sealed record FixedExpectationModel(
     bool MagicNullTerminated = false,
     EquatableArray<byte> ExpectedBytes = default);
 
+public sealed record ChunkMemberEntry(
+    string MemberName,
+    string TagLiteral,
+    bool IsRepeatableList,
+    bool IsNullable,
+    bool IsReadOnly,
+    IMemberType ChunkValueType,
+    string NonNullableElementQualifiedName,
+    bool IsElementChild,
+    bool IsElementStruct,
+    bool IsTagValid,
+    bool IsSupportedMemberType);
+
+public sealed record ChunkLoopModel(
+    SwitchTagKind TagKind,
+    IntegerType TagIntegerType,
+    string TagQualifiedName,
+    uint TagCharCount,
+    IntegerType SizeType,
+    int SizeOffset,
+    string? EndTagLiteral,
+    bool EndTagIncludesSize,
+    uint PaddingAlign,
+    bool HasInvalidTagType = false,
+    bool HasInvalidEndTag = false,
+    bool HasNonContiguousChunkMembers = false,
+    EquatableArray<ChunkMemberEntry> Chunks = default);
+
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,
     TypeDeclarationModel Type,
@@ -104,7 +133,8 @@ public sealed record BinarySchemaContainer(
     bool IsPubliclyAccessible = true,
     bool IsValueType = false,
     bool HasExternalMemberTrackingReference = false,
-    string? ChildOfParentTypeName = null) : IBinarySchemaContainer {
+    string? ChildOfParentTypeName = null,
+    ChunkLoopModel? ChunkLoop = null) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

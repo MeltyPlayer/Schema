@@ -241,7 +241,20 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case IfBinarySteps ifBinarySteps: {
-        var ifAttribute = ifBinarySteps.Attribute;
+        if (ifBinarySteps.IsNotEof) {
+          HandleMaybeIfBlock_(
+              sw,
+              [$"!{READER}.Eof"],
+              enteredBlock => {
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
+              },
+              () => {
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true);
+              });
+          break;
+        }
+
+        var ifAttribute = ifBinarySteps.Attribute!;
         if (ifAttribute.SourceType == IfSourceType.ImmediateValue) {
           sw.EnterBlock();
           var booleanNumberType = ifAttribute.ImmediateBooleanType.AsNumberType();
@@ -277,6 +290,10 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.PushBasePositionScope();");
         HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock);
         sw.WriteLine($"{READER}.PopBasePositionScope();");
+        break;
+      }
+      case ChunkLoopBinaryStep chunkLoopStep: {
+        UnionCodegen.EmitChunkLoopRead(sw, chunkLoopStep.ChunkLoop);
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

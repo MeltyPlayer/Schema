@@ -13,7 +13,13 @@ public class IntegerFormatAttribute : Attribute {
     this.IntegerType = WireTypeConverter.ToIntegerTypeOrUndefined(integerType);
   }
 
+  public IntegerFormatAttribute(string widthMemberName) {
+    this.IntegerType = IntegerType.Undefined;
+    this.WidthMemberName = widthMemberName;
+  }
+
   public IntegerType IntegerType { get; }
+  public string? WidthMemberName { get; }
 }
 
 #if NET7_0_OR_GREATER

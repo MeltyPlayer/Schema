@@ -21,14 +21,30 @@ public sealed class RequiredSequenceAttributeValidator
           $"Const-length sequences cannot have an {nameof(ElementCountAttribute)}, {nameof(RElementCountAttribute)}, or {nameof(RUntilEofAttribute)}",
           $"Sequence member '{{0}}' has a const-length, so it cannot have an {nameof(ElementCountAttribute)}, {nameof(RElementCountAttribute)}, or {nameof(RUntilEofAttribute)}.");
 
+  public static readonly Rule INVALID_DYNAMIC_SEQUENCE_WIDTH_RULE
+      = new(
+          $"Invalid runtime width member for {nameof(ElementCountAttribute)}",
+          $"Sequence member '{{0}}' specifies a width member on {nameof(ElementCountAttribute)} that was not found, appears later, or does not have type {nameof(IntegerType)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    if (valueMember.IsChunkMember) {
+      return;
+    }
+
+    if (valueMember.MemberType is ISequenceMemberType { HasInvalidLengthWidth: true }) {
+      memberSymbol.Report(INVALID_DYNAMIC_SEQUENCE_WIDTH_RULE);
+    }
+
     if (typeInfo?.Kind != SchemaTypeKind.SEQUENCE) {
       return;
     }
 
+    var hasInlineSwitchEndTag =
+        (valueMember.MemberType as ISequenceMemberType)?.InlineSwitchTag?.EndTagLiteral != null ||
+        (valueMember.MemberType as ISequenceMemberType)?.InlineSwitchTag?.HasInvalidEndTag == true;
     var untilCount
         = (memberSymbol.HasAttribute<UntilSentinelAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<UntilPredicateAttribute>() ? 1 : 0);
@@ -38,6 +54,7 @@ public sealed class RequiredSequenceAttributeValidator
           (memberSymbol.HasAttribute<SequenceByteCountAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<RSequenceByteCountAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<RUntilEofAttribute>() ? 1 : 0) +
+          (hasInlineSwitchEndTag ? 1 : 0) +
           untilCount;
     if (typeInfo is ISequenceTypeInfo { IsLengthConst: true }) {
       var constConflictCount = attributeCount - untilCount;

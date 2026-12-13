@@ -145,7 +145,10 @@ internal static class PrimitiveCodegen {
             if (isHasValue) {
               if (primitiveType == SchemaPrimitiveType.Boolean) {
                 sw.WriteLine(
-                    $"{GetWritePrimitiveText(primitiveMemberType, accessText, writerName)};");
+                    $"{GetWritePrimitiveText(primitiveMemberType, accessText, writerName, selfAccessor)};");
+              } else if (integerMemberType?.DynamicFormatWidthChain != null) {
+                sw.WriteLine(
+                    $"{GetWriteDynamicWidthText_(integerMemberType, accessText, writerName, selfAccessor, isBooleanExpr: true)};");
               } else {
                 sw.WriteLine(
                     $"{GetWritePrimitiveText(
@@ -154,6 +157,9 @@ internal static class PrimitiveCodegen {
                         accessText,
                         writerName)};");
               }
+            } else if (integerMemberType?.DynamicFormatWidthChain != null) {
+              sw.WriteLine(
+                  $"{GetWriteDynamicWidthText_(integerMemberType, accessText, writerName, selfAccessor)};");
             } else if ((isLengthOfString ||
                         isByteLengthOfString ||
                         isLengthOfSequence ||
@@ -168,7 +174,7 @@ internal static class PrimitiveCodegen {
                       writerName)};");
             } else {
               sw.WriteLine(
-                  $"{GetWritePrimitiveText(primitiveMemberType, accessText, writerName)};");
+                  $"{GetWritePrimitiveText(primitiveMemberType, accessText, writerName, selfAccessor)};");
             }
             return;
           }
@@ -337,6 +343,22 @@ internal static class PrimitiveCodegen {
           : $"{READER_}.ReadBom({bomArg})";
     }
 
+    if (memberType is IIntegerMemberType { DynamicFormatWidthChain: { } dynWidthChain } dynInt) {
+      var widthExpr = $"this.{CodegenFormatting.FormatEscapedMemberPath(dynWidthChain.RawPath)}";
+      if (dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
+        return $"{READER_}.ReadUInt64({widthExpr}) != 0";
+      }
+      var isSigned = dynInt.PrimitiveType is SchemaPrimitiveType.SByte
+                                          or SchemaPrimitiveType.Int16
+                                          or SchemaPrimitiveType.Int32
+                                          or SchemaPrimitiveType.Int64;
+      var method = isSigned ? "ReadInt64" : "ReadUInt64";
+      var targetCast = dynInt.PrimitiveType == SchemaPrimitiveType.Enum
+          ? dynInt.EnumQualifiedName
+          : SchemaGeneratorUtil.GetTypeName(dynInt.PrimitiveType.AsNumberType());
+      return $"({targetCast}) ({READER_}.{method}({widthExpr}))";
+    }
+
     var readLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
     var readText = $"{READER_}.Read{readLabel}()";
 
@@ -397,6 +419,20 @@ internal static class PrimitiveCodegen {
       return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
           ? $"{READER_}.AssertBomUInt16({accessText}{bomArg})"
           : $"{READER_}.AssertBom({accessText}{bomArg})";
+    }
+
+    if (memberType is IIntegerMemberType { DynamicFormatWidthChain: { } dynWidthChain } dynInt) {
+      var widthExpr = $"this.{CodegenFormatting.FormatEscapedMemberPath(dynWidthChain.RawPath)}";
+      if (dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
+        return $"{READER_}.AssertUInt64({widthExpr}, ({accessText}) ? 1UL : 0UL)";
+      }
+      var isSigned = dynInt.PrimitiveType is SchemaPrimitiveType.SByte
+                                          or SchemaPrimitiveType.Int16
+                                          or SchemaPrimitiveType.Int32
+                                          or SchemaPrimitiveType.Int64;
+      return isSigned
+          ? $"{READER_}.AssertInt64({widthExpr}, (long) ({accessText}))"
+          : $"{READER_}.AssertUInt64({widthExpr}, (ulong) ({accessText}))";
     }
 
     var assertLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
@@ -485,12 +521,17 @@ internal static class PrimitiveCodegen {
   public static string GetWritePrimitiveText(
       IPrimitiveMemberType primitiveMemberType,
       string accessText,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     if (primitiveMemberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {
       var bomArg = bomVal == 0xFEFF ? "" : $", 0x{bomVal:X4}";
       return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
           ? $"{writerName}.WriteBomUInt16({accessText}{bomArg})"
           : $"{writerName}.WriteBom({accessText}{bomArg})";
+    }
+
+    if (primitiveMemberType is IIntegerMemberType { DynamicFormatWidthChain: not null } dynInt) {
+      return GetWriteDynamicWidthText_(dynInt, accessText, writerName, selfAccessor);
     }
 
     return GetWritePrimitiveText(
@@ -499,6 +540,27 @@ internal static class PrimitiveCodegen {
         primitiveMemberType.AltFormat.AsPrimitiveType(),
         accessText,
         writerName);
+  }
+
+  private static string GetWriteDynamicWidthText_(
+      IIntegerMemberType dynInt,
+      string accessText,
+      string writerName,
+      string selfAccessor,
+      bool isBooleanExpr = false) {
+    var widthExpr =
+        $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(dynInt.DynamicFormatWidthChain!.RawPath)}";
+    if (isBooleanExpr || dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
+      return $"{writerName}.WriteUInt64({widthExpr}, ({accessText}) ? 1UL : 0UL)";
+    }
+
+    var isSigned = dynInt.PrimitiveType is SchemaPrimitiveType.SByte
+                                        or SchemaPrimitiveType.Int16
+                                        or SchemaPrimitiveType.Int32
+                                        or SchemaPrimitiveType.Int64;
+    return isSigned
+        ? $"{writerName}.WriteInt64({widthExpr}, (long) ({accessText}))"
+        : $"{writerName}.WriteUInt64({widthExpr}, (ulong) ({accessText}))";
   }
 
   public static string GetWritePrimitiveText(

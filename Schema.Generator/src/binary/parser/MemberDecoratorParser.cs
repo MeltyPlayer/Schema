@@ -19,7 +19,9 @@ internal readonly record struct MemberDecorators(
     string? QueueName,
     bool IsPosition,
     bool IsShared,
-    EndiannessModel? Endianness);
+    EndiannessModel? Endianness,
+    bool IsNotEof = false,
+    bool IsChunkMember = false);
 
 internal static class MemberDecoratorParser {
   public static MemberDecorators Parse(
@@ -58,6 +60,8 @@ internal static class MemberDecoratorParser {
         new EndiannessParser().ParseMemberEndianness(
             containerBetterSymbol,
             memberBetterSymbol);
+    var isNotEof = memberBetterSymbol.HasAttribute<RIfNotEofAttribute>();
+    var isChunkMember = memberBetterSymbol.HasAttribute<ChunkAttribute>();
 
     return new MemberDecorators(
         AlignStart: alignStart,
@@ -72,7 +76,9 @@ internal static class MemberDecoratorParser {
         QueueName: queueName,
         IsPosition: isPosition,
         IsShared: isShared,
-        Endianness: endianness);
+        Endianness: endianness,
+        IsNotEof: isNotEof,
+        IsChunkMember: isChunkMember);
   }
 
   private static IOffset? ParseOffset_(

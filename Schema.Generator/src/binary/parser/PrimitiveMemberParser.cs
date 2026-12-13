@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+
 using schema.binary.attributes;
 using schema.util.symbols;
 
@@ -64,7 +66,18 @@ internal static class PrimitiveMemberParser {
   public static IMemberType ApplyElementFormats(
       IBetterSymbol memberBetterSymbol,
       ITypeInfo targetTypeInfo,
-      IMemberType targetMemberType) {
+      IMemberType targetMemberType,
+      IBetterSymbol<INamedTypeSymbol>? containerBetterSymbol = null) {
+    if (targetTypeInfo is ISequenceTypeInfo nestedSeqTypeInfo &&
+        targetMemberType is SequenceMemberType nestedSeqMemberType) {
+      var updatedInnerElem = ApplyElementFormats(
+          memberBetterSymbol,
+          nestedSeqTypeInfo.ElementTypeInfo,
+          nestedSeqMemberType.ElementType,
+          containerBetterSymbol);
+      return nestedSeqMemberType with { ElementType = updatedInnerElem };
+    }
+
     if (memberBetterSymbol.HasAttribute<ColumnMajorAttribute>() &&
         targetMemberType is KnownStructMemberType {
             KnownStruct: KnownStruct.MATRIX4X4 or KnownStruct.MATRIX3X2
@@ -98,6 +111,29 @@ internal static class PrimitiveMemberParser {
     var integerFormatAttribute =
         memberBetterSymbol.GetAttribute<IntegerFormatAttribute>();
     if (integerFormatAttribute != null) {
+      if (integerFormatAttribute.WidthMemberName is { } widthMemberName &&
+          containerBetterSymbol != null) {
+        if (!(targetMemberType is IntegerMemberType intMemberForDyn &&
+              targetPrimitiveType.CanBeReadAsInteger())) {
+          memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
+        } else if (AccessChainUtil.TryGetAccessChainForRelativeMember(
+                       memberBetterSymbol,
+                       containerBetterSymbol,
+                       widthMemberName,
+                       memberBetterSymbol.Name,
+                       assertOrder: true,
+                       assertAllUseSchema: false,
+                       out var widthChain,
+                       out _,
+                       out var widthTypeSymbol,
+                       out _) &&
+                   widthTypeSymbol.IsType<IntegerType>()) {
+          return intMemberForDyn with { DynamicFormatWidthChain = widthChain };
+        } else {
+          return intMemberForDyn with { HasInvalidDynamicFormatWidth = true };
+        }
+      }
+
       formatIntegerType = integerFormatAttribute.IntegerType;
 
       if (!(targetMemberType is IntegerMemberType or FloatMemberType &&

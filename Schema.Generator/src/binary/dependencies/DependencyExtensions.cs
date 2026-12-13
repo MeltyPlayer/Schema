@@ -12,11 +12,20 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member =>
-                member.MemberType is ISequenceMemberType {
+                (member.MemberType is ISequenceMemberType {
                     LengthSourceType: not (SequenceCountType.UntilEndOfStream
                         or SequenceCountType.UntilSentinel),
                     IsLengthConst: false,
-                } ||
+                    InlineSwitchTag: null,
+                }) ||
+                (member.MemberType is ISequenceMemberType {
+                    ElementType: ISequenceMemberType {
+                        LengthSourceType: not (SequenceCountType.UntilEndOfStream
+                            or SequenceCountType.UntilSentinel
+                            or SequenceCountType.Unspecified),
+                        IsLengthConst: false,
+                    },
+                }) ||
                 member.MemberType is ISequenceMemberType {
                     SequenceType: SequenceType.IMMUTABLE_ARRAY,
                     LengthSourceType: SequenceCountType.UntilEndOfStream,
@@ -123,7 +132,25 @@ public static class DependencyExtensions {
                                    }
                                }
                                or {
+                                   MemberType: ISequenceMemberType {
+                                       InlineSwitchTag: not null,
+                                   }
+                               }
+                               or {
+                                   MemberType: ISequenceMemberType {
+                                       ElementType: ISequenceMemberType {
+                                           LengthSourceType:
+                                           SequenceCountType.UntilEndOfStream
+                                           or SequenceCountType.UntilSentinel
+                                       }
+                                   }
+                               }
+                               or {
                                    MemberType: ISequenceMemberType,
                                    If: { },
+                               }
+                               or {
+                                   MemberType: ISequenceMemberType,
+                                   IsNotEof: true,
                                });
 }

@@ -336,7 +336,7 @@ public class BinarySchemaWriterGenerator {
         var member = ifBinarySteps.Member;
         var memberName = member.Name.EscapeKeyword();
         var shouldSkipWhenNull = member.MemberType.IsNullable;
-        if (ifAttribute.SourceType == IfSourceType.ImmediateValue) {
+        if (!ifBinarySteps.IsNotEof && ifAttribute?.SourceType == IfSourceType.ImmediateValue) {
           sw.WriteLine(
               $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Boolean, ifAttribute.ImmediateBooleanType.AsNumberType(), $"{selfAccessor}.{memberName} != null", writerName)};");
         }
@@ -499,6 +499,14 @@ public class BinarySchemaWriterGenerator {
       case EmitQueueBinaryStep emitQueueBinaryStep: {
         sw.WriteLine(
             $"{writerName}.PopAndEmitQueueScope({CodegenFormatting.FormatStringLiteral(emitQueueBinaryStep.QueueName)});");
+        break;
+      }
+      case ChunkLoopBinaryStep chunkLoopStep: {
+        UnionCodegen.EmitChunkLoopWrite(
+            sw,
+            chunkLoopStep.ChunkLoop,
+            writerName,
+            selfAccessor);
         break;
       }
       case ScopedSizeBinaryStep scopedSizeBinaryStep: {

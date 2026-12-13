@@ -114,6 +114,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     var membersWithSymbols =
         new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)>();
+    var seenChunkMember = false;
+    var hasNonContiguousChunkMembers = false;
     var injectedMembers = new List<InjectMemberModel>();
 
     foreach (var parsedMember in parsedMembers) {
@@ -197,14 +199,27 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               provideRequiresNullCheck);
 
       if (field != null) {
+        if (field is ISchemaValueMember { IsSkipped: false } vm) {
+          if (vm.IsChunkMember) {
+            seenChunkMember = true;
+          } else if (seenChunkMember) {
+            hasNonContiguousChunkMembers = true;
+          }
+        }
         membersWithSymbols.Add((field, memberBetterSymbol, memberTypeInfo, boundAttributes));
       }
     }
+
+    var chunkLoop = ChunkLoopParser.Parse(
+        containerBetterSymbol,
+        membersWithSymbols,
+        hasNonContiguousChunkMembers);
 
     MarkSelfRelativeCapturePositions_(membersWithSymbols);
     ValidateContainerAndMembers_(
         containerBetterSymbol,
         membersWithSymbols);
+    ChunkLoopValidator.ValidateContainer(containerBetterSymbol, chunkLoop);
 
     return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
@@ -225,7 +240,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
         IsValueType: containerSymbol.IsValueType,
         ChildOfParentTypeName: parentSymbol?.ToDisplayString(
-            SymbolDisplayFormat.MinimallyQualifiedFormat));
+            SymbolDisplayFormat.MinimallyQualifiedFormat),
+        ChunkLoop: chunkLoop);
   }
 
   private static void MarkSelfRelativeCapturePositions_(
@@ -436,12 +452,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberTypeInfo!,
         boundAttributes);
 
-    new SupportedElementTypeAsserter()
-        .AssertElementTypesAreSupported(memberBetterSymbol,
-                                        containerTypeSymbol,
-                                        memberTypeInfo!,
-                                        memberType);
-
     var (targetMemberType, targetTypeInfo) =
         memberType is SequenceMemberType sequenceMember &&
         memberTypeInfo is ISequenceTypeInfo seqTypeInfo
@@ -451,7 +461,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     targetMemberType = PrimitiveMemberParser.ApplyElementFormats(
         memberBetterSymbol,
         targetTypeInfo,
-        targetMemberType);
+        targetMemberType,
+        containerBetterSymbol);
     targetMemberType = ContainerMemberParser.ApplyChildRelation(
         containerTypeSymbol,
         memberBetterSymbol,
@@ -473,6 +484,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberBetterSymbol,
         memberType,
         boundAttributes);
+
+    new SupportedElementTypeAsserter()
+        .AssertElementTypesAreSupported(memberBetterSymbol,
+                                        containerTypeSymbol,
+                                        memberTypeInfo!,
+                                        memberType);
 
     var memberExpectations = ParseExpectations_(memberBetterSymbol);
     var memberEmitQueues = memberBetterSymbol
@@ -503,7 +520,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         PadStartFillByte: decorators.PadStartFillByte,
         PadEndFillByte: decorators.PadEndFillByte,
         Expectations: memberExpectations,
-        EmitQueuesBefore: memberEmitQueues);
+        EmitQueuesBefore: memberEmitQueues,
+        IsNotEof: decorators.IsNotEof,
+        IsChunkMember: decorators.IsChunkMember);
   }
 
   private static ISchemaMember? ParseSkippedField_(

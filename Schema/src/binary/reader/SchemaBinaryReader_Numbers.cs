@@ -333,4 +333,52 @@ public sealed partial class SchemaBinaryReader {
       SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(double));
     }
   }
+
+  public long ReadInt64(IntegerType integerType)
+    => integerType switch {
+        IntegerType.Byte     => this.ReadByte(),
+        IntegerType.SByte    => this.ReadSByte(),
+        IntegerType.Int16    => this.ReadInt16(),
+        IntegerType.UInt16   => this.ReadUInt16(),
+        IntegerType.Int24    => this.ReadInt24(),
+        IntegerType.UInt24   => this.ReadUInt24(),
+        IntegerType.Int32    => this.ReadInt32(),
+        IntegerType.UInt32   => this.ReadUInt32(),
+        IntegerType.Int64    => this.ReadInt64(),
+        IntegerType.UInt64   => unchecked((long) this.ReadUInt64()),
+        IntegerType.ULeb128  => unchecked((long) this.ReadULeb128()),
+        IntegerType.SLeb128  => this.ReadSLeb128(),
+        IntegerType.Vlq      => unchecked((long) this.ReadVlq()),
+        IntegerType.ZigZag32 => this.ReadZigZag32(),
+        IntegerType.ZigZag64 => this.ReadZigZag64(),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(integerType), integerType, null),
+    };
+
+  public void AssertInt64(IntegerType integerType, long expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadInt64(integerType));
+
+  public ulong ReadUInt64(IntegerType integerType)
+    => integerType switch {
+        IntegerType.Byte     => this.ReadByte(),
+        IntegerType.SByte    => unchecked((ulong) this.ReadSByte()),
+        IntegerType.Int16    => unchecked((ulong) this.ReadInt16()),
+        IntegerType.UInt16   => this.ReadUInt16(),
+        IntegerType.Int24    => unchecked((ulong) this.ReadInt24()),
+        IntegerType.UInt24   => this.ReadUInt24(),
+        IntegerType.Int32    => unchecked((ulong) this.ReadInt32()),
+        IntegerType.UInt32   => this.ReadUInt32(),
+        IntegerType.Int64    => unchecked((ulong) this.ReadInt64()),
+        IntegerType.UInt64   => this.ReadUInt64(),
+        IntegerType.ULeb128  => this.ReadULeb128(),
+        IntegerType.SLeb128  => unchecked((ulong) this.ReadSLeb128()),
+        IntegerType.Vlq      => this.ReadVlq(),
+        IntegerType.ZigZag32 => unchecked((ulong) this.ReadZigZag32()),
+        IntegerType.ZigZag64 => unchecked((ulong) this.ReadZigZag64()),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(integerType), integerType, null),
+    };
+
+  public void AssertUInt64(IntegerType integerType, ulong expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadUInt64(integerType));
 }

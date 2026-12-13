@@ -3,6 +3,7 @@ using System.Linq;
 
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.generators;
 using schema.util.symbols;
 
 namespace schema.binary.validators;
@@ -48,18 +49,67 @@ public sealed class UnionValidator : IValueMemberValidator {
           $"{nameof(SwitchCaseAttribute)} tag value is out of range for {nameof(SwitchOnAttribute)} member type",
           $"Member '{{0}}' has a {nameof(SwitchCaseAttribute)} whose tag value is outside the range of the [SwitchOn] member's integer type.");
 
+  public static readonly Rule INLINE_SWITCH_REQUIRES_SEQUENCE_RULE
+      = new(
+          $"{nameof(InlineSwitchTagAttribute)} requires a sequence member",
+          $"Member '{{0}}' has {nameof(InlineSwitchTagAttribute)} on a non-sequence member.");
+
+  public static readonly Rule INLINE_SWITCH_CANNOT_COMBINE_WITH_SWITCH_ON_RULE
+      = new(
+          $"{nameof(InlineSwitchTagAttribute)} cannot combine with {nameof(SwitchOnAttribute)}",
+          $"Member '{{0}}' cannot combine {nameof(InlineSwitchTagAttribute)} with {nameof(SwitchOnAttribute)}.");
+
+  public static readonly Rule INLINE_SWITCH_INVALID_END_TAG_RULE
+      = new(
+          $"Invalid {nameof(InlineSwitchTagAttribute)} EndTag",
+          $"Member '{{0}}' specifies an EndTag on {nameof(InlineSwitchTagAttribute)} whose type or range does not match the tag type.");
+
+  public static readonly Rule INLINE_SWITCH_INVALID_TAG_TYPE_RULE
+      = new(
+          $"Invalid {nameof(InlineSwitchTagAttribute)} tag type",
+          $"Member '{{0}}' specifies an unsupported or Undefined tag type on {nameof(InlineSwitchTagAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
     var hasSwitchOn = memberSymbol.HasAttribute<SwitchOnAttribute>();
+    var hasInlineSwitch = memberSymbol.HasAttribute<InlineSwitchTagAttribute>();
     var hasUnionCaseAttr =
         memberSymbol.Symbol.GetAttributes()
                     .Any(a => a.AttributeClass?.IsType<SwitchCaseAttribute>() == true ||
                               a.AttributeClass?.IsType<SwitchDefaultAttribute>() == true);
 
-    if (hasUnionCaseAttr && !hasSwitchOn) {
+    if (hasSwitchOn && hasInlineSwitch) {
+      memberSymbol.Report(INLINE_SWITCH_CANNOT_COMBINE_WITH_SWITCH_ON_RULE);
+      return;
+    }
+
+    if (hasInlineSwitch && memberTypeInfo is not ISequenceTypeInfo) {
+      memberSymbol.Report(INLINE_SWITCH_REQUIRES_SEQUENCE_RULE);
+      return;
+    }
+
+    if (hasUnionCaseAttr && !hasSwitchOn && !hasInlineSwitch) {
       memberSymbol.Report(UNION_CASE_REQUIRES_SWITCH_ON_RULE);
+      return;
+    }
+
+    if (valueMember.MemberType is ISequenceMemberType {
+            InlineSwitchTag: { } inlineSwitch
+        } seqMember) {
+      if (inlineSwitch.HasInvalidTagType) {
+        memberSymbol.Report(INLINE_SWITCH_INVALID_TAG_TYPE_RULE);
+      }
+      if (inlineSwitch.HasInvalidEndTag) {
+        memberSymbol.Report(INLINE_SWITCH_INVALID_END_TAG_RULE);
+      }
+      ValidateCasesAndDefault_(
+          memberSymbol,
+          inlineSwitch.Cases,
+          inlineSwitch.DefaultCase,
+          isNullableTarget: seqMember.ElementType.IsNullable,
+          allowDefaultNullSkip: inlineSwitch.SizeType != IntegerType.Undefined);
       return;
     }
 
@@ -67,7 +117,27 @@ public sealed class UnionValidator : IValueMemberValidator {
       return;
     }
 
-    if (unionMemberType.Cases.Count == 0 && unionMemberType.DefaultCase == null) {
+    ValidateCasesAndDefault_(
+        memberSymbol,
+        unionMemberType.Cases,
+        unionMemberType.DefaultCase,
+        isNullableTarget: unionMemberType.IsNullable);
+
+    if (unionMemberType.IsTagReadOnly &&
+        (memberSymbol.GetContainingType()
+                     ?.TypedSymbol.Implements<IBinarySerializable>() ??
+         false)) {
+      memberSymbol.Report(UNION_TAG_MUST_BE_WRITABLE_FOR_WRITE_RULE);
+    }
+  }
+
+  private static void ValidateCasesAndDefault_(
+      IBetterSymbol memberSymbol,
+      EquatableArray<UnionCaseModel> cases,
+      UnionCaseModel? defaultCase,
+      bool isNullableTarget,
+      bool allowDefaultNullSkip = false) {
+    if (cases.Count == 0 && defaultCase == null) {
       memberSymbol.Report(SWITCH_ON_REQUIRES_UNION_CASE_RULE);
     }
 
@@ -76,7 +146,7 @@ public sealed class UnionValidator : IValueMemberValidator {
     var hasNullCaseOnNonNullable = false;
     var hasTagTypeMismatch = false;
     var hasTagOutOfRange = false;
-    foreach (var unionCase in unionMemberType.Cases) {
+    foreach (var unionCase in cases) {
       if (unionCase.TagValidationStatus == UnionTagValidationStatus.OUT_OF_RANGE) {
         hasTagOutOfRange = true;
       } else if (unionCase.TagValidationStatus is UnionTagValidationStatus.TYPE_MISMATCH
@@ -93,17 +163,17 @@ public sealed class UnionValidator : IValueMemberValidator {
         hasInvalidCase = true;
       }
 
-      if (unionCase.IsNullCase && !unionMemberType.IsNullable) {
+      if (unionCase.IsNullCase && !isNullableTarget) {
         hasNullCaseOnNonNullable = true;
       }
     }
 
-    if (unionMemberType.DefaultCase is { } defaultCase) {
+    if (defaultCase != null) {
       if (!defaultCase.IsTargetValid) {
         hasInvalidCase = true;
       }
 
-      if (defaultCase.IsNullCase && !unionMemberType.IsNullable) {
+      if (defaultCase.IsNullCase && !isNullableTarget && !allowDefaultNullSkip) {
         hasNullCaseOnNonNullable = true;
       }
     }
@@ -122,13 +192,6 @@ public sealed class UnionValidator : IValueMemberValidator {
 
     if (hasTagOutOfRange) {
       memberSymbol.Report(UNION_CASE_TAG_OUT_OF_RANGE_RULE);
-    }
-
-    if (unionMemberType.IsTagReadOnly &&
-        (memberSymbol.GetContainingType()
-                     ?.TypedSymbol.Implements<IBinarySerializable>() ??
-         false)) {
-      memberSymbol.Report(UNION_TAG_MUST_BE_WRITABLE_FOR_WRITE_RULE);
     }
   }
 }

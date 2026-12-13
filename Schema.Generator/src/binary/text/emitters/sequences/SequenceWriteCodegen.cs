@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 
+using schema.binary.attributes;
 using schema.util.symbols;
 using schema.util.text;
 
@@ -15,7 +16,18 @@ internal static class SequenceWriteCodegen {
     var sequenceType = target.Kind;
 
     if (sequenceType.IsISequence()) {
-      sw.WriteLine($"{target.MemberAccessor}.Write({writerName});");
+      sw.WriteLine($"{target.Target}.Write({writerName});");
+      return;
+    }
+
+    if (sequenceMemberType.InlineSwitchTag is { } inlineSwitchTag) {
+      UnionCodegen.EmitInlineSwitchWriteSequence(
+          sw,
+          sequenceMemberType,
+          target.Member,
+          inlineSwitchTag,
+          target,
+          writerName);
       return;
     }
 
@@ -36,9 +48,9 @@ internal static class SequenceWriteCodegen {
       var arrayLengthName = sequenceMemberType.LengthName;
       sw.EnterBlock();
       sw.WriteLine(
-          $"Asserts.True({target.MemberAccessor}.{arrayLengthName} > 0);");
+          $"Asserts.True({target.Target}.{arrayLengthName} > 0);");
       sw.WriteLine(
-          $"var _last = {target.WriteIndexExpr($"{target.MemberAccessor}.{arrayLengthName} - 1")};");
+          $"var _last = {target.WriteIndexExpr($"{target.Target}.{arrayLengthName} - 1")};");
       var lastCondExpr =
           CodegenFormatting.FormatUntilCondition(inclusiveUntil, "_last");
       sw.WriteLine($"Asserts.True({lastCondExpr});");
@@ -58,7 +70,7 @@ internal static class SequenceWriteCodegen {
               target.ElementType,
               writerName,
               exclusiveUntil.SentinelLiteral!,
-              $"{target.MemberAccessor}.{sequenceMemberType.LengthName}");
+              $"{target.Target}.{sequenceMemberType.LengthName}");
         }
       } else {
         sw.EnterBlock();
@@ -74,7 +86,7 @@ internal static class SequenceWriteCodegen {
             target.ElementType,
             writerName,
             "_term",
-            $"{target.MemberAccessor}.{sequenceMemberType.LengthName}");
+            $"{target.Target}.{sequenceMemberType.LengthName}");
         sw.ExitBlock();
       }
     }
@@ -96,7 +108,46 @@ internal static class SequenceWriteCodegen {
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      sw.EnterBlock($"foreach (var _row in {target.MemberAccessor})");
+      if (innerSeq.LengthSourceType is not (SequenceCountType.Unspecified
+                                         or SequenceCountType.ReadOnly)) {
+        sw.EnterBlock($"foreach (var _row in {target.WriteEnumerableExpr})");
+        var innerMember = new SchemaValueMember(
+            Name: $"{target.Member.Name}_Inner",
+            MemberType: innerSeq,
+            IsSkipped: false,
+            AlignStart: null,
+            AlignEnd: null,
+            PadStart: null,
+            PadEnd: null,
+            If: null,
+            Offset: null,
+            ScopedSize: null,
+            QueueName: null,
+            IsPosition: false,
+            CaptureReadPosition: false,
+            IsShared: false,
+            Endianness: null,
+            Provides: default,
+            ProvideRequiresNullCheck: false);
+        SequenceCodegen.EmitWriteImmediateLength(
+            sw,
+            innerMember,
+            innerSeq,
+            writerName,
+            selfAccessor: target.SelfAccessor,
+            explicitTargetAccessor: "_row");
+        EmitWriteArray(
+            sw,
+            new SequenceTarget(
+                innerMember,
+                targetAccessor: "_row",
+                selfAccessor: target.SelfAccessor),
+            writerName);
+        sw.ExitBlock();
+        return;
+      }
+
+      sw.EnterBlock($"foreach (var _row in {target.WriteEnumerableExpr})");
       if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
                                 or SequenceType.MEMORY
                                 or SequenceType.READ_ONLY_MEMORY &&
@@ -125,7 +176,7 @@ internal static class SequenceWriteCodegen {
     if (elementType is IPrimitiveMemberType primitiveElementType) {
       var arrayLengthName = sequenceMemberType.LengthName;
       sw.EnterBlock(
-            $"for (var i = 0; i < {target.MemberAccessor}.{arrayLengthName}; ++i)")
+            $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)")
         .WriteLine(
             $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName)};")
         .ExitBlock();
@@ -168,7 +219,7 @@ internal static class SequenceWriteCodegen {
       } else {
         var arrayLengthName = sequenceMemberType.LengthName;
         sw.EnterBlock(
-              $"for (var i = 0; i < {target.MemberAccessor}.{arrayLengthName}; ++i)")
+              $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)")
           .WriteLine($"var e = {writeTargetExpr}[i];");
         ElementCodegen.EmitWriteElementValue(
             sw,
@@ -192,11 +243,11 @@ internal static class SequenceWriteCodegen {
     var sequenceMemberType = target.SequenceTypeInfo;
     var rank = sequenceMemberType.ArrayRank;
     for (var d = 0; d < rank; ++d) {
-      sw.EnterBlock($"for (var _d{d} = 0; _d{d} < {target.MemberAccessor}.GetLength({d}); ++_d{d})");
+      sw.EnterBlock($"for (var _d{d} = 0; _d{d} < {target.Target}.GetLength({d}); ++_d{d})");
     }
 
     var indices = string.Join(", ", System.Linq.Enumerable.Range(0, rank).Select(d => $"_d{d}"));
-    var elemExpr = $"{target.MemberAccessor}[{indices}]";
+    var elemExpr = $"{target.Target}[{indices}]";
     ElementCodegen.EmitWriteElementValue(
         sw,
         target.ElementType,
@@ -214,6 +265,10 @@ internal static class SequenceWriteCodegen {
       ISourceWriter sw,
       SequenceTarget target,
       string writerName) {
+    if (target.HasExplicitTarget) {
+      return false;
+    }
+
     if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(
             target.SequenceTypeInfo,
             target.Member,

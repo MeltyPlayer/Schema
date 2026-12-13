@@ -9,17 +9,19 @@ internal static class SequenceCodegen {
   public static void EmitResizeArray(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string lengthText) {
+      string lengthText,
+      string? targetAccessor = null) {
     var sequenceType =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     var memberName = member.Name.EscapeKeyword();
+    var targetExpr = targetAccessor ?? $"this.{memberName}";
     if (sequenceType.SequenceType == SequenceType.MEMORY) {
       if (lengthText == "0") {
         sw.WriteLine(
-            $"if (!this.{memberName}.IsEmpty) {{ this.{memberName} = Memory<{sequenceType.ElementQualifiedName}>.Empty; }}");
+            $"if (!{targetExpr}.IsEmpty) {{ {targetExpr} = Memory<{sequenceType.ElementQualifiedName}>.Empty; }}");
       } else {
         sw.WriteLine(
-            $"if (this.{memberName}.Length != {lengthText}) {{ this.{memberName} = new {sequenceType.ElementQualifiedName}[{lengthText}]; }}");
+            $"if ({targetExpr}.Length != {lengthText}) {{ {targetExpr} = new {sequenceType.ElementQualifiedName}[{lengthText}]; }}");
       }
       return;
     }
@@ -27,7 +29,7 @@ internal static class SequenceCodegen {
     if (sequenceType.SequenceType == SequenceType.MUTABLE_ARRAY) {
       if (lengthText == "0") {
         sw.WriteLine(
-            $"this.{memberName} = Array.Empty<{sequenceType.ElementQualifiedName}>();");
+            $"{targetExpr} = Array.Empty<{sequenceType.ElementQualifiedName}>();");
         return;
       }
 
@@ -43,7 +45,7 @@ internal static class SequenceCodegen {
           ? "AllocateOrReuseUnmanagedArray"
           : "AllocateOrReuseArray";
       sw.WriteLine(
-          $"this.{memberName} = SequencesUtil.{helperName}(this.{memberName}, {lengthText});");
+          $"{targetExpr} = SequencesUtil.{helperName}({targetExpr}, {lengthText});");
       return;
     }
 
@@ -55,8 +57,8 @@ internal static class SequenceCodegen {
         };
     sw.WriteLine(
         inPlace
-            ? $"SequencesUtil.ResizeSequenceInPlace(this.{memberName}, {lengthText});"
-            : $"this.{memberName} = SequencesUtil.CloneAndResizeSequence(this.{memberName}, {lengthText});");
+            ? $"SequencesUtil.ResizeSequenceInPlace({targetExpr}, {lengthText});"
+            : $"{targetExpr} = SequencesUtil.CloneAndResizeSequence({targetExpr}, {lengthText});");
   }
 
   public static void EmitReadArray(
@@ -69,21 +71,31 @@ internal static class SequenceCodegen {
       ISchemaValueMember member,
       ISequenceMemberType sequenceMemberType,
       string writerName,
-      string selfAccessor = "this") {
+      string selfAccessor = "this",
+      string? explicitTargetAccessor = null) {
     if (sequenceMemberType.LengthSourceType !=
         SequenceCountType.ImmediateValue) {
       return;
     }
 
     var arrayLengthName = sequenceMemberType.LengthName;
-    var arrayLengthAccessor =
-        $"{selfAccessor}.{member.Name.EscapeKeyword()}.{arrayLengthName}";
+    var targetExpr = explicitTargetAccessor ??
+                     $"{selfAccessor}.{member.Name.EscapeKeyword()}";
+    var arrayLengthAccessor = $"{targetExpr}.{arrayLengthName}";
     if (sequenceMemberType.IsByteLength &&
         SizeUtil.TryGetSizeOfType(
             sequenceMemberType.ElementType,
             out var elemBytes) &&
         elemBytes > 1) {
       arrayLengthAccessor = $"({arrayLengthAccessor} * {elemBytes})";
+    }
+
+    if (sequenceMemberType.LengthWidthChain is { } widthChain) {
+      var widthExpr =
+          $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(widthChain.RawPath)}";
+      sw.WriteLine(
+          $"{writerName}.WriteUInt64({widthExpr}, (ulong) ({arrayLengthAccessor}));");
+      return;
     }
 
     sw.WriteLine(

@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 using schema.binary.parser;
+using schema.binary.text;
 using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
@@ -43,11 +44,157 @@ internal static class UnionParser {
       return false;
     }
 
-    var parsedCases = new List<(ITypeSymbol? Type, UnionCaseModel Model)>();
     var declaredTargetNonNullableType = memberTypeInfo.TypeSymbol.AsNonNullable();
     var declaredIsObject =
         declaredTargetNonNullableType.SpecialType == SpecialType.System_Object;
 
+    var (cases, finalDefaultCase) = ParseSwitchCasesAndDefault_(
+        memberBetterSymbol,
+        declaredTargetNonNullableType,
+        declaredIsObject,
+        tagTypeSymbol,
+        tagTypeInfo,
+        tagIntType: IntegerType.Undefined,
+        tagKind: ResolveTagKindFromSymbol_(tagTypeSymbol),
+        containerTypeSymbol);
+
+    unionMemberType = new UnionMemberType(
+        IsReadOnly: isReadOnly,
+        IsNullable: isNullable,
+        AccessChainToTag: accessChainToTag,
+        IsTagReadOnly: tagTypeInfo.IsReadOnly,
+        IsTagNullable: tagTypeInfo.IsNullable,
+        Cases: cases,
+        DefaultCase: finalDefaultCase);
+    return true;
+  }
+
+  public static bool TryParseInlineSwitchTag(
+      IBetterSymbol memberBetterSymbol,
+      INamedTypeSymbol containerTypeSymbol,
+      ITypeInfo elementTypeInfo,
+      bool isElementNullable,
+      out InlineSwitchTagModel? inlineSwitchTagModel) {
+    var inlineAttrData =
+        memberBetterSymbol.Symbol
+                          .GetAttributeData<InlineSwitchTagAttribute>()
+                          .FirstOrDefault();
+    var inlineAttr = memberBetterSymbol.GetAttribute<InlineSwitchTagAttribute>();
+    if (inlineAttr == null || inlineAttrData == null) {
+      inlineSwitchTagModel = null;
+      return false;
+    }
+
+    var tagTypeSymbol =
+        inlineAttrData.ConstructorArguments.Length > 0 &&
+        inlineAttrData.ConstructorArguments[0].Value is ITypeSymbol ctorTypeSym
+            ? ctorTypeSym.AsNonNullable()
+            : null;
+    var tagIntType = inlineAttr.TagIntegerType;
+    var hasInvalidTagType =
+        (tagTypeSymbol == null || tagTypeSymbol.SpecialType != SpecialType.System_String) &&
+        tagIntType == IntegerType.Undefined &&
+        tagTypeSymbol?.IsEnum(out _) != true;
+
+    SwitchTagKind tagKind;
+    if (tagTypeSymbol?.SpecialType == SpecialType.System_String) {
+      tagKind = SwitchTagKind.STRING;
+    } else if (tagTypeSymbol?.IsEnum(out var enumUnderlying) == true) {
+      tagKind = SwitchTagKind.ENUM;
+      tagIntType = enumUnderlying;
+    } else {
+      tagKind = SwitchTagKind.INTEGER;
+    }
+
+    var tagQualifiedName = tagTypeSymbol != null
+        ? containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(tagTypeSymbol)
+        : SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
+
+    var declaredElemNonNull = elementTypeInfo.TypeSymbol.AsNonNullable();
+    var declaredIsObject =
+        declaredElemNonNull.SpecialType == SpecialType.System_Object;
+
+    var (cases, defaultCase) = ParseSwitchCasesAndDefault_(
+        memberBetterSymbol,
+        declaredElemNonNull,
+        declaredIsObject,
+        tagTypeSymbol,
+        null,
+        tagIntType,
+        tagKind,
+        containerTypeSymbol);
+
+    string? endTagLiteral = null;
+    var hasInvalidEndTag = false;
+    var endTagArg = inlineAttrData.NamedArguments
+                                  .FirstOrDefault(na => na.Key == nameof(InlineSwitchTagAttribute.EndTag))
+                                  .Value;
+    if (!endTagArg.IsNull && endTagArg.Value != null) {
+      var endStatus = ValidateTagConstant(
+          endTagArg,
+          tagTypeSymbol,
+          tagKind,
+          tagIntType);
+      if (endStatus != UnionTagValidationStatus.VALID) {
+        hasInvalidEndTag = true;
+      } else {
+        endTagLiteral = FormatTagLiteral(
+            endTagArg,
+            tagTypeSymbol,
+            tagKind,
+            tagIntType,
+            containerTypeSymbol);
+      }
+    }
+
+    inlineSwitchTagModel = new InlineSwitchTagModel(
+        TagKind: tagKind,
+        TagIntegerType: tagIntType,
+        TagQualifiedName: tagQualifiedName,
+        TagCharCount: inlineAttr.TagCharCount,
+        SizeType: inlineAttr.SizeType,
+        SizeOffset: inlineAttr.SizeOffset,
+        EndTagLiteral: endTagLiteral,
+        EndTagIncludesSize: inlineAttr.EndTagIncludesSize,
+        Cases: cases,
+        DefaultCase: defaultCase,
+        HasInvalidEndTag: hasInvalidEndTag,
+        HasInvalidTagType: hasInvalidTagType);
+    return true;
+  }
+
+  public static SwitchTagKind ResolveTagKindFromSymbol_(ITypeSymbol tagTypeSymbol) {
+    var unwrapped = tagTypeSymbol.AsNonNullable();
+    if (unwrapped.SpecialType == SpecialType.System_String) {
+      return SwitchTagKind.STRING;
+    }
+    if (unwrapped.TypeKind == TypeKind.Enum) {
+      return SwitchTagKind.ENUM;
+    }
+    return SwitchTagKind.INTEGER;
+  }
+
+  public static (EquatableArray<UnionCaseModel> Cases, UnionCaseModel? DefaultCase)
+      ParseSwitchCasesAndDefault_(
+          IBetterSymbol memberBetterSymbol,
+          ITypeSymbol declaredTargetNonNullableType,
+          bool declaredIsObject,
+          ITypeSymbol? tagTypeSymbol,
+          ITypeInfo? tagTypeInfo,
+          IntegerType tagIntType,
+          SwitchTagKind tagKind,
+          INamedTypeSymbol containerTypeSymbol) {
+    var effectiveTagIntType = tagIntType;
+    if (effectiveTagIntType == IntegerType.Undefined &&
+        tagTypeSymbol?.AsNonNullable().IsEnum(out var enumUnderlying) == true) {
+      effectiveTagIntType = enumUnderlying;
+    }
+    if (effectiveTagIntType == IntegerType.Undefined &&
+        tagTypeInfo is IIntegerTypeInfo intInfo) {
+      effectiveTagIntType = intInfo.IntegerType;
+    }
+
+    var parsedCases = new List<(ITypeSymbol? Type, UnionCaseModel Model)>();
     UnionCaseModel? parsedDefaultCase = null;
     ITypeSymbol? parsedDefaultTargetType = null;
 
@@ -72,62 +219,45 @@ internal static class UnionParser {
               IsTargetValid: true);
           parsedDefaultTargetType = null;
         } else if (defaultTargetConst.Value is ITypeSymbol defaultTargetSymbol) {
-          var nonNullableDefaultSymbol = defaultTargetSymbol.AsNonNullable();
-          var isDefaultValid =
-              nonNullableDefaultSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
-              nonNullableDefaultSymbol is not INamedTypeSymbol { IsUnboundGenericType: true } &&
-              !nonNullableDefaultSymbol.IsAbstract &&
-              !nonNullableDefaultSymbol.IsKnownStruct(out _) &&
-              nonNullableDefaultSymbol.IsAtLeastAsBinaryConvertibleAs(
-                  containerTypeSymbol) &&
-              (declaredIsObject ||
-               IsAssignableTo_(nonNullableDefaultSymbol,
-                               declaredTargetNonNullableType));
-
-          var isDefaultChild = false;
-          if (nonNullableDefaultSymbol.IsChild(out var expectedDefaultParentTypeSymbol)) {
-            if (containerTypeSymbol.Implements(expectedDefaultParentTypeSymbol)) {
-              isDefaultChild = true;
-            } else {
-              memberBetterSymbol.ReportDiagnostic(
-                  Rules.ChildTypeCanOnlyBeContainedInParent);
-            }
-          }
-
-          var defaultQualifiedName =
-              containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
-                  nonNullableDefaultSymbol);
-          parsedDefaultTargetType = nonNullableDefaultSymbol;
+          var parsedTarget = ParseTargetType_(
+              defaultTargetSymbol,
+              declaredTargetNonNullableType,
+              declaredIsObject,
+              memberBetterSymbol,
+              containerTypeSymbol);
+          parsedDefaultTargetType = parsedTarget.NonNullableSymbol;
           parsedDefaultCase = new UnionCaseModel(
               TagLiteral: "",
               IsNullCase: false,
-              NonNullableTargetQualifiedName: defaultQualifiedName,
-              IsTargetChild: isDefaultChild,
-              IsTargetStruct: nonNullableDefaultSymbol.IsStruct(),
-              IsTargetValid: isDefaultValid);
+              NonNullableTargetQualifiedName: parsedTarget.QualifiedName,
+              IsTargetChild: parsedTarget.IsChild,
+              IsTargetStruct: parsedTarget.IsStruct,
+              IsTargetValid: parsedTarget.IsValid,
+              InlineMemberType: parsedTarget.InlineMemberType);
         }
         continue;
       }
 
-      if (!attributeData.AttributeClass.IsType<SwitchCaseAttribute>()) {
-        continue;
-      }
-
-      if (attributeData.ConstructorArguments.Length != 2) {
+      if (!attributeData.AttributeClass.IsType<SwitchCaseAttribute>() ||
+          attributeData.ConstructorArguments.Length != 2) {
         continue;
       }
 
       var tagConstant = attributeData.ConstructorArguments[0];
       var targetConstant = attributeData.ConstructorArguments[1];
 
-      var tagValidationStatus = ValidateTagConstant_(
+      var tagValidationStatus = ValidateTagConstant(
           tagConstant,
           tagTypeSymbol,
-          tagTypeInfo);
-      var tagLiteral = FormatTagLiteral_(tagConstant,
-                                         tagTypeSymbol,
-                                         tagTypeInfo,
-                                         containerTypeSymbol);
+          tagKind,
+          effectiveTagIntType,
+          tagTypeInfo?.IsNullable ?? false);
+      var tagLiteral = FormatTagLiteral(
+          tagConstant,
+          tagTypeSymbol,
+          tagKind,
+          effectiveTagIntType,
+          containerTypeSymbol);
 
       if (targetConstant.IsNull || targetConstant.Value == null) {
         parsedCases.Add((null, new UnionCaseModel(
@@ -145,60 +275,131 @@ internal static class UnionParser {
         continue;
       }
 
-      var nonNullableTargetSymbol = targetTypeSymbol.AsNonNullable();
-      var isTargetValid =
-          nonNullableTargetSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
-          nonNullableTargetSymbol is not INamedTypeSymbol { IsUnboundGenericType: true } &&
-          !nonNullableTargetSymbol.IsAbstract &&
-          !nonNullableTargetSymbol.IsKnownStruct(out _) &&
-          nonNullableTargetSymbol.IsAtLeastAsBinaryConvertibleAs(
-              containerTypeSymbol) &&
-          (declaredIsObject ||
-           IsAssignableTo_(nonNullableTargetSymbol,
-                           declaredTargetNonNullableType));
-
-      var isTargetChild = false;
-      if (nonNullableTargetSymbol.IsChild(out var expectedParentTypeSymbol)) {
-        if (containerTypeSymbol.Implements(expectedParentTypeSymbol)) {
-          isTargetChild = true;
-        } else {
-          memberBetterSymbol.ReportDiagnostic(
-              Rules.ChildTypeCanOnlyBeContainedInParent);
-        }
-      }
-
-      var qualifiedName =
-          containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
-              nonNullableTargetSymbol);
-
-      parsedCases.Add((nonNullableTargetSymbol, new UnionCaseModel(
+      var caseTarget = ParseTargetType_(
+          targetTypeSymbol,
+          declaredTargetNonNullableType,
+          declaredIsObject,
+          memberBetterSymbol,
+          containerTypeSymbol);
+      parsedCases.Add((caseTarget.NonNullableSymbol, new UnionCaseModel(
           TagLiteral: tagLiteral,
           IsNullCase: false,
-          NonNullableTargetQualifiedName: qualifiedName,
-          IsTargetChild: isTargetChild,
-          IsTargetStruct: nonNullableTargetSymbol.IsStruct(),
-          IsTargetValid: isTargetValid,
-          TagValidationStatus: tagValidationStatus)));
+          NonNullableTargetQualifiedName: caseTarget.QualifiedName,
+          IsTargetChild: caseTarget.IsChild,
+          IsTargetStruct: caseTarget.IsStruct,
+          IsTargetValid: caseTarget.IsValid,
+          TagValidationStatus: tagValidationStatus,
+          InlineMemberType: caseTarget.InlineMemberType)));
     }
 
     var allWriteOrderInput = parsedDefaultCase != null
         ? parsedCases.Append((parsedDefaultTargetType, parsedDefaultCase)).ToList()
         : parsedCases;
     var orderedAll = ComputeWriteOrders_(allWriteOrderInput);
-    var cases = orderedAll.Take(parsedCases.Count).ToArray();
+    var cases = orderedAll.Take(parsedCases.Count).ToEquatableArray();
     var finalDefaultCase = parsedDefaultCase != null
         ? orderedAll[parsedCases.Count]
         : null;
+    return (cases, finalDefaultCase);
+  }
 
-    unionMemberType = new UnionMemberType(
-        IsReadOnly: isReadOnly,
-        IsNullable: isNullable,
-        AccessChainToTag: accessChainToTag,
-        IsTagReadOnly: tagTypeInfo.IsReadOnly,
-        IsTagNullable: tagTypeInfo.IsNullable,
-        Cases: cases.ToEquatableArray(),
-        DefaultCase: finalDefaultCase);
-    return true;
+  public static (
+      ITypeSymbol NonNullableSymbol,
+      string QualifiedName,
+      bool IsChild,
+      bool IsStruct,
+      bool IsValid,
+      IMemberType? InlineMemberType) ParseTargetType_(
+      ITypeSymbol targetTypeSymbol,
+      ITypeSymbol declaredTargetNonNullableType,
+      bool declaredIsObject,
+      IBetterSymbol memberBetterSymbol,
+      INamedTypeSymbol containerTypeSymbol) {
+    var nonNullableSymbol = targetTypeSymbol.AsNonNullable();
+    var qualifiedName =
+        containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(nonNullableSymbol);
+    var isAssignable = declaredIsObject ||
+                       IsAssignableTo_(
+                           nonNullableSymbol,
+                           declaredTargetNonNullableType);
+
+    if (nonNullableSymbol.IsKnownStruct(out var knownStruct)) {
+      var knownType = new KnownStructMemberType(
+          IsReadOnly: false,
+          IsNullable: false,
+          KnownStruct: knownStruct,
+          NonNullableQualifiedName: qualifiedName,
+          IsColumnMajor: memberBetterSymbol.HasAttribute<ColumnMajorAttribute>());
+      return (nonNullableSymbol, qualifiedName, false, true, isAssignable, knownType);
+    }
+
+    if (new TypeInfoParser().ParseTypeSymbol(
+            nonNullableSymbol,
+            false,
+            out var targetTypeInfo) == TypeInfoParser.ParseStatus.SUCCESS) {
+      if (targetTypeInfo is IPrimitiveTypeInfo primitiveTypeInfo &&
+          primitiveTypeInfo.PrimitiveType is not (SchemaPrimitiveType.Int128
+                                              or SchemaPrimitiveType.UInt128
+                                              or SchemaPrimitiveType.Undefined)) {
+        var wrapped = MemberReferenceUtil.WrapTypeInfoWithMemberType(
+            targetTypeInfo,
+            containerTypeSymbol,
+            null!);
+        if (wrapped is IntegerMemberType intMember) {
+          if (nonNullableSymbol.IsEnum(out var enumUnderlying)) {
+            wrapped = intMember with {
+                UseAltFormat = true,
+                AltFormat = enumUnderlying.AsNumberType(),
+            };
+          } else if (intMember.PrimitiveType == SchemaPrimitiveType.Boolean) {
+            var intFormat = memberBetterSymbol.GetAttribute<IntegerFormatAttribute>();
+            var boolFormat = intFormat is { IntegerType: not IntegerType.Undefined }
+                ? intFormat.IntegerType.AsNumberType()
+                : NumberType.Byte;
+            wrapped = intMember with {
+                UseAltFormat = true,
+                AltFormat = boolFormat,
+            };
+          }
+        }
+        return (nonNullableSymbol, qualifiedName, false, nonNullableSymbol.IsStruct(), isAssignable, wrapped);
+      }
+
+      if (targetTypeInfo is IStringTypeInfo) {
+        var encodingAttr = memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
+        var wrapped = new StringType(
+            IsReadOnly: false,
+            IsNullable: false,
+            EncodingType: encodingAttr?.EncodingType ?? TextEncoding.Ascii,
+            IsNullTerminated: true,
+            LengthSourceType: StringCountType.NullTerminated,
+            ImmediateLengthType: default,
+            LengthMember: null,
+            ConstLength: 0,
+            Terminator: default);
+        return (nonNullableSymbol, qualifiedName, false, false, isAssignable, wrapped);
+      }
+    }
+
+    var isValid =
+        nonNullableSymbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
+        nonNullableSymbol is not INamedTypeSymbol { IsUnboundGenericType: true } &&
+        !nonNullableSymbol.IsAbstract &&
+        !nonNullableSymbol.IsKnownStruct(out _) &&
+        nonNullableSymbol.IsAtLeastAsBinaryConvertibleAs(containerTypeSymbol) &&
+        isAssignable;
+
+    var isChild = false;
+    if (nonNullableSymbol.IsChild(out var expectedParentTypeSymbol)) {
+      if (containerTypeSymbol.Implements(expectedParentTypeSymbol)) {
+        isChild = true;
+      } else {
+        memberBetterSymbol.ReportDiagnostic(
+            Rules.ChildTypeCanOnlyBeContainedInParent);
+      }
+    }
+
+    return (nonNullableSymbol, qualifiedName, isChild, nonNullableSymbol.IsStruct(), isValid, null);
   }
 
   private static UnionCaseModel[] ComputeWriteOrders_(
@@ -286,23 +487,25 @@ internal static class UnionParser {
     return false;
   }
 
-  private static UnionTagValidationStatus ValidateTagConstant_(
+  public static UnionTagValidationStatus ValidateTagConstant(
       TypedConstant tagConstant,
-      ITypeSymbol tagTypeSymbol,
-      ITypeInfo tagTypeInfo) {
+      ITypeSymbol? tagTypeSymbol,
+      SwitchTagKind tagKind,
+      IntegerType tagIntType,
+      bool isTagNullable = false) {
     if (tagConstant.IsNull || tagConstant.Value == null) {
-      return tagTypeInfo.IsNullable
+      return isTagNullable
           ? UnionTagValidationStatus.VALID
           : UnionTagValidationStatus.NULL_ON_NON_NULLABLE;
     }
 
-    var unwrappedTagType = tagTypeSymbol.AsNonNullable();
+    var unwrappedTagType = tagTypeSymbol?.AsNonNullable();
     var valueType = tagConstant.Type?.AsNonNullable();
     if (valueType == null) {
       return UnionTagValidationStatus.TYPE_MISMATCH;
     }
 
-    if (unwrappedTagType.TypeKind == TypeKind.Enum) {
+    if (tagKind == SwitchTagKind.ENUM && unwrappedTagType != null) {
       return SymbolEqualityComparer.Default.Equals(valueType, unwrappedTagType)
           ? UnionTagValidationStatus.VALID
           : UnionTagValidationStatus.TYPE_MISMATCH;
@@ -312,38 +515,61 @@ internal static class UnionParser {
       return UnionTagValidationStatus.TYPE_MISMATCH;
     }
 
-    switch (unwrappedTagType.SpecialType) {
-      case SpecialType.System_Boolean:
-        return tagConstant.Value is bool
-            ? UnionTagValidationStatus.VALID
-            : UnionTagValidationStatus.TYPE_MISMATCH;
-      case SpecialType.System_Char:
-        return tagConstant.Value is char
-            ? UnionTagValidationStatus.VALID
-            : UnionTagValidationStatus.TYPE_MISMATCH;
-      case SpecialType.System_String:
-        return tagConstant.Value is string
-            ? UnionTagValidationStatus.VALID
-            : UnionTagValidationStatus.TYPE_MISMATCH;
-      case SpecialType.System_Single:
-        return tagConstant.Value is float
-            ? UnionTagValidationStatus.VALID
-            : UnionTagValidationStatus.TYPE_MISMATCH;
-      case SpecialType.System_Double:
-        return tagConstant.Value is double
-            ? UnionTagValidationStatus.VALID
-            : UnionTagValidationStatus.TYPE_MISMATCH;
+    if (tagKind == SwitchTagKind.STRING) {
+      return tagConstant.Value is string
+          ? UnionTagValidationStatus.VALID
+          : UnionTagValidationStatus.TYPE_MISMATCH;
     }
 
-    if (unwrappedTagType.SpecialType is SpecialType.System_SByte
-                                      or SpecialType.System_Byte
-                                      or SpecialType.System_Int16
-                                      or SpecialType.System_UInt16
-                                      or SpecialType.System_Int32
-                                      or SpecialType.System_UInt32
-                                      or SpecialType.System_Int64
-                                      or SpecialType.System_UInt64) {
-      if (valueType.SpecialType == unwrappedTagType.SpecialType) {
+    if (unwrappedTagType != null) {
+      switch (unwrappedTagType.SpecialType) {
+        case SpecialType.System_Boolean:
+          return tagConstant.Value is bool
+              ? UnionTagValidationStatus.VALID
+              : UnionTagValidationStatus.TYPE_MISMATCH;
+        case SpecialType.System_Char:
+          return tagConstant.Value is char
+              ? UnionTagValidationStatus.VALID
+              : UnionTagValidationStatus.TYPE_MISMATCH;
+        case SpecialType.System_String:
+          return tagConstant.Value is string
+              ? UnionTagValidationStatus.VALID
+              : UnionTagValidationStatus.TYPE_MISMATCH;
+        case SpecialType.System_Single:
+          return tagConstant.Value is float
+              ? UnionTagValidationStatus.VALID
+              : UnionTagValidationStatus.TYPE_MISMATCH;
+        case SpecialType.System_Double:
+          return tagConstant.Value is double
+              ? UnionTagValidationStatus.VALID
+              : UnionTagValidationStatus.TYPE_MISMATCH;
+      }
+    }
+
+    var targetSpecialType =
+        unwrappedTagType?.SpecialType is { } sp && sp != SpecialType.None
+            ? sp
+            : tagIntType.AsPrimitiveType().GetUnderlyingPrimitiveType() switch {
+                SchemaPrimitiveType.SByte  => SpecialType.System_SByte,
+                SchemaPrimitiveType.Byte   => SpecialType.System_Byte,
+                SchemaPrimitiveType.Int16  => SpecialType.System_Int16,
+                SchemaPrimitiveType.UInt16 => SpecialType.System_UInt16,
+                SchemaPrimitiveType.Int32  => SpecialType.System_Int32,
+                SchemaPrimitiveType.UInt32 => SpecialType.System_UInt32,
+                SchemaPrimitiveType.Int64  => SpecialType.System_Int64,
+                SchemaPrimitiveType.UInt64 => SpecialType.System_UInt64,
+                _                          => SpecialType.None,
+            };
+
+    if (targetSpecialType is SpecialType.System_SByte
+                          or SpecialType.System_Byte
+                          or SpecialType.System_Int16
+                          or SpecialType.System_UInt16
+                          or SpecialType.System_Int32
+                          or SpecialType.System_UInt32
+                          or SpecialType.System_Int64
+                          or SpecialType.System_UInt64) {
+      if (valueType.SpecialType == targetSpecialType) {
         return UnionTagValidationStatus.VALID;
       }
 
@@ -360,7 +586,7 @@ internal static class UnionParser {
 
       return FitsInTargetIntegerRange_(
           tagConstant.Value,
-          unwrappedTagType.SpecialType)
+          targetSpecialType)
           ? UnionTagValidationStatus.VALID
           : UnionTagValidationStatus.OUT_OF_RANGE;
     }
@@ -399,17 +625,18 @@ internal static class UnionParser {
     };
   }
 
-  private static string FormatTagLiteral_(
+  public static string FormatTagLiteral(
       TypedConstant tagConstant,
-      ITypeSymbol tagTypeSymbol,
-      ITypeInfo tagTypeInfo,
+      ITypeSymbol? tagTypeSymbol,
+      SwitchTagKind tagKind,
+      IntegerType tagIntType,
       INamedTypeSymbol containerTypeSymbol) {
     if (tagConstant.IsNull || tagConstant.Value == null) {
       return "null";
     }
 
-    var unwrappedTagType = tagTypeSymbol.AsNonNullable();
-    if (unwrappedTagType.IsEnum(out _)) {
+    var unwrappedTagType = tagTypeSymbol?.AsNonNullable();
+    if (tagKind == SwitchTagKind.ENUM && unwrappedTagType != null) {
       var enumQualifiedName =
           containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(unwrappedTagType);
       var numericText = tagConstant.Value is IFormattable formattable
@@ -424,13 +651,19 @@ internal static class UnionParser {
         string strVal => SymbolDisplay.FormatLiteral(strVal, quote: true),
         char chVal => SymbolDisplay.FormatLiteral(chVal, quote: true),
         bool boolVal => boolVal ? "true" : "false",
-        _ => FormatNumericTagLiteral_(tagConstant.Value, tagTypeInfo),
+        _ => FormatNumericTagLiteral_(
+            tagConstant.Value,
+            tagIntType != IntegerType.Undefined
+                ? tagIntType.AsPrimitiveType().GetUnderlyingPrimitiveType()
+                : tagTypeSymbol?.AsNonNullable().IsPrimitive(out var sp) == true
+                    ? sp
+                    : SchemaPrimitiveType.Undefined),
     };
   }
 
   private static string FormatNumericTagLiteral_(
       object value,
-      ITypeInfo tagTypeInfo) {
+      SchemaPrimitiveType primitiveType) {
     var text = value is IFormattable formattable
         ? formattable.ToString(null, CultureInfo.InvariantCulture)
         : value.ToString() ?? "0";
@@ -438,11 +671,7 @@ internal static class UnionParser {
         ? $"({text})"
         : text;
 
-    if (tagTypeInfo is not IPrimitiveTypeInfo primitiveTypeInfo) {
-      return text;
-    }
-
-    return primitiveTypeInfo.PrimitiveType switch {
+    return primitiveType switch {
         SchemaPrimitiveType.SByte  => $"(sbyte) {wrappedText}",
         SchemaPrimitiveType.Byte   => $"(byte) {wrappedText}",
         SchemaPrimitiveType.Int16  => $"(short) {wrappedText}",

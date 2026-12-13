@@ -18,6 +18,16 @@ public sealed class RequiredIntegerFormatAttributeValidator
           $"Invalid {nameof(IntegerFormatAttribute)}",
           $"Member '{{0}}' specifies IntegerType.Undefined in {nameof(IntegerFormatAttribute)}.");
 
+  public static readonly Rule INVALID_DYNAMIC_WIDTH_MEMBER_RULE
+      = new(
+          $"Invalid runtime width member for {nameof(IntegerFormatAttribute)}",
+          $"Member '{{0}}' specifies a width member on {nameof(IntegerFormatAttribute)} that was not found, appears later, or does not have type {nameof(IntegerType)}.");
+
+  public static readonly Rule DYNAMIC_WIDTH_CANNOT_USE_FIXUP_RULE
+      = new(
+          "Runtime width [IntegerFormat] cannot combine with fixup attributes",
+          "Member '{0}' cannot combine runtime-width [IntegerFormat] with [WPointerTo*] or [WSizeOf*].");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -29,9 +39,25 @@ public sealed class RequiredIntegerFormatAttributeValidator
                     .Any(a => WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
                              a,
                              out _));
+    var hasDynamicWidth = intFormatAttr?.WidthMemberName != null;
     if (intFormatAttr is { IntegerType: IntegerType.Undefined } &&
-        !hasTypeSyntaxIntFormat) {
+        !hasTypeSyntaxIntFormat &&
+        !hasDynamicWidth) {
       memberSymbol.Report(INVALID_INTEGER_FORMAT_RULE);
+    }
+
+    var intMemberType =
+        valueMember.MemberType as IIntegerMemberType ??
+        (valueMember.MemberType as ISequenceMemberType)?.ElementType as IIntegerMemberType;
+    if (intMemberType is { HasInvalidDynamicFormatWidth: true }) {
+      memberSymbol.Report(INVALID_DYNAMIC_WIDTH_MEMBER_RULE);
+    }
+    if (intMemberType is { DynamicFormatWidthChain: not null } &&
+        (intMemberType.PointerToAttribute != null ||
+         intMemberType.AccessChainToSizeOf != null ||
+         intMemberType.SizeOfStream ||
+         intMemberType.SizeOfBasePositionScope)) {
+      memberSymbol.Report(DYNAMIC_WIDTH_CANNOT_USE_FIXUP_RULE);
     }
 
     var isBoolOrBoolSequence =
@@ -41,7 +67,8 @@ public sealed class RequiredIntegerFormatAttributeValidator
         };
     if (isBoolOrBoolSequence &&
         intFormatAttr is not { IntegerType: not IntegerType.Undefined } &&
-        !hasTypeSyntaxIntFormat) {
+        !hasTypeSyntaxIntFormat &&
+        !hasDynamicWidth) {
       memberSymbol.Report(BOOLEAN_NEEDS_INTEGER_FORMAT_RULE);
     }
   }

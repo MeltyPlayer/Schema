@@ -73,6 +73,12 @@ public sealed class ScalingAndByteLengthValidator
              Method: SequenceCountType.ImmediateValue,
              LengthType: IntegerType.Undefined
          } &&
+         valueMember.MemberType is not ISequenceMemberType {
+             LengthWidthChain: not null
+         } &&
+         valueMember.MemberType is not ISequenceMemberType {
+             HasInvalidLengthWidth: true
+         } &&
          !HasTypeSyntax_(memberSymbol,
                          typeof(ElementCountAttribute),
                          typeof(SequenceByteCountAttribute))) ||

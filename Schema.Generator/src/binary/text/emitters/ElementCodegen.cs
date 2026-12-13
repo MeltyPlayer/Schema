@@ -32,6 +32,12 @@ internal static class ElementCodegen {
       return;
     }
 
+    if (elementType is ISequenceMemberType innerSeq) {
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, "_innerRow");
+      sw.WriteLine($"{assignPrefix}_innerRow{assignSuffix}");
+      return;
+    }
+
     throw new NotImplementedException();
   }
 
@@ -56,7 +62,43 @@ internal static class ElementCodegen {
       return;
     }
 
+    if (elementType is ISequenceMemberType innerSeq) {
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, varName);
+      return;
+    }
+
     throw new NotImplementedException();
+  }
+
+  private static void EmitReadInnerSequenceToLocal_(
+      ISourceWriter sw,
+      ISequenceMemberType innerSeq,
+      string varName) {
+    var initExpr = innerSeq.SequenceType == SequenceType.MUTABLE_LIST
+        ? $"new {innerSeq.NonNullableQualifiedName}()"
+        : "default!";
+    sw.WriteLine($"{innerSeq.NonNullableQualifiedName} {varName} = {initExpr};");
+    var innerMember = new SchemaValueMember(
+        Name: "Inner",
+        MemberType: innerSeq,
+        IsSkipped: false,
+        AlignStart: null,
+        AlignEnd: null,
+        PadStart: null,
+        PadEnd: null,
+        If: null,
+        Offset: null,
+        ScopedSize: null,
+        QueueName: null,
+        IsPosition: false,
+        CaptureReadPosition: false,
+        IsShared: false,
+        Endianness: null,
+        Provides: default,
+        ProvideRequiresNullCheck: false);
+    SequenceReadCodegen.EmitReadArray(
+        sw,
+        new SequenceTarget(innerMember, targetAccessor: varName));
   }
 
   public static void EmitReadPointerElement(
@@ -199,6 +241,38 @@ internal static class ElementCodegen {
           sw.WriteLine($"{valueExpr}.Index = {indexExpr};");
         }
         sw.WriteLine($"{valueExpr}.Write({writerName});");
+        break;
+      }
+      case ISequenceMemberType innerSeq: {
+        var innerMember = new SchemaValueMember(
+            Name: "Inner",
+            MemberType: innerSeq,
+            IsSkipped: false,
+            AlignStart: null,
+            AlignEnd: null,
+            PadStart: null,
+            PadEnd: null,
+            If: null,
+            Offset: null,
+            ScopedSize: null,
+            QueueName: null,
+            IsPosition: false,
+            CaptureReadPosition: false,
+            IsShared: false,
+            Endianness: null,
+            Provides: default,
+            ProvideRequiresNullCheck: false);
+        SequenceCodegen.EmitWriteImmediateLength(
+            sw,
+            innerMember,
+            innerSeq,
+            writerName,
+            selfAccessor: selfAccessor,
+            explicitTargetAccessor: valueExpr);
+        SequenceWriteCodegen.EmitWriteArray(
+            sw,
+            new SequenceTarget(innerMember, targetAccessor: valueExpr, selfAccessor: selfAccessor),
+            writerName);
         break;
       }
       default: {

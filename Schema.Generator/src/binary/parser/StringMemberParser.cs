@@ -17,6 +17,46 @@ internal static class StringMemberParser {
     var encodingTypeAttribute =
         memberBetterSymbol.GetAttribute<StringEncodingAttribute>();
 
+    var innerCharCountAttr =
+        memberBetterSymbol.GetAttribute<InnerCharCountAttribute>();
+    var isInnerNullTerminated =
+        memberBetterSymbol.HasAttribute<InnerNullTerminatedAttribute>();
+    var innerTerminatedByAttr =
+        memberBetterSymbol.GetAttribute<InnerTerminatedByAttribute>();
+
+    if (memberType is SequenceMemberType {
+            ElementType: SequenceMemberType {
+                ElementType: StringType innerStr
+            } innerSeq
+        } outerSeq &&
+        (innerCharCountAttr != null ||
+         isInnerNullTerminated ||
+         innerTerminatedByAttr != null ||
+         encodingTypeAttribute != null)) {
+      var innerSourceType =
+          innerCharCountAttr?.Method ??
+          (innerTerminatedByAttr != null
+              ? StringCountType.TerminatedBy
+              : isInnerNullTerminated
+                  ? StringCountType.NullTerminated
+                  : StringCountType.NullTerminated);
+      var updatedInnerStr = innerStr with {
+          EncodingType = encodingTypeAttribute?.EncodingType ?? TextEncoding.Ascii,
+          IsNullTerminated = isInnerNullTerminated,
+          LengthSourceType = innerSourceType,
+          ConstLength = innerSourceType == StringCountType.Const
+              ? innerCharCountAttr!.ConstLength
+              : innerStr.ConstLength,
+          ImmediateLengthType = innerSourceType == StringCountType.ImmediateValue
+              ? innerCharCountAttr!.LengthType
+              : innerStr.ImmediateLengthType,
+          Terminator = innerTerminatedByAttr?.Terminator ?? innerStr.Terminator,
+      };
+      return outerSeq with {
+          ElementType = innerSeq with { ElementType = updatedInnerStr },
+      };
+    }
+
     var hasStringAttribute =
         stringLengthAttribute != null ||
         isNullTerminated ||

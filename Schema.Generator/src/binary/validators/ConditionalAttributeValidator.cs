@@ -97,6 +97,11 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<RIfAttribute>() ||
         memberSymbol.HasAttribute<RIfNotAttribute>() ||
         memberSymbol.HasAttribute<RIfFlagAttribute>();
+    if (hasConditional && memberSymbol.HasAttribute<RIfNotEofAttribute>()) {
+      memberSymbol.Report(MULTIPLE_IF_ATTRIBUTES_RULE);
+    }
+    var hasAnyConditional =
+        hasConditional || memberSymbol.HasAttribute<RIfNotEofAttribute>();
     var hasComputedWrite =
         memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
@@ -107,7 +112,7 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<WPointerToAttribute>() ||
         memberSymbol.HasAttribute<WPointerToOrNullAttribute>() ||
         memberSymbol.HasAttribute<WHasValueAttribute>();
-    if (hasConditional && hasComputedWrite) {
+    if (hasAnyConditional && hasComputedWrite) {
       memberSymbol.Report(CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE);
     }
 

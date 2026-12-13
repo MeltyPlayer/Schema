@@ -19,7 +19,8 @@ public sealed class IfNeedsNullableValidator
         (memberSymbol.HasAttribute<IfAttribute>() ||
          memberSymbol.HasAttribute<RIfAttribute>() ||
          memberSymbol.HasAttribute<RIfNotAttribute>() ||
-         memberSymbol.HasAttribute<RIfFlagAttribute>())) {
+         memberSymbol.HasAttribute<RIfFlagAttribute>() ||
+         memberSymbol.HasAttribute<RIfNotEofAttribute>())) {
       memberSymbol.Report(IF_NEEDS_NULLABLE_TYPE);
     }
   }

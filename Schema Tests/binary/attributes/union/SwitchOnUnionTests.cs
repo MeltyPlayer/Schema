@@ -226,8 +226,8 @@ internal class SwitchOnUnionTests {
   }
 
   [Test]
-  public void TestUnionCaseRejectsKnownStruct() {
-    var structure = BinarySchemaTestUtil.ParseFirst(
+  public void TestUnionCaseAcceptsKnownStructAndRejectsUnsupported() {
+    var okStructure = BinarySchemaTestUtil.ParseFirst(
         """
         using System.Numerics;
         using schema.binary;
@@ -244,8 +244,27 @@ internal class SwitchOnUnionTests {
           public object Value { get; set; }
         }
         """);
+    BinarySchemaTestUtil.AssertDiagnostics(okStructure.Diagnostics);
+
+    var badStructure = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadWrapper : IBinaryConvertible {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase((byte) 1, typeof(Guid))]
+          public object Value { get; set; }
+        }
+        """);
     BinarySchemaTestUtil.AssertDiagnostics(
-        structure.Diagnostics,
+        badStructure.Diagnostics,
         UnionValidator.UNION_CASE_TARGET_TYPE_INVALID_RULE.DiagnosticDescriptor);
   }
 

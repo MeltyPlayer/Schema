@@ -61,7 +61,7 @@ internal sealed class SequenceTarget {
         : this.Target;
 
   public string WriteEnumerableExpr
-    => this.IsSpanMemory ? $"{this.MemberAccessor}.Span" : this.MemberAccessor;
+    => this.IsSpanMemory ? $"{this.Target}.Span" : this.Target;
 
   public string WriteIndexExpr(string indexVar)
     => $"{this.WriteEnumerableExpr}[{indexVar}]";
@@ -72,28 +72,32 @@ internal sealed class SequenceTarget {
             SequenceType: not (SequenceType.MUTABLE_ARRAY or SequenceType.IMMUTABLE_ARRAY)
         }) {
       sw.WriteLine(
-          $"{this.MemberAccessor} = new {this.SequenceTypeInfo.NonNullableQualifiedName}();");
+          $"{this.Target} = new {this.SequenceTypeInfo.NonNullableQualifiedName}();");
     }
   }
 
   public void EmitEmpty(ISourceWriter sw) {
     if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
       sw.WriteLine(
-          $"{this.MemberAccessor} = System.Collections.Immutable.ImmutableArray<{this.SequenceTypeInfo.ElementQualifiedName}>.Empty;");
+          $"{this.Target} = System.Collections.Immutable.ImmutableArray<{this.SequenceTypeInfo.ElementQualifiedName}>.Empty;");
     } else if (this.Kind == SequenceType.READ_ONLY_MEMORY) {
       sw.WriteLine(
-          $"{this.MemberAccessor} = ReadOnlyMemory<{this.SequenceTypeInfo.ElementQualifiedName}>.Empty;");
+          $"{this.Target} = ReadOnlyMemory<{this.SequenceTypeInfo.ElementQualifiedName}>.Empty;");
     } else {
-      SequenceCodegen.EmitResizeArray(sw, this.Member, "0");
+      SequenceCodegen.EmitResizeArray(
+          sw,
+          this.Member,
+          "0",
+          this.HasExplicitTarget ? this.Target : null);
     }
   }
 
   public void EmitCommitFromArray(ISourceWriter sw, string arrayVar) {
     if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
       sw.WriteLine(
-          $"{this.MemberAccessor} = SequencesUtil.MoveToImmutableArray({arrayVar});");
+          $"{this.Target} = SequencesUtil.MoveToImmutableArray({arrayVar});");
     } else {
-      sw.WriteLine($"{this.MemberAccessor} = {arrayVar};");
+      sw.WriteLine($"{this.Target} = {arrayVar};");
     }
   }
 
@@ -101,10 +105,10 @@ internal sealed class SequenceTarget {
     if (this.Kind is SequenceType.MUTABLE_ARRAY
                      or SequenceType.MEMORY
                      or SequenceType.READ_ONLY_MEMORY) {
-      sw.WriteLine($"{this.MemberAccessor} = {listVar}.ToArray();");
+      sw.WriteLine($"{this.Target} = {listVar}.ToArray();");
     } else if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
       sw.WriteLine(
-          $"{this.MemberAccessor} = System.Collections.Immutable.ImmutableArray.CreateRange({listVar});");
+          $"{this.Target} = System.Collections.Immutable.ImmutableArray.CreateRange({listVar});");
     }
   }
 

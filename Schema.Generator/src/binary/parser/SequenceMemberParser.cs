@@ -18,6 +18,7 @@ internal static class SequenceMemberParser {
       BoundMemberAttributes boundAttributes) {
     memberType = SEQUENCE_LENGTH_PARSER_.ParseIntoMemberType(
         memberBetterSymbol,
+        containerBetterSymbol,
         memberTypeInfo,
         memberType,
         boundAttributes);
@@ -25,6 +26,17 @@ internal static class SequenceMemberParser {
     if (memberType is not SequenceMemberType sequenceMemberType ||
         memberTypeInfo is not ISequenceTypeInfo seqTypeInfo) {
       return memberType;
+    }
+
+    if (UnionParser.TryParseInlineSwitchTag(
+            memberBetterSymbol,
+            containerTypeSymbol,
+            seqTypeInfo.ElementTypeInfo,
+            sequenceMemberType.ElementType.IsNullable,
+            out var inlineSwitchTagModel)) {
+      sequenceMemberType = sequenceMemberType with {
+          InlineSwitchTag = inlineSwitchTagModel,
+      };
     }
 
     var pointersToElementsAttr =
@@ -173,6 +185,116 @@ internal static class SequenceMemberParser {
       };
     }
 
+    if (sequenceMemberType.ElementType is SequenceMemberType innerSeq &&
+        seqTypeInfo.ElementTypeInfo is ISequenceTypeInfo innerSeqTypeInfo) {
+      innerSeq = ParseInnerSequence_(
+          containerBetterSymbol,
+          containerTypeSymbol,
+          memberBetterSymbol,
+          innerSeqTypeInfo,
+          innerSeq);
+      sequenceMemberType = sequenceMemberType with { ElementType = innerSeq };
+    }
+
     return sequenceMemberType;
+  }
+
+  private static SequenceMemberType ParseInnerSequence_(
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
+      INamedTypeSymbol containerTypeSymbol,
+      IBetterSymbol memberBetterSymbol,
+      ISequenceTypeInfo innerSeqTypeInfo,
+      SequenceMemberType innerSeq) {
+    var innerCountAttr = memberBetterSymbol.GetAttribute<InnerElementCountAttribute>();
+    var innerRElemCountAttr = memberBetterSymbol.GetAttribute<InnerRElementCountAttribute>();
+    var innerUntilEofAttr = memberBetterSymbol.GetAttribute<InnerRUntilEofAttribute>();
+    var innerUntilSentinelAttr = memberBetterSymbol.GetAttribute<InnerUntilSentinelAttribute>();
+
+    if (innerCountAttr != null) {
+      innerSeq = innerCountAttr.Method switch {
+          SequenceCountType.ImmediateValue => innerSeq with {
+              LengthSourceType = SequenceCountType.ImmediateValue,
+              ImmediateLengthType = innerCountAttr.LengthType,
+          },
+          SequenceCountType.ConstLength => innerSeq with {
+              LengthSourceType = SequenceCountType.ConstLength,
+              ConstLength = innerCountAttr.ConstLength,
+          },
+          SequenceCountType.OtherMember => ParseInnerOtherMember_(
+              memberBetterSymbol,
+              containerBetterSymbol,
+              innerCountAttr.OtherMemberName!,
+              innerSeq),
+          _ => innerSeq,
+      };
+    } else if (innerRElemCountAttr != null) {
+      innerSeq = ParseInnerOtherMember_(
+          memberBetterSymbol,
+          containerBetterSymbol,
+          innerRElemCountAttr.OtherMemberName,
+          innerSeq);
+    } else if (innerUntilEofAttr != null) {
+      innerSeq = innerSeq with {
+          LengthSourceType = SequenceCountType.UntilEndOfStream,
+      };
+    } else if (innerUntilSentinelAttr != null) {
+      var dummyUntilAttr = new UntilSentinelAttribute(innerUntilSentinelAttr.SentinelValue) {
+          IncludeTerminator = innerUntilSentinelAttr.IncludeTerminator,
+      };
+      var untilModel = UntilHelper.ParseUntilSentinelModel(
+          dummyUntilAttr,
+          innerSeq.ElementType);
+      innerSeq = innerSeq with {
+          LengthSourceType = SequenceCountType.UntilSentinel,
+          Until = untilModel,
+      };
+    }
+
+    return innerSeq;
+  }
+
+  private static SequenceMemberType ParseInnerOtherMember_(
+      IBetterSymbol memberBetterSymbol,
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
+      string otherMemberName,
+      SequenceMemberType innerSeq) {
+    if (!AccessChainUtil.TryGetAccessChainForRelativeMember(
+            memberBetterSymbol,
+            containerBetterSymbol,
+            otherMemberName,
+            memberBetterSymbol.Name,
+            assertOrder: true,
+            assertAllUseSchema: false,
+            out var chain,
+            out var otherBetterSym,
+            out var otherTypeSymbol,
+            out var otherTypeInfo)) {
+      return innerSeq;
+    }
+
+    if (otherTypeSymbol.IsType<IntegerType>()) {
+      return innerSeq with {
+          LengthSourceType = SequenceCountType.ImmediateValue,
+          ImmediateLengthType = IntegerType.Undefined,
+          LengthWidthChain = chain,
+      };
+    }
+
+    if (otherTypeInfo is IIntegerTypeInfo) {
+      var resolver = new MemberReferenceResolver(
+          memberBetterSymbol,
+          containerBetterSymbol,
+          memberBetterSymbol.Name);
+      if (resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+              otherMemberName,
+              out var memberRef)) {
+        return innerSeq with {
+            LengthSourceType = SequenceCountType.OtherMember,
+            LengthMember = memberRef,
+        };
+      }
+    }
+
+    return innerSeq;
   }
 }

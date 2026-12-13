@@ -29,10 +29,21 @@ public class ElementCountAttribute : Attribute {
     this.ConstLength = constLength;
   }
 
+  /// <summary>
+  ///   Parses an immediate integer length whose wire width comes from
+  ///   <paramref name="widthMemberName"/> (which must have type <see cref="IntegerType"/>).
+  /// </summary>
+  public ElementCountAttribute(string widthMemberName) {
+    this.Method = SequenceCountType.ImmediateValue;
+    this.LengthType = IntegerType.Undefined;
+    this.WidthMemberName = widthMemberName;
+  }
+
   public SequenceCountType Method { get; }
 
   public IntegerType LengthType { get; }
   public uint ConstLength { get; }
+  public string? WidthMemberName { get; }
 }
 
 #if NET7_0_OR_GREATER

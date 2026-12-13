@@ -22,6 +22,9 @@ public static class SizeUtil {
           size = 2;
           return true;
         }
+        if (primitiveMemberType is IIntegerMemberType { DynamicFormatWidthChain: not null }) {
+          break;
+        }
 
         if (primitiveMemberType.UseAltFormat) {
           return TryGetSize(

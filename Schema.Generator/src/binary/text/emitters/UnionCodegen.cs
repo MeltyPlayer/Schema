@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
+using schema.binary.attributes;
 using schema.util.symbols;
 using schema.util.text;
 
@@ -22,34 +23,14 @@ internal static class UnionCodegen {
     sw.EnterBlock($"switch (this.{tagAccessor})");
     foreach (var unionCase in unionMemberType.Cases) {
       sw.EnterBlock($"case {unionCase.TagLiteral}:");
-      if (unionCase.IsNullCase) {
-        sw.WriteLine($"this.{memberName} = null;");
-      } else {
-        sw.WriteLine(
-            $"var value = new {unionCase.NonNullableTargetQualifiedName}();");
-        if (unionCase.IsTargetChild) {
-          sw.WriteLine("value.Parent = this;");
-        }
-        sw.WriteLine($"value.Read({READER_});");
-        sw.WriteLine($"this.{memberName} = value;");
-      }
+      EmitReadCasePayload(sw, unionCase, $"this.{memberName}");
       sw.WriteLine("break;");
       sw.ExitBlock();
     }
 
     sw.EnterBlock("default:");
     if (unionMemberType.DefaultCase is { } defaultCase) {
-      if (defaultCase.IsNullCase) {
-        sw.WriteLine($"this.{memberName} = null;");
-      } else {
-        sw.WriteLine(
-            $"var value = new {defaultCase.NonNullableTargetQualifiedName}();");
-        if (defaultCase.IsTargetChild) {
-          sw.WriteLine("value.Parent = this;");
-        }
-        sw.WriteLine($"value.Read({READER_});");
-        sw.WriteLine($"this.{memberName} = value;");
-      }
+      EmitReadCasePayload(sw, defaultCase, $"this.{memberName}");
       sw.WriteLine("break;");
     } else {
       sw.WriteLine(
@@ -58,6 +39,102 @@ internal static class UnionCodegen {
     sw.ExitBlock();
 
     sw.ExitBlock();
+  }
+
+  public static void EmitReadCasePayload(
+      ISourceWriter sw,
+      UnionCaseModel unionCase,
+      string assignTargetExpr,
+      string selfAccessor = "this") {
+    if (unionCase.IsNullCase) {
+      sw.WriteLine($"{assignTargetExpr} = null;");
+      return;
+    }
+
+    if (unionCase.InlineMemberType is { } inlineType) {
+      ElementCodegen.EmitReadPointerElement(
+          sw,
+          inlineType,
+          unionCase.NonNullableTargetQualifiedName,
+          $"{assignTargetExpr} = ",
+          ";",
+          isShared: false);
+      return;
+    }
+
+    sw.WriteLine(
+        $"var value = new {unionCase.NonNullableTargetQualifiedName}();");
+    if (unionCase.IsTargetChild) {
+      sw.WriteLine($"value.Parent = {selfAccessor};");
+    }
+    sw.WriteLine($"value.Read({READER_});");
+    sw.WriteLine($"{assignTargetExpr} = value;");
+  }
+
+  public static void EmitWriteCasePayload(
+      ISourceWriter sw,
+      UnionCaseModel unionCase,
+      string valueExpr,
+      string writerName,
+      string selfAccessor = "this") {
+    if (unionCase.InlineMemberType is { } inlineType) {
+      ElementCodegen.EmitWriteElementValue(
+          sw,
+          inlineType,
+          writerName,
+          valueExpr,
+          selfAccessor: selfAccessor,
+          stringDefaultUnspecifiedAsRaw: false);
+      return;
+    }
+
+    if (unionCase.IsTargetChild) {
+      sw.WriteLine($"{valueExpr}.Parent = {selfAccessor};");
+    }
+    sw.WriteLine($"{valueExpr}.Write({writerName});");
+  }
+
+  public static string GetReadSwitchTagExpr(
+      SwitchTagKind tagKind,
+      IntegerType tagIntType,
+      string tagQualifiedName,
+      uint tagCharCount) {
+    if (tagKind == SwitchTagKind.STRING) {
+      return tagCharCount > 0
+          ? $"{READER_}.ReadString({tagCharCount})"
+          : $"{READER_}.ReadNullTerminatedString()";
+    }
+
+    var label = SchemaGeneratorUtil.GetIntLabel(tagIntType);
+    var readCall = $"{READER_}.Read{label}()";
+    return tagKind == SwitchTagKind.ENUM
+        ? $"({tagQualifiedName}) ({readCall})"
+        : readCall;
+  }
+
+  public static void EmitWriteSwitchTag(
+      ISourceWriter sw,
+      SwitchTagKind tagKind,
+      IntegerType tagIntType,
+      uint tagCharCount,
+      string tagExpr,
+      string writerName) {
+    if (tagKind == SwitchTagKind.STRING) {
+      if (tagCharCount > 0) {
+        sw.WriteLine(
+            $"{writerName}.WriteStringWithExactCharCount({tagExpr}, {tagCharCount});");
+      } else {
+        sw.WriteLine($"{writerName}.WriteNullTerminatedString({tagExpr});");
+      }
+      return;
+    }
+
+    var castTarget = SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
+    var argExpr = tagKind == SwitchTagKind.ENUM
+        ? $"({castTarget}) ({tagExpr})"
+        : tagExpr;
+    var label = SchemaGeneratorUtil.GetIntLabel(tagIntType);
+    sw.WriteLine($"{writerName}.Write{label}({argExpr});");
   }
 
   public static void EmitWriteTagSync(
@@ -176,10 +253,7 @@ internal static class UnionCodegen {
     foreach (var unionCase in allWriteCases) {
       sw.EnterBlock(
           $"case {unionCase.NonNullableTargetQualifiedName} value:");
-      if (unionCase.IsTargetChild) {
-        sw.WriteLine($"value.Parent = {selfAccessor};");
-      }
-      sw.WriteLine($"value.Write({writerName});");
+      EmitWriteCasePayload(sw, unionCase, "value", writerName, selfAccessor);
       sw.WriteLine("break;");
       sw.ExitBlock();
     }
@@ -191,5 +265,499 @@ internal static class UnionCodegen {
     }
 
     sw.ExitBlock();
+  }
+
+  public static void EmitInlineSwitchReadSequence(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ISchemaValueMember member,
+      InlineSwitchTagModel inlineTag,
+      SequenceTarget target) {
+    var elementQualified = sequenceMemberType.ElementQualifiedName;
+    var hasFixedCount =
+        !sequenceMemberType.IsByteLength &&
+        inlineTag.EndTagLiteral == null &&
+        sequenceMemberType.LengthSourceType is SequenceCountType.ConstLength
+                                            or SequenceCountType.ImmediateValue
+                                            or SequenceCountType.OtherMember;
+
+    void EmitLoopBody(string assignPrefix, string assignSuffix) {
+      var readTagExpr = GetReadSwitchTagExpr(
+          inlineTag.TagKind,
+          inlineTag.TagIntegerType,
+          inlineTag.TagQualifiedName,
+          inlineTag.TagCharCount);
+      sw.WriteLine($"var _tag = {readTagExpr};");
+
+      var endTagLit = inlineTag.EndTagLiteral ?? sequenceMemberType.Until?.SentinelLiteral;
+      if (endTagLit != null) {
+        sw.EnterBlock($"if (_tag == {endTagLit})");
+        if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
+          var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
+          sw.WriteLine($"var _endSize = {READER_}.Read{sizeLabel}();");
+          var endPayloadExpr = inlineTag.SizeOffset != 0
+              ? $"(long) _endSize - ({inlineTag.SizeOffset})"
+              : "(long) _endSize";
+          sw.WriteLine($"var _endScopedEnd = {READER_}.BeginScopedRead({endPayloadExpr});");
+          sw.WriteLine($"{READER_}.EndScopedRead();");
+          sw.WriteLine($"{READER_}.Position = _endScopedEnd;");
+        }
+        sw.WriteLine("break;");
+        sw.ExitBlock();
+      }
+
+      sw.WriteLine($"{elementQualified} _elem = default!;");
+      if (inlineTag.SizeType != IntegerType.Undefined) {
+        var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
+        sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
+        var payloadExpr = inlineTag.SizeOffset != 0
+            ? $"(long) _chunkSize - ({inlineTag.SizeOffset})"
+            : "(long) _chunkSize";
+        sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
+        sw.EnterBlock("try");
+      }
+
+      sw.EnterBlock("switch (_tag)");
+      foreach (var unionCase in inlineTag.Cases) {
+        sw.EnterBlock($"case {unionCase.TagLiteral}:");
+        EmitReadCasePayload(sw, unionCase, "_elem");
+        sw.WriteLine("break;");
+        sw.ExitBlock();
+      }
+
+      sw.EnterBlock("default:");
+      if (inlineTag.DefaultCase is { } defaultCase) {
+        if (defaultCase.IsNullCase &&
+            inlineTag.SizeType != IntegerType.Undefined &&
+            !sequenceMemberType.ElementType.IsNullable &&
+            !hasFixedCount) {
+          sw.WriteLine("continue;");
+        } else {
+          EmitReadCasePayload(sw, defaultCase, "_elem");
+          sw.WriteLine("break;");
+        }
+      } else {
+        sw.WriteLine(
+            $"throw new InvalidOperationException(\"Unsupported inline switch tag '\" + _tag + \"' for member '{member.Name}'.\");");
+      }
+      sw.ExitBlock();
+      sw.ExitBlock();
+
+      if (inlineTag.SizeType != IntegerType.Undefined) {
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.WriteLine($"{READER_}.EndScopedRead();");
+        sw.WriteLine($"{READER_}.Position = _scopedEnd;");
+        sw.ExitBlock();
+      }
+
+      sw.WriteLine($"{assignPrefix}_elem{assignSuffix}");
+    }
+
+    sw.EnterBlock();
+    if (hasFixedCount) {
+      var countExpr = ResolveFixedCountExpr_(sequenceMemberType);
+      if (target.Kind == SequenceType.MUTABLE_LIST) {
+        target.EmitInitializeNullableIfNeeded(sw);
+        sw.WriteLine($"{target.Target}.Clear();");
+        sw.WriteLine($"var _count = (int) ({countExpr});");
+        sw.EnterBlock("for (var i = 0; i < _count; ++i)");
+        EmitLoopBody($"{target.Target}.Add(", ");");
+        sw.ExitBlock();
+      } else if (target.IsSpanMemory) {
+        sw.WriteLine($"var _arr = new {elementQualified}[(int) ({countExpr})];");
+        sw.EnterBlock("for (var i = 0; i < _arr.Length; ++i)");
+        EmitLoopBody("_arr[i] = ", ";");
+        sw.ExitBlock();
+        target.EmitCommitFromArray(sw, "_arr");
+      } else if (target.SequenceTypeInfo.IsLengthConst) {
+        sw.WriteLine($"var _count = (int) ({countExpr});");
+        sw.EnterBlock("for (var i = 0; i < _count; ++i)");
+        EmitLoopBody($"{target.ReadIndexTarget}[i] = ", ";");
+        sw.ExitBlock();
+      } else {
+        sw.WriteLine($"var _arr = new {elementQualified}[(int) ({countExpr})];");
+        sw.EnterBlock("for (var i = 0; i < _arr.Length; ++i)");
+        EmitLoopBody("_arr[i] = ", ";");
+        sw.ExitBlock();
+        target.EmitCommitFromArray(sw, "_arr");
+      }
+    } else if (sequenceMemberType.IsByteLength) {
+      var isMutableList = target.Kind == SequenceType.MUTABLE_LIST;
+      if (isMutableList) {
+        target.EmitInitializeNullableIfNeeded(sw);
+        sw.WriteLine($"{target.Target}.Clear();");
+      } else {
+        sw.WriteLine($"var temp = new List<{elementQualified}>();");
+      }
+      var listTarget = isMutableList ? target.Target : "temp";
+      var byteCountExpr = ResolveByteLengthExpr_(sequenceMemberType);
+      sw.WriteLine($"var _seqEnd = {READER_}.BeginScopedRead((long) ({byteCountExpr}));");
+      sw.EnterBlock("try");
+      sw.EnterBlock($"while (!{READER_}.Eof)");
+      EmitLoopBody($"{listTarget}.Add(", ");");
+      sw.ExitBlock();
+      sw.ExitBlock();
+      sw.EnterBlock("finally");
+      sw.WriteLine($"{READER_}.EndScopedRead();");
+      sw.WriteLine($"{READER_}.Position = _seqEnd;");
+      sw.ExitBlock();
+      if (!isMutableList) {
+        target.EmitCommitFromList(sw, "temp");
+      }
+    } else {
+      var isMutableList = target.Kind == SequenceType.MUTABLE_LIST;
+      var condition = sequenceMemberType.LengthSourceType == SequenceCountType.UntilEndOfStream
+          ? $"!{READER_}.Eof"
+          : "true";
+      if (isMutableList) {
+        target.EmitInitializeNullableIfNeeded(sw);
+        sw.WriteLine($"{target.Target}.Clear();");
+      } else {
+        sw.WriteLine($"var temp = new List<{elementQualified}>();");
+      }
+      var listTarget = isMutableList ? target.Target : "temp";
+      sw.EnterBlock($"while ({condition})");
+      EmitLoopBody($"{listTarget}.Add(", ");");
+      sw.ExitBlock();
+      if (!isMutableList) {
+        target.EmitCommitFromList(sw, "temp");
+      }
+    }
+    sw.ExitBlock();
+  }
+
+  public static void EmitInlineSwitchWriteSequence(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ISchemaValueMember member,
+      InlineSwitchTagModel inlineTag,
+      SequenceTarget target,
+      string writerName) {
+    var allCasesByType =
+        (inlineTag.DefaultCase is { IsNullCase: false } defWriteCase
+            ? inlineTag.Cases.Append(defWriteCase)
+            : inlineTag.Cases)
+        .Where(c => !c.IsNullCase)
+        .OrderBy(c => c.WriteOrderIndex)
+        .GroupBy(c => c.NonNullableTargetQualifiedName)
+        .Select(g => g.First())
+        .ToArray();
+
+    sw.EnterBlock();
+    var writeExpr = target.WriteEnumerableExpr;
+    sw.EnterBlock(target.IsSpanMemory
+        ? $"for (var _i = 0; _i < {writeExpr}.Length; ++_i)"
+        : $"foreach (var _elem in {writeExpr})");
+    if (target.IsSpanMemory) {
+      sw.WriteLine($"var _elem = {writeExpr}[_i];");
+    }
+
+    sw.EnterBlock("switch (_elem)");
+    foreach (var unionCase in allCasesByType) {
+      var explicitCaseForType = inlineTag.Cases.FirstOrDefault(
+          c => !c.IsNullCase &&
+               c.NonNullableTargetQualifiedName == unionCase.NonNullableTargetQualifiedName);
+      if (explicitCaseForType == null) {
+        continue;
+      }
+
+      sw.EnterBlock($"case {unionCase.NonNullableTargetQualifiedName} _typed:");
+      EmitWriteSwitchTag(
+          sw,
+          inlineTag.TagKind,
+          inlineTag.TagIntegerType,
+          inlineTag.TagCharCount,
+          explicitCaseForType.TagLiteral,
+          writerName);
+
+      if (inlineTag.SizeType != IntegerType.Undefined) {
+        sw.WriteLine(
+            $"var _sizePatch = {writerName}.ReservePatch(IntegerType.{inlineTag.SizeType});");
+        sw.WriteLine($"var _scopedStart = {writerName}.GetAbsolutePosition();");
+        EmitWriteCasePayload(sw, unionCase, "_typed", writerName, target.SelfAccessor);
+        sw.WriteLine($"var _subSize = {writerName}.GetAbsolutePosition() - _scopedStart;");
+        var resolvedExpr = inlineTag.SizeOffset == 0
+            ? "_subSize"
+            : $"_subSize + ({inlineTag.SizeOffset})";
+        sw.WriteLine($"{writerName}.ResolvePatch(_sizePatch, {resolvedExpr});");
+      } else {
+        EmitWriteCasePayload(sw, unionCase, "_typed", writerName, target.SelfAccessor);
+      }
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+
+    var nullCase = inlineTag.Cases.FirstOrDefault(c => c.IsNullCase);
+    if (nullCase != null) {
+      sw.EnterBlock("case null:");
+      EmitWriteSwitchTag(
+          sw,
+          inlineTag.TagKind,
+          inlineTag.TagIntegerType,
+          inlineTag.TagCharCount,
+          nullCase.TagLiteral,
+          writerName);
+      if (inlineTag.SizeType != IntegerType.Undefined) {
+        EmitWriteSwitchTag(
+            sw,
+            SwitchTagKind.INTEGER,
+            inlineTag.SizeType,
+            0,
+            inlineTag.SizeOffset == 0 ? "0" : $"({inlineTag.SizeOffset})",
+            writerName);
+      }
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+
+    sw.EnterBlock("default:");
+    sw.WriteLine(
+        $"throw new InvalidOperationException(\"Unsupported inline switch element '\" + _elem + \"' for member '{member.Name}'.\");");
+    sw.ExitBlock();
+    sw.ExitBlock();
+    sw.ExitBlock();
+
+    var endTagLit = inlineTag.EndTagLiteral ?? sequenceMemberType.Until?.SentinelLiteral;
+    if (endTagLit != null) {
+      EmitWriteSwitchTag(
+          sw,
+          inlineTag.TagKind,
+          inlineTag.TagIntegerType,
+          inlineTag.TagCharCount,
+          endTagLit,
+          writerName);
+      if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
+        var zeroSizeExpr = inlineTag.SizeOffset == 0
+            ? "0"
+            : $"({inlineTag.SizeOffset})";
+        var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
+        sw.WriteLine($"{writerName}.Write{sizeLabel}({zeroSizeExpr});");
+      }
+    }
+    sw.ExitBlock();
+  }
+
+  private static string ResolveFixedCountExpr_(ISequenceMemberType seq) {
+    if (seq.LengthSourceType == SequenceCountType.ConstLength) {
+      return $"{seq.ConstLength}";
+    }
+    if (seq.LengthSourceType == SequenceCountType.OtherMember) {
+      return $"this.{CodegenFormatting.FormatEscapedMemberPath(seq.LengthMember!.Name)}";
+    }
+    if (seq.LengthWidthChain is { } widthChain) {
+      return $"{READER_}.ReadUInt64(this.{CodegenFormatting.FormatEscapedMemberPath(widthChain.RawPath)})";
+    }
+    var immLabel = SchemaGeneratorUtil.GetIntLabel(seq.ImmediateLengthType);
+    return $"{READER_}.Read{immLabel}()";
+  }
+
+  private static string ResolveByteLengthExpr_(ISequenceMemberType seq) {
+    if (seq.LengthSourceType == SequenceCountType.ConstLength) {
+      return $"{seq.ConstLength}";
+    }
+    if (seq.LengthSourceType == SequenceCountType.OtherMember) {
+      return $"this.{CodegenFormatting.FormatEscapedMemberPath(seq.LengthMember!.Name)}";
+    }
+    var immLabel = SchemaGeneratorUtil.GetIntLabel(seq.ImmediateLengthType);
+    return $"{READER_}.Read{immLabel}()";
+  }
+
+  public static void EmitChunkLoopRead(
+      ISourceWriter sw,
+      ChunkLoopModel chunkLoop) {
+    // Initialize repeatable lists before reading
+    foreach (var chunk in chunkLoop.Chunks) {
+      var memName = chunk.MemberName.EscapeKeyword();
+      if (chunk.IsRepeatableList) {
+        if (chunk.IsNullable) {
+          sw.WriteLine($"this.{memName} ??= new();");
+        }
+        sw.WriteLine($"this.{memName}.Clear();");
+      } else if (chunk.IsNullable) {
+        sw.WriteLine($"this.{memName} = null;");
+      }
+    }
+
+    var condition = chunkLoop.EndTagLiteral != null
+        ? $"!{READER_}.Eof"
+        : $"!{READER_}.Eof";
+    sw.EnterBlock($"while ({condition})");
+    var readTagExpr = GetReadSwitchTagExpr(
+        chunkLoop.TagKind,
+        chunkLoop.TagIntegerType,
+        chunkLoop.TagQualifiedName,
+        chunkLoop.TagCharCount);
+    sw.WriteLine($"var _chunkTag = {readTagExpr};");
+    if (chunkLoop.EndTagLiteral is { } endTagLit) {
+      sw.EnterBlock($"if (_chunkTag == {endTagLit})");
+      if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
+        var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
+        sw.WriteLine($"var _endChunkSize = {READER_}.Read{sizeLabel}();");
+        var endPayloadExpr = chunkLoop.SizeOffset != 0
+            ? $"(long) _endChunkSize - ({chunkLoop.SizeOffset})"
+            : "(long) _endChunkSize";
+        sw.WriteLine($"var _endScoped = {READER_}.BeginScopedRead({endPayloadExpr});");
+        sw.WriteLine($"{READER_}.EndScopedRead();");
+        sw.WriteLine($"{READER_}.Position = _endScoped;");
+      }
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+
+    var hasSizedPayload = chunkLoop.SizeType != IntegerType.Undefined;
+    if (hasSizedPayload) {
+      var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
+      sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
+      var payloadExpr = chunkLoop.SizeOffset != 0
+          ? $"(long) _chunkSize - ({chunkLoop.SizeOffset})"
+          : "(long) _chunkSize";
+      sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
+      sw.EnterBlock("try");
+    }
+
+    sw.EnterBlock("switch (_chunkTag)");
+    foreach (var chunk in chunkLoop.Chunks) {
+      if (!chunk.IsTagValid || !chunk.IsSupportedMemberType) {
+        continue;
+      }
+
+      var memName = chunk.MemberName.EscapeKeyword();
+      var tempVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
+      sw.EnterBlock($"case {chunk.TagLiteral}:");
+      var fakeCase = new UnionCaseModel(
+          chunk.TagLiteral,
+          false,
+          chunk.NonNullableElementQualifiedName,
+          chunk.IsElementChild,
+          chunk.IsElementStruct,
+          true,
+          InlineMemberType: chunk.ChunkValueType is IContainerMemberType ? null : chunk.ChunkValueType);
+      sw.WriteLine($"{chunk.NonNullableElementQualifiedName} {tempVar};");
+      EmitReadCasePayload(sw, fakeCase, tempVar);
+      if (chunk.IsRepeatableList) {
+        sw.WriteLine($"this.{memName}.Add({tempVar});");
+      } else {
+        sw.WriteLine($"this.{memName} = {tempVar};");
+      }
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+    sw.EnterBlock("default:");
+    if (!hasSizedPayload) {
+      sw.WriteLine(
+          "throw new InvalidOperationException(\"Unknown unsized chunk tag '\" + _chunkTag + \"'.\");");
+    }
+    sw.WriteLine("break;");
+    sw.ExitBlock();
+    sw.ExitBlock();
+
+    if (hasSizedPayload) {
+      sw.ExitBlock();
+      sw.EnterBlock("finally");
+      sw.WriteLine($"{READER_}.EndScopedRead();");
+      sw.WriteLine($"{READER_}.Position = _scopedEnd;");
+      if (chunkLoop.PaddingAlign > 1) {
+        sw.EnterBlock($"if (!{READER_}.Eof)");
+        sw.WriteLine($"{READER_}.Align({chunkLoop.PaddingAlign});");
+        sw.ExitBlock();
+      }
+      sw.ExitBlock();
+    } else if (chunkLoop.PaddingAlign > 1) {
+      sw.EnterBlock($"if (!{READER_}.Eof)");
+      sw.WriteLine($"{READER_}.Align({chunkLoop.PaddingAlign});");
+      sw.ExitBlock();
+    }
+    sw.ExitBlock();
+  }
+
+  public static void EmitChunkLoopWrite(
+      ISourceWriter sw,
+      ChunkLoopModel chunkLoop,
+      string writerName,
+      string selfAccessor = "this") {
+    void EmitSingleChunkWrite(ChunkMemberEntry chunk, string valExpr) {
+      EmitWriteSwitchTag(
+          sw,
+          chunkLoop.TagKind,
+          chunkLoop.TagIntegerType,
+          chunkLoop.TagCharCount,
+          chunk.TagLiteral,
+          writerName);
+      var fakeCase = new UnionCaseModel(
+          chunk.TagLiteral,
+          false,
+          chunk.NonNullableElementQualifiedName,
+          chunk.IsElementChild,
+          chunk.IsElementStruct,
+          true,
+          InlineMemberType: chunk.ChunkValueType is IContainerMemberType ? null : chunk.ChunkValueType);
+      if (chunkLoop.SizeType != IntegerType.Undefined) {
+        sw.WriteLine(
+            $"var _chunkSizePatch = {writerName}.ReservePatch(IntegerType.{chunkLoop.SizeType});");
+        sw.WriteLine($"var _chunkStart = {writerName}.GetAbsolutePosition();");
+        EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
+        sw.WriteLine($"var _chunkPayloadSize = {writerName}.GetAbsolutePosition() - _chunkStart;");
+        var resolvedExpr = chunkLoop.SizeOffset == 0
+            ? "_chunkPayloadSize"
+            : $"_chunkPayloadSize + ({chunkLoop.SizeOffset})";
+        sw.WriteLine($"{writerName}.ResolvePatch(_chunkSizePatch, {resolvedExpr});");
+      } else {
+        EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
+      }
+
+      if (chunkLoop.PaddingAlign > 1) {
+        sw.WriteLine($"{writerName}.Align({chunkLoop.PaddingAlign});");
+      }
+    }
+
+    foreach (var chunk in chunkLoop.Chunks) {
+      if (!chunk.IsTagValid || !chunk.IsSupportedMemberType) {
+        continue;
+      }
+
+      var memName = chunk.MemberName.EscapeKeyword();
+      var accessExpr = $"{selfAccessor}.{memName}";
+      if (chunk.IsRepeatableList) {
+        if (chunk.IsNullable) {
+          sw.EnterBlock($"if ({accessExpr} != null)");
+        }
+        sw.EnterBlock($"foreach (var _chunkElem in {accessExpr})");
+        EmitSingleChunkWrite(chunk, "_chunkElem");
+        sw.ExitBlock();
+        if (chunk.IsNullable) {
+          sw.ExitBlock();
+        }
+      } else {
+        var valVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
+        if (chunk.IsNullable) {
+          sw.EnterBlock($"if ({accessExpr} is {{ }} {valVar})");
+          EmitSingleChunkWrite(chunk, valVar);
+          sw.ExitBlock();
+        } else {
+          sw.EnterBlock();
+          sw.WriteLine($"var {valVar} = {accessExpr};");
+          EmitSingleChunkWrite(chunk, valVar);
+          sw.ExitBlock();
+        }
+      }
+    }
+
+    if (chunkLoop.EndTagLiteral is { } endTagLit) {
+      EmitWriteSwitchTag(
+          sw,
+          chunkLoop.TagKind,
+          chunkLoop.TagIntegerType,
+          chunkLoop.TagCharCount,
+          endTagLit,
+          writerName);
+      if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
+        var zeroSizeExpr = chunkLoop.SizeOffset == 0
+            ? "0"
+            : $"({chunkLoop.SizeOffset})";
+        var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
+        sw.WriteLine($"{writerName}.Write{sizeLabel}({zeroSizeExpr});");
+      }
+    }
   }
 }

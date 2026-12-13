@@ -47,7 +47,14 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
     if (typeInfo?.Kind == SchemaTypeKind.STRING ||
         typeInfo is ISequenceTypeInfo {
             ElementTypeInfo.Kind: SchemaTypeKind.STRING
-        }) {
+        } ||
+        typeInfo is ISequenceTypeInfo {
+            ElementTypeInfo: ISequenceTypeInfo {
+                ElementTypeInfo.Kind: SchemaTypeKind.STRING
+            }
+        } ||
+        valueMember.MemberType is IUnionMemberType ||
+        (valueMember.MemberType as ISequenceMemberType)?.InlineSwitchTag != null) {
       return;
     }
 

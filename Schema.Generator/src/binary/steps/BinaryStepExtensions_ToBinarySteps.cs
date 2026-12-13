@@ -50,6 +50,10 @@ public static partial class BinaryStepExtensions {
         continue;
       }
 
+      if (member is ISchemaValueMember { IsChunkMember: true }) {
+        continue;
+      }
+
       if (member is ISchemaValueMember { IsSkipped: true } skippedMember) {
         if (skippedMember.Provides.Count > 0) {
           steps.Add(new ProvideBinaryStep {
@@ -258,7 +262,8 @@ public static partial class BinaryStepExtensions {
           }
 
           if (outerValueMember.MemberType.IsNullable &&
-              outerValueMember.If == null) {
+              outerValueMember.If == null &&
+              !outerValueMember.IsNotEof) {
             memberSteps = [
                 new NullableGuardBinaryStep {
                     MemberName = outerValueMember.Name,
@@ -273,6 +278,18 @@ public static partial class BinaryStepExtensions {
           memberSteps = [
               new IfBinarySteps {
                   Attribute = ifAttribute,
+                  Member = outerValueMember,
+                  TrueChildren = memberSteps.ToEquatableArray(),
+                  FalseChildren = new IBinaryStep[] {
+                      new ClearMemberBinaryStep { Member = outerValueMember }
+                  }.ToEquatableArray()
+              }
+          ];
+        } else if (outerValueMember.IsNotEof) {
+          memberSteps = [
+              new IfBinarySteps {
+                  Attribute = null,
+                  IsNotEof = true,
                   Member = outerValueMember,
                   TrueChildren = memberSteps.ToEquatableArray(),
                   FalseChildren = new IBinaryStep[] {
@@ -301,6 +318,10 @@ public static partial class BinaryStepExtensions {
           member.Name == splitMemberName) {
         endiannessSplitStepIdx = steps.Count;
       }
+    }
+
+    if (container.ChunkLoop is { } chunkLoop) {
+      steps.Add(new ChunkLoopBinaryStep { ChunkLoop = chunkLoop });
     }
 
     AddEmitQueueSteps_(container, steps);

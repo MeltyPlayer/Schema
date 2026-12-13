@@ -18,7 +18,8 @@ internal class SupportedElementTypeAsserter {
     }
 
     // Allow any type in sequence, assume it will be handled by the implementation.
-    if (sequenceMemberType.SequenceType is SequenceType.MUTABLE_SEQUENCE
+    if (sequenceMemberType.InlineSwitchTag != null ||
+        sequenceMemberType.SequenceType is SequenceType.MUTABLE_SEQUENCE
                                         or SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE
                                         or SequenceType.READ_ONLY_SEQUENCE) {
       return;
@@ -33,7 +34,8 @@ internal class SupportedElementTypeAsserter {
     var elementTypeInfo = sequenceTypeInfo.ElementTypeInfo;
     if (elementTypeInfo is IContainerTypeInfo elementContainerTypeInfo) {
       var elementContainerTypeV2 = elementContainerTypeInfo.TypeSymbol;
-      if (!elementContainerTypeV2.IsAtLeastAsBinaryConvertibleAs(
+      if (sequenceMemberType.ElementType is not IKnownStructMemberType &&
+          !elementContainerTypeV2.IsAtLeastAsBinaryConvertibleAs(
               containerTypeV2)) {
         diagnosticReporter.ReportDiagnostic(
             Rules.ElementBinaryConvertabilityNeedsToSatisfyParent);
@@ -48,11 +50,23 @@ internal class SupportedElementTypeAsserter {
                 ElementTypeInfo: var innerElementTypeInfo
             } &&
             innerElementTypeInfo.Kind != SchemaTypeKind.SEQUENCE;
-        if (!isPreallocatedJagged) {
+        var isDynamicJagged =
+            sequenceMemberType.ElementType is ISequenceMemberType {
+                LengthSourceType: not (SequenceCountType.Unspecified or SequenceCountType.ReadOnly)
+            } &&
+            elementTypeInfo is ISequenceTypeInfo {
+                SequenceType: SequenceType.MUTABLE_ARRAY
+                              or SequenceType.MUTABLE_LIST
+                              or SequenceType.MEMORY,
+                ElementTypeInfo: var dynInnerElemInfo
+            } &&
+            dynInnerElemInfo.Kind != SchemaTypeKind.SEQUENCE;
+        if (!isPreallocatedJagged && !isDynamicJagged) {
           diagnosticReporter.ReportDiagnostic(Rules.UnsupportedArrayType);
         } else if (elementTypeInfo is ISequenceTypeInfo {
                        ElementTypeInfo: IContainerTypeInfo innerContainerTypeInfo
                    } &&
+                   (sequenceMemberType.ElementType as ISequenceMemberType)?.ElementType is not IKnownStructMemberType &&
                    !innerContainerTypeInfo.TypeSymbol
                                           .IsAtLeastAsBinaryConvertibleAs(
                                               containerTypeV2)) {

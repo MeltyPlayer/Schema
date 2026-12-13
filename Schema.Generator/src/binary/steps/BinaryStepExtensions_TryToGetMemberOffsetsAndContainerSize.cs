@@ -114,7 +114,7 @@ public static partial class BinaryStepExtensions {
       switch (step) {
         case IfBinarySteps ifStep: {
           var ifAttribute = ifStep.Attribute;
-          if (ifAttribute.SourceType is IfSourceType.ImmediateValue) {
+          if (!ifStep.IsNotEof && ifAttribute?.SourceType is IfSourceType.ImmediateValue) {
             var hasBoolSize = SizeUtil.TryGetSize(
                 ifAttribute.ImmediateBooleanType,
                 out var boolSize);
@@ -135,7 +135,9 @@ public static partial class BinaryStepExtensions {
             }
           }
 
-          var condLabel = FormatIfConditionLabel_(ifAttribute);
+          var condLabel = ifStep.IsNotEof
+              ? "!Eof"
+              : FormatIfConditionLabel_(ifAttribute!);
           var combinedCond = activeCondition == null
               ? condLabel
               : $"{activeCondition} && {condLabel}";
@@ -260,6 +262,16 @@ public static partial class BinaryStepExtensions {
               queueName: queueStep.QueueName,
               overriddenEndianness: overriddenEndianness,
               activeCondition: activeCondition);
+          break;
+        }
+        case ChunkLoopBinaryStep: {
+          stepOffsets.Add(new LabelledOffset {
+              Text = "Chunks",
+              Offset = containerSize,
+              SizeText = "variable",
+              DetailsText = "chunk loop",
+          });
+          containerSize = null;
           break;
         }
         case ClearMemberBinaryStep
@@ -435,6 +447,9 @@ public static partial class BinaryStepExtensions {
             var hasLen =
                 SizeUtil.TryGetSize(immediateSequenceLengthType, out var seqLenSize);
             var lenSuffix = seqImmediate.IsByteLength ? ", byte count" : "";
+            var dynLenDetails = seqImmediate.LengthWidthChain != null
+                ? "dynamic"
+                : SchemaRemarksFormatting.FormatIntegerType(immediateSequenceLengthType);
             stepOffsets.Add(new LabelledOffset {
                 Text = $"{valueMember.Name}.Length",
                 Offset = containerSize,
@@ -442,7 +457,7 @@ public static partial class BinaryStepExtensions {
                     ? SchemaRemarksFormatting.FormatByteCount(seqLenSize)
                     : "variable",
                 DetailsText =
-                    $"{SchemaRemarksFormatting.FormatIntegerType(immediateSequenceLengthType)}{lenSuffix}",
+                    $"{dynLenDetails}{lenSuffix}",
             });
             if (hasLen) {
               containerSize += seqLenSize;

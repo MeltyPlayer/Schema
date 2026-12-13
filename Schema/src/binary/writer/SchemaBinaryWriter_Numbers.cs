@@ -103,4 +103,50 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteDoubles(ReadOnlySpan<double> values)
     => this.impl_.WriteAndFlip(values);
+
+  public void WriteInt64(IntegerType integerType, long value) {
+    switch (integerType) {
+      case IntegerType.Byte:     this.WriteByte((byte) value); break;
+      case IntegerType.SByte:    this.WriteSByte((sbyte) value); break;
+      case IntegerType.Int16:    this.WriteInt16((short) value); break;
+      case IntegerType.UInt16:   this.WriteUInt16((ushort) value); break;
+      case IntegerType.Int24:    this.WriteInt24((int) value); break;
+      case IntegerType.UInt24:   this.WriteUInt24((uint) value); break;
+      case IntegerType.Int32:    this.WriteInt32((int) value); break;
+      case IntegerType.UInt32:   this.WriteUInt32((uint) value); break;
+      case IntegerType.Int64:    this.WriteInt64(value); break;
+      case IntegerType.UInt64:   this.WriteUInt64(unchecked((ulong) value)); break;
+      case IntegerType.ULeb128:  this.WriteULeb128(unchecked((ulong) value)); break;
+      case IntegerType.SLeb128:  this.WriteSLeb128(value); break;
+      case IntegerType.Vlq:      this.WriteVlq(unchecked((ulong) value)); break;
+      case IntegerType.ZigZag32: this.WriteZigZag32((int) value); break;
+      case IntegerType.ZigZag64: this.WriteZigZag64(value); break;
+      default:
+        throw new ArgumentOutOfRangeException(
+            nameof(integerType), integerType, null);
+    }
+  }
+
+  public void WriteUInt64(IntegerType integerType, ulong value) {
+    switch (integerType) {
+      case IntegerType.Byte:     this.WriteByte((byte) value); break;
+      case IntegerType.SByte:    this.WriteSByte((sbyte) value); break;
+      case IntegerType.Int16:    this.WriteInt16((short) value); break;
+      case IntegerType.UInt16:   this.WriteUInt16((ushort) value); break;
+      case IntegerType.Int24:    this.WriteInt24((int) value); break;
+      case IntegerType.UInt24:   this.WriteUInt24((uint) value); break;
+      case IntegerType.Int32:    this.WriteInt32((int) value); break;
+      case IntegerType.UInt32:   this.WriteUInt32((uint) value); break;
+      case IntegerType.Int64:    this.WriteInt64(unchecked((long) value)); break;
+      case IntegerType.UInt64:   this.WriteUInt64(value); break;
+      case IntegerType.ULeb128:  this.WriteULeb128(value); break;
+      case IntegerType.SLeb128:  this.WriteSLeb128(unchecked((long) value)); break;
+      case IntegerType.Vlq:      this.WriteVlq(value); break;
+      case IntegerType.ZigZag32: this.WriteZigZag32((int) value); break;
+      case IntegerType.ZigZag64: this.WriteZigZag64(unchecked((long) value)); break;
+      default:
+        throw new ArgumentOutOfRangeException(
+            nameof(integerType), integerType, null);
+    }
+  }
 }

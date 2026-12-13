@@ -33,6 +33,8 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   uint SizeOfMemberBytesPerUnit { get; }
   int SizeOfMemberIncludedHeaderBytes { get; }
   IPointerToAttribute? PointerToAttribute { get; }
+  IChain<IAccessChainNode>? DynamicFormatWidthChain { get; }
+  bool HasInvalidDynamicFormatWidth { get; }
 }
 
 public interface IFloatMemberType : IPrimitiveMemberType {
@@ -63,6 +65,26 @@ public enum UnionTagValidationStatus {
   NULL_ON_NON_NULLABLE,
 }
 
+public enum SwitchTagKind {
+  INTEGER,
+  ENUM,
+  STRING,
+}
+
+public sealed record InlineSwitchTagModel(
+    SwitchTagKind TagKind,
+    IntegerType TagIntegerType,
+    string TagQualifiedName,
+    uint TagCharCount,
+    IntegerType SizeType,
+    int SizeOffset,
+    string? EndTagLiteral,
+    bool EndTagIncludesSize,
+    EquatableArray<UnionCaseModel> Cases,
+    UnionCaseModel? DefaultCase = null,
+    bool HasInvalidEndTag = false,
+    bool HasInvalidTagType = false);
+
 public sealed record UnionCaseModel(
     string TagLiteral,
     bool IsNullCase,
@@ -71,7 +93,8 @@ public sealed record UnionCaseModel(
     bool IsTargetStruct,
     bool IsTargetValid,
     int WriteOrderIndex = 0,
-    UnionTagValidationStatus TagValidationStatus = UnionTagValidationStatus.VALID);
+    UnionTagValidationStatus TagValidationStatus = UnionTagValidationStatus.VALID,
+    IMemberType? InlineMemberType = null);
 
 public interface IUnionMemberType : IMemberType {
   IChain<IAccessChainNode> AccessChainToTag { get; }
@@ -185,6 +208,9 @@ public interface ISequenceMemberType : IMemberType {
   PointersToElementsModel? PointersToElements { get; }
   UntilModel? Until { get; }
   ScopedToNextOffsetModel? ScopedToNextOffset { get; }
+  InlineSwitchTagModel? InlineSwitchTag { get; }
+  IChain<IAccessChainNode>? LengthWidthChain { get; }
+  bool HasInvalidLengthWidth { get; }
 }
 
 public sealed record IntegerMemberType(
@@ -209,7 +235,9 @@ public sealed record IntegerMemberType(
     bool SizeOfBasePositionScope = false,
     uint SizeOfBasePositionScopeBytesPerUnit = 1,
     int SizeOfBasePositionScopeIncludedHeaderBytes = 0,
-    ushort? BomBigEndian = null) : IIntegerMemberType;
+    ushort? BomBigEndian = null,
+    IChain<IAccessChainNode>? DynamicFormatWidthChain = null,
+    bool HasInvalidDynamicFormatWidth = false) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -283,7 +311,10 @@ public sealed record SequenceMemberType(
     UntilModel? Until,
     bool IsByteLength = false,
     int ArrayRank = 1,
-    ScopedToNextOffsetModel? ScopedToNextOffset = null) : ISequenceMemberType;
+    ScopedToNextOffsetModel? ScopedToNextOffset = null,
+    InlineSwitchTagModel? InlineSwitchTag = null,
+    IChain<IAccessChainNode>? LengthWidthChain = null,
+    bool HasInvalidLengthWidth = false) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,
