@@ -76,6 +76,29 @@ public partial class ReadNewAndRecordsBuildTests {
     public string Name { get; set; } = "";
   }
 
+  [BinarySchema]
+  public partial class IgnoredRequiredContextPacket : IBinaryConvertible {
+    [ProvideToContext]
+    [schema.binary.attributes.Ignore]
+    public required uint Version { get; init; }
+
+    public uint Payload { get; set; }
+  }
+
+  [Test]
+  public async Task TestIgnoredRequiredContextPacketReadWrite() {
+    var src = new IgnoredRequiredContextPacket { Version = 2, Payload = 42 };
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    ms.Position = 0;
+    using var br = new SchemaBinaryReader(ms);
+    var dst = new IgnoredRequiredContextPacket { Version = 2 };
+    dst.Read(br);
+    Assert.AreEqual(42u, dst.Payload);
+  }
+
   [Test]
   public async Task TestPositionalRecordRoundTripAndValidation() {
     var src = new PositionalPacket(3, [10, 20, 30], "TEST", 5, 500);

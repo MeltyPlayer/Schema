@@ -154,6 +154,25 @@ internal class ReadNewGeneratorTests {
     BinarySchemaTestUtil.AssertDiagnostics(
         rLogicDiags,
         ExtensionFeatureValidators.READ_NEW_CANNOT_RUN_INSTANCE_RLOGIC_RULE.DiagnosticDescriptor);
+
+    var ignoredRequired = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class CtxContainer : IBinaryConvertible {
+          [ProvideToContext]
+          [Ignore]
+          public required uint Version { get; init; }
+
+          public uint Value { get; set; }
+        }
+        """);
+    Assert.That(ignoredRequired.Reader, Does.Not.Contain("static CtxContainer ReadNew("));
+    Assert.That(ignoredRequired.Reader, Does.Contain("void Read(IBinaryReader br)"));
   }
 }
 

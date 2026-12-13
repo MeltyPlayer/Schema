@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
@@ -28,10 +29,14 @@ internal static class ReadNewParser {
     var hasReadMethod = containerSymbol.MemberNames.Any(m => m == "Read");
     var hasReadNewMethod = containerSymbol.MemberNames.Any(m => m == "ReadNew");
 
+    var hasIgnoredRequired =
+        !HasSetsRequiredMembersParameterlessCtor_(containerSymbol) &&
+        HasIgnoredRequiredMember_(containerSymbol);
     var needsInstanceRead = implementsInstanceDeser && !hasReadMethod;
-    var needsStaticReadNew = (implementsInstanceDeser || implementsGenericDeser) &&
-                             !containerSymbol.IsAbstractClass() &&
-                             !hasReadNewMethod;
+    var needsStaticReadNew =
+        ((implementsInstanceDeser && !hasIgnoredRequired) || implementsGenericDeser) &&
+        !containerSymbol.IsAbstractClass() &&
+        !hasReadNewMethod;
     var needsRead = needsInstanceRead || needsStaticReadNew;
 
     var hasParameterlessCtor =
@@ -283,6 +288,60 @@ internal static class ReadNewParser {
       }
     }
     return null;
+  }
+
+  private static bool HasIgnoredRequiredMember_(INamedTypeSymbol containerSymbol) {
+    var current = containerSymbol;
+    while (current != null && current.SpecialType != SpecialType.System_Object) {
+      foreach (var member in current.GetMembers()) {
+        if (member.IsStatic || member is not (IPropertySymbol or IFieldSymbol)) {
+          continue;
+        }
+        if (!IsRequiredMember_(member)) {
+          continue;
+        }
+        if (member.HasAttribute<IgnoreAttribute>()) {
+          return true;
+        }
+      }
+      current = current.BaseType;
+    }
+    return false;
+  }
+
+  private static bool IsRequiredMember_(ISymbol member) {
+    if (member.GetAttributes().Any(
+            a => a.AttributeClass?.Name == "RequiredMemberAttribute")) {
+      return true;
+    }
+
+    foreach (var syntaxRef in member.DeclaringSyntaxReferences) {
+      var node = syntaxRef.GetSyntax();
+      var modifiers = node switch {
+          PropertyDeclarationSyntax prop => prop.Modifiers,
+          FieldDeclarationSyntax field => field.Modifiers,
+          VariableDeclaratorSyntax {
+              Parent: VariableDeclarationSyntax { Parent: FieldDeclarationSyntax field }
+          } => field.Modifiers,
+          _ => default,
+      };
+      if (modifiers.Any(m => m.IsKind(SyntaxKind.RequiredKeyword))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static bool HasSetsRequiredMembersParameterlessCtor_(
+      INamedTypeSymbol containerSymbol) {
+    foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
+      if (ctor.Parameters.Length == 0 &&
+          ctor.GetAttributes().Any(
+              a => a.AttributeClass?.Name == "SetsRequiredMembersAttribute")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static bool HasNonIgnoredInitOnlyProperty_(INamedTypeSymbol containerSymbol) {

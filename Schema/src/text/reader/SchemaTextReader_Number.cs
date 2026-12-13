@@ -123,9 +123,10 @@ public sealed partial class SchemaTextReader {
 #endif
       if (len > 0 && len < window.Length) {
         var token = window.Slice(0, len);
+        var value = converter(token);
         this.ConsumeWindowChars_(token);
         this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
-        return converter(token);
+        return value;
       }
     }
 

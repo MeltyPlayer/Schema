@@ -1,4 +1,6 @@
 ﻿using System;
+using System.IO;
+using System.Text;
 
 using NUnit.Framework;
 
@@ -160,5 +162,15 @@ internal class SchemaTextReaderNumberTests {
         () => SchemaTextReader.ParseHexLongWithinRange("0x5", 10, 20));
     Assert.Throws<Asserts.AssertionException>(
         () => SchemaTextReader.ParseHexLongWithinRange("-0x5", -20, -10));
+  }
+
+  [Test]
+  public void TestReadNumberAtChunkBoundaryBeforeTerminatorRefill() {
+    var payload = new string('a', 8190) + "8 " + new string('b', 8190) + "1x";
+    using var ms = new MemoryStream(Encoding.UTF8.GetBytes(payload));
+    using var tr = new SchemaTextReader(ms);
+    tr.ReadString(8190);
+    Assert.AreEqual(8, tr.ReadInt32());
+    Assert.AreEqual("b", tr.ReadString(1));
   }
 }
