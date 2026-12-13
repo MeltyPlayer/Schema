@@ -4,8 +4,6 @@ namespace schema.binary;
 
 public interface IBinary { }
 
-public interface IBinaryBlittable : IBinary { }
-
 public delegate byte[] BinaryTransformHandler(ReadOnlySpan<byte> bytes);
 
 public interface IBinaryTransform {

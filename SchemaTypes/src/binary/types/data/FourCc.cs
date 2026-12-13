@@ -13,7 +13,6 @@ namespace schema.binary.types.data;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct FourCc
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<FourCc> {
   public byte B0 { get; set; }
   public byte B1 { get; set; }

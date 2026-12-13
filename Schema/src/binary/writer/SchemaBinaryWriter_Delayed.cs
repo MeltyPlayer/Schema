@@ -117,44 +117,6 @@ public sealed partial class SchemaBinaryWriter {
     }
   }
 
-  public bool TryWriteBlittable<T>(in T value) where T : unmanaged {
-    if (this.IsOppositeEndiannessOfSystem) {
-      return false;
-    }
-
-    var size = Unsafe.SizeOf<T>();
-    if (size == 0) {
-      return true;
-    }
-
-    if (size <= 256) {
-      Span<byte> scratch = stackalloc byte[size];
-      Unsafe.WriteUnaligned(ref scratch[0], Unsafe.AsRef(in value));
-      this.impl_.WriteBytes(scratch);
-      return true;
-    }
-
-    var rented = ArrayPool<byte>.Shared.Rent(size);
-    try {
-      Unsafe.WriteUnaligned(ref rented[0], Unsafe.AsRef(in value));
-      this.impl_.WriteBytes(rented.AsSpan(0, size));
-    } finally {
-      ArrayPool<byte>.Shared.Return(rented);
-    }
-    return true;
-  }
-
-  public bool TryWriteBlittables<T>(ReadOnlySpan<T> values) where T : unmanaged {
-    if (this.IsOppositeEndiannessOfSystem) {
-      return false;
-    }
-
-    if (!values.IsEmpty) {
-      this.impl_.WriteBytes(MemoryMarshal.Cast<T, byte>(values));
-    }
-    return true;
-  }
-
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetLocalPosition()
     => this.context_.GetLocalPosition(this.impl_.Position);

@@ -38,21 +38,6 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
           $"Invalid {nameof(AssertAttribute)} predicate method",
           $"\"{{0}}\" specifies an {nameof(AssertAttribute)} method that was not found or does not return bool.");
 
-  public static readonly Rule BLITTABLE_REQUIRES_UNMANAGED_STRUCT_RULE
-      = new(
-          $"{nameof(IBinaryBlittable)} requires an unmanaged struct",
-          $"Type '{{0}}' implements {nameof(IBinaryBlittable)}, which is only supported on unmanaged structs.");
-
-  public static readonly Rule BLITTABLE_REQUIRES_SEQUENTIAL_PACK1_RULE
-      = new(
-          $"{nameof(IBinaryBlittable)} requires [StructLayout(LayoutKind.Sequential, Pack = 1)]",
-          $"Type '{{0}}' implements {nameof(IBinaryBlittable)} and must be annotated with [StructLayout(LayoutKind.Sequential, Pack = 1)].");
-
-  public static readonly Rule BLITTABLE_UNSUPPORTED_MEMBERS_RULE
-      = new(
-          $"{nameof(IBinaryBlittable)} type has unsupported members or layout attributes",
-          $"Type '{{0}}' implements {nameof(IBinaryBlittable)} but contains padding, alignment, conditional, variable-width, endianness, or non-blittable members.");
-
   public static readonly Rule READ_NEW_MISSING_CONSTRUCTOR_RULE
       = new(
           "Immutable type has no matching deserialization constructor",
@@ -82,7 +67,6 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       TransformModel? transform,
       EquatableArray<AssertMethodModel> assertMethods,
-      BlittableErrorFlags blittableErrors,
       ReadNewModel? readNewModel = null) {
     if (transform is { IsValid: false }) {
       containerSymbol.Report(TRANSFORM_INVALID_TYPE_RULE);
@@ -93,16 +77,6 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
         containerSymbol.Report(ASSERT_INVALID_METHOD_RULE);
         break;
       }
-    }
-
-    if (blittableErrors.HasFlag(BlittableErrorFlags.NOT_UNMANAGED_STRUCT)) {
-      containerSymbol.Report(BLITTABLE_REQUIRES_UNMANAGED_STRUCT_RULE);
-    }
-    if (blittableErrors.HasFlag(BlittableErrorFlags.MISSING_SEQUENTIAL_PACK1_LAYOUT)) {
-      containerSymbol.Report(BLITTABLE_REQUIRES_SEQUENTIAL_PACK1_RULE);
-    }
-    if (blittableErrors.HasFlag(BlittableErrorFlags.HAS_UNSUPPORTED_MEMBERS_OR_MODIFIERS)) {
-      containerSymbol.Report(BLITTABLE_UNSUPPORTED_MEMBERS_RULE);
     }
 
     if (readNewModel != null) {

@@ -55,16 +55,6 @@ public class BinarySchemaWriterGenerator {
     var steps = container.ToBinarySteps();
     ProvideCodegen.WriteInjectAssignments(sw, container, WRITER);
     ValidationCodegen.EmitContainerValidations(sw, container);
-    if (container.IsBlittable) {
-      foreach (var member in container.Members) {
-        if (member is ISchemaValueMember { IsSkipped: false } vm) {
-          ValidationCodegen.EmitMemberValidations(sw, vm);
-        }
-      }
-      sw.EnterBlock($"if ({WRITER}.TryWriteBlittable(in this))");
-      sw.WriteLine("return;");
-      sw.ExitBlock();
-    }
     foreach (var step in steps) {
       if (step is UnionTagSyncBinaryStep tagSyncStep) {
         UnionCodegen.EmitWriteTagSync(

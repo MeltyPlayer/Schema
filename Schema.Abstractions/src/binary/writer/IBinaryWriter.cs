@@ -199,9 +199,6 @@ public interface IBinaryWriter
   void EndTransformWrite(BinaryTransformHandler transform);
   void AbortTransformWrite();
 
-  bool TryWriteBlittable<T>(in T value) where T : unmanaged;
-  bool TryWriteBlittables<T>(ReadOnlySpan<T> values) where T : unmanaged;
-
   long GetLocalPosition();
   long GetLocalPosition(long absolutePosition);
   long GetAbsolutePosition();

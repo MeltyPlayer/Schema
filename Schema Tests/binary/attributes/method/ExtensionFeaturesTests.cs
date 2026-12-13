@@ -366,123 +366,7 @@ internal class ExtensionFeaturesTests {
   }
 
   [Test]
-  public void TestBlittableGenerationAndDiagnostics() {
-    BinarySchemaTestUtil.AssertGenerated(
-        """
-        using System.Runtime.InteropServices;
-        using schema.binary;
-        using schema.binary.attributes;
-
-        namespace foo.bar;
-
-        [BinarySchema]
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        public partial struct Vertex : IBinaryConvertible, IBinaryBlittable {
-          public float X { get; set; }
-          public float Y { get; set; }
-          public uint Color { get; set; }
-        }
-        """,
-        """
-        namespace foo.bar;
-
-        /// <remarks>
-        ///   Size: 0xC (12 bytes)<br/>
-        ///<br/>
-        ///   Offsets:<br/>
-        ///     - 0x00: X (4 B, F32)<br/>
-        ///     - 0x04: Y (4 B, F32)<br/>
-        ///     - 0x08: Color (4 B, U32)<br/>
-        /// </remarks>
-        public partial struct Vertex {
-          public const int SCHEMA_SIZE = 0xC;
-        }
-
-        """,
-        """
-        using System;
-        using schema.binary;
-
-        namespace foo.bar;
-
-        public partial struct Vertex {
-          public void Read(IBinaryReader br) {
-            if (br.TryReadBlittable<global::foo.bar.Vertex>(out var _blitted)) {
-              this = _blitted;
-              return;
-            }
-            this.X = br.ReadSingle();
-            this.Y = br.ReadSingle();
-            this.Color = br.ReadUInt32();
-          }
-        }
-
-        """,
-        """
-        using System;
-        using schema.binary;
-
-        namespace foo.bar;
-
-        public partial struct Vertex {
-          public void Write(IBinaryWriter bw) {
-            if (bw.TryWriteBlittable(in this)) {
-              return;
-            }
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("X");
-              bw.WriteSingle(this.X);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Y");
-              bw.WriteSingle(this.Y);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Color");
-              bw.WriteUInt32(this.Color);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
-          }
-        }
-
-        """);
-
-    var badBlittable = BinarySchemaTestUtil.GetAllDiagnostics(
-        """
-        using schema.binary;
-        using schema.binary.attributes;
-
-        namespace foo.bar;
-
-        [BinarySchema]
-        public partial class NotAStruct : IBinaryConvertible, IBinaryBlittable {
-          public int Value { get; set; }
-        }
-
-        [BinarySchema]
-        public partial struct NoLayout : IBinaryConvertible, IBinaryBlittable {
-          public int Value { get; set; }
-        }
-
-        [BinarySchema]
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 1)]
-        public partial struct HasPadding : IBinaryConvertible, IBinaryBlittable {
-          [PadStart(1)]
-          public int Value { get; set; }
-        }
-        """);
-    BinarySchemaTestUtil.AssertDiagnostics(
-        badBlittable,
-        ExtensionFeatureValidators.BLITTABLE_REQUIRES_UNMANAGED_STRUCT_RULE.DiagnosticDescriptor,
-        ExtensionFeatureValidators.BLITTABLE_REQUIRES_SEQUENTIAL_PACK1_RULE.DiagnosticDescriptor,
-        ExtensionFeatureValidators.BLITTABLE_REQUIRES_SEQUENTIAL_PACK1_RULE.DiagnosticDescriptor,
-        ExtensionFeatureValidators.BLITTABLE_UNSUPPORTED_MEMBERS_RULE.DiagnosticDescriptor);
-  }
-
-  [Test]
-  public void TestBlittableWithRangeAndAssertValidationGeneration() {
+  public void TestStructWithRangeAndAssertValidationGeneration() {
     var gen = BinarySchemaTestUtil.GenerateAll(
         """
         using System.Runtime.InteropServices;
@@ -494,7 +378,7 @@ internal class ExtensionFeaturesTests {
         [BinarySchema]
         [Assert(nameof(AreOrdered))]
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        public partial struct ValidatedVertex : IBinaryConvertible, IBinaryBlittable {
+        public partial struct ValidatedVertex : IBinaryConvertible {
           [ValidateRange(0, 100)]
           public int Min { get; set; }
 
@@ -506,11 +390,9 @@ internal class ExtensionFeaturesTests {
         }
         """);
 
-    Assert.That(gen.Reader, Does.Contain("TryReadBlittable"));
     Assert.That(gen.Reader, Does.Contain("Asserts.True(this.Min >= ((int)0) && this.Min <= ((int)100))"));
     Assert.That(gen.Reader, Does.Contain("Asserts.True(IsPositive(this.Max))"));
     Assert.That(gen.Reader, Does.Contain("Asserts.True(this.AreOrdered())"));
-    Assert.That(gen.Writer, Does.Contain("TryWriteBlittable"));
     Assert.That(gen.Writer, Does.Contain("Asserts.True(this.AreOrdered())"));
   }
 }

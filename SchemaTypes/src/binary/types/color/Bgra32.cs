@@ -14,7 +14,6 @@ namespace schema.binary.types.color;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct Bgra32
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<Bgra32> {
   public byte B { get; set; }
   public byte G { get; set; }

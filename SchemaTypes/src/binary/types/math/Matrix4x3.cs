@@ -14,7 +14,6 @@ namespace schema.binary.types.math;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct Matrix4x3
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<Matrix4x3> {
   public float M11 { get; set; }
   public float M12 { get; set; }

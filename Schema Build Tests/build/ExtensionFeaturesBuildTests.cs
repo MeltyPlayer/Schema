@@ -136,29 +136,29 @@ public partial class ExtensionFeaturesBuildTests {
 
   [BinarySchema]
   [StructLayout(LayoutKind.Sequential, Pack = 1)]
-  public partial struct BlittableVertex : IBinaryConvertible, IBinaryBlittable {
+  public partial struct PackedVertex : IBinaryConvertible {
     public float X { get; set; }
     public float Y { get; set; }
     public uint Rgba { get; set; }
   }
 
   [BinarySchema]
-  public partial class BlittableMeshChunk : IBinaryConvertible {
+  public partial class PackedMeshChunk : IBinaryConvertible {
     [WElementCountOf(nameof(Vertices))]
     private int count_;
 
     [RElementCount(nameof(count_))]
-    public BlittableVertex[] Vertices { get; set; } = [];
+    public PackedVertex[] Vertices { get; set; } = [];
   }
 
   [BinarySchema]
   [Endianness(Endianness.BigEndian)]
-  public partial class BigEndianBlittableMeshChunk : IBinaryConvertible {
+  public partial class BigEndianPackedMeshChunk : IBinaryConvertible {
     [WElementCountOf(nameof(Vertices))]
     private int count_;
 
     [RElementCount(nameof(count_))]
-    public BlittableVertex[] Vertices { get; set; } = [];
+    public PackedVertex[] Vertices { get; set; } = [];
   }
 
   [BinarySchema]
@@ -307,22 +307,22 @@ public partial class ExtensionFeaturesBuildTests {
   }
 
   [Test]
-  public async Task TestBlittableStructAndArraysInBothEndiannesses() {
+  public async Task TestPackedStructAndArraysInBothEndiannesses() {
     await BinarySchemaAssert.WritesAndReadsIdentically(
-        new BlittableVertex { X = 1.5f, Y = -2.25f, Rgba = 0x11223344U });
+        new PackedVertex { X = 1.5f, Y = -2.25f, Rgba = 0x11223344U });
 
-    var mesh = new BlittableMeshChunk {
+    var mesh = new PackedMeshChunk {
         Vertices = [
-            new BlittableVertex { X = 1, Y = 2, Rgba = 3 },
-            new BlittableVertex { X = 4.5f, Y = -5.5f, Rgba = 0xAABBCCDDU },
+            new PackedVertex { X = 1, Y = 2, Rgba = 3 },
+            new PackedVertex { X = 4.5f, Y = -5.5f, Rgba = 0xAABBCCDDU },
         ],
     };
     await BinarySchemaAssert.WritesAndReadsIdentically(mesh);
 
-    var beMesh = new BigEndianBlittableMeshChunk {
+    var beMesh = new BigEndianPackedMeshChunk {
         Vertices = [
-            new BlittableVertex { X = 1, Y = 2, Rgba = 3 },
-            new BlittableVertex { X = 4.5f, Y = -5.5f, Rgba = 0xAABBCCDDU },
+            new PackedVertex { X = 1, Y = 2, Rgba = 3 },
+            new PackedVertex { X = 4.5f, Y = -5.5f, Rgba = 0xAABBCCDDU },
         ],
     };
     await BinarySchemaAssert.WritesAndReadsIdentically(beMesh);

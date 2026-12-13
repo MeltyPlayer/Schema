@@ -57,7 +57,6 @@ public interface IContainerMemberType : IMemberType {
   bool IsIndexed { get; }
   string NonNullableQualifiedName { get; }
   int? StaticSizeInBytes { get; }
-  bool IsBlittable { get; }
   bool ImplementsInstanceRead { get; }
   bool HasStaticReadNew { get; }
 }
@@ -278,7 +277,6 @@ public sealed record ContainerMemberType(
     bool IsIndexed,
     string NonNullableQualifiedName,
     int? StaticSizeInBytes,
-    bool IsBlittable = false,
     bool ImplementsInstanceRead = true,
     bool HasStaticReadNew = false) : IContainerMemberType;
 

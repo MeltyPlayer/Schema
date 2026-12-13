@@ -281,50 +281,6 @@ public partial class SchemaBinaryReader {
     return value;
   }
 
-  public bool TryReadBlittable<T>(out T value) where T : unmanaged {
-    if (this.isOppositeEndianness_) {
-      value = default;
-      return false;
-    }
-
-    var size = Unsafe.SizeOf<T>();
-    if (size == 0) {
-      value = default;
-      return true;
-    }
-
-    var pos = this.windowPos_;
-    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= size) {
-      this.windowPos_ = pos + size;
-      value = Unsafe.ReadUnaligned<T>(
-          ref this.windowArray_[this.windowStartIndex_ + pos]);
-      return true;
-    }
-
-    if (size <= 256) {
-      Span<byte> scratch = stackalloc byte[size];
-      this.ReadBytes(scratch);
-      value = Unsafe.ReadUnaligned<T>(ref scratch[0]);
-      return true;
-    }
-
-    var arr = new T[1];
-    this.ReadBytes(MemoryMarshal.Cast<T, byte>(arr.AsSpan()));
-    value = arr[0];
-    return true;
-  }
-
-  public bool TryReadBlittables<T>(Span<T> dst) where T : unmanaged {
-    if (this.isOppositeEndianness_) {
-      return false;
-    }
-
-    if (!dst.IsEmpty) {
-      this.ReadBytes(MemoryMarshal.Cast<T, byte>(dst));
-    }
-    return true;
-  }
-
   public readonly ref struct ScopedReadGuard {
     private readonly SchemaBinaryReader reader_;
     private readonly long endPosition_;

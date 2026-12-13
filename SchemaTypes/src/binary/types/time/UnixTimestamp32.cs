@@ -13,7 +13,6 @@ namespace schema.binary.types.time;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct UnixTimestamp32
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<UnixTimestamp32>,
       IComparable<UnixTimestamp32> {
   public uint Seconds { get; set; }

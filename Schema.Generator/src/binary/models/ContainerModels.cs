@@ -42,8 +42,6 @@ public interface IBinarySchemaContainer {
   ChunkLoopModel? ChunkLoop { get; }
   TransformModel? Transform { get; }
   EquatableArray<AssertMethodModel> AssertMethods { get; }
-  bool IsBlittable { get; }
-  BlittableErrorFlags BlittableErrors { get; }
   ReadNewModel? ReadNewModel { get; }
 
   bool HasAnyProvides { get; }
@@ -53,14 +51,6 @@ public interface IBinarySchemaContainer {
 
   IBinarySchemaContainer WithExternalMemberTracking(
       bool hasExternalMemberTrackingReference);
-}
-
-[System.Flags]
-public enum BlittableErrorFlags {
-  NONE = 0,
-  NOT_UNMANAGED_STRUCT = 1 << 0,
-  MISSING_SEQUENTIAL_PACK1_LAYOUT = 1 << 1,
-  HAS_UNSUPPORTED_MEMBERS_OR_MODIFIERS = 1 << 2,
 }
 
 public sealed record ReadNewConstructorParamModel(
@@ -169,8 +159,6 @@ public sealed record BinarySchemaContainer(
     ChunkLoopModel? ChunkLoop = null,
     TransformModel? Transform = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
-    bool IsBlittable = false,
-    BlittableErrorFlags BlittableErrors = BlittableErrorFlags.NONE,
     ReadNewModel? ReadNewModel = null) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||

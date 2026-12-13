@@ -46,9 +46,6 @@ public interface IBinaryReader
   void BeginTransformRead(BinaryTransformHandler transform);
   void EndTransformRead();
 
-  bool TryReadBlittable<T>(out T value) where T : unmanaged;
-  bool TryReadBlittables<T>(Span<T> dst) where T : unmanaged;
-
   void ScopedReadAt(long position, Action scopedRead);
   void ScopedReadAt(long position, long len, Action scopedRead);
 

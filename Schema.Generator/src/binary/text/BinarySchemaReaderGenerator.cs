@@ -66,13 +66,6 @@ public class BinarySchemaReaderGenerator {
     var steps = container.ToBinarySteps();
     sw.EnterBlock($"public void Read(IBinaryReader {READER})");
     ProvideCodegen.WriteInjectAssignments(sw, container, READER);
-    if (container.IsBlittable) {
-      sw.EnterBlock($"if ({READER}.TryReadBlittable<{container.Type.FullTypeKey}>(out var _blitted))");
-      sw.WriteLine("this = _blitted;");
-      ValidationCodegen.EmitAllValidationsForBlittable(sw, container);
-      sw.WriteLine("return;");
-      sw.ExitBlock();
-    }
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
     EmitCapturedPositionDeclarations_(sw, steps);
     HandleSteps_(sw, steps, false);
@@ -101,13 +94,6 @@ public class BinarySchemaReaderGenerator {
         $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
     EmitReadNewLocalDeclarations_(sw, container);
     ProvideCodegen.WriteInjectAssignments(sw, container, READER, "_m_");
-    if (container.IsBlittable) {
-      sw.EnterBlock(
-          $"if ({READER}.TryReadBlittable<{container.Type.FullTypeKey}>(out var _blitted))");
-      ValidationCodegen.EmitAllValidationsForBlittable(sw, container, "_blitted");
-      sw.WriteLine("return _blitted;");
-      sw.ExitBlock();
-    }
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
     EmitCapturedPositionDeclarations_(sw, steps);
     HandleSteps_(sw, steps, false, "_m_");

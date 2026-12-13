@@ -12,7 +12,6 @@ namespace schema.binary.types.math;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct Vector2us
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<Vector2us> {
   public ushort X { get; set; }
   public ushort Y { get; set; }
@@ -37,7 +36,6 @@ public partial struct Vector2us
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct Vector3us
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<Vector3us> {
   public ushort X { get; set; }
   public ushort Y { get; set; }
@@ -72,7 +70,6 @@ public partial struct Vector3us
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct Vector4us
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<Vector4us> {
   public ushort X { get; set; }
   public ushort Y { get; set; }

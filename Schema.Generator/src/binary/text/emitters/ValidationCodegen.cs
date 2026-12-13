@@ -64,19 +64,5 @@ internal static class ValidationCodegen {
           $"Asserts.True({targetPrefix}{assertModel.MethodName.EscapeKeyword()}());");
     }
   }
-
-  public static void EmitAllValidationsForBlittable(
-      ISourceWriter sw,
-      IBinarySchemaContainer container,
-      string selfAccessor = "this") {
-    var memberPrefix = $"{selfAccessor}.";
-    foreach (var member in container.Members) {
-      if (member is ISchemaValueMember { IsSkipped: false } vm) {
-        EmitMemberValidations(sw, vm, memberPrefix);
-      }
-    }
-
-    EmitContainerValidations(sw, container, selfAccessor);
-  }
 }
 

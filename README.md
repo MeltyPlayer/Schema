@@ -72,7 +72,7 @@ For formats requiring custom logic (decompression, checksums, custom branching),
 - **Floating-point, decimal, & normalized integers:** `float`/`double`/`decimal`, two-byte half floats (`ReadHalf`/`WriteHalf` operating on `float`, and `ReadSystemHalf`/`WriteSystemHalf` operating on `System.Half`), fixed-point numbers, and normalized integers (`ReadUNorm8`/`ReadSNorm8`/`ReadUNorm16`/`ReadSNorm16`, plus `Write*`, `Assert*`, and bulk `*s`)
 - **Strings, padding, & matrices:** `ReadString`/`WriteString`/`WriteStringWithExactCharCount`, `ReadNullTerminatedString`/`WriteNullTerminatedString`, `WriteRepeated(byte value, uint count)`, `ReadMatrix3x2`/`ReadMatrix4x4`, and `ReadMatrix3x2Transposed`/`WriteMatrix3x2Transposed`
 - **Non-advancing & safe reads:** `Peek*`, `TryPeek*`, `TryRead*`, and `TryReadNew<T>`
-- **Streaming, transforms, & delayed fixups:** `ScopedRead(Stream, ...)` / `ScopedRead(BinaryTransformHandler, ...)` / `ScopedRead(len, ...)` / `EnterScopedRead(len)`, symmetric `ScopedWrite(BinaryTransformHandler, ...)` / `ScopedWrite(Stream, ...)`, `WriteComputedFixup` / `WriteComputedFixupRelativeToScope`, `TryReadBlittable` / `TryWriteBlittable`, and async `CompleteAndCopyToAsync(..., CancellationToken)`
+- **Streaming, transforms, & delayed fixups:** `ScopedRead(Stream, ...)` / `ScopedRead(BinaryTransformHandler, ...)` / `ScopedRead(len, ...)` / `EnterScopedRead(len)`, symmetric `ScopedWrite(BinaryTransformHandler, ...)` / `ScopedWrite(Stream, ...)`, `WriteComputedFixup` / `WriteComputedFixupRelativeToScope`, and async `CompleteAndCopyToAsync(..., CancellationToken)`
 
 ### How to use a binary schema class
 
@@ -89,7 +89,7 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 
 | Category | Attributes | Purpose |
 | --- | --- | --- |
-| **Core & Performance** | `[BinarySchema]`, `[BitFieldSchema]`, `[Ignore]`, `IBinaryBlittable` | Enable container/bitfield codegen; skip runtime members; opt-in same-endian block blitting on `Pack = 1` structs |
+| **Core & Performance** | `[BinarySchema]`, `[BitFieldSchema]`, `[Ignore]` | Enable container/bitfield codegen; skip runtime members |
 | **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions or insert/skip fixed padding bytes (optional `FillByte`) |
 | **Endianness** | `[Endianness]`, `[BomEndianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order (static, member-bound, or BOM) on the reader/writer stack |
 | **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[RIfNotEof]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, bitmask, or `!Eof`) |
@@ -232,13 +232,12 @@ public partial class ChunkedDocument : IBinaryConvertible {
 
 ### Custom Method Hooks, Transforms, Converters, & Validation
 
-#### RLogic / WLogic / Transform / BinaryConverter / ValidateRange / Assert / IBinaryBlittable
+#### RLogic / WLogic / Transform / BinaryConverter / ValidateRange / Assert
 
 - `[RLogic]` / `[WLogic]`: execute custom inline helper methods (`void Method(IBinaryReader br)` / `void Method(IBinaryWriter bw)`).
 - `[Transform(typeof(T))]` / `[Transform<T>]`: wrap a container or member (such as compression or XOR obfuscation) in an `IBinaryTransform` (`Decode`/`Encode`) backed by symmetric `br.ScopedRead` / `bw.ScopedWrite` sub-streams.
 - `[BinaryConverter(typeof(T))]` / `[BinaryConverter<T>]`: delegate any arbitrary property/field type to an `IBinaryConverter<T>`.
 - `[ValidateRange(min, max)]` & `[Assert(nameof(Predicate))]`: emit inline `Asserts.True(...)` checks after reading and before writing (on both members and containers).
-- `IBinaryBlittable`: opt-in fast-path memcpy/unaligned block reading and writing for unmanaged `[StructLayout(LayoutKind.Sequential, Pack = 1)]` structs (and arrays/spans of them) when endianness matches the host, with automatic field-by-field fallback on opposite endianness.
 
 ### Parent, Context, & Index
 

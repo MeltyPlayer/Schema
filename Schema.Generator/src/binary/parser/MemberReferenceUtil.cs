@@ -112,7 +112,6 @@ internal static class MemberReferenceUtil {
             IsIndexed: containerTypeInfo.TypeSymbol.IsIndexed(),
             NonNullableQualifiedName: nonNullableQualifiedName,
             StaticSizeInBytes: staticSizeInBytes,
-            IsBlittable: nonNullableTypeSymbol.Implements<IBinaryBlittable>(),
             ImplementsInstanceRead: !usesReadNewOnly,
             HasStaticReadNew: hasStaticReadNew);
       }

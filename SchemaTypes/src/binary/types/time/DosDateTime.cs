@@ -13,7 +13,6 @@ namespace schema.binary.types.time;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public partial struct DosDateTime
     : IBinaryConvertible,
-      IBinaryBlittable,
       IEquatable<DosDateTime> {
   public ushort DosTime { get; set; }
   public ushort DosDate { get; set; }

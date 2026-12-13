@@ -29,8 +29,8 @@ public partial class ReadNewAndRecordsBuildTests {
 
   [BinarySchema]
   [StructLayout(LayoutKind.Sequential, Pack = 1)]
-  public readonly partial record struct BlittablePoint3D(float X, float Y, float Z)
-      : IBinaryConvertible<BlittablePoint3D>, IBinaryBlittable;
+  public readonly partial record struct PackedPoint3D(float X, float Y, float Z)
+      : IBinaryConvertible<PackedPoint3D>;
 
   [BinarySchema]
   public partial record MixedInitAndListRecord(ushort Header)
@@ -66,7 +66,7 @@ public partial class ReadNewAndRecordsBuildTests {
       [property: ProvideToContext] int Version,
       ContextPayload Child,
       [property: WElementCountOf(nameof(EnvelopeWithProvidedMember.Points))] byte PointCount,
-      [property: RElementCount(nameof(EnvelopeWithProvidedMember.PointCount))] BlittablePoint3D[] Points)
+      [property: RElementCount(nameof(EnvelopeWithProvidedMember.PointCount))] PackedPoint3D[] Points)
       : IBinaryConvertible<EnvelopeWithProvidedMember>;
 
   [BinarySchema]
@@ -115,8 +115,8 @@ public partial class ReadNewAndRecordsBuildTests {
   }
 
   [Test]
-  public async Task TestReadOnlyRecordStructAndBlittableRoundTrip() {
-    var pt = new BlittablePoint3D(1.25f, -3.5f, 9.0f);
+  public async Task TestReadOnlyRecordStructRoundTrip() {
+    var pt = new PackedPoint3D(1.25f, -3.5f, 9.0f);
     var dst = await BinarySchemaAssert.WritesAndReadsIdenticallyNew(pt);
     Assert.AreEqual(pt, dst);
   }
@@ -141,8 +141,8 @@ public partial class ReadNewAndRecordsBuildTests {
         new ContextPayload(7, 42),
         2,
         [
-            new BlittablePoint3D(1, 2, 3),
-            new BlittablePoint3D(4, 5, 6),
+            new PackedPoint3D(1, 2, 3),
+            new PackedPoint3D(4, 5, 6),
         ]);
     var dst = await BinarySchemaAssert.WritesAndReadsIdenticallyNew(envelope);
     Assert.AreEqual(envelope.Version, dst.Version);

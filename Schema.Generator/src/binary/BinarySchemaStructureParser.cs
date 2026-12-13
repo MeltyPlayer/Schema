@@ -251,18 +251,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             containerBetterSymbol,
             containerSymbol,
             null);
-    var (isBlittable, blittableErrors) =
-        ExtensionFeatureParsers.AnalyzeBlittable(
-            containerBetterSymbol,
-            membersWithSymbols,
-            hasPositionOrigin,
-            containerEndianness,
-            alignEnd,
-            padEnd,
-            emitQueues.Count,
-            containerExpectations.Count,
-            chunkLoop,
-            containerTransform);
 
     var readNewModel = ReadNewParser.FinalizeAndBuildModel(
         containerBetterSymbol,
@@ -280,7 +268,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerBetterSymbol,
         containerTransform,
         containerAssertMethods,
-        blittableErrors,
         readNewModel);
 
     return new BinarySchemaContainer(
@@ -306,8 +293,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ChunkLoop: chunkLoop,
         Transform: containerTransform,
         AssertMethods: containerAssertMethods,
-        IsBlittable: isBlittable,
-        BlittableErrors: blittableErrors,
         ReadNewModel: readNewModel);
   }
 

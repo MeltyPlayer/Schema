@@ -457,19 +457,8 @@ internal class ReaderWriterParityTests {
     }
   }
 
-  [StructLayout(LayoutKind.Sequential, Pack = 1)]
-  private unsafe struct LargeBlittable {
-    public fixed byte Data[300];
-  }
-
-  [StructLayout(LayoutKind.Sequential, Pack = 1)]
-  private struct SmallBlittable {
-    public int A;
-    public short B;
-  }
-
   [Test]
-  public async Task TestWriterBomTransformsBlittableAndAsync() {
+  public async Task TestWriterBomTransformsAndAsync() {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     bw.WriteBom(Endianness.BigEndian);
     bw.WriteBom(Endianness.LittleEndian);
@@ -497,20 +486,9 @@ internal class ReaderWriterParityTests {
       return dst;
     }, () => bw.WriteUInt32(0x11223344u));
 
-    var large = new LargeBlittable();
-    unsafe {
-      large.Data[0] = 0xAA;
-      large.Data[299] = 0x55;
-    }
-    Assert.True(bw.TryWriteBlittable(in large));
-    Assert.True(bw.TryWriteBlittables<SmallBlittable>([
-        new SmallBlittable { A = 1, B = 2 },
-        new SmallBlittable { A = 3, B = 4 },
-    ]));
-
     using var asyncStream = new MemoryStream();
     await bw.CompleteAndCopyToAsync(asyncStream);
-    Assert.Greater(asyncStream.Length, 300);
+    Assert.AreEqual(12, asyncStream.Length);
 
     var bw2 = new SchemaBinaryWriter();
     bw2.WriteUInt32(0x11223344u);
@@ -523,10 +501,6 @@ internal class ReaderWriterParityTests {
     cts.Cancel();
     Assert.Throws<OperationCanceledException>(
         () => bw3.CompleteAndCopyToAsync(writable, cts.Token));
-
-    var opp = new SchemaBinaryWriter(EndiannessUtil.SystemEndianness.GetOpposite());
-    Assert.False(opp.TryWriteBlittable(in large));
-    Assert.False(opp.TryWriteBlittables<SmallBlittable>([new SmallBlittable { A = 1, B = 2 }]));
   }
 
   private sealed class SampleDeserializable : IBinaryDeserializable {
