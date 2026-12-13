@@ -54,27 +54,27 @@ public sealed class UnionValidator : IValueMemberValidator {
 
   public static readonly Rule INLINE_SWITCH_REQUIRES_SEQUENCE_RULE
       = new(
-          $"{nameof(InlineSwitchTagAttribute)} requires a sequence member",
-          $"Member '{{0}}' has {nameof(InlineSwitchTagAttribute)} on a non-sequence member.");
+          $"{nameof(SwitchOnElementsAttribute)} requires a sequence member",
+          $"Member '{{0}}' has {nameof(SwitchOnElementsAttribute)} on a non-sequence member.");
 
   public static readonly Rule INLINE_SWITCH_CANNOT_COMBINE_WITH_SWITCH_ON_RULE
       = new(
-          $"{nameof(InlineSwitchTagAttribute)} cannot combine with {nameof(SwitchOnAttribute)}",
-          $"Member '{{0}}' cannot combine {nameof(InlineSwitchTagAttribute)} with {nameof(SwitchOnAttribute)}.");
+          $"{nameof(SwitchOnElementsAttribute)} cannot combine with {nameof(SwitchOnAttribute)}",
+          $"Member '{{0}}' cannot combine {nameof(SwitchOnElementsAttribute)} with {nameof(SwitchOnAttribute)}.");
 
   public static readonly Rule INLINE_SWITCH_INVALID_END_TAG_RULE
       = new(
-          $"Invalid {nameof(InlineSwitchTagAttribute)} EndTag",
-          $"Member '{{0}}' specifies an EndTag on {nameof(InlineSwitchTagAttribute)} whose type or range does not match the tag type.");
+          $"Invalid {nameof(SwitchOnElementsAttribute)} EndTag",
+          $"Member '{{0}}' specifies an EndTag on {nameof(SwitchOnElementsAttribute)} whose type or range does not match the tag type.");
 
   public static readonly Rule INLINE_SWITCH_INVALID_TAG_TYPE_RULE
       = new(
-          $"Invalid {nameof(InlineSwitchTagAttribute)} tag type",
-          $"Member '{{0}}' specifies an unsupported or Undefined tag type on {nameof(InlineSwitchTagAttribute)}.");
+          $"Invalid {nameof(SwitchOnElementsAttribute)} tag type",
+          $"Member '{{0}}' specifies an unsupported or Undefined tag type on {nameof(SwitchOnElementsAttribute)}.");
 
   public static readonly Rule UNION_MISSING_CASE_RULE
       = new(
-          $"Exhaustive {nameof(SwitchOnAttribute)}/{nameof(InlineSwitchTagAttribute)} tag has unhandled cases",
+          $"Exhaustive {nameof(SwitchOnAttribute)}/{nameof(SwitchOnElementsAttribute)} tag has unhandled cases",
           $"Member '{{0}}' switches on '{{1}}' without [{nameof(SwitchDefaultAttribute)}] and does not handle: {{2}}.");
 
   public void Validate(IBetterSymbol memberSymbol,
@@ -82,7 +82,7 @@ public sealed class UnionValidator : IValueMemberValidator {
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
     var hasSwitchOn = memberSymbol.HasAttribute<SwitchOnAttribute>();
-    var hasInlineSwitch = memberSymbol.HasAttribute<InlineSwitchTagAttribute>();
+    var hasInlineSwitch = memberSymbol.HasAttribute<SwitchOnElementsAttribute>();
     var hasUnionCaseAttr =
         memberSymbol.Symbol.GetAttributes()
                     .Any(a => a.AttributeClass?.IsType<SwitchCaseAttribute>() == true ||
@@ -104,7 +104,7 @@ public sealed class UnionValidator : IValueMemberValidator {
     }
 
     if (valueMember.MemberType is ISequenceMemberType {
-            InlineSwitchTag: { } inlineSwitch
+            SwitchOnElements: { } inlineSwitch
         } seqMember) {
       if (inlineSwitch.HasInvalidTagType) {
         memberSymbol.Report(INLINE_SWITCH_INVALID_TAG_TYPE_RULE);

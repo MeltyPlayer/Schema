@@ -43,8 +43,8 @@ public sealed class RequiredSequenceAttributeValidator
     }
 
     var hasInlineSwitchEndTag =
-        (valueMember.MemberType as ISequenceMemberType)?.InlineSwitchTag?.EndTagLiteral != null ||
-        (valueMember.MemberType as ISequenceMemberType)?.InlineSwitchTag?.HasInvalidEndTag == true;
+        (valueMember.MemberType as ISequenceMemberType)?.SwitchOnElements?.EndTagLiteral != null ||
+        (valueMember.MemberType as ISequenceMemberType)?.SwitchOnElements?.HasInvalidEndTag == true;
     var untilCount
         = (memberSymbol.HasAttribute<UntilSentinelAttribute>() ? 1 : 0) +
           (memberSymbol.HasAttribute<UntilPredicateAttribute>() ? 1 : 0);

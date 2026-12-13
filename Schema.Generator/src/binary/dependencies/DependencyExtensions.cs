@@ -16,7 +16,7 @@ public static class DependencyExtensions {
                     LengthSourceType: not (SequenceCountType.UntilEndOfStream
                         or SequenceCountType.UntilSentinel),
                     IsLengthConst: false,
-                    InlineSwitchTag: null,
+                    SwitchOnElements: null,
                 }) ||
                 (member.MemberType is ISequenceMemberType {
                     ElementType: ISequenceMemberType {
@@ -139,7 +139,7 @@ public static class DependencyExtensions {
                                }
                                or {
                                    MemberType: ISequenceMemberType {
-                                       InlineSwitchTag: not null,
+                                       SwitchOnElements: not null,
                                    }
                                }
                                or {

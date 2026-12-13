@@ -93,7 +93,7 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 | **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions or insert/skip fixed padding bytes (optional `FillByte`) |
 | **Endianness** | `[Endianness]`, `[BomEndianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order (static, member-bound, or BOM) on the reader/writer stack |
 | **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[RIfNotEof]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, bitmask, or `!Eof`) |
-| **Unions & Chunk Loops** | `[SwitchOn]`, `[SwitchCase]`, `[SwitchDefault]`, `[InlineSwitchTag]`, `[ChunkLoop]`, `[Chunk]` | Dispatch polymorphic/scalar/string/`KnownStruct` payloads or IFF/RIFF/PNG-style tagged chunk loops |
+| **Unions & Chunk Loops** | `[SwitchOn]`, `[SwitchCase]`, `[SwitchDefault]`, `[SwitchOnElements]`, `[ChunkLoop]`, `[Chunk]` | Dispatch polymorphic/scalar/string/`KnownStruct` payloads or IFF/RIFF/PNG-style tagged chunk loops |
 | **Hooks, Transforms, & Validation** | `[RLogic]`, `[WLogic]`, `[Transform]`, `[BinaryConverter]`, `[ValidateRange]`, `[Assert]` | Execute custom methods, `IBinaryTransform` stream transforms, `IBinaryConverter<T>` serializers, and range/predicate assertions |
 | **Context & Parent** | `[ProvideToContext]`, `[InjectFromContext]` | Pass objects down arbitrary container nesting depths across scopes |
 | **Expectations** | `[Magic]`, `[AssertBytes]` | Validate and emit fixed magic text or byte patterns with zero fields |
@@ -211,9 +211,9 @@ public partial class ConditionalPacket : IBinaryConvertible {
 
 ### Discriminated Unions & Chunk Loops
 
-#### SwitchOn / SwitchCase / SwitchDefault / InlineSwitchTag / ChunkLoop / Chunk
+#### SwitchOn / SwitchCase / SwitchDefault / SwitchOnElements / ChunkLoop / Chunk
 
-Reads and writes polymorphic interfaces/base classes, scalar/string/`KnownStruct` union targets, inline tag-prefixed sequences (`[InlineSwitchTag]`), and unordered/optional IFF/RIFF/PNG chunk loops (`[ChunkLoop]` + `[Chunk]`).
+Reads and writes polymorphic interfaces/base classes, scalar/string/`KnownStruct` union targets, inline tag-prefixed sequences (`[SwitchOnElements]`), and unordered/optional IFF/RIFF/PNG chunk loops (`[ChunkLoop]` + `[Chunk]`).
 
 - **On `Read`:** switches on the tag (or loops reading tags and optional sized windows until EOF / `EndTag`), instantiating matching containers or primitive/string/`Vector*` values and skipping unknown sized chunks automatically.
 - **On `Write`:** updates external `[SwitchOn]` tags from runtime values or emits inline tags / chunk frames around each `[Chunk]` member or repeatable `List<T>`.

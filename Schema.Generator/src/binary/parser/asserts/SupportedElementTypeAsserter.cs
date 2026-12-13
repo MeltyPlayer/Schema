@@ -18,7 +18,7 @@ internal class SupportedElementTypeAsserter {
     }
 
     // Allow any type in sequence, assume it will be handled by the implementation.
-    if (sequenceMemberType.InlineSwitchTag != null ||
+    if (sequenceMemberType.SwitchOnElements != null ||
         sequenceMemberType.SequenceType is SequenceType.MUTABLE_SEQUENCE
                                         or SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE
                                         or SequenceType.READ_ONLY_SEQUENCE) {

@@ -54,7 +54,7 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
             }
         } ||
         valueMember.MemberType is IUnionMemberType ||
-        (valueMember.MemberType as ISequenceMemberType)?.InlineSwitchTag != null) {
+        (valueMember.MemberType as ISequenceMemberType)?.SwitchOnElements != null) {
       return;
     }
 

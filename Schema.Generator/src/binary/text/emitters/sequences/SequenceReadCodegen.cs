@@ -16,12 +16,12 @@ internal static class SequenceReadCodegen {
     var arrayType = target.SequenceTypeInfo;
     target.EmitInitializeNullableIfNeeded(sw);
 
-    if (arrayType.InlineSwitchTag is { } inlineSwitchTag) {
-      UnionCodegen.EmitInlineSwitchReadSequence(
+    if (arrayType.SwitchOnElements is { } switchOnElements) {
+      UnionCodegen.EmitSwitchOnElementsReadSequence(
           sw,
           arrayType,
           target.Member,
-          inlineSwitchTag,
+          switchOnElements,
           target);
       return;
     }

@@ -7,12 +7,12 @@ namespace schema.binary.attributes;
 ///   inline tag before each element and dispatching via <see cref="SwitchCaseAttribute"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public class InlineSwitchTagAttribute : Attribute {
-  public InlineSwitchTagAttribute(IntegerType tagType) {
+public class SwitchOnElementsAttribute : Attribute {
+  public SwitchOnElementsAttribute(IntegerType tagType) {
     this.TagIntegerType = tagType;
   }
 
-  public InlineSwitchTagAttribute(Type tagType) {
+  public SwitchOnElementsAttribute(Type tagType) {
     this.TagType = tagType;
     this.TagIntegerType = WireTypeConverter.ToIntegerTypeOrUndefined(tagType);
   }
@@ -28,7 +28,7 @@ public class InlineSwitchTagAttribute : Attribute {
   /// <summary>
   ///   Header bytes already included in <see cref="SizeType"/> (subtracted when scoping payload read).
   /// </summary>
-  public int SizeOffset { get; set; } = 0;
+  public int IncludedHeaderBytes { get; set; } = 0;
 
   /// <summary>
   ///   Optional sentinel tag that ends the sequence immediately when read.
@@ -47,10 +47,10 @@ public class InlineSwitchTagAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
-/// <inheritdoc cref="InlineSwitchTagAttribute"/>
-/// <typeparam name="TTag">Tag type read before the union value.</typeparam>
+/// <inheritdoc cref="SwitchOnElementsAttribute"/>
+/// <typeparam name="TTag">Tag type read before each union element.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class InlineSwitchTagAttribute<TTag>()
-    : InlineSwitchTagAttribute(typeof(TTag));
+public sealed class SwitchOnElementsAttribute<TTag>()
+    : SwitchOnElementsAttribute(typeof(TTag));
 #endif
 

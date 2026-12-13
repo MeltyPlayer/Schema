@@ -138,7 +138,7 @@ public sealed record ChunkLoopModel(
     string TagQualifiedName,
     uint TagCharCount,
     IntegerType SizeType,
-    int SizeOffset,
+    int IncludedHeaderBytes,
     string? EndTagLiteral,
     bool EndTagIncludesSize,
     uint PaddingAlign,

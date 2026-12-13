@@ -44,7 +44,10 @@ public class ChunkLoopAttribute : Attribute {
   public Type? TagType { get; }
   public IntegerType TagIntegerType { get; }
   public IntegerType SizeType { get; set; }
-  public int SizeOffset { get; set; } = 0;
+  /// <summary>
+  ///   Header bytes already included in <see cref="SizeType"/> (subtracted when scoping payload read).
+  /// </summary>
+  public int IncludedHeaderBytes { get; set; } = 0;
   public object? EndTag { get; set; }
   public bool EndTagIncludesSize { get; set; } = false;
   public uint TagCharCount { get; set; } = 0;

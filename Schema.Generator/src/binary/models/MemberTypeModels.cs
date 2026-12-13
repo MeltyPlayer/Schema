@@ -85,13 +85,13 @@ public enum SwitchTagKind {
   STRING,
 }
 
-public sealed record InlineSwitchTagModel(
+public sealed record SwitchOnElementsModel(
     SwitchTagKind TagKind,
     IntegerType TagIntegerType,
     string TagQualifiedName,
     uint TagCharCount,
     IntegerType SizeType,
-    int SizeOffset,
+    int IncludedHeaderBytes,
     string? EndTagLiteral,
     bool EndTagIncludesSize,
     EquatableArray<UnionCaseModel> Cases,
@@ -229,7 +229,7 @@ public interface ISequenceMemberType : IMemberType {
   PointersToElementsModel? PointersToElements { get; }
   UntilModel? Until { get; }
   ScopedToNextOffsetModel? ScopedToNextOffset { get; }
-  InlineSwitchTagModel? InlineSwitchTag { get; }
+  SwitchOnElementsModel? SwitchOnElements { get; }
   IChain<IAccessChainNode>? LengthWidthChain { get; }
   bool HasInvalidLengthWidth { get; }
 }
@@ -353,7 +353,7 @@ public sealed record SequenceMemberType(
     bool IsByteLength = false,
     int ArrayRank = 1,
     ScopedToNextOffsetModel? ScopedToNextOffset = null,
-    InlineSwitchTagModel? InlineSwitchTag = null,
+    SwitchOnElementsModel? SwitchOnElements = null,
     IChain<IAccessChainNode>? LengthWidthChain = null,
     bool HasInvalidLengthWidth = false) : ISequenceMemberType;
 

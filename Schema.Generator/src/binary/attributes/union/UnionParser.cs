@@ -81,19 +81,19 @@ internal static class UnionParser {
     return true;
   }
 
-  public static bool TryParseInlineSwitchTag(
+  public static bool TryParseSwitchOnElements(
       IBetterSymbol memberBetterSymbol,
       INamedTypeSymbol containerTypeSymbol,
       ITypeInfo elementTypeInfo,
       bool isElementNullable,
-      out InlineSwitchTagModel? inlineSwitchTagModel) {
+      out SwitchOnElementsModel? switchOnElementsModel) {
     var inlineAttrData =
         memberBetterSymbol.Symbol
-                          .GetAttributeData<InlineSwitchTagAttribute>()
+                          .GetAttributeData<SwitchOnElementsAttribute>()
                           .FirstOrDefault();
-    var inlineAttr = memberBetterSymbol.GetAttribute<InlineSwitchTagAttribute>();
+    var inlineAttr = memberBetterSymbol.GetAttribute<SwitchOnElementsAttribute>();
     if (inlineAttr == null || inlineAttrData == null) {
-      inlineSwitchTagModel = null;
+      switchOnElementsModel = null;
       return false;
     }
 
@@ -140,7 +140,7 @@ internal static class UnionParser {
     string? endTagLiteral = null;
     var hasInvalidEndTag = false;
     var endTagArg = inlineAttrData.NamedArguments
-                                  .FirstOrDefault(na => na.Key == nameof(InlineSwitchTagAttribute.EndTag))
+                                  .FirstOrDefault(na => na.Key == nameof(SwitchOnElementsAttribute.EndTag))
                                   .Value;
     if (!endTagArg.IsNull && endTagArg.Value != null) {
       var endStatus = ValidateTagConstant(
@@ -184,13 +184,13 @@ internal static class UnionParser {
         hasDefaultCase: defaultCase != null,
         hasAnyValidCase: validCaseConstants.Count > 0);
 
-    inlineSwitchTagModel = new InlineSwitchTagModel(
+    switchOnElementsModel = new SwitchOnElementsModel(
         TagKind: tagKind,
         TagIntegerType: tagIntType,
         TagQualifiedName: tagQualifiedName,
         TagCharCount: inlineAttr.TagCharCount,
         SizeType: inlineAttr.SizeType,
-        SizeOffset: inlineAttr.SizeOffset,
+        IncludedHeaderBytes: inlineAttr.IncludedHeaderBytes,
         EndTagLiteral: endTagLiteral,
         EndTagIncludesSize: inlineAttr.EndTagIncludesSize,
         Cases: cases,

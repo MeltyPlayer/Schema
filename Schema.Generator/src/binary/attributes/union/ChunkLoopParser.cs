@@ -149,7 +149,7 @@ internal static class ChunkLoopParser {
         TagQualifiedName: tagQualifiedName,
         TagCharCount: chunkLoopAttr.TagCharCount,
         SizeType: chunkLoopAttr.SizeType,
-        SizeOffset: chunkLoopAttr.SizeOffset,
+        IncludedHeaderBytes: chunkLoopAttr.IncludedHeaderBytes,
         EndTagLiteral: endTagLiteral,
         EndTagIncludesSize: chunkLoopAttr.EndTagIncludesSize,
         PaddingAlign: chunkLoopAttr.PaddingAlign,

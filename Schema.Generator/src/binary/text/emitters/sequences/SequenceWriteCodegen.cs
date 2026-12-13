@@ -20,12 +20,12 @@ internal static class SequenceWriteCodegen {
       return;
     }
 
-    if (sequenceMemberType.InlineSwitchTag is { } inlineSwitchTag) {
-      UnionCodegen.EmitInlineSwitchWriteSequence(
+    if (sequenceMemberType.SwitchOnElements is { } switchOnElements) {
+      UnionCodegen.EmitSwitchOnElementsWriteSequence(
           sw,
           sequenceMemberType,
           target.Member,
-          inlineSwitchTag,
+          switchOnElements,
           target,
           writerName);
       return;

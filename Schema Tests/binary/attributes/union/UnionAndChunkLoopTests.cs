@@ -8,7 +8,7 @@ namespace schema.binary.attributes;
 
 internal class UnionAndChunkLoopTests {
   [Test]
-  public void TestInlineSwitchTagDiagnostics() {
+  public void TestSwitchOnElementsDiagnostics() {
     var combinedWithSwitchOn = BinarySchemaTestUtil.GetAllDiagnostics(
         """
         using System.Collections.Generic;
@@ -22,7 +22,7 @@ internal class UnionAndChunkLoopTests {
           public byte Tag { get; set; }
 
           [SwitchOn(nameof(Tag))]
-          [InlineSwitchTag(IntegerType.Byte)]
+          [SwitchOnElements(IntegerType.Byte)]
           [SwitchCase((byte) 1, typeof(int))]
           [RUntilEof]
           public List<object> Items { get; } = [];
@@ -41,7 +41,7 @@ internal class UnionAndChunkLoopTests {
 
         [BinarySchema]
         public partial class BadNonSeqInline : IBinaryDeserializable {
-          [InlineSwitchTag(IntegerType.Byte)]
+          [SwitchOnElements(IntegerType.Byte)]
           [SwitchCase((byte) 1, typeof(int))]
           public int Value { get; set; }
         }
@@ -172,7 +172,7 @@ internal class UnionAndChunkLoopTests {
   }
 
   [Test]
-  public void TestInlineSwitchTagAndChunkLoopCodegen() {
+  public void TestSwitchOnElementsAndChunkLoopCodegen() {
     var enumAndSized = BinarySchemaTestUtil.GenerateAll(
         """
         using System;
@@ -187,24 +187,24 @@ internal class UnionAndChunkLoopTests {
 
         [BinarySchema]
         public partial class InlineStreams : IBinaryConvertible {
-          [InlineSwitchTag(typeof(PayloadKind), EndTag = PayloadKind.NONE)]
+          [SwitchOnElements(typeof(PayloadKind), EndTag = PayloadKind.NONE)]
           [SwitchCase(PayloadKind.INT32, typeof(int))]
           [SwitchCase(PayloadKind.VEC3, typeof(Vector3))]
           [SwitchCase(PayloadKind.PAIR, typeof(Pair))]
           public List<object> TaggedList { get; } = [];
 
-          [InlineSwitchTag(IntegerType.Byte)]
+          [SwitchOnElements(IntegerType.Byte)]
           [SwitchCase((byte) 1, typeof(int))]
           [SwitchCase((byte) 2, typeof(Pair))]
           [ElementCount(IntegerType.Byte)]
           public object[] FixedArray { get; set; } = [];
 
-          [InlineSwitchTag(IntegerType.Byte)]
+          [SwitchOnElements(IntegerType.Byte)]
           [SwitchCase((byte) 1, typeof(int))]
           [ElementCount(2)]
           public Memory<object> MemoryItems { get; set; }
 
-          [InlineSwitchTag(
+          [SwitchOnElements(
               typeof(string),
               TagCharCount = 4,
               SizeType = IntegerType.UInt32,
@@ -281,7 +281,7 @@ internal class UnionAndChunkLoopTests {
   }
 
   [Test]
-  public void TestInlineSwitchTagEnumExhaustiveness() {
+  public void TestSwitchOnElementsEnumExhaustiveness() {
     var missingEnumMember = BinarySchemaTestUtil.ParseFirst(
         """
         using System.Collections.Generic;
@@ -294,7 +294,7 @@ internal class UnionAndChunkLoopTests {
 
         [BinarySchema]
         public partial class IncompleteInlineEnum : IBinaryConvertible {
-          [InlineSwitchTag(typeof(ItemKind), EndTag = ItemKind.NONE)]
+          [SwitchOnElements(typeof(ItemKind), EndTag = ItemKind.NONE)]
           [SwitchCase(ItemKind.A, typeof(int))]
           public List<object> Items { get; } = [];
         }
@@ -316,7 +316,7 @@ internal class UnionAndChunkLoopTests {
 
         [BinarySchema]
         public partial class CompleteInlineEnum : IBinaryConvertible {
-          [InlineSwitchTag(typeof(ItemKind), EndTag = ItemKind.NONE)]
+          [SwitchOnElements(typeof(ItemKind), EndTag = ItemKind.NONE)]
           [SwitchCase(ItemKind.A, typeof(int))]
           [SwitchCase(ItemKind.B, typeof(short))]
           public List<object> Items { get; } = [];

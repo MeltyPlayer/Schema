@@ -28,14 +28,14 @@ internal static class SequenceMemberParser {
       return memberType;
     }
 
-    if (UnionParser.TryParseInlineSwitchTag(
+    if (UnionParser.TryParseSwitchOnElements(
             memberBetterSymbol,
             containerTypeSymbol,
             seqTypeInfo.ElementTypeInfo,
             sequenceMemberType.ElementType.IsNullable,
-            out var inlineSwitchTagModel)) {
+            out var switchOnElementsModel)) {
       sequenceMemberType = sequenceMemberType with {
-          InlineSwitchTag = inlineSwitchTagModel,
+          SwitchOnElements = switchOnElementsModel,
       };
     }
 

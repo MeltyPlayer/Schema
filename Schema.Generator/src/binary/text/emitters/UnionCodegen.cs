@@ -274,11 +274,11 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
-  public static void EmitInlineSwitchReadSequence(
+  public static void EmitSwitchOnElementsReadSequence(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
-      InlineSwitchTagModel inlineTag,
+      SwitchOnElementsModel inlineTag,
       SequenceTarget target) {
     var elementQualified = sequenceMemberType.ElementQualifiedName;
     var hasFixedCount =
@@ -302,8 +302,8 @@ internal static class UnionCodegen {
         if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
           var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
           sw.WriteLine($"var _endSize = {READER_}.Read{sizeLabel}();");
-          var endPayloadExpr = inlineTag.SizeOffset != 0
-              ? $"(long) _endSize - ({inlineTag.SizeOffset})"
+          var endPayloadExpr = inlineTag.IncludedHeaderBytes != 0
+              ? $"(long) _endSize - ({inlineTag.IncludedHeaderBytes})"
               : "(long) _endSize";
           sw.WriteLine($"var _endScopedEnd = {READER_}.BeginScopedRead({endPayloadExpr});");
           sw.WriteLine($"{READER_}.EndScopedRead();");
@@ -317,8 +317,8 @@ internal static class UnionCodegen {
       if (inlineTag.SizeType != IntegerType.Undefined) {
         var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
         sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
-        var payloadExpr = inlineTag.SizeOffset != 0
-            ? $"(long) _chunkSize - ({inlineTag.SizeOffset})"
+        var payloadExpr = inlineTag.IncludedHeaderBytes != 0
+            ? $"(long) _chunkSize - ({inlineTag.IncludedHeaderBytes})"
             : "(long) _chunkSize";
         sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
         sw.EnterBlock("try");
@@ -434,11 +434,11 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
-  public static void EmitInlineSwitchWriteSequence(
+  public static void EmitSwitchOnElementsWriteSequence(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
-      InlineSwitchTagModel inlineTag,
+      SwitchOnElementsModel inlineTag,
       SequenceTarget target,
       string writerName) {
     var allCasesByType =
@@ -484,9 +484,9 @@ internal static class UnionCodegen {
         sw.WriteLine($"var _scopedStart = {writerName}.GetAbsolutePosition();");
         EmitWriteCasePayload(sw, unionCase, "_typed", writerName, target.SelfAccessor);
         sw.WriteLine($"var _subSize = {writerName}.GetAbsolutePosition() - _scopedStart;");
-        var resolvedExpr = inlineTag.SizeOffset == 0
+        var resolvedExpr = inlineTag.IncludedHeaderBytes == 0
             ? "_subSize"
-            : $"_subSize + ({inlineTag.SizeOffset})";
+            : $"_subSize + ({inlineTag.IncludedHeaderBytes})";
         sw.WriteLine($"{writerName}.ResolvePatch(_sizePatch, {resolvedExpr});");
       } else {
         EmitWriteCasePayload(sw, unionCase, "_typed", writerName, target.SelfAccessor);
@@ -511,7 +511,7 @@ internal static class UnionCodegen {
             SwitchTagKind.INTEGER,
             inlineTag.SizeType,
             0,
-            inlineTag.SizeOffset == 0 ? "0" : $"({inlineTag.SizeOffset})",
+            inlineTag.IncludedHeaderBytes == 0 ? "0" : $"({inlineTag.IncludedHeaderBytes})",
             writerName);
       }
       sw.WriteLine("break;");
@@ -535,9 +535,9 @@ internal static class UnionCodegen {
           endTagLit,
           writerName);
       if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
-        var zeroSizeExpr = inlineTag.SizeOffset == 0
+        var zeroSizeExpr = inlineTag.IncludedHeaderBytes == 0
             ? "0"
-            : $"({inlineTag.SizeOffset})";
+            : $"({inlineTag.IncludedHeaderBytes})";
         var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
         sw.WriteLine($"{writerName}.Write{sizeLabel}({zeroSizeExpr});");
       }
@@ -602,8 +602,8 @@ internal static class UnionCodegen {
       if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
         var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
         sw.WriteLine($"var _endChunkSize = {READER_}.Read{sizeLabel}();");
-        var endPayloadExpr = chunkLoop.SizeOffset != 0
-            ? $"(long) _endChunkSize - ({chunkLoop.SizeOffset})"
+        var endPayloadExpr = chunkLoop.IncludedHeaderBytes != 0
+            ? $"(long) _endChunkSize - ({chunkLoop.IncludedHeaderBytes})"
             : "(long) _endChunkSize";
         sw.WriteLine($"var _endScoped = {READER_}.BeginScopedRead({endPayloadExpr});");
         sw.WriteLine($"{READER_}.EndScopedRead();");
@@ -617,8 +617,8 @@ internal static class UnionCodegen {
     if (hasSizedPayload) {
       var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
       sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
-      var payloadExpr = chunkLoop.SizeOffset != 0
-          ? $"(long) _chunkSize - ({chunkLoop.SizeOffset})"
+      var payloadExpr = chunkLoop.IncludedHeaderBytes != 0
+          ? $"(long) _chunkSize - ({chunkLoop.IncludedHeaderBytes})"
           : "(long) _chunkSize";
       sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
       sw.EnterBlock("try");
@@ -709,9 +709,9 @@ internal static class UnionCodegen {
         sw.WriteLine($"var _chunkStart = {writerName}.GetAbsolutePosition();");
         EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
         sw.WriteLine($"var _chunkPayloadSize = {writerName}.GetAbsolutePosition() - _chunkStart;");
-        var resolvedExpr = chunkLoop.SizeOffset == 0
+        var resolvedExpr = chunkLoop.IncludedHeaderBytes == 0
             ? "_chunkPayloadSize"
-            : $"_chunkPayloadSize + ({chunkLoop.SizeOffset})";
+            : $"_chunkPayloadSize + ({chunkLoop.IncludedHeaderBytes})";
         sw.WriteLine($"{writerName}.ResolvePatch(_chunkSizePatch, {resolvedExpr});");
       } else {
         EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
@@ -763,9 +763,9 @@ internal static class UnionCodegen {
           endTagLit,
           writerName);
       if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
-        var zeroSizeExpr = chunkLoop.SizeOffset == 0
+        var zeroSizeExpr = chunkLoop.IncludedHeaderBytes == 0
             ? "0"
-            : $"({chunkLoop.SizeOffset})";
+            : $"({chunkLoop.IncludedHeaderBytes})";
         var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
         sw.WriteLine($"{writerName}.Write{sizeLabel}({zeroSizeExpr});");
       }

@@ -46,7 +46,7 @@ public partial class UnionAndChunkLoopBuildTests {
 
   [BinarySchema]
   public partial class InlineTagStreamPacket : IBinaryConvertible {
-    [InlineSwitchTag(typeof(PayloadKind), EndTag = PayloadKind.NONE)]
+    [SwitchOnElements(typeof(PayloadKind), EndTag = PayloadKind.NONE)]
     [SwitchCase(PayloadKind.INT32, typeof(int))]
     [SwitchCase(PayloadKind.STRING, typeof(string))]
     [SwitchCase(PayloadKind.VEC3, typeof(Vector3))]
@@ -56,7 +56,7 @@ public partial class UnionAndChunkLoopBuildTests {
 
   [BinarySchema]
   public partial class SizedInlineChunkStream : IBinaryConvertible {
-    [InlineSwitchTag(
+    [SwitchOnElements(
         typeof(string),
         TagCharCount = 4,
         SizeType = IntegerType.UInt32,
@@ -111,7 +111,7 @@ public partial class UnionAndChunkLoopBuildTests {
   }
 
   [Test]
-  public async Task TestInlineSwitchTagHeterogeneousSequenceRoundTrip() {
+  public async Task TestSwitchOnElementsHeterogeneousSequenceRoundTrip() {
     var src = new InlineTagStreamPacket();
     src.Items.Add(42);
     src.Items.Add("tag-str");
@@ -121,7 +121,7 @@ public partial class UnionAndChunkLoopBuildTests {
   }
 
   [Test]
-  public async Task TestSizedInlineSwitchTagSkipsUnknownChunk() {
+  public async Task TestSizedSwitchOnElementsSkipsUnknownChunk() {
     var src = new SizedInlineChunkStream();
     src.Chunks.Add(new PairPayload { Left = 3, Right = 4 });
     src.Chunks.Add(99);
