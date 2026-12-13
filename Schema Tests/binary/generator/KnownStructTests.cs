@@ -13,7 +13,8 @@ internal class KnownStructTests {
       ("Vector4", 4 * 4),
       ("Matrix3x2", 3 * 2 * 4),
       ("Matrix4x4", 4 * 4 * 4),
-      ("Quaternion", 4 * 4)
+      ("Quaternion", 4 * 4),
+      ("Guid", 16)
   ];
 
   private static readonly string[] KNOWN_STRUCT_TEST_CASES
@@ -25,6 +26,7 @@ internal class KnownStructTests {
     var (knownStructName, knownStructSize) = knownStructNameAndSize;
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
+          using System;
           using System.Numerics;
           using schema.binary;
 
@@ -97,6 +99,7 @@ internal class KnownStructTests {
     var sizeBytes = KNOWN_STRUCT_AND_LENGTH_TEST_CASES.Single(x => x.Item1 == knownStructName).Item2;
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
+          using System;
           using System.Numerics;
           using schema.binary;
           using schema.binary.attributes;
@@ -178,6 +181,7 @@ internal class KnownStructTests {
   public void TestSystemNumericsReadonlyArray(string knownStructName)
     => BinarySchemaTestUtil.AssertGenerated(
         $$"""
+          using System;
           using System.Numerics;
           using schema.binary;
 
@@ -248,6 +252,7 @@ internal class KnownStructTests {
 
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
+          using System;
           using System.Numerics;
           using schema.binary;
           using schema.binary.attributes;
@@ -315,6 +320,7 @@ internal class KnownStructTests {
     var (knownStructName, knownStructSize) = knownStructNameAndSize;
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
+          using System;
           using System.Collections.Generic;
           using System.Numerics;
           using schema.binary;

@@ -86,6 +86,42 @@ public static partial class BinaryWriterExtensions {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteGuid(this IBinaryWriter bw, in Guid value) {
+#if NET8_0_OR_GREATER
+    Span<byte> bytes = stackalloc byte[16];
+    value.TryWriteBytes(bytes, bigEndian: bw.Endianness == Endianness.BigEndian, out _);
+    bw.WriteBytes(bytes);
+#else
+    var bytes = value.ToByteArray();
+    if (bw.Endianness == Endianness.BigEndian) {
+      SwapBytes_(bytes, 0, 3);
+      SwapBytes_(bytes, 1, 2);
+      SwapBytes_(bytes, 4, 5);
+      SwapBytes_(bytes, 6, 7);
+    }
+    bw.WriteBytes(bytes);
+#endif
+  }
+
+  public static void WriteGuids(this IBinaryWriter bw, ReadOnlySpan<Guid> values) {
+    if (BitConverter.IsLittleEndian && bw.Endianness == Endianness.LittleEndian) {
+      bw.WriteBytes(values.Cast<Guid, byte>());
+      return;
+    }
+
+    foreach (var value in values) {
+      bw.WriteGuid(value);
+    }
+  }
+
+#if !NET8_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static void SwapBytes_(byte[] bytes, int a, int b)
+    => (bytes[a], bytes[b]) = (bytes[b], bytes[a]);
+#endif
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void WriteMatrix3x2Transposed(this IBinaryWriter bw, in Matrix3x2 value) {
     Span<float> f = [value.M11, value.M21, value.M31, value.M12, value.M22, value.M32];
     bw.WriteSingles(f);

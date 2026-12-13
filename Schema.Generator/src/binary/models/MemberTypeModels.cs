@@ -69,6 +69,7 @@ public enum KnownStruct {
   MATRIX4X4,
   MATRIX3X2,
   QUATERNION,
+  GUID,
 }
 
 public enum UnionTagValidationStatus {

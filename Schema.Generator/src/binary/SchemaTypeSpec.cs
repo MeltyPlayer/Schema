@@ -369,6 +369,7 @@ internal readonly record struct SchemaTypeSpec(
         KnownStruct.MATRIX4X4  => ("Matrix4x4", 4 * 4 * 4),
         KnownStruct.MATRIX3X2  => ("Matrix3x2", 3 * 2 * 4),
         KnownStruct.QUATERNION => ("Quaternion", 4 * 4),
+        KnownStruct.GUID       => ("Guid", 16),
         _ => throw new ArgumentOutOfRangeException(
             nameof(knownStruct),
             knownStruct,

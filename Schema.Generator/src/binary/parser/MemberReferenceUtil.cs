@@ -234,6 +234,11 @@ internal static class MemberReferenceUtil {
       return true;
     }
 
+    if (typeSymbol.IsType<Guid>()) {
+      knownStruct = KnownStruct.GUID;
+      return true;
+    }
+
     knownStruct = default;
     return false;
   }

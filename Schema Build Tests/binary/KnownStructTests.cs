@@ -1,10 +1,13 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.binary.testing;
 using schema.testing;
 using schema.util.asserts;
 
@@ -129,5 +132,70 @@ public partial class KnownStructTests {
     Assert.AreEqual(23f, br.ReadSingle());
     Assert.AreEqual(34f, br.ReadSingle());
     Assert.AreEqual(45f, br.ReadSingle());
+  }
+
+
+  [BinarySchema]
+  private partial class GuidLittleEndianWrapper : IBinaryConvertible {
+    public Guid Value { get; set; }
+    [ElementCount(2)]
+    public Guid[] Array { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [BigEndian]
+  private partial class GuidBigEndianWrapper : IBinaryConvertible {
+    public Guid Value { get; set; }
+  }
+
+  [BinarySchema]
+  private partial class ReadOnlyKnownStructArrayWrapper : IBinaryConvertible {
+    public Vector2[] Vectors { get; } = [new Vector2(1, 2), new Vector2(3, 4)];
+    public Guid[] Guids { get; } = [new Guid("01020304-0506-0708-090a-0b0c0d0e0f10")];
+  }
+
+  [Test]
+  public async Task TestGuidLittleEndianAndArrayRoundTrip() {
+    var src = new GuidLittleEndianWrapper {
+        Value = new Guid("01020304-0506-0708-090a-0b0c0d0e0f10"),
+        Array = [
+            new Guid("11223344-5566-7788-99aa-bbccddeeff00"),
+            new Guid("abcdef01-2345-6789-abcd-ef0123456789"),
+        ],
+    };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteGuid(src.Value);
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    CollectionAssert.AreEqual(src.Value.ToByteArray(), ms.ToArray());
+  }
+
+  [Test]
+  public async Task TestGuidBigEndianUsesRfc4122ByteOrder() {
+    var guid = new Guid("01020304-0506-0708-090a-0b0c0d0e0f10");
+    var src = new GuidBigEndianWrapper { Value = guid };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(
+        new byte[] {
+            0x01, 0x02, 0x03, 0x04,
+            0x05, 0x06,
+            0x07, 0x08,
+            0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+        },
+        bytes);
+  }
+
+  [Test]
+  public async Task TestReadOnlyKnownStructArrayAssertion() {
+    var src = new ReadOnlyKnownStructArrayWrapper();
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
   }
 }

@@ -923,6 +923,7 @@ public static partial class BinaryStepExtensions {
         KnownStruct.MATRIX4X4  => "Matrix4x4",
         KnownStruct.MATRIX3X2  => "Matrix3x2",
         KnownStruct.QUATERNION => "Quaternion",
+        KnownStruct.GUID       => "Guid",
         _                      => fallbackQualifiedName,
     };
 

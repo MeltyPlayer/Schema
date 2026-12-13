@@ -27,6 +27,10 @@ public static partial class BinaryReaderExtensions {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertVector2(this IBinaryReader br, in Vector2 expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector2());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector2 ReadVector2(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector2>();
 
@@ -42,6 +46,10 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertVector3(this IBinaryReader br, in Vector3 expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector3());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector3 ReadVector3(this IBinaryReader br)
@@ -61,6 +69,10 @@ public static partial class BinaryReaderExtensions {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertVector4(this IBinaryReader br, in Vector4 expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector4());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector4 ReadVector4(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector4>();
 
@@ -76,6 +88,10 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertMatrix3x2(this IBinaryReader br, in Matrix3x2 expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadMatrix3x2());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Matrix3x2 ReadMatrix3x2(this IBinaryReader br)
@@ -95,6 +111,10 @@ public static partial class BinaryReaderExtensions {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertMatrix4x4(this IBinaryReader br, in Matrix4x4 expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadMatrix4x4());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Matrix4x4 ReadMatrix4x4(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Matrix4x4>();
 
@@ -112,6 +132,10 @@ public static partial class BinaryReaderExtensions {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertQuaternion(this IBinaryReader br, in Quaternion expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadQuaternion());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Quaternion ReadQuaternion(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Quaternion>();
 
@@ -126,6 +150,45 @@ public static partial class BinaryReaderExtensions {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
     var array = new Quaternion[count];
     br.ReadQuaternions(array);
+    return array;
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertGuid(this IBinaryReader br, in Guid expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadGuid());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Guid ReadGuid(this IBinaryReader br) {
+#if NET8_0_OR_GREATER
+    Span<byte> bytes = stackalloc byte[16];
+    br.ReadBytes(bytes);
+    return new Guid(bytes, bigEndian: br.Endianness == Endianness.BigEndian);
+#else
+    var a = br.ReadInt32();
+    var b = br.ReadInt16();
+    var c = br.ReadInt16();
+    Span<byte> d = stackalloc byte[8];
+    br.ReadBytes(d);
+    return new Guid(a, b, c, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
+#endif
+  }
+
+  public static void ReadGuids(this IBinaryReader br, Span<Guid> dst) {
+    if (BitConverter.IsLittleEndian && br.Endianness == Endianness.LittleEndian) {
+      br.ReadBytes(dst.Cast<Guid, byte>());
+      return;
+    }
+
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = br.ReadGuid();
+    }
+  }
+
+  public static Guid[] ReadGuids(this IBinaryReader br, long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
+    var array = new Guid[count];
+    br.ReadGuids(array);
     return array;
   }
 

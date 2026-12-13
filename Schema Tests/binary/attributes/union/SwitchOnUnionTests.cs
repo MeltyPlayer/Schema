@@ -229,6 +229,7 @@ internal class SwitchOnUnionTests {
   public void TestUnionCaseAcceptsKnownStructAndRejectsUnsupported() {
     var okStructure = BinarySchemaTestUtil.ParseFirst(
         """
+        using System;
         using System.Numerics;
         using schema.binary;
         using schema.binary.attributes;
@@ -241,6 +242,7 @@ internal class SwitchOnUnionTests {
 
           [SwitchOn(nameof(Tag))]
           [SwitchCase((byte) 1, typeof(Vector3))]
+          [SwitchCase((byte) 2, typeof(Guid))]
           public object Value { get; set; }
         }
         """);
@@ -259,7 +261,7 @@ internal class SwitchOnUnionTests {
           public byte Tag { get; set; }
 
           [SwitchOn(nameof(Tag))]
-          [SwitchCase((byte) 1, typeof(Guid))]
+          [SwitchCase((byte) 1, typeof(TimeSpan))]
           public object Value { get; set; }
         }
         """);
