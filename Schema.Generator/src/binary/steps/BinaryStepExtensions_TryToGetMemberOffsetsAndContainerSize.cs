@@ -106,8 +106,19 @@ public static partial class BinaryStepExtensions {
         }
         case ClearMemberBinaryStep or AtPositionBinarySteps
             or PushQueueScopeBinaryStep or ProvideBinaryStep
-            or QueueBinaryStep: {
+            or QueueBinaryStep or CapturePositionBinaryStep
+            or UnionTagSyncBinaryStep or AssignParentBinaryStep
+            or WriteSequenceImmediateLengthBinaryStep: {
           // (Doesn't impact sequential stream size, skip.)
+          break;
+        }
+        case MemberTrackingBinaryStep or SharedMemberBinaryStep
+            or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep: {
+          TryToGetStepOffsetsAndContainerSizeImpl_(
+              ((IGroupBinaryStep) step).Children,
+              stepOffsets,
+              ref containerSize,
+              onlyFirstIsDeterminate);
           break;
         }
         case EmitQueueBinaryStep: {
@@ -166,23 +177,6 @@ public static partial class BinaryStepExtensions {
         }
         case MemberBinaryStep memberBinaryStep: {
           var valueMember = memberBinaryStep.Member as ISchemaValueMember;
-
-          if (valueMember != null) {
-            foreach (var exp in valueMember.Expectations) {
-              var labelText = exp.Kind == FixedExpectationKind.MAGIC_STRING
-                  ? $"Magic({schema.binary.text.CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "")})"
-                  : "AssertBytes";
-              stepOffsets.Add(new LabelledOffset {
-                  Text = labelText,
-                  Offset = containerSize
-              });
-              if (SizeUtil.TryGetFixedExpectationByteCount(exp, out var expBytes)) {
-                containerSize += expBytes;
-              } else {
-                containerSize = null;
-              }
-            }
-          }
 
           if (valueMember?.MemberType is IStringType {
                   LengthSourceType: StringLengthType.ImmediateValue,
@@ -257,7 +251,10 @@ public static partial class BinaryStepExtensions {
       }
 
       if (onlyFirstIsDeterminate &&
-          step is not (PadStartBinaryStep or FixedExpectationBinaryStep)) {
+          step is not (PadStartBinaryStep or FixedExpectationBinaryStep
+              or AssignParentBinaryStep or CapturePositionBinaryStep
+              or WriteSequenceImmediateLengthBinaryStep
+              or UnionTagSyncBinaryStep)) {
         containerSize = null;
       }
     }

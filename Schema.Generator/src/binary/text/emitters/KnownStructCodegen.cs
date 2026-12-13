@@ -27,19 +27,13 @@ internal static class KnownStructCodegen {
       IKnownStructMemberType knownStructMemberType,
       ISchemaValueMember member,
       string writerName) {
-    PrimitiveCodegen.EmitTrackedMember(
-        sw,
-        member,
-        writerName,
-        () => {
-          var accessText = $"this.{member.Name.EscapeKeyword()}";
-          if (knownStructMemberType.IsNullable) {
-            accessText += ".Value";
-          }
+    var accessText = $"this.{member.Name.EscapeKeyword()}";
+    if (knownStructMemberType.IsNullable) {
+      accessText += ".Value";
+    }
 
-          sw.WriteLine(
-              $"{GetWriteKnownStructText(knownStructMemberType, accessText, writerName)};");
-        });
+    sw.WriteLine(
+        $"{GetWriteKnownStructText(knownStructMemberType, accessText, writerName)};");
   }
 
   public static string GetWriteKnownStructText(

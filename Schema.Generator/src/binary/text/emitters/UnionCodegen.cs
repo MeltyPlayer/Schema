@@ -60,16 +60,11 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
-  public static void EmitWriteTagSyncs(
+  public static void EmitWriteTagSync(
       ISourceWriter sw,
-      IBinarySchemaContainer container) {
-    foreach (var member in container.Members.OfType<ISchemaValueMember>()) {
-      if (member.IsSkipped ||
-          member.MemberType is not IUnionMemberType unionMemberType) {
-        continue;
-      }
-
-      var memberName = member.Name.EscapeKeyword();
+      ISchemaValueMember member,
+      IUnionMemberType unionMemberType) {
+    var memberName = member.Name.EscapeKeyword();
       var tagAccessor =
           $"this.{CodegenFormatting.FormatEscapedMemberPath(unionMemberType.AccessChainToTag.RawPath)}";
       var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
@@ -157,7 +152,6 @@ internal static class UnionCodegen {
       if (needsNullGuard) {
         sw.ExitBlock();
       }
-    }
   }
 
   public static void EmitWriteMember(
@@ -169,38 +163,32 @@ internal static class UnionCodegen {
     var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase) ||
                       unionMemberType.DefaultCase is { IsNullCase: true };
 
-    PrimitiveCodegen.EmitTrackedMember(
-        sw,
-        member,
-        writerName,
-        () => {
-          sw.EnterBlock($"switch (this.{memberName})");
-          var allWriteCases =
-              (unionMemberType.DefaultCase is { IsNullCase: false } defWriteCase
-                  ? unionMemberType.Cases.Append(defWriteCase)
-                  : unionMemberType.Cases)
-              .Where(c => !c.IsNullCase)
-              .OrderBy(c => c.WriteOrderIndex)
-              .GroupBy(c => c.NonNullableTargetQualifiedName)
-              .Select(g => g.First());
-          foreach (var unionCase in allWriteCases) {
-            sw.EnterBlock(
-                $"case {unionCase.NonNullableTargetQualifiedName} value:");
-            if (unionCase.IsTargetChild) {
-              sw.WriteLine("value.Parent = this;");
-            }
-            sw.WriteLine($"value.Write({writerName});");
-            sw.WriteLine("break;");
-            sw.ExitBlock();
-          }
+    sw.EnterBlock($"switch (this.{memberName})");
+    var allWriteCases =
+        (unionMemberType.DefaultCase is { IsNullCase: false } defWriteCase
+            ? unionMemberType.Cases.Append(defWriteCase)
+            : unionMemberType.Cases)
+        .Where(c => !c.IsNullCase)
+        .OrderBy(c => c.WriteOrderIndex)
+        .GroupBy(c => c.NonNullableTargetQualifiedName)
+        .Select(g => g.First());
+    foreach (var unionCase in allWriteCases) {
+      sw.EnterBlock(
+          $"case {unionCase.NonNullableTargetQualifiedName} value:");
+      if (unionCase.IsTargetChild) {
+        sw.WriteLine("value.Parent = this;");
+      }
+      sw.WriteLine($"value.Write({writerName});");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
 
-          if (hasNullCase || unionMemberType.IsNullable) {
-            sw.EnterBlock("case null:");
-            sw.WriteLine("break;");
-            sw.ExitBlock();
-          }
+    if (hasNullCase || unionMemberType.IsNullable) {
+      sw.EnterBlock("case null:");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
 
-          sw.ExitBlock();
-        });
+    sw.ExitBlock();
   }
 }

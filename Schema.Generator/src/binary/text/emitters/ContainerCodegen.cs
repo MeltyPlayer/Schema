@@ -77,27 +77,21 @@ internal static class ContainerCodegen {
     var isStruct = containerMemberType.IsStruct;
 
     if (isNullable && member.If == null && member.SectionName == null) {
-      PrimitiveCodegen.EmitTrackedMember(
-          sw,
-          member,
-          writerName,
-          () => {
-            if (!isChild) {
-              sw.WriteLine($"this.{memberName}?.Write({writerName});");
-              return;
-            }
+      if (!isChild) {
+        sw.WriteLine($"this.{memberName}?.Write({writerName});");
+        return;
+      }
 
-            sw.EnterBlock($"if (this.{memberName} != null)");
-            if (isStruct) {
-              sw.WriteLine($"var value = this.{memberName}.Value;")
-                .WriteLine("value.Parent = this;")
-                .WriteLine($"value.Write({writerName});");
-            } else {
-              sw.WriteLine($"this.{memberName}.Parent = this;")
-                .WriteLine($"this.{memberName}.Write({writerName});");
-            }
-            sw.ExitBlock();
-          });
+      sw.EnterBlock($"if (this.{memberName} != null)");
+      if (isStruct) {
+        sw.WriteLine($"var value = this.{memberName}.Value;")
+          .WriteLine("value.Parent = this;")
+          .WriteLine($"value.Write({writerName});");
+      } else {
+        sw.WriteLine($"this.{memberName}.Parent = this;")
+          .WriteLine($"this.{memberName}.Write({writerName});");
+      }
+      sw.ExitBlock();
       return;
     }
 
@@ -106,33 +100,23 @@ internal static class ContainerCodegen {
         : $"this.{memberName}";
 
     if (!isStruct) {
-      if (isChild) {
+      if (isChild && member.Expectations.Count > 0) {
         sw.WriteLine($"{memberAccessor}.Parent = this;");
       }
 
-      PrimitiveCodegen.EmitTrackedMember(
-          sw,
-          member,
-          writerName,
-          () => sw.WriteLine($"{memberAccessor}.Write({writerName});"));
+      sw.WriteLine($"{memberAccessor}.Write({writerName});");
       return;
     }
 
-    PrimitiveCodegen.EmitTrackedMember(
-        sw,
-        member,
-        writerName,
-        () => {
-          if (isChild) {
-            sw.EnterBlock()
-              .WriteLine($"var value = {memberAccessor};")
-              .WriteLine("value.Parent = this;")
-              .WriteLine($"value.Write({writerName});")
-              .ExitBlock();
-          } else {
-            sw.WriteLine($"{memberAccessor}.Write({writerName});");
-          }
-        });
+    if (isChild) {
+      sw.EnterBlock()
+        .WriteLine($"var value = {memberAccessor};")
+        .WriteLine("value.Parent = this;")
+        .WriteLine($"value.Write({writerName});")
+        .ExitBlock();
+    } else {
+      sw.WriteLine($"{memberAccessor}.Write({writerName});");
+    }
   }
 }
 

@@ -57,17 +57,41 @@ public class BinarySchemaReaderGenerator {
   internal void WriteBody(
       ISourceWriter sw,
       IBinarySchemaContainer container) {
+    var steps = container.ToBinarySteps();
     sw.EnterBlock($"public void Read(IBinaryReader {READER})");
     ProvideCodegen.WriteInjectAssignments(sw, container, READER);
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
-    foreach (var member in container.Members) {
-      if (member is ISchemaValueMember { CaptureReadPosition: true } capMember) {
-        sw.WriteLine($"long _pos_{capMember.Name.TrimStart('@')} = 0;");
-      }
-    }
-    HandleSteps_(sw, container.ToBinarySteps(), false);
+    EmitCapturedPositionDeclarations_(sw, steps);
+    HandleSteps_(sw, steps, false);
     ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
     sw.ExitBlock();
+  }
+
+  private static void EmitCapturedPositionDeclarations_(
+      ISourceWriter sw,
+      IEnumerable<IBinaryStep> steps) {
+    foreach (var step in steps) {
+      switch (step) {
+        case CapturePositionBinaryStep capStep: {
+          sw.WriteLine($"long _pos_{capStep.MemberName.TrimStart('@')} = 0;");
+          break;
+        }
+        case AtPositionBinarySteps atPos: {
+          EmitCapturedPositionDeclarations_(sw, atPos.ValidOffsetChildren);
+          EmitCapturedPositionDeclarations_(sw, atPos.InvalidValidOffsetChildren);
+          break;
+        }
+        case IfBinarySteps ifSteps: {
+          EmitCapturedPositionDeclarations_(sw, ifSteps.TrueChildren);
+          EmitCapturedPositionDeclarations_(sw, ifSteps.FalseChildren);
+          break;
+        }
+        case IGroupBinaryStep groupStep: {
+          EmitCapturedPositionDeclarations_(sw, groupStep.Children);
+          break;
+        }
+      }
+    }
   }
 
   private static void HandleSteps_(
@@ -299,6 +323,20 @@ public class BinarySchemaReaderGenerator {
       case PushQueueScopeBinaryStep or EmitQueueBinaryStep: {
         break;
       }
+      case CapturePositionBinaryStep capStep: {
+        sw.WriteLine(
+            $"_pos_{capStep.MemberName.TrimStart('@')} = {READER}.Position;");
+        break;
+      }
+      case UnionTagSyncBinaryStep or AssignParentBinaryStep
+          or WriteSequenceImmediateLengthBinaryStep: {
+        break;
+      }
+      case MemberTrackingBinaryStep or SharedMemberBinaryStep
+          or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep: {
+        HandleSteps_(sw, ((IGroupBinaryStep) step).Children, inBlock);
+        break;
+      }
       case MemberBinaryStep memberBinaryStep: {
         ReadMember_(sw, memberBinaryStep.Member, inBlock);
         break;
@@ -366,10 +404,6 @@ public class BinarySchemaReaderGenerator {
       ISourceWriter sw,
       ISchemaValueMember member,
       bool inBlock) {
-    foreach (var exp in member.Expectations) {
-      PrimitiveCodegen.EmitReadExpectation(sw, exp, READER);
-    }
-
     if (member.IsPosition) {
       var memberName = member.Name.EscapeKeyword();
       if (member.MemberType.IsReadOnly) {

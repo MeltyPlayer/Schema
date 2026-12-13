@@ -53,7 +53,14 @@ public class BinarySchemaWriterGenerator {
     sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
     var steps = container.ToBinarySteps();
     ProvideCodegen.WriteInjectAssignments(sw, container, WRITER);
-    UnionCodegen.EmitWriteTagSyncs(sw, container);
+    foreach (var step in steps) {
+      if (step is UnionTagSyncBinaryStep tagSyncStep) {
+        UnionCodegen.EmitWriteTagSync(
+            sw,
+            tagSyncStep.Member,
+            tagSyncStep.UnionMemberType);
+      }
+    }
     sw.WriteLine($"{WRITER}.PushContainerScope();");
     ProvideCodegen.WriteProvideContainerBegin(
         sw,
@@ -186,39 +193,75 @@ public class BinarySchemaWriterGenerator {
             $"{writerName}.PushQueueScope({CodegenFormatting.FormatStringLiteral(pushQueueScopeBinaryStep.QueueName)});");
         break;
       }
+      case UnionTagSyncBinaryStep or CapturePositionBinaryStep
+          or ClearMemberBinaryStep: {
+        break;
+      }
+      case AssignParentBinaryStep assignParentStep: {
+        sw.WriteLine(
+            $"this.{assignParentStep.MemberName.EscapeKeyword()}.Parent = this;");
+        break;
+      }
+      case WriteSequenceImmediateLengthBinaryStep writeSeqLenStep: {
+        SequenceCodegen.EmitWriteImmediateLength(
+            sw,
+            writeSeqLenStep.Member,
+            writeSeqLenStep.SequenceMemberType,
+            writerName);
+        break;
+      }
+      case NullableGuardBinaryStep nullableGuardStep: {
+        var memberName = nullableGuardStep.MemberName.EscapeKeyword();
+        sw.EnterBlock($"if (this.{memberName} != null)");
+        HandleSteps_(sw, nullableGuardStep.Children, writerName);
+        sw.ExitBlock();
+        if (nullableGuardStep.EmitEmptyTrackInElse) {
+          sw.EnterBlock("else");
+          sw.WriteLine(
+              $"{writerName}.MarkStartOfMember(\"{nullableGuardStep.MemberName}\");");
+          sw.WriteLine($"{writerName}.MarkEndOfMember();");
+          sw.ExitBlock();
+        }
+        break;
+      }
+      case SharedMemberBinaryStep sharedMemberStep: {
+        var member = sharedMemberStep.Member;
+        var memberName = member.Name.EscapeKeyword();
+        var sharedVar = $"_shared_{member.Name.TrimStart('@')}";
+        sw.EnterBlock(
+            $"if ({writerName}.TryBeginSharedWrite(this.{memberName}, out var {sharedVar}))");
+        HandleSteps_(sw, sharedMemberStep.Children, writerName);
+        sw.ExitBlock();
+        sw.EnterBlock("else");
+        sw.WriteLine(
+            $"{writerName}.MarkSharedMember(\"{member.Name}\", {sharedVar});");
+        sw.ExitBlock();
+        break;
+      }
+      case SharedMemberBeginEndBinaryStep sharedBeginEndStep: {
+        var member = sharedBeginEndStep.Member;
+        var sharedVar = $"_shared_{member.Name.TrimStart('@')}";
+        sw.WriteLine($"{writerName}.BeginSharedWrite({sharedVar});");
+        HandleSteps_(sw, sharedBeginEndStep.Children, writerName);
+        sw.WriteLine($"{writerName}.EndSharedWrite({sharedVar});");
+        break;
+      }
+      case MemberTrackingBinaryStep trackingStep: {
+        sw.WriteLine(
+            $"{writerName}.MarkStartOfMember(\"{trackingStep.MemberName}\");");
+        HandleSteps_(sw, trackingStep.Children, writerName);
+        sw.WriteLine($"{writerName}.MarkEndOfMember();");
+        break;
+      }
       case QueueBinaryStep queueBinaryStep: {
         var queueNameLit =
             CodegenFormatting.FormatStringLiteral(queueBinaryStep.QueueName);
-        var member = queueBinaryStep.Member;
-        var memberName = member.Name.EscapeKeyword();
-        var needsNullGuard = member.MemberType.IsNullable && member.If == null;
-        if (needsNullGuard) {
-          sw.EnterBlock($"if (this.{memberName} != null)");
-        }
-
-        var sharedVar = $"_shared_{member.Name.TrimStart('@')}";
-        if (member.IsShared) {
-          sw.EnterBlock(
-              $"if ({writerName}.TryBeginSharedWrite(this.{memberName}, out var {sharedVar}))");
-        }
-
         var innerWriterName =
             CodegenFormatting.GetInnerWriterName(writerName, WRITER);
-        sw.EnterBlock($"{writerName}.DeferToQueue({queueNameLit}, {innerWriterName} =>");
+        sw.EnterBlock(
+            $"{writerName}.DeferToQueue({queueNameLit}, {innerWriterName} =>");
         HandleSteps_(sw, queueBinaryStep.Children, innerWriterName);
         sw.ExitBlock(");");
-
-        if (member.IsShared) {
-          sw.ExitBlock();
-          sw.EnterBlock("else");
-          sw.WriteLine(
-              $"{writerName}.MarkSharedMember(\"{member.Name}\", {sharedVar});");
-          sw.ExitBlock();
-        }
-
-        if (needsNullGuard) {
-          sw.ExitBlock();
-        }
         break;
       }
       case EmitQueueBinaryStep emitQueueBinaryStep: {
@@ -286,9 +329,6 @@ public class BinarySchemaWriterGenerator {
         ProvideCodegen.WriteProvideStep(sw, provideBinaryStep, writerName);
         break;
       }
-      case ClearMemberBinaryStep: {
-        break;
-      }
       default: throw new ArgumentOutOfRangeException(nameof(step));
     }
   }
@@ -297,64 +337,13 @@ public class BinarySchemaWriterGenerator {
       ISourceWriter sw,
       ISchemaValueMember member,
       string writerName) {
-    if (member.IsSkipped) {
-      return;
-    }
-
-    if (member.IsPosition) {
-      sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
-      foreach (var exp in member.Expectations) {
-        PrimitiveCodegen.EmitWriteExpectation(sw, exp, writerName);
-      }
-      sw.WriteLine($"{writerName}.MarkEndOfMember();");
+    if (member.IsSkipped || member.IsPosition) {
       return;
     }
 
     var memberType = member.MemberType;
     if (memberType is IGenericMemberType genericMemberType) {
       memberType = genericMemberType.ConstraintType;
-    }
-
-    var isPointersToElements =
-        memberType is ISequenceMemberType { PointersToElements: not null };
-    var hasSectionWrapper = member.SectionName != null && !isPointersToElements;
-    var wrapInlineShared =
-        member.IsShared && !hasSectionWrapper && !isPointersToElements;
-    var wrapSectionShared = member.IsShared && hasSectionWrapper;
-    var shouldSkipWhenNull = member.MemberType.IsNullable &&
-                             (member.MemberType is not IContainerMemberType ||
-                              wrapInlineShared) &&
-                             member.If == null &&
-                             member.SectionName == null;
-    if (shouldSkipWhenNull) {
-      sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
-    }
-
-    var sharedVar = $"_shared_{member.Name.TrimStart('@')}";
-    if (wrapInlineShared) {
-      sw.EnterBlock(
-          $"if ({writerName}.TryBeginSharedWrite(this.{member.Name.EscapeKeyword()}, out var {sharedVar}))");
-      sw.WriteLine($"{writerName}.BeginSharedWrite({sharedVar});");
-    } else if (wrapSectionShared) {
-      sw.WriteLine($"{writerName}.BeginSharedWrite({sharedVar});");
-    }
-
-    var hasMemberExpectations = member.Expectations.Count > 0;
-    if (hasMemberExpectations) {
-      sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
-      var guardExpectationsForNullableContainer =
-          memberType is IContainerMemberType &&
-          member.MemberType.IsNullable &&
-          !shouldSkipWhenNull;
-      if (guardExpectationsForNullableContainer) {
-        sw.EnterBlock($"if (this.{member.Name.EscapeKeyword()} != null)");
-      }
-      foreach (var exp in member.Expectations) {
-        PrimitiveCodegen.EmitWriteExpectation(sw, exp, writerName);
-      }
-      if (guardExpectationsForNullableContainer) {
-        sw.ExitBlock();
-      }
     }
 
     switch (memberType) {
@@ -392,31 +381,6 @@ public class BinarySchemaWriterGenerator {
       }
       default: {
         throw new NotImplementedException();
-      }
-    }
-
-    if (hasMemberExpectations) {
-      sw.WriteLine($"{writerName}.MarkEndOfMember();");
-    }
-
-    if (wrapInlineShared) {
-      sw.WriteLine($"{writerName}.EndSharedWrite({sharedVar});");
-      sw.ExitBlock();
-      sw.EnterBlock("else");
-      sw.WriteLine(
-          $"{writerName}.MarkSharedMember(\"{member.Name}\", {sharedVar});");
-      sw.ExitBlock();
-    } else if (wrapSectionShared) {
-      sw.WriteLine($"{writerName}.EndSharedWrite({sharedVar});");
-    }
-
-    if (shouldSkipWhenNull) {
-      sw.ExitBlock();
-      if (hasMemberExpectations) {
-        sw.EnterBlock("else");
-        sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
-        sw.WriteLine($"{writerName}.MarkEndOfMember();");
-        sw.ExitBlock();
       }
     }
   }

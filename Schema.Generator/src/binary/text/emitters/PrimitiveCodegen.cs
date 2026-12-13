@@ -18,10 +18,6 @@ internal static class PrimitiveCodegen {
         Asserts.CastNonnull(member.MemberType as IPrimitiveMemberType);
     var memberName = member.Name.EscapeKeyword();
 
-    if (member.CaptureReadPosition) {
-      sw.WriteLine($"_pos_{member.Name.TrimStart('@')} = {READER_}.Position;");
-    }
-
     if (!primitiveType.IsReadOnly) {
       sw.WriteLine(
           $"this.{memberName} = {GetReadOneViaMethodText(primitiveType)};");
@@ -45,49 +41,44 @@ internal static class PrimitiveCodegen {
     var altFormat = primitiveMemberType.AltFormat;
     var primitiveType = primitiveMemberType.PrimitiveType;
 
-    EmitTrackedMember(
-        sw,
-        member,
-        writerName,
-        () => {
-          var memberName = member.Name.EscapeKeyword();
-          if (member.MemberType is IFloatMemberType {
-                  FixedPoint: not null
-              }) {
-            var valueAccess = member.MemberType.IsNullable
-                ? $"this.{memberName}.Value"
-                : $"this.{memberName}";
-            sw.WriteLine(
-                $"{GetWritePrimitiveOrFixedPointText(primitiveMemberType, valueAccess, writerName)};");
-            return;
-          }
+    var memberName = member.Name.EscapeKeyword();
+    if (member.MemberType is IFloatMemberType {
+            FixedPoint: not null
+        }) {
+      var valueAccess = member.MemberType.IsNullable
+          ? $"this.{memberName}.Value"
+          : $"this.{memberName}";
+      sw.WriteLine(
+          $"{GetWritePrimitiveOrFixedPointText(primitiveMemberType, valueAccess, writerName)};");
+      return;
+    }
 
-          var writeType = useAltFormat
-              ? altFormat.AsPrimitiveType()
-              : primitiveType;
+    var writeType = useAltFormat
+        ? altFormat.AsPrimitiveType()
+        : primitiveType;
 
-          var integerMemberType = primitiveMemberType as IIntegerMemberType;
-          var isNotDelayed = integerMemberType is null
-              or {
-                  SizeOfStream: false,
-                  AccessChainToSizeOf: null,
-                  PointerToAttribute: null,
-              };
-          if (isNotDelayed) {
-            var accessText = $"this.{memberName}";
-            if (member.MemberType.IsNullable) {
-              accessText = $"{accessText}.Value";
-            }
+    var integerMemberType = primitiveMemberType as IIntegerMemberType;
+    var isNotDelayed = integerMemberType is null
+        or {
+            SizeOfStream: false,
+            AccessChainToSizeOf: null,
+            PointerToAttribute: null,
+        };
+    if (isNotDelayed) {
+      var accessText = $"this.{memberName}";
+      if (member.MemberType.IsNullable) {
+        accessText = $"{accessText}.Value";
+      }
 
-            var lengthOfStringMembers =
-                integerMemberType?.LengthOfStringMembers ?? default;
-            var isLengthOfString = lengthOfStringMembers.Count > 0;
-            if (isLengthOfString) {
-              accessText = CodegenFormatting.GetStringLengthAccessor(
-                  lengthOfStringMembers[0]);
+      var lengthOfStringMembers =
+          integerMemberType?.LengthOfStringMembers ?? default;
+      var isLengthOfString = lengthOfStringMembers.Count > 0;
+      if (isLengthOfString) {
+        accessText = CodegenFormatting.GetStringLengthAccessor(
+            lengthOfStringMembers[0]);
 
-              if (lengthOfStringMembers.Count > 1) {
-                sw.WriteLine(
+        if (lengthOfStringMembers.Count > 1) {
+          sw.WriteLine(
                     $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(CodegenFormatting.GetStringLengthAccessor))});");
               }
             }
@@ -224,7 +215,6 @@ internal static class PrimitiveCodegen {
             sw.WriteLine(
                 $"{writerName}.WriteSizeOfStream(SchemaIntegerType.{writeIntType}{extraArgs});");
           }
-        });
   }
 
   public static void EmitReadExpectation(
@@ -262,20 +252,6 @@ internal static class PrimitiveCodegen {
       foreach (var b in exp.ExpectedBytes) {
         sw.WriteLine($"{writerName}.WriteByte(0x{b:X2});");
       }
-    }
-  }
-
-  public static void EmitTrackedMember(
-      ISourceWriter sw,
-      ISchemaValueMember member,
-      string writerName,
-      Action handler) {
-    if (member.Expectations.Count == 0) {
-      sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
-      handler();
-      sw.WriteLine($"{writerName}.MarkEndOfMember();");
-    } else {
-      handler();
     }
   }
 

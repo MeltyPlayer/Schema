@@ -178,33 +178,36 @@ internal static class SequenceCodegen {
     ReadIntoArray_(sw, member);
   }
 
+  public static void EmitWriteImmediateLength(
+      ISourceWriter sw,
+      ISchemaValueMember member,
+      ISequenceMemberType sequenceMemberType,
+      string writerName) {
+    if (sequenceMemberType.LengthSourceType !=
+        SequenceLengthType.ImmediateValue) {
+      return;
+    }
+
+    var arrayLengthName = sequenceMemberType.LengthName;
+    var arrayLengthAccessor =
+        $"this.{member.Name.EscapeKeyword()}.{arrayLengthName}";
+    if (sequenceMemberType.IsByteLength &&
+        SizeUtil.TryGetSizeOfType(
+            sequenceMemberType.ElementType,
+            out var elemBytes) &&
+        elemBytes > 1) {
+      arrayLengthAccessor = $"({arrayLengthAccessor} * {elemBytes})";
+    }
+
+    sw.WriteLine(
+        $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Int32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor, writerName)};");
+  }
+
   public static void EmitWriteArray(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string writerName) {
-    var sequenceMemberType =
-        Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
-    if (sequenceMemberType.LengthSourceType != SequenceLengthType.ReadOnly) {
-      if (sequenceMemberType.LengthSourceType ==
-          SequenceLengthType.ImmediateValue) {
-        var arrayLengthName = sequenceMemberType.LengthName;
-        var arrayLengthAccessor =
-            $"this.{member.Name.EscapeKeyword()}.{arrayLengthName}";
-        if (sequenceMemberType.IsByteLength &&
-            SizeUtil.TryGetSizeOfType(
-                sequenceMemberType.ElementType,
-                out var elemBytes) &&
-            elemBytes > 1) {
-          arrayLengthAccessor = $"({arrayLengthAccessor} * {elemBytes})";
-        }
-
-        sw.WriteLine(
-            $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Int32, sequenceMemberType.ImmediateLengthType.AsNumberType(), arrayLengthAccessor, writerName)};");
-      }
-    }
-
-    WriteIntoArray_(sw, member, writerName);
-  }
+      string writerName)
+    => WriteIntoArray_(sw, member, writerName);
 
   private static string GetSequenceLengthCastText_(
       ISequenceMemberType arrayType,
@@ -638,85 +641,79 @@ internal static class SequenceCodegen {
       ISourceWriter sw,
       ISchemaValueMember member,
       string writerName) {
-    PrimitiveCodegen.EmitTrackedMember(
-        sw,
-        member,
-        writerName,
-        () => {
-          var sequenceMemberType =
-              Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
-          var sequenceType = sequenceMemberType.SequenceType;
-          var memberName = member.Name.EscapeKeyword();
+    var sequenceMemberType =
+        Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
+    var sequenceType = sequenceMemberType.SequenceType;
+    var memberName = member.Name.EscapeKeyword();
 
-          if (sequenceType.IsISequence()) {
-            sw.WriteLine($"this.{memberName}.Write({writerName});");
-            return;
-          }
+    if (sequenceType.IsISequence()) {
+      sw.WriteLine($"this.{memberName}.Write({writerName});");
+      return;
+    }
 
-          if (sequenceMemberType.PointersToElements is {
-                  IsReadOnly: false
-              } pointersToElements) {
-            PointersToElementsCodegen.EmitWriteArray(
-                sw,
-                sequenceMemberType,
-                member,
-                pointersToElements,
-                writerName);
-            return;
-          }
+    if (sequenceMemberType.PointersToElements is {
+            IsReadOnly: false
+        } pointersToElements) {
+      PointersToElementsCodegen.EmitWriteArray(
+          sw,
+          sequenceMemberType,
+          member,
+          pointersToElements,
+          writerName);
+      return;
+    }
 
-          var elementType = sequenceMemberType.ElementType;
-          if (elementType is IGenericMemberType genericElementType) {
-            elementType = genericElementType.ConstraintType;
-          }
+    var elementType = sequenceMemberType.ElementType;
+    if (elementType is IGenericMemberType genericElementType) {
+      elementType = genericElementType.ConstraintType;
+    }
 
-          if (sequenceMemberType.Until is { IncludeTerminator: true } inclusiveUntil) {
-            var arrayLengthName = sequenceMemberType.LengthName;
-            sw.EnterBlock();
-            sw.WriteLine(
-                $"Asserts.True(this.{memberName}.{arrayLengthName} > 0);");
-            sw.WriteLine(
-                $"var _last = this.{memberName}[this.{memberName}.{arrayLengthName} - 1];");
-            var lastCondExpr =
-                CodegenFormatting.FormatUntilCondition(inclusiveUntil, "_last");
-            sw.WriteLine($"Asserts.True({lastCondExpr});");
-            sw.ExitBlock();
-          }
+    if (sequenceMemberType.Until is { IncludeTerminator: true } inclusiveUntil) {
+      var arrayLengthName = sequenceMemberType.LengthName;
+      sw.EnterBlock();
+      sw.WriteLine(
+          $"Asserts.True(this.{memberName}.{arrayLengthName} > 0);");
+      sw.WriteLine(
+          $"var _last = this.{memberName}[this.{memberName}.{arrayLengthName} - 1];");
+      var lastCondExpr =
+          CodegenFormatting.FormatUntilCondition(inclusiveUntil, "_last");
+      sw.WriteLine($"Asserts.True({lastCondExpr});");
+      sw.ExitBlock();
+    }
 
-          WriteAllElements_(sw, sequenceMemberType, elementType, member, writerName);
+    WriteAllElements_(sw, sequenceMemberType, elementType, member, writerName);
 
-          if (sequenceMemberType.Until is { IncludeTerminator: false } exclusiveUntil) {
-            if (!exclusiveUntil.IsPredicate) {
-              if (elementType is IPrimitiveMemberType primitiveElementType) {
-                sw.WriteLine(
-                    $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
-              } else {
-                ElementCodegen.EmitWriteElementValue(
-                    sw,
-                    elementType,
-                    writerName,
-                    exclusiveUntil.SentinelLiteral!,
-                    $"this.{memberName}.{sequenceMemberType.LengthName}");
-              }
-            } else {
-              sw.EnterBlock();
-              var termExpr = exclusiveUntil.IsTerminatorStatic
-                  ? exclusiveUntil.TerminatorName!
-                  : $"this.{exclusiveUntil.TerminatorName}";
-              if (exclusiveUntil.IsTerminatorMethod) {
-                termExpr += "()";
-              }
-              sw.WriteLine($"var _term = {termExpr};");
-              ElementCodegen.EmitWriteElementValue(
-                  sw,
-                  elementType,
-                  writerName,
-                  "_term",
-                  $"this.{memberName}.{sequenceMemberType.LengthName}");
-              sw.ExitBlock();
-            }
-          }
-        });
+    if (sequenceMemberType.Until is { IncludeTerminator: false } exclusiveUntil) {
+      if (!exclusiveUntil.IsPredicate) {
+        if (elementType is IPrimitiveMemberType primitiveElementType) {
+          sw.WriteLine(
+              $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+        } else {
+          ElementCodegen.EmitWriteElementValue(
+              sw,
+              elementType,
+              writerName,
+              exclusiveUntil.SentinelLiteral!,
+              $"this.{memberName}.{sequenceMemberType.LengthName}");
+        }
+      } else {
+        sw.EnterBlock();
+        var termExpr = exclusiveUntil.IsTerminatorStatic
+            ? exclusiveUntil.TerminatorName!
+            : $"this.{exclusiveUntil.TerminatorName}";
+        if (exclusiveUntil.IsTerminatorMethod) {
+          termExpr += "()";
+        }
+        sw.WriteLine($"var _term = {termExpr};");
+        ElementCodegen.EmitWriteElementValue(
+            sw,
+            elementType,
+            writerName,
+            "_term",
+            $"this.{memberName}.{sequenceMemberType.LengthName}");
+        sw.ExitBlock();
+      }
+    }
   }
 
   private static void WriteAllElements_(

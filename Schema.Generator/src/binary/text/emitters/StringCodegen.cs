@@ -168,18 +168,13 @@ internal static class StringCodegen {
   public static void EmitWriteMember(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string writerName) {
-    PrimitiveCodegen.EmitTrackedMember(
+      string writerName)
+    => EmitWriteStringValue(
         sw,
-        member,
+        Asserts.CastNonnull(member.MemberType as IStringType),
+        $"this.{member.Name.EscapeKeyword()}",
         writerName,
-        () => EmitWriteStringValue(
-            sw,
-            Asserts.CastNonnull(member.MemberType as IStringType),
-            $"this.{member.Name.EscapeKeyword()}",
-            writerName,
-            defaultUnspecifiedAsRaw: true));
-  }
+        defaultUnspecifiedAsRaw: true);
 
   public static void EmitWriteStringValue(
       ISourceWriter sw,

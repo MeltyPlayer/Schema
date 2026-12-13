@@ -10,6 +10,19 @@ public static partial class BinaryStepExtensions {
   public static EquatableArray<IBinaryStep> ToBinarySteps(
       this IBinarySchemaContainer container) {
     var steps = new List<IBinaryStep>();
+
+    foreach (var member in container.Members) {
+      if (member is ISchemaValueMember {
+              IsSkipped: false,
+              MemberType: IUnionMemberType unionType
+          } unionMember) {
+        steps.Add(new UnionTagSyncBinaryStep {
+            Member = unionMember,
+            UnionMemberType = unionType,
+        });
+      }
+    }
+
     AddPushSectionScopeSteps_(container, steps);
 
     foreach (var exp in container.ContainerExpectations) {
@@ -58,7 +71,124 @@ public static partial class BinaryStepExtensions {
         });
       }
 
-      memberSteps.Add(new MemberBinaryStep { Member = member });
+      if (member is ISchemaValueMember valueMember) {
+        var resolvedMemberType = valueMember.MemberType is IGenericMemberType gen
+            ? gen.ConstraintType
+            : valueMember.MemberType;
+        var isPointersToElements =
+            resolvedMemberType is ISequenceMemberType { PointersToElements: not null };
+        var hasSectionWrapper =
+            valueMember.SectionName != null && !isPointersToElements;
+        var wrapInlineShared =
+            valueMember.IsShared && !hasSectionWrapper && !isPointersToElements;
+        var wrapSectionShared = valueMember.IsShared && hasSectionWrapper;
+        var shouldSkipWhenNull =
+            valueMember.MemberType.IsNullable &&
+            (resolvedMemberType is not IContainerMemberType || wrapInlineShared) &&
+            valueMember.If == null &&
+            valueMember.SectionName == null;
+        var guardExpectationsForNullableContainer =
+            resolvedMemberType is IContainerMemberType &&
+            valueMember.MemberType.IsNullable &&
+            !shouldSkipWhenNull;
+
+        var innerMemberSteps = new List<IBinaryStep>();
+        if (valueMember.Expectations.Count > 0) {
+          var expSteps = new List<IBinaryStep>(valueMember.Expectations.Count);
+          foreach (var exp in valueMember.Expectations) {
+            expSteps.Add(new FixedExpectationBinaryStep { Expectation = exp });
+          }
+
+          if (guardExpectationsForNullableContainer) {
+            innerMemberSteps.Add(new NullableGuardBinaryStep {
+                MemberName = valueMember.Name,
+                EmitEmptyTrackInElse = false,
+                Children = expSteps.ToEquatableArray(),
+            });
+          } else {
+            innerMemberSteps.AddRange(expSteps);
+          }
+        }
+
+        if (valueMember.CaptureReadPosition) {
+          innerMemberSteps.Add(
+              new CapturePositionBinaryStep { MemberName = valueMember.Name });
+        }
+
+        var hasSequenceImmediateLength =
+            resolvedMemberType is ISequenceMemberType {
+                LengthSourceType: SequenceLengthType.ImmediateValue
+            };
+        if (hasSequenceImmediateLength && valueMember.Expectations.Count > 0) {
+          innerMemberSteps.Add(new WriteSequenceImmediateLengthBinaryStep {
+              Member = valueMember,
+              SequenceMemberType = (ISequenceMemberType) resolvedMemberType!,
+          });
+        }
+
+        innerMemberSteps.Add(new MemberBinaryStep { Member = valueMember });
+
+        var wrappedCore = new List<IBinaryStep>();
+        var usesInlineNullConditionalWrite =
+            valueMember.MemberType.IsNullable &&
+            !wrapInlineShared &&
+            valueMember.If == null &&
+            valueMember.SectionName == null;
+        if (!valueMember.IsPosition &&
+            resolvedMemberType is IContainerMemberType {
+                IsChild: true,
+                IsStruct: false
+            } &&
+            !usesInlineNullConditionalWrite &&
+            valueMember.Expectations.Count == 0) {
+          wrappedCore.Add(
+              new AssignParentBinaryStep { MemberName = valueMember.Name });
+        }
+
+        if (hasSequenceImmediateLength && valueMember.Expectations.Count == 0) {
+          wrappedCore.Add(new WriteSequenceImmediateLengthBinaryStep {
+              Member = valueMember,
+              SequenceMemberType = (ISequenceMemberType) resolvedMemberType!,
+          });
+        }
+
+        wrappedCore.Add(new MemberTrackingBinaryStep {
+            MemberName = valueMember.Name,
+            Children = innerMemberSteps.ToEquatableArray(),
+        });
+
+        if (wrapInlineShared || wrapSectionShared) {
+          wrappedCore = [
+              new SharedMemberBeginEndBinaryStep {
+                  Member = valueMember,
+                  Children = wrappedCore.ToEquatableArray(),
+              }
+          ];
+        }
+
+        if (wrapInlineShared) {
+          wrappedCore = [
+              new SharedMemberBinaryStep {
+                  Member = valueMember,
+                  Children = wrappedCore.ToEquatableArray(),
+              }
+          ];
+        }
+
+        if (shouldSkipWhenNull) {
+          wrappedCore = [
+              new NullableGuardBinaryStep {
+                  MemberName = valueMember.Name,
+                  EmitEmptyTrackInElse = valueMember.Expectations.Count > 0,
+                  Children = wrappedCore.ToEquatableArray(),
+              }
+          ];
+        }
+
+        memberSteps.AddRange(wrappedCore);
+      } else {
+        memberSteps.Add(new MemberBinaryStep { Member = member });
+      }
 
       if (member is ISchemaValueMember { PadEnd: > 0 and var padEnd } padEndMember) {
         memberSteps.Add(new PadEndBinaryStep {
@@ -71,69 +201,89 @@ public static partial class BinaryStepExtensions {
         memberSteps.Add(new AlignEndBinaryStep { Attribute = memberAlignEnd });
       }
 
-      if (member is ISchemaValueMember valueMember) {
-        if (valueMember.ScopedSize is { } scopedSize) {
+      if (member is ISchemaValueMember outerValueMember) {
+        if (outerValueMember.ScopedSize is { } scopedSize) {
           memberSteps = [
               new ScopedSizeBinaryStep {
-                  MemberName = valueMember.Name,
+                  MemberName = outerValueMember.Name,
                   Attribute = scopedSize,
                   Children = memberSteps.ToEquatableArray(),
               }
           ];
         }
 
-        if (valueMember.Offset is { } offset) {
+        if (outerValueMember.Offset is { } offset) {
           memberSteps = [
               new AtPositionBinarySteps {
                   Offset = offset,
                   ValidOffsetChildren = memberSteps.ToEquatableArray(),
                   InvalidValidOffsetChildren = new IBinaryStep[] {
-                      new ClearMemberBinaryStep { Member = valueMember }
+                      new ClearMemberBinaryStep { Member = outerValueMember }
                   }.ToEquatableArray()
               }
           ];
         }
 
-        if (valueMember.Endianness != null) {
+        if (outerValueMember.Endianness != null) {
           memberSteps = [
               new MemberEndiannessBinaryStep {
-                  Endianness = valueMember.Endianness.Value,
+                  Endianness = outerValueMember.Endianness.Value,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
         }
 
-        if (valueMember.SectionName is { } sectionName &&
-            valueMember.MemberType is not ISequenceMemberType {
+        if (outerValueMember.SectionName is { } sectionName &&
+            outerValueMember.MemberType is not ISequenceMemberType {
                 PointersToElements: not null
             }) {
           memberSteps = [
               new QueueBinaryStep {
-                  Member = valueMember,
+                  Member = outerValueMember,
                   QueueName = sectionName,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
+
+          if (outerValueMember.IsShared) {
+            memberSteps = [
+                new SharedMemberBinaryStep {
+                    Member = outerValueMember,
+                    Children = memberSteps.ToEquatableArray(),
+                }
+            ];
+          }
+
+          if (outerValueMember.MemberType.IsNullable &&
+              outerValueMember.If == null) {
+            memberSteps = [
+                new NullableGuardBinaryStep {
+                    MemberName = outerValueMember.Name,
+                    EmitEmptyTrackInElse = false,
+                    Children = memberSteps.ToEquatableArray(),
+                }
+            ];
+          }
         }
 
-        if (valueMember.If is { } ifAttribute) {
+        if (outerValueMember.If is { } ifAttribute) {
           memberSteps = [
               new IfBinarySteps {
                   Attribute = ifAttribute,
-                  Member = valueMember,
+                  Member = outerValueMember,
                   TrueChildren = memberSteps.ToEquatableArray(),
                   FalseChildren = new IBinaryStep[] {
-                      new ClearMemberBinaryStep { Member = valueMember }
+                      new ClearMemberBinaryStep { Member = outerValueMember }
                   }.ToEquatableArray()
               }
           ];
         }
 
-        if (valueMember.Provides.Count > 0) {
+        if (outerValueMember.Provides.Count > 0) {
           memberSteps.Add(new ProvideBinaryStep {
-              MemberName = valueMember.Name,
-              Provides = valueMember.Provides,
-              RequiresNullCheck = valueMember.ProvideRequiresNullCheck,
+              MemberName = outerValueMember.Name,
+              Provides = outerValueMember.Provides,
+              RequiresNullCheck = outerValueMember.ProvideRequiresNullCheck,
           });
         }
       }
