@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -57,5 +58,37 @@ internal partial class PositionScopeAttributeTests {
     Assert.AreEqual(10u, readChunk.Size);
     Assert.AreEqual(0x12345678u, readChunk.Data.Value);
     Assert.AreEqual(0xABCD, readChunk.Data.Extra);
+  }
+
+  [BinarySchema]
+  [BasePositionScope]
+  public partial class ConstantOffsetHeader : IBinaryDeserializable {
+    public uint Magic { get; set; }
+
+    [RAtPointer(0x10)]
+    public int ValueAt0x10 { get; set; }
+
+    [RAtPointer(0x04)]
+    public short ValueAt0x04 { get; set; }
+  }
+
+  [Test]
+  public void TestConstantOffsetRAtPositionRespectsPositionScope() {
+    var data = new byte[0x20];
+    // Prefix 4 dummy bytes so container starts at 0x04 (BasePositionScope base = 0x04)
+    // Container + 0x04 => stream 0x08 -> short 0x0102
+    data[0x08] = 0x02;
+    data[0x09] = 0x01;
+    // Container + 0x10 => stream 0x14 -> int 0x11223344
+    data[0x14] = 0x44;
+    data[0x15] = 0x33;
+    data[0x16] = 0x22;
+    data[0x17] = 0x11;
+
+    using var br = new SchemaBinaryReader(new MemoryStream(data));
+    br.Position = 4;
+    var header = br.ReadNew<ConstantOffsetHeader>();
+    Assert.AreEqual(0x0102, header.ValueAt0x04);
+    Assert.AreEqual(0x11223344, header.ValueAt0x10);
   }
 }

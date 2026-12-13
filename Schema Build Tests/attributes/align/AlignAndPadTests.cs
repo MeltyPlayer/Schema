@@ -6,6 +6,8 @@ using NUnit.Framework;
 using schema.binary.attributes;
 using schema.binary.testing;
 
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
+
 
 namespace schema.binary.align;
 
@@ -182,5 +184,49 @@ internal partial class AlignAndPadTests {
           Is.InstanceOf<System.Exception>(),
           () => strictFailPad.ReadNew<FillByteModel>());
     }
+  }
+
+  [BinarySchema]
+  public partial class WriteLogicAndPadStartTarget : IBinaryConvertible {
+    public ushort First { get; set; }
+
+    [PadStart(4)]
+    [Ignore]
+    private byte unusedMarker_;
+
+    [PadStart(3)]
+    public byte Second { get; set; }
+
+    [Ignore]
+    public byte ExtraTag { get; set; }
+
+    [RLogic]
+    private void ReadExtra_(IBinaryReader br) => this.ExtraTag = br.ReadByte();
+
+    [WLogic]
+    private void WriteExtra_(IBinaryWriter bw) => bw.WriteByte(this.ExtraTag);
+  }
+
+  [Test]
+  public async Task TestWriteLogicAndPadStartRoundTrip() {
+    var src = new WriteLogicAndPadStartTarget {
+        First = 0x1122,
+        Second = 0x33,
+        ExtraTag = 0x77,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // 2 bytes First + 3 zero bytes + 1 byte Second + 1 byte ExtraTag = 7 bytes
+    Assert.AreEqual(7, bytes.Length);
+    CollectionAssert.AreEqual(new byte[] { 0, 0, 0 }, bytes[2..5]);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<WriteLogicAndPadStartTarget>();
+    Assert.AreEqual(0x1122, dst.First);
+    Assert.AreEqual(0x33, dst.Second);
+    Assert.AreEqual(0x77, dst.ExtraTag);
   }
 }
