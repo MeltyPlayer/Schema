@@ -76,7 +76,7 @@ internal static class ContainerCodegen {
     var isNullable = containerMemberType.IsNullable;
     var isStruct = containerMemberType.IsStruct;
 
-    if (isNullable && member.If == null && member.SectionName == null) {
+    if (isNullable && member.If == null && member.QueueName == null) {
       if (!isChild) {
         sw.WriteLine($"this.{memberName}?.Write({writerName});");
         return;

@@ -11,7 +11,7 @@ namespace schema.binary.validators;
 internal static class ProvideGraphValidator {
   public static void Validate(
       SchemaGraphContext graph,
-      ImmutableArray<SectionGraphDiagnostic>.Builder diagnostics) {
+      ImmutableArray<SchemaGraphDiagnostic>.Builder diagnostics) {
     var nodesByKey = graph.NodesByKey;
     var reportedMissingProvides =
         new HashSet<(string RootKey, string RequiredTypeKey, string SourceKey, string MemberName)>();
@@ -26,7 +26,7 @@ internal static class ProvideGraphValidator {
             node.TypeKey,
             nodesByKey,
             graph.ParentEdgesByChild,
-            stopAtLocalSpaceBoundary: false,
+            stopAtPositionOriginBoundary: false,
             isSelfSatisfied: current =>
                 injectReq.AllowSelfProvide &&
                 current.TypeKey == node.TypeKey &&
@@ -43,7 +43,7 @@ internal static class ProvideGraphValidator {
           }
 
           var failingNode = nodesByKey[failingKey];
-          diagnostics.Add(new SectionGraphDiagnostic(
+          diagnostics.Add(new SchemaGraphDiagnostic(
               TargetTypeKey: failingKey,
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(

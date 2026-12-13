@@ -58,7 +58,7 @@ public class BinarySchemaGenerator
                        return default;
                      }
 
-                     return SectionGraphAnalyzer
+                     return GraphValidator
                          .ExtractFromTypeDeclaration(
                              typeDecl,
                              symbol,
@@ -76,7 +76,7 @@ public class BinarySchemaGenerator
 
     return allNodes.Select(
         (nodes, _) =>
-            SectionGraphAnalyzer
+            GraphValidator
                 .Validate(nodes)
                 .Select(d => d.Diagnostic)
                 .ToEquatableArray());

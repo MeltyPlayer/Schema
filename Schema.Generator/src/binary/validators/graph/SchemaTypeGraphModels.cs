@@ -8,7 +8,7 @@ using schema.util.generators;
 
 namespace schema.binary.validators;
 
-public readonly record struct SectionChildRef(
+public readonly record struct SchemaChildRef(
     string TargetTypeKey,
     bool IsUnionCaseExplicit,
     int MemberOrdinal = 0,
@@ -96,12 +96,12 @@ public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
   }
 }
 
-public readonly record struct SectionGraphDiagnostic(
+public readonly record struct SchemaGraphDiagnostic(
     string TargetTypeKey,
     bool TargetHasBinarySchema,
     DiagnosticModel Diagnostic);
 
-public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
+public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public required string TypeKey { get; init; }
   public required string DisplayName { get; init; }
   public LocationModel Location { get; init; } = LocationModel.None;
@@ -111,16 +111,16 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
   public bool IsSerializable { get; init; }
   public bool NeedsRead { get; init; }
   public bool NeedsWrite { get; init; }
-  public bool HasLocalSpaceBoundary { get; init; }
+  public bool HasPositionOriginBoundary { get; init; }
   public bool HasOpenBinarySerializableMember { get; init; }
-  public EquatableArray<string> EmitSections { get; init; }
-  public EquatableArray<string> UsedSections { get; init; }
+  public EquatableArray<string> EmitQueues { get; init; }
+  public EquatableArray<string> UsedQueues { get; init; }
   public EquatableArray<QueueSectionEntry> EmitQueueEntries { get; init; }
   public EquatableArray<QueueSectionEntry> UsedQueueEntries { get; init; }
   public EquatableArray<string> ContainerProvidedKeys { get; init; }
   public EquatableArray<MemberProvideEntry> MemberProvides { get; init; }
   public EquatableArray<RequiredInjectEntry> RequiredInjects { get; init; }
-  public EquatableArray<SectionChildRef> DirectChildren { get; init; }
+  public EquatableArray<SchemaChildRef> DirectChildren { get; init; }
   public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
   public EquatableArray<RwRoleEntry> RwEntries { get; init; }
   public EquatableArray<string> DeferredMembers { get; init; }
@@ -133,7 +133,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       }
     }
 
-    if (this.EmitSections.Contains(queueName)) {
+    if (this.EmitQueues.Contains(queueName)) {
       emitOrdinal = int.MaxValue;
       return true;
     }
@@ -164,7 +164,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
     return minOrd;
   }
 
-  public bool Equals(SectionGraphNode? other) {
+  public bool Equals(SchemaTypeGraphNode? other) {
     if (ReferenceEquals(this, other)) {
       return true;
     }
@@ -182,10 +182,10 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.IsSerializable == other.IsSerializable &&
            this.NeedsRead == other.NeedsRead &&
            this.NeedsWrite == other.NeedsWrite &&
-           this.HasLocalSpaceBoundary == other.HasLocalSpaceBoundary &&
+           this.HasPositionOriginBoundary == other.HasPositionOriginBoundary &&
            this.HasOpenBinarySerializableMember == other.HasOpenBinarySerializableMember &&
-           this.EmitSections.Equals(other.EmitSections) &&
-           this.UsedSections.Equals(other.UsedSections) &&
+           this.EmitQueues.Equals(other.EmitQueues) &&
+           this.UsedQueues.Equals(other.UsedQueues) &&
            this.EmitQueueEntries.Equals(other.EmitQueueEntries) &&
            this.UsedQueueEntries.Equals(other.UsedQueueEntries) &&
            this.ContainerProvidedKeys.Equals(other.ContainerProvidedKeys) &&
@@ -197,7 +197,7 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
            this.DeferredMembers.Equals(other.DeferredMembers);
   }
 
-  public override bool Equals(object? obj) => this.Equals(obj as SectionGraphNode);
+  public override bool Equals(object? obj) => this.Equals(obj as SchemaTypeGraphNode);
 
   public override int GetHashCode() {
     unchecked {
@@ -210,10 +210,10 @@ public sealed class SectionGraphNode : IEquatable<SectionGraphNode> {
       hash = hash * 31 + this.IsSerializable.GetHashCode();
       hash = hash * 31 + this.NeedsRead.GetHashCode();
       hash = hash * 31 + this.NeedsWrite.GetHashCode();
-      hash = hash * 31 + this.HasLocalSpaceBoundary.GetHashCode();
+      hash = hash * 31 + this.HasPositionOriginBoundary.GetHashCode();
       hash = hash * 31 + this.HasOpenBinarySerializableMember.GetHashCode();
-      hash = hash * 31 + this.EmitSections.GetHashCode();
-      hash = hash * 31 + this.UsedSections.GetHashCode();
+      hash = hash * 31 + this.EmitQueues.GetHashCode();
+      hash = hash * 31 + this.UsedQueues.GetHashCode();
       hash = hash * 31 + this.EmitQueueEntries.GetHashCode();
       hash = hash * 31 + this.UsedQueueEntries.GetHashCode();
       hash = hash * 31 + this.ContainerProvidedKeys.GetHashCode();
@@ -234,13 +234,13 @@ internal readonly record struct ResolvedParentEdge(
     HashSet<string> ProvidedKeys);
 
 internal sealed class SchemaGraphContext {
-  public Dictionary<string, SectionGraphNode> NodesByKey { get; }
+  public Dictionary<string, SchemaTypeGraphNode> NodesByKey { get; }
   public Dictionary<string, List<string>> ImplementersByBaseKey { get; }
   public Dictionary<string, HashSet<string>> ChildrenByParent { get; }
   public Dictionary<string, List<ResolvedParentEdge>> ParentEdgesByChild { get; }
 
   private SchemaGraphContext(
-      Dictionary<string, SectionGraphNode> nodesByKey,
+      Dictionary<string, SchemaTypeGraphNode> nodesByKey,
       Dictionary<string, List<string>> implementersByBaseKey,
       Dictionary<string, HashSet<string>> childrenByParent,
       Dictionary<string, List<ResolvedParentEdge>> parentEdgesByChild) {
@@ -250,8 +250,8 @@ internal sealed class SchemaGraphContext {
     this.ParentEdgesByChild = parentEdgesByChild;
   }
 
-  public static SchemaGraphContext Build(IReadOnlyList<SectionGraphNode> rawNodes) {
-    var nodesByKey = new Dictionary<string, SectionGraphNode>(StringComparer.Ordinal);
+  public static SchemaGraphContext Build(IReadOnlyList<SchemaTypeGraphNode> rawNodes) {
+    var nodesByKey = new Dictionary<string, SchemaTypeGraphNode>(StringComparer.Ordinal);
     foreach (var node in rawNodes) {
       if (!nodesByKey.TryGetValue(node.TypeKey, out var existing) ||
           (existing.Location == LocationModel.None &&
@@ -329,10 +329,10 @@ internal sealed class SchemaGraphContext {
 
   public static HashSet<string> FindFailingRootsUpward(
       string startKey,
-      IReadOnlyDictionary<string, SectionGraphNode> nodesByKey,
+      IReadOnlyDictionary<string, SchemaTypeGraphNode> nodesByKey,
       IReadOnlyDictionary<string, List<ResolvedParentEdge>> parentEdgesByChild,
-      bool stopAtLocalSpaceBoundary,
-      Func<SectionGraphNode, bool> isSelfSatisfied,
+      bool stopAtPositionOriginBoundary,
+      Func<SchemaTypeGraphNode, bool> isSelfSatisfied,
       Func<ResolvedParentEdge, bool> isEdgeSatisfied) {
     var failingTargets = new HashSet<string>(StringComparer.Ordinal);
     var activeNodes = new HashSet<string>(StringComparer.Ordinal);
@@ -353,7 +353,7 @@ internal sealed class SchemaGraphContext {
         continue;
       }
 
-      if (stopAtLocalSpaceBoundary && current.HasLocalSpaceBoundary) {
+      if (stopAtPositionOriginBoundary && current.HasPositionOriginBoundary) {
         failingTargets.Add(currentKey);
         hasExternalExit.Add(currentKey);
         continue;
@@ -476,7 +476,7 @@ internal sealed class SchemaGraphContext {
   }
 
   private static HashSet<string> BuildEdgeProvidedKeys_(
-      SectionGraphNode parentNode,
+      SchemaTypeGraphNode parentNode,
       int childMemberOrdinal) {
     var keys = new HashSet<string>(
         parentNode.ContainerProvidedKeys,

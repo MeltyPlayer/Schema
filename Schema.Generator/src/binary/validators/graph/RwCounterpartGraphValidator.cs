@@ -11,7 +11,7 @@ namespace schema.binary.validators;
 internal static class RwCounterpartGraphValidator {
   public static void Validate(
       SchemaGraphContext graph,
-      ImmutableArray<SectionGraphDiagnostic>.Builder diagnostics) {
+      ImmutableArray<SchemaGraphDiagnostic>.Builder diagnostics) {
     var nodesByKey = graph.NodesByKey;
     var implementersByBaseKey = graph.ImplementersByBaseKey;
 
@@ -26,7 +26,7 @@ internal static class RwCounterpartGraphValidator {
 
       foreach (var entry in node.RwEntries) {
         if (entry.Role == RwRoleKind.R_POINTERS_TO_ELEMENTS) {
-          diagnostics.Add(new SectionGraphDiagnostic(
+          diagnostics.Add(new SchemaGraphDiagnostic(
               TargetTypeKey: node.TypeKey,
               TargetHasBinarySchema: true,
               Diagnostic: DiagnosticModel.Create(
@@ -42,7 +42,7 @@ internal static class RwCounterpartGraphValidator {
         }
 
         if (entry.Role == RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL) {
-          diagnostics.Add(new SectionGraphDiagnostic(
+          diagnostics.Add(new SchemaGraphDiagnostic(
               TargetTypeKey: node.TypeKey,
               TargetHasBinarySchema: true,
               Diagnostic: DiagnosticModel.Create(
@@ -84,7 +84,7 @@ internal static class RwCounterpartGraphValidator {
           continue;
         }
 
-        var targetCandidates = new List<SectionGraphNode>();
+        var targetCandidates = new List<SchemaTypeGraphNode>();
         if (nodesByKey.TryGetValue(entry.TargetTypeKey, out var directTarget)) {
           if (directTarget.IsAbstractOrInterface &&
               implementersByBaseKey.TryGetValue(entry.TargetTypeKey, out var implKeys)) {
@@ -162,7 +162,7 @@ internal static class RwCounterpartGraphValidator {
         var descriptor = isReadSide
             ? RwCounterpartValidator.MISSING_W_COUNTERPART_RULE.DiagnosticDescriptor
             : RwCounterpartValidator.MISSING_R_COUNTERPART_RULE.DiagnosticDescriptor;
-        diagnostics.Add(new SectionGraphDiagnostic(
+        diagnostics.Add(new SchemaGraphDiagnostic(
             TargetTypeKey: node.TypeKey,
             TargetHasBinarySchema: true,
             Diagnostic: DiagnosticModel.Create(
@@ -178,7 +178,7 @@ internal static class RwCounterpartGraphValidator {
   }
 
   private static bool ParentHoldsChildMultipleOrNullable_(
-      SectionGraphNode parentNode,
+      SchemaTypeGraphNode parentNode,
       string childTypeKey) {
     var count = 0;
     foreach (var childRef in parentNode.DirectChildren) {

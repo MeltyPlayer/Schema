@@ -254,10 +254,8 @@ internal sealed class MemberReferenceResolver {
   }
 
   private static StringEncodingType GetStringEncoding_(ISymbol symbol) {
-    foreach (var attr in symbol.GetAttributes()) {
-      if (attr.AttributeClass?.ToDisplayString() ==
-          typeof(StringEncodingAttribute).FullName &&
-          attr.ConstructorArguments.Length > 0 &&
+    foreach (var attr in symbol.GetAttributeData<StringEncodingAttribute>()) {
+      if (attr.ConstructorArguments.Length > 0 &&
           attr.ConstructorArguments[0].Value is int rawValue) {
         return (StringEncodingType) rawValue;
       }

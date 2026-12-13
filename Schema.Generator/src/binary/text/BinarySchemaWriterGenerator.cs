@@ -157,7 +157,7 @@ public class BinarySchemaWriterGenerator {
 
         if (shouldSkipWhenNull) {
           sw.ExitBlock();
-          if (member.SectionName == null) {
+          if (member.QueueName == null) {
             sw.EnterBlock("else");
             sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
             sw.WriteLine($"{writerName}.MarkEndOfMember();");

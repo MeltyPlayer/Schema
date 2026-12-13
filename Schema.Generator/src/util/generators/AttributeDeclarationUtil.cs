@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -21,6 +22,26 @@ internal static class AttributeDeclarationUtil {
 
     return firstAttrRef.SyntaxTree == syntax.SyntaxTree &&
            syntax.Span.Contains(firstAttrRef.Span);
+  }
+
+  public static bool IsCanonicalTypeDeclaration(
+      INamedTypeSymbol symbol,
+      TypeDeclarationSyntax syntax,
+      Func<TypeDeclarationSyntax, bool>? isPreferredSyntax = null) {
+    SyntaxReference? fallbackRef = null;
+    foreach (var syntaxRef in symbol.DeclaringSyntaxReferences) {
+      fallbackRef ??= syntaxRef;
+      if (isPreferredSyntax != null &&
+          syntaxRef.GetSyntax() is TypeDeclarationSyntax candidate &&
+          isPreferredSyntax(candidate)) {
+        return syntaxRef.SyntaxTree == syntax.SyntaxTree &&
+               syntaxRef.Span == syntax.Span;
+      }
+    }
+
+    return fallbackRef != null &&
+           fallbackRef.SyntaxTree == syntax.SyntaxTree &&
+           fallbackRef.Span == syntax.Span;
   }
 }
 

@@ -102,8 +102,8 @@ internal static class BinarySchemaTestUtil {
                              })
                      .ToArray();
 
-    var sectionNodes = SectionGraphAnalyzer.ExtractNodesFromCompilation(compilation);
-    var sectionDiagnostics = SectionGraphAnalyzer.Validate(sectionNodes);
+    var sectionNodes = GraphValidator.ExtractNodesFromCompilation(compilation);
+    var sectionDiagnostics = GraphValidator.Validate(sectionNodes);
     if (!sectionDiagnostics.IsEmpty) {
       var diagsByKey = new Dictionary<string, List<schema.util.diagnostics.DiagnosticModel>>(
           StringComparer.Ordinal);

@@ -26,12 +26,12 @@ public interface IBinarySchemaContainer {
   bool NeedsRead { get; }
   bool NeedsWrite { get; }
   EquatableArray<ISchemaMember> Members { get; }
-  bool LocalPositions { get; }
+  bool HasPositionOrigin { get; }
   Endianness? Endianness { get; }
   AlignEndModel? AlignEnd { get; }
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
-  EquatableArray<string> EmitSections { get; }
+  EquatableArray<string> EmitQueues { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
@@ -85,11 +85,11 @@ public sealed record BinarySchemaContainer(
     bool NeedsRead,
     bool NeedsWrite,
     EquatableArray<ISchemaMember> Members,
-    bool LocalPositions,
+    bool HasPositionOrigin,
     Endianness? Endianness,
     AlignEndModel? AlignEnd,
     uint? PadEnd,
-    EquatableArray<string> EmitSections,
+    EquatableArray<string> EmitQueues,
     EquatableArray<ProvideModel> ContainerProvides,
     EquatableArray<InjectMemberModel> InjectedMembers,
     byte PadEndFillByte = 0,

@@ -31,7 +31,7 @@ public interface ISchemaValueMember : ISchemaMember {
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
-  string? SectionName { get; }
+  string? QueueName { get; }
   bool IsPosition { get; }
   bool CaptureReadPosition { get; }
   bool IsShared { get; }
@@ -64,7 +64,7 @@ public sealed record SchemaValueMember(
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
-    string? SectionName,
+    string? QueueName,
     bool IsPosition,
     bool CaptureReadPosition,
     bool IsShared,

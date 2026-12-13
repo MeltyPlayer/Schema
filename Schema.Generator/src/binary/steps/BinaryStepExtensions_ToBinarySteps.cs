@@ -23,7 +23,7 @@ public static partial class BinaryStepExtensions {
       }
     }
 
-    AddPushSectionScopeSteps_(container, steps);
+    AddPushQueueScopeSteps_(container, steps);
 
     foreach (var exp in container.ContainerExpectations) {
       steps.Add(new FixedExpectationBinaryStep { Expectation = exp });
@@ -78,7 +78,7 @@ public static partial class BinaryStepExtensions {
         var isPointersToElements =
             resolvedMemberType is ISequenceMemberType { PointersToElements: not null };
         var hasSectionWrapper =
-            valueMember.SectionName != null && !isPointersToElements;
+            valueMember.QueueName != null && !isPointersToElements;
         var wrapInlineShared =
             valueMember.IsShared && !hasSectionWrapper && !isPointersToElements;
         var wrapSectionShared = valueMember.IsShared && hasSectionWrapper;
@@ -86,7 +86,7 @@ public static partial class BinaryStepExtensions {
             valueMember.MemberType.IsNullable &&
             (resolvedMemberType is not IContainerMemberType || wrapInlineShared) &&
             valueMember.If == null &&
-            valueMember.SectionName == null;
+            valueMember.QueueName == null;
         var guardExpectationsForNullableContainer =
             resolvedMemberType is IContainerMemberType &&
             valueMember.MemberType.IsNullable &&
@@ -133,7 +133,7 @@ public static partial class BinaryStepExtensions {
             valueMember.MemberType.IsNullable &&
             !wrapInlineShared &&
             valueMember.If == null &&
-            valueMember.SectionName == null;
+            valueMember.QueueName == null;
         if (!valueMember.IsPosition &&
             resolvedMemberType is IContainerMemberType {
                 IsChild: true,
@@ -233,14 +233,14 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (outerValueMember.SectionName is { } sectionName &&
+        if (outerValueMember.QueueName is { } queueName &&
             outerValueMember.MemberType is not ISequenceMemberType {
                 PointersToElements: not null
             }) {
           memberSteps = [
               new QueueBinaryStep {
                   Member = outerValueMember,
-                  QueueName = sectionName,
+                  QueueName = queueName,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
@@ -291,7 +291,7 @@ public static partial class BinaryStepExtensions {
       steps.AddRange(memberSteps);
     }
 
-    AddEmitSectionSteps_(container, steps);
+    AddEmitQueueSteps_(container, steps);
 
     if (container.PadEnd is > 0 and var containerPadEnd) {
       steps.Add(new PadEndBinaryStep {
@@ -314,40 +314,40 @@ public static partial class BinaryStepExtensions {
       ];
     }
 
-    if (container.LocalPositions) {
+    if (container.HasPositionOrigin) {
       steps = [new PositionScopeBinaryStep { Children = steps.ToEquatableArray() }];
     }
 
     return steps.ToEquatableArray();
   }
 
-  private static void AddPushSectionScopeSteps_(
+  private static void AddPushQueueScopeSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
     var pushedNames = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var sectionName in container.EmitSections.Concat(
+    foreach (var queueName in container.EmitQueues.Concat(
                  container.Members.SelectMany(m => m.EmitQueuesBefore))) {
-      if (string.IsNullOrWhiteSpace(sectionName)) {
+      if (string.IsNullOrWhiteSpace(queueName)) {
         continue;
       }
 
-      if (pushedNames.Add(sectionName)) {
-        steps.Add(new PushQueueScopeBinaryStep { QueueName = sectionName });
+      if (pushedNames.Add(queueName)) {
+        steps.Add(new PushQueueScopeBinaryStep { QueueName = queueName });
       }
     }
   }
 
-  private static void AddEmitSectionSteps_(
+  private static void AddEmitQueueSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
     var emittedNames = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var sectionName in container.EmitSections) {
-      if (string.IsNullOrWhiteSpace(sectionName)) {
+    foreach (var queueName in container.EmitQueues) {
+      if (string.IsNullOrWhiteSpace(queueName)) {
         continue;
       }
 
-      if (emittedNames.Add(sectionName)) {
-        steps.Add(new EmitQueueBinaryStep { QueueName = sectionName });
+      if (emittedNames.Add(queueName)) {
+        steps.Add(new EmitQueueBinaryStep { QueueName = queueName });
       }
     }
   }

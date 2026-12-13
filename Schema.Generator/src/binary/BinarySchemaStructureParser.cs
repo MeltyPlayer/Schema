@@ -27,11 +27,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         NeedsRead: needsRead,
         NeedsWrite: needsWrite,
         Members: EquatableArray<ISchemaMember>.Empty,
-        LocalPositions: false,
+        HasPositionOrigin: false,
         Endianness: null,
         AlignEnd: null,
         PadEnd: null,
-        EmitSections: EquatableArray<string>.Empty,
+        EmitQueues: EquatableArray<string>.Empty,
         ContainerProvides: EquatableArray<ProvideModel>.Empty,
         InjectedMembers: EquatableArray<InjectMemberModel>.Empty);
   }
@@ -50,7 +50,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var localPositions =
+    var hasPositionOrigin =
         containerSymbol.HasAttribute<PositionOriginAttribute>();
     var containerEndianness =
         new EndiannessParser().GetEndianness(containerBetterSymbol);
@@ -82,10 +82,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var padEndAttr = containerBetterSymbol.GetAttribute<PadEndAttribute>();
     var padEnd = padEndAttr?.Count;
     var padEndFillByte = padEndAttr?.FillByte ?? 0;
-    var emitSections = containerBetterSymbol
-                       .GetAttributes<WEmitDeferredAtEndAttribute>()
-                       .Select(a => a.Name)
-                       .ToEquatableArray();
+    var emitQueues = containerBetterSymbol
+                     .GetAttributes<WEmitDeferredAtEndAttribute>()
+                     .Select(a => a.Name)
+                     .ToEquatableArray();
 
     var containerProvides = ParseProvideModels_(containerSymbol);
     var containerExpectations = ParseExpectations_(containerBetterSymbol);
@@ -193,11 +193,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         NeedsRead: needsRead,
         NeedsWrite: needsWrite,
         Members: membersWithSymbols.Select(pair => pair.Member).ToEquatableArray(),
-        LocalPositions: localPositions,
+        HasPositionOrigin: hasPositionOrigin,
         Endianness: containerEndianness,
         AlignEnd: alignEnd,
         PadEnd: padEnd,
-        EmitSections: emitSections,
+        EmitQueues: emitQueues,
         ContainerProvides: containerProvides,
         InjectedMembers: injectedMembers.ToEquatableArray(),
         PadEndFillByte: padEndFillByte,
@@ -469,7 +469,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         If: decorators.If,
         Offset: decorators.Offset,
         ScopedSize: decorators.ScopedSize,
-        SectionName: decorators.QueueName,
+        QueueName: decorators.QueueName,
         IsPosition: decorators.IsPosition,
         CaptureReadPosition: false,
         IsShared: decorators.IsShared,
@@ -515,7 +515,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         If: null,
         Offset: null,
         ScopedSize: null,
-        SectionName: null,
+        QueueName: null,
         IsPosition: false,
         CaptureReadPosition: false,
         IsShared: false,

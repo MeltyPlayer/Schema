@@ -51,4 +51,8 @@ public static class TypeSymbolExtensions {
 
   public static ITypeSymbol AsNonNullable(this ITypeSymbol symbol)
     => symbol.IsNullable(out var nullableType) ? nullableType : symbol;
+
+  public static string GetFullyQualifiedKey(this ITypeSymbol symbol)
+    => symbol.WithNullableAnnotation(NullableAnnotation.None)
+             .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 }

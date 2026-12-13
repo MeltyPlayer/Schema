@@ -140,8 +140,7 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
   }
 
   private static string GetTypeKey_(INamedTypeSymbol symbol)
-    => symbol.WithNullableAnnotation(NullableAnnotation.None)
-             .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+    => symbol.GetFullyQualifiedKey();
 
   private static bool IsInheritedByBinarySchemaSubtype_(
       INamedTypeSymbol baseSymbol,
@@ -182,29 +181,11 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     return false;
   }
 
-  private static bool HasBinarySchemaAttribute_(INamedTypeSymbol symbol) {
-    var fullName = typeof(BinarySchemaAttribute).FullName;
-    foreach (var attr in symbol.GetAttributes()) {
-      if (attr.AttributeClass?.ToDisplayString() == fullName ||
-          attr.AttributeClass?.IsType<BinarySchemaAttribute>() == true) {
-        return true;
-      }
-    }
+  private static bool HasBinarySchemaAttribute_(INamedTypeSymbol symbol)
+    => symbol.HasAttribute(typeof(BinarySchemaAttribute));
 
-    return false;
-  }
-
-  private static bool HasBitFieldAttribute_(INamedTypeSymbol symbol) {
-    var fullName = typeof(BitFieldAttribute).FullName;
-    foreach (var attr in symbol.GetAttributes()) {
-      if (attr.AttributeClass?.ToDisplayString() == fullName ||
-          attr.AttributeClass?.IsType<BitFieldAttribute>() == true) {
-        return true;
-      }
-    }
-
-    return false;
-  }
+  private static bool HasBitFieldAttribute_(INamedTypeSymbol symbol)
+    => symbol.HasAttribute(typeof(BitFieldAttribute));
 
   private static bool IsBitFieldOnlyAttribute_(INamedTypeSymbol attrClass)
     => attrClass.IsType<BitsAttribute>() || attrClass.IsType<PadBitsAttribute>();

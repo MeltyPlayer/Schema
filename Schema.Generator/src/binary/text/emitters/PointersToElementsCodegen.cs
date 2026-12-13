@@ -170,9 +170,9 @@ internal static class PointersToElementsCodegen {
 
     sw.WriteLine($"var _label = {ptrsVar}[i];");
     var isIndexed = elementType is IContainerMemberType { IsIndexed: true };
-    var sectionName = member.SectionName;
-    var hasSection = sectionName != null;
-    if (hasSection && isIndexed) {
+    var queueName = member.QueueName;
+    var hasQueue = queueName != null;
+    if (hasQueue && isIndexed) {
       sw.WriteLine("var _idx = i;");
     }
 
@@ -181,13 +181,13 @@ internal static class PointersToElementsCodegen {
           $"if ({writerName}.TryBeginSharedWrite(e, out var _shared))");
     }
 
-    var elemWriterName = hasSection
+    var elemWriterName = hasQueue
         ? CodegenFormatting.GetInnerWriterName(writerName, WRITER_)
         : writerName;
 
-    if (hasSection) {
+    if (hasQueue) {
       sw.EnterBlock(
-          $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(sectionName!)}, {elemWriterName} =>");
+          $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(queueName!)}, {elemWriterName} =>");
       if (member.Endianness != null) {
         sw.WriteLine(
             $"{elemWriterName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(member.Endianness.Value)});");
@@ -200,7 +200,7 @@ internal static class PointersToElementsCodegen {
 
     sw.WriteLine($"{elemWriterName}.MarkLabel(_label);");
 
-    var idxExpr = hasSection ? "_idx" : "i";
+    var idxExpr = hasQueue ? "_idx" : "i";
     ElementCodegen.EmitWriteElementValue(
         sw,
         elementType,
@@ -213,7 +213,7 @@ internal static class PointersToElementsCodegen {
       sw.WriteLine($"{elemWriterName}.EndSharedWrite(_shared);");
     }
 
-    if (hasSection) {
+    if (hasQueue) {
       if (member.Endianness != null) {
         sw.WriteLine($"{elemWriterName}.PopEndianness();");
       }

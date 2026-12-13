@@ -25,4 +25,19 @@ public static class AttributeExtensions {
   internal static bool HasAttribute<TAttribute>(this ISymbol symbol)
       where TAttribute : Attribute
     => symbol.GetAttributeData<TAttribute>().Any();
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal static bool HasAttribute(this ISymbol symbol, Type attributeType) {
+    var fullName = attributeType.FullName;
+    foreach (var attributeData in symbol.GetAttributes()) {
+      var attrClass = attributeData.AttributeClass;
+      if (attrClass != null &&
+          (attrClass.IsType(attributeType) ||
+           attrClass.ToDisplayString() == fullName)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
 }

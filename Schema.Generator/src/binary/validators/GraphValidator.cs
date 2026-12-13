@@ -7,13 +7,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace schema.binary.validators;
 
-public static class SectionGraphAnalyzer {
-  static SectionGraphAnalyzer() {
+public static class GraphValidator {
+  static GraphValidator() {
     // Ensure Rule descriptors on ValidatorManager are initialized.
     _ = ValidatorManager.AllDiagnosticDescriptors;
   }
 
-  public static ImmutableArray<SectionGraphNode> ExtractFromTypeDeclaration(
+  public static ImmutableArray<SchemaTypeGraphNode> ExtractFromTypeDeclaration(
       TypeDeclarationSyntax typeSyntax,
       INamedTypeSymbol typeSymbol,
       SemanticModel semanticModel)
@@ -22,18 +22,18 @@ public static class SectionGraphAnalyzer {
         typeSymbol,
         semanticModel);
 
-  public static ImmutableArray<SectionGraphNode> ExtractNodesFromCompilation(
+  public static ImmutableArray<SchemaTypeGraphNode> ExtractNodesFromCompilation(
       Compilation compilation)
     => SchemaTypeGraphExtractor.ExtractNodesFromCompilation(compilation);
 
-  public static ImmutableArray<SectionGraphDiagnostic> Validate(
-      IReadOnlyList<SectionGraphNode> rawNodes) {
+  public static ImmutableArray<SchemaGraphDiagnostic> Validate(
+      IReadOnlyList<SchemaTypeGraphNode> rawNodes) {
     if (rawNodes.Count == 0) {
-      return ImmutableArray<SectionGraphDiagnostic>.Empty;
+      return ImmutableArray<SchemaGraphDiagnostic>.Empty;
     }
 
     var graph = SchemaGraphContext.Build(rawNodes);
-    var diagnostics = ImmutableArray.CreateBuilder<SectionGraphDiagnostic>();
+    var diagnostics = ImmutableArray.CreateBuilder<SchemaGraphDiagnostic>();
 
     QueueGraphValidator.Validate(graph, diagnostics);
     ProvideGraphValidator.Validate(graph, diagnostics);
@@ -42,3 +42,4 @@ public static class SectionGraphAnalyzer {
     return diagnostics.ToImmutable();
   }
 }
+

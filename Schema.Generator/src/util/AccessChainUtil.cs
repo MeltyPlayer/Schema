@@ -176,8 +176,7 @@ internal static class AccessChainUtil {
       out ITypeSymbol targetMemberTypeSymbol,
       out ITypeInfo targetMemberTypeInfo
   ) {
-    var containerKey = containerSymbol.TypedSymbol.ToDisplayString(
-        SymbolDisplayFormat.FullyQualifiedFormat);
+    var containerKey = containerSymbol.TypedSymbol.GetFullyQualifiedKey();
     var containerHasBinarySchema =
         containerSymbol.Symbol.HasAttribute<BinarySchemaAttribute>();
 
@@ -359,12 +358,7 @@ internal static class AccessChainUtil {
   private static bool IsMemberSkipped_(
       INamedTypeSymbol ownerType,
       ISymbol symbol)
-    => symbol.HasAttribute<IgnoreAttribute>() ||
-       symbol.HasAttribute<InjectIntoContextAttribute>() ||
-       (symbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
-        ownerType.IsChild(out _)) ||
-       (symbol.Name == nameof(IIndexed.Index) &&
-        ownerType.IsIndexed());
+    => symbol.IsSkippedSchemaMember(ownerType);
 
   public sealed record AccessChain(
       EquatableArray<IAccessChainNode> RootToTargetNodes,

@@ -222,7 +222,7 @@ public static partial class BinaryStepExtensions {
                        SizeUtil.TryGetSize(
                            pointersToElements.PointerType,
                            out var ptrSize)) {
-              if (valueMember.SectionName != null) {
+              if (valueMember.QueueName != null) {
                 containerSize += (int) ptrSequenceType.ConstLength * ptrSize;
               } else if (pointersToElements.NullValue == null &&
                          !ptrSequenceType.ElementType.IsNullable &&

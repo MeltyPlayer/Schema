@@ -11,7 +11,7 @@ namespace schema.binary.validators;
 internal static class QueueGraphValidator {
   public static void Validate(
       SchemaGraphContext graph,
-      ImmutableArray<SectionGraphDiagnostic>.Builder diagnostics) {
+      ImmutableArray<SchemaGraphDiagnostic>.Builder diagnostics) {
     var nodesByKey = graph.NodesByKey;
     var reportedMissingQueues = new HashSet<(string TargetKey, string Queue)>();
 
@@ -32,13 +32,13 @@ internal static class QueueGraphValidator {
         continue;
       }
 
-      foreach (var queueName in node.UsedSections) {
+      foreach (var queueName in node.UsedQueues) {
         var maxUsedOrdinal = node.GetMaxUsedOrdinal(queueName);
         var failingTargets = SchemaGraphContext.FindFailingRootsUpward(
             node.TypeKey,
             nodesByKey,
             serializableParentEdges,
-            stopAtLocalSpaceBoundary: true,
+            stopAtPositionOriginBoundary: true,
             isSelfSatisfied: current => ReferenceEquals(current, node) &&
                                         current.TryGetEmitOrdinal(queueName, out var selfEmitOrd) &&
                                         selfEmitOrd > maxUsedOrdinal,
@@ -52,7 +52,7 @@ internal static class QueueGraphValidator {
           }
 
           var failingNode = nodesByKey[failingKey];
-          diagnostics.Add(new SectionGraphDiagnostic(
+          diagnostics.Add(new SchemaGraphDiagnostic(
               TargetTypeKey: failingKey,
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
@@ -70,12 +70,12 @@ internal static class QueueGraphValidator {
         continue;
       }
 
-      foreach (var queueName in node.EmitSections) {
+      foreach (var queueName in node.EmitQueues) {
         if (!node.TryGetEmitOrdinal(queueName, out var emitOrdinal)) {
           emitOrdinal = int.MaxValue;
         }
 
-        if (node.UsedSections.Contains(queueName) &&
+        if (node.UsedQueues.Contains(queueName) &&
             node.GetMinUsedOrdinal(queueName) < emitOrdinal) {
           continue;
         }
@@ -108,16 +108,16 @@ internal static class QueueGraphValidator {
           }
 
           var childNode = nodesByKey[childKey];
-          if (childNode.HasLocalSpaceBoundary) {
+          if (childNode.HasPositionOriginBoundary) {
             continue;
           }
 
-          if (childNode.UsedSections.Contains(queueName)) {
+          if (childNode.UsedQueues.Contains(queueName)) {
             used = true;
             break;
           }
 
-          if (childNode.EmitSections.Contains(queueName)) {
+          if (childNode.EmitQueues.Contains(queueName)) {
             continue;
           }
 
@@ -133,7 +133,7 @@ internal static class QueueGraphValidator {
         }
 
         if (!used && !sawOpenBinarySerializable) {
-          diagnostics.Add(new SectionGraphDiagnostic(
+          diagnostics.Add(new SchemaGraphDiagnostic(
               TargetTypeKey: node.TypeKey,
               TargetHasBinarySchema: node.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(

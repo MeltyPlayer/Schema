@@ -37,4 +37,15 @@ public static class BinarySchemaSymbolUtil {
 
   public static bool IsIndexed(this ISymbol symbol)
     => symbol.Implements<IIndexed>();
+
+  public static bool IsSkippedSchemaMember(
+      this ISymbol symbol,
+      INamedTypeSymbol? ownerType = null)
+    => symbol.HasAttribute<IgnoreAttribute>() ||
+       symbol.HasAttribute<InjectIntoContextAttribute>() ||
+       (ownerType != null &&
+        ((symbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
+          ownerType.IsChild(out _)) ||
+         (symbol.Name == nameof(IIndexed.Index) &&
+          ownerType.IsIndexed())));
 }

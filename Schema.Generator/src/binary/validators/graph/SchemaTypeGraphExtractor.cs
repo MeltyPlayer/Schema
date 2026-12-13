@@ -32,24 +32,27 @@ internal static class SchemaTypeGraphExtractor {
     return false;
   }
 
-  public static ImmutableArray<SectionGraphNode> ExtractFromTypeDeclaration(
+  public static ImmutableArray<SchemaTypeGraphNode> ExtractFromTypeDeclaration(
       TypeDeclarationSyntax typeSyntax,
       INamedTypeSymbol typeSymbol,
       SemanticModel semanticModel) {
-    if (!IsCanonicalTypeDeclaration_(typeSymbol, typeSyntax) ||
+    if (!AttributeDeclarationUtil.IsCanonicalTypeDeclaration(
+            typeSymbol,
+            typeSyntax,
+            HasRelevantDeclarationSyntax) ||
         !IsRelevantType_(typeSymbol)) {
-      return ImmutableArray<SectionGraphNode>.Empty;
+      return ImmutableArray<SchemaTypeGraphNode>.Empty;
     }
 
-    var results = ImmutableArray.CreateBuilder<SectionGraphNode>();
+    var results = ImmutableArray.CreateBuilder<SchemaTypeGraphNode>();
     var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
     ExtractClosure_(typeSymbol, semanticModel.Compilation, visited, results);
     return results.ToImmutable();
   }
 
-  public static ImmutableArray<SectionGraphNode> ExtractNodesFromCompilation(
+  public static ImmutableArray<SchemaTypeGraphNode> ExtractNodesFromCompilation(
       Compilation compilation) {
-    var results = ImmutableArray.CreateBuilder<SectionGraphNode>();
+    var results = ImmutableArray.CreateBuilder<SchemaTypeGraphNode>();
     var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
     var seenDeclared = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 
@@ -69,28 +72,10 @@ internal static class SchemaTypeGraphExtractor {
     return results.ToImmutable();
   }
 
-  private static bool IsCanonicalTypeDeclaration_(
-      INamedTypeSymbol symbol,
-      TypeDeclarationSyntax syntax) {
-    SyntaxReference? fallbackRef = null;
-    foreach (var syntaxRef in symbol.DeclaringSyntaxReferences) {
-      fallbackRef ??= syntaxRef;
-      if (syntaxRef.GetSyntax() is TypeDeclarationSyntax candidate &&
-          HasRelevantDeclarationSyntax(candidate)) {
-        return syntaxRef.SyntaxTree == syntax.SyntaxTree &&
-               syntaxRef.Span == syntax.Span;
-      }
-    }
-
-    return fallbackRef != null &&
-           fallbackRef.SyntaxTree == syntax.SyntaxTree &&
-           fallbackRef.Span == syntax.Span;
-  }
-
   private static bool IsRelevantType_(INamedTypeSymbol symbol)
-    => HasAttributeByType_(symbol, typeof(BinarySchemaAttribute)) ||
-       ImplementsBinarySerializable_(symbol) ||
-       ImplementsBinaryDeserializable_(symbol);
+    => symbol.HasAttribute(typeof(BinarySchemaAttribute)) ||
+       symbol.IsBinarySerializable() ||
+       symbol.IsBinaryDeserializable();
 
   private static bool NeedsOutOfBandExtraction_(INamedTypeSymbol symbol)
     => symbol.DeclaringSyntaxReferences.Length == 0 ||
@@ -101,7 +86,7 @@ internal static class SchemaTypeGraphExtractor {
       INamedTypeSymbol rootSymbol,
       Compilation compilation,
       HashSet<INamedTypeSymbol> visited,
-      ImmutableArray<SectionGraphNode>.Builder results) {
+      ImmutableArray<SchemaTypeGraphNode>.Builder results) {
     var pending = new Queue<(INamedTypeSymbol Symbol, bool IsRoot)>();
     pending.Enqueue((rootSymbol, true));
 
@@ -127,7 +112,7 @@ internal static class SchemaTypeGraphExtractor {
   private static List<INamedTypeSymbol> ExtractSingleNode_(
       INamedTypeSymbol symbol,
       Compilation compilation,
-      ImmutableArray<SectionGraphNode>.Builder results) {
+      ImmutableArray<SchemaTypeGraphNode>.Builder results) {
 
     var isGenericDef =
         symbol.IsGenericType &&
@@ -136,19 +121,19 @@ internal static class SchemaTypeGraphExtractor {
     var isAbstractOrInterface =
         symbol.TypeKind == TypeKind.Interface || symbol.IsAbstract;
     var hasBinarySchemaAttr =
-        HasAttributeByType_(symbol, typeof(BinarySchemaAttribute));
-    var isSerializable = ImplementsBinarySerializable_(symbol);
+        symbol.HasAttribute(typeof(BinarySchemaAttribute));
+    var isSerializable = symbol.IsBinarySerializable();
     var needsRead =
         hasBinarySchemaAttr &&
-        ImplementsBinaryDeserializable_(symbol) &&
+        symbol.IsBinaryDeserializable() &&
         symbol.MemberNames.All(m => m != "Read");
     var needsWrite =
         hasBinarySchemaAttr &&
-        ImplementsBinarySerializable_(symbol) &&
+        symbol.IsBinarySerializable() &&
         symbol.MemberNames.All(m => m != "Write");
 
-    var emitSections = new List<string>();
-    var usedSections = new List<string>();
+    var emitQueues = new List<string>();
+    var usedQueues = new List<string>();
     var emitQueueEntries = new List<QueueSectionEntry>();
     var usedQueueEntries = new List<QueueSectionEntry>();
     var containerProvidedKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -156,16 +141,16 @@ internal static class SchemaTypeGraphExtractor {
     var requiredInjects = new List<RequiredInjectEntry>();
     var rwEntries = new List<RwRoleEntry>();
     var deferredMembers = new HashSet<string>(StringComparer.Ordinal);
-    var hasLocalSpaceBoundary =
-        HasAttributeByType_(symbol, typeof(PositionOriginAttribute));
+    var hasPositionOriginBoundary =
+        symbol.HasAttribute(typeof(PositionOriginAttribute));
 
     foreach (var attrData in symbol.GetAttributes()) {
       if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
           attrData.ConstructorArguments.Length >= 1 &&
           attrData.ConstructorArguments[0].Value is string name &&
           !string.IsNullOrWhiteSpace(name)) {
-        if (!emitSections.Contains(name)) {
-          emitSections.Add(name);
+        if (!emitQueues.Contains(name)) {
+          emitQueues.Add(name);
         }
         emitQueueEntries.Add(new QueueSectionEntry(name, int.MaxValue));
       }
@@ -175,8 +160,8 @@ internal static class SchemaTypeGraphExtractor {
       CollectExportedKeys_(exportedType ?? symbol, containerProvidedKeys);
     }
 
-    var children = new List<SectionChildRef>();
-    var childSet = new HashSet<SectionChildRef>();
+    var children = new List<SchemaChildRef>();
+    var childSet = new HashSet<SchemaChildRef>();
     var hasOpenBinarySerializableMember = false;
     var extraTypesToExtract = new List<INamedTypeSymbol>();
 
@@ -188,14 +173,14 @@ internal static class SchemaTypeGraphExtractor {
         var isReadOrWrite =
             IsReadOrReadLogicMethod_(methodSymbol) ||
             IsWriteOrWriteLogicMethod_(methodSymbol);
-        if (HasAttributeByType_(methodSymbol, typeof(WLogicAttribute))) {
+        if (methodSymbol.HasAttribute(typeof(WLogicAttribute))) {
           foreach (var attrData in methodSymbol.GetAttributes()) {
             if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true &&
                 attrData.ConstructorArguments.Length >= 1 &&
                 attrData.ConstructorArguments[0].Value is string qName &&
                 !string.IsNullOrWhiteSpace(qName)) {
-              if (!emitSections.Contains(qName)) {
-                emitSections.Add(qName);
+              if (!emitQueues.Contains(qName)) {
+                emitQueues.Add(qName);
               }
               emitQueueEntries.Add(new QueueSectionEntry(qName, methodOrdinal));
             }
@@ -206,9 +191,9 @@ internal static class SchemaTypeGraphExtractor {
               methodSymbol,
               methodOrdinal,
               compilation,
-              ref hasLocalSpaceBoundary,
-              usedSections,
-              emitSections,
+              ref hasPositionOriginBoundary,
+              usedQueues,
+              emitQueues,
               usedQueueEntries,
               emitQueueEntries,
               containerProvidedKeys,
@@ -245,18 +230,18 @@ internal static class SchemaTypeGraphExtractor {
             memberProvideKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray()));
       }
 
-      if (HasAttributeByType_(member, typeof(InjectIntoContextAttribute))) {
+      if (member.HasAttribute(typeof(InjectIntoContextAttribute))) {
         if (memberType != null &&
             !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
           requiredInjects.Add(new RequiredInjectEntry(
-              GetTypeKey_(unwrappedInjectType),
+              unwrappedInjectType.GetFullyQualifiedKey(),
               member.Name,
               unwrappedInjectType.Name));
         }
         continue;
       }
 
-      if (HasAttributeByType_(member, typeof(IgnoreAttribute))) {
+      if (member.HasAttribute(typeof(IgnoreAttribute))) {
         continue;
       }
 
@@ -272,8 +257,8 @@ internal static class SchemaTypeGraphExtractor {
           if (attrData.ConstructorArguments.Length >= 1 &&
               attrData.ConstructorArguments[0].Value is string secName &&
               !string.IsNullOrWhiteSpace(secName)) {
-            if (!usedSections.Contains(secName)) {
-              usedSections.Add(secName);
+            if (!usedQueues.Contains(secName)) {
+              usedQueues.Add(secName);
             }
             usedQueueEntries.Add(new QueueSectionEntry(secName, currentOrdinal));
           }
@@ -281,8 +266,8 @@ internal static class SchemaTypeGraphExtractor {
           if (attrData.ConstructorArguments.Length >= 1 &&
               attrData.ConstructorArguments[0].Value is string emitName &&
               !string.IsNullOrWhiteSpace(emitName)) {
-            if (!emitSections.Contains(emitName)) {
-              emitSections.Add(emitName);
+            if (!emitQueues.Contains(emitName)) {
+              emitQueues.Add(emitName);
             }
             emitQueueEntries.Add(new QueueSectionEntry(emitName, currentOrdinal));
           }
@@ -294,8 +279,8 @@ internal static class SchemaTypeGraphExtractor {
             if (namedArg.Key == nameof(IWPointerToAttribute.BaseQueue) &&
                 namedArg.Value.Value is string baseSecName &&
                 !string.IsNullOrWhiteSpace(baseSecName)) {
-              if (!usedSections.Contains(baseSecName)) {
-                usedSections.Add(baseSecName);
+              if (!usedQueues.Contains(baseSecName)) {
+                usedQueues.Add(baseSecName);
               }
               usedQueueEntries.Add(new QueueSectionEntry(baseSecName, currentOrdinal));
             }
@@ -343,8 +328,8 @@ internal static class SchemaTypeGraphExtractor {
       CollectExportedKeys_(symbol, domainBaseKeys, includeSelf: false);
     }
 
-    results.Add(new SectionGraphNode {
-        TypeKey = GetTypeKey_(symbol),
+    results.Add(new SchemaTypeGraphNode {
+        TypeKey = symbol.GetFullyQualifiedKey(),
         DisplayName = symbol.Name,
         Location = LocationModel.FromLocation(symbol.Locations.FirstOrDefault()),
         IsGenericDefinition = isGenericDef,
@@ -353,10 +338,10 @@ internal static class SchemaTypeGraphExtractor {
         IsSerializable = isSerializable,
         NeedsRead = needsRead,
         NeedsWrite = needsWrite,
-        HasLocalSpaceBoundary = hasLocalSpaceBoundary,
+        HasPositionOriginBoundary = hasPositionOriginBoundary,
         HasOpenBinarySerializableMember = hasOpenBinarySerializableMember,
-        EmitSections = emitSections.ToEquatableArray(),
-        UsedSections = usedSections.ToEquatableArray(),
+        EmitQueues = emitQueues.ToEquatableArray(),
+        UsedQueues = usedQueues.ToEquatableArray(),
         EmitQueueEntries = emitQueueEntries.ToEquatableArray(),
         UsedQueueEntries = usedQueueEntries.ToEquatableArray(),
         ContainerProvidedKeys =
@@ -406,18 +391,18 @@ internal static class SchemaTypeGraphExtractor {
     }
 
     if (includeSelf && !IsMarkerInterfaceOrObjectSymbol_(unwrapped)) {
-      target.Add(GetTypeKey_(unwrapped));
+      target.Add(unwrapped.GetFullyQualifiedKey());
     }
 
     foreach (var iface in unwrapped.AllInterfaces) {
       if (!IsMarkerInterfaceOrObject_(iface)) {
-        target.Add(GetTypeKey_(iface));
+        target.Add(iface.GetFullyQualifiedKey());
       }
     }
 
     var baseType = unwrapped.BaseType;
     while (baseType != null && !IsMarkerInterfaceOrObject_(baseType)) {
-      target.Add(GetTypeKey_(baseType));
+      target.Add(baseType.GetFullyQualifiedKey());
       baseType = baseType.BaseType;
     }
   }
@@ -426,8 +411,8 @@ internal static class SchemaTypeGraphExtractor {
       ITypeSymbol typeSymbol,
       bool isUnionCaseExplicit,
       int memberOrdinal,
-      HashSet<SectionChildRef> childSet,
-      List<SectionChildRef> children,
+      HashSet<SchemaChildRef> childSet,
+      List<SchemaChildRef> children,
       ref bool hasOpenBinarySerializableMember,
       List<INamedTypeSymbol> extraTypesToExtract,
       bool isMultipleOrNullable = false) {
@@ -477,7 +462,7 @@ internal static class SchemaTypeGraphExtractor {
         IsCollectionLikeNamedType_(unwrapped);
 
     if (IsMarkerInterfaceOrObject_(unwrapped)) {
-      if (ImplementsBinarySerializable_(unwrapped)) {
+      if (unwrapped.IsBinarySerializable()) {
         hasOpenBinarySerializableMember = true;
       }
     } else if (IsRelevantType_(unwrapped)) {
@@ -485,8 +470,8 @@ internal static class SchemaTypeGraphExtractor {
           unwrapped.IsGenericType &&
           unwrapped.TypeArguments.Any(a => a.TypeKind == TypeKind.TypeParameter);
       if (!isOpenGeneric) {
-        var childRef = new SectionChildRef(
-            GetTypeKey_(unwrapped),
+        var childRef = new SchemaChildRef(
+            unwrapped.GetFullyQualifiedKey(),
             isUnionCaseExplicit,
             memberOrdinal,
             memberIsNullableOrCollection);
@@ -517,9 +502,9 @@ internal static class SchemaTypeGraphExtractor {
       IMethodSymbol methodSymbol,
       int methodOrdinal,
       Compilation compilation,
-      ref bool hasLocalSpaceBoundary,
-      List<string> usedSections,
-      List<string> emitSections,
+      ref bool hasPositionOriginBoundary,
+      List<string> usedQueues,
+      List<string> emitQueues,
       List<QueueSectionEntry> usedQueueEntries,
       List<QueueSectionEntry> emitQueueEntries,
       HashSet<string> containerProvidedKeys,
@@ -540,7 +525,7 @@ internal static class SchemaTypeGraphExtractor {
 
         switch (invokedMethod.Name) {
           case nameof(IPositionScopeStack.PushPositionScope): {
-            hasLocalSpaceBoundary = true;
+            hasPositionOriginBoundary = true;
             break;
           }
           case nameof(IBinaryWriter.DeferToQueue): {
@@ -548,8 +533,8 @@ internal static class SchemaTypeGraphExtractor {
                 semanticModel.GetConstantValue(
                     invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
                 !string.IsNullOrWhiteSpace(secName)) {
-              if (!usedSections.Contains(secName)) {
-                usedSections.Add(secName);
+              if (!usedQueues.Contains(secName)) {
+                usedQueues.Add(secName);
               }
               usedQueueEntries.Add(new QueueSectionEntry(secName, methodOrdinal));
             }
@@ -560,8 +545,8 @@ internal static class SchemaTypeGraphExtractor {
                 semanticModel.GetConstantValue(
                     invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
                 !string.IsNullOrWhiteSpace(secName)) {
-              if (!emitSections.Contains(secName)) {
-                emitSections.Add(secName);
+              if (!emitQueues.Contains(secName)) {
+                emitQueues.Add(secName);
               }
               emitQueueEntries.Add(new QueueSectionEntry(secName, int.MaxValue));
             }
@@ -587,7 +572,7 @@ internal static class SchemaTypeGraphExtractor {
               var reqType = invokedMethod.TypeArguments[0].WithNullableAnnotation(
                   NullableAnnotation.None);
               requiredInjects.Add(new RequiredInjectEntry(
-                  GetTypeKey_(reqType),
+                  reqType.GetFullyQualifiedKey(),
                   methodSymbol.Name,
                   reqType.Name,
                   AllowSelfProvide: true,
@@ -601,7 +586,7 @@ internal static class SchemaTypeGraphExtractor {
   }
 
   private static bool IsReadOrReadLogicMethod_(IMethodSymbol methodSymbol) {
-    if (HasAttributeByType_(methodSymbol, typeof(RLogicAttribute))) {
+    if (methodSymbol.HasAttribute(typeof(RLogicAttribute))) {
       return true;
     }
 
@@ -611,7 +596,7 @@ internal static class SchemaTypeGraphExtractor {
   }
 
   private static bool IsWriteOrWriteLogicMethod_(IMethodSymbol methodSymbol) {
-    if (HasAttributeByType_(methodSymbol, typeof(WLogicAttribute))) {
+    if (methodSymbol.HasAttribute(typeof(WLogicAttribute))) {
       return true;
     }
 
@@ -629,17 +614,8 @@ internal static class SchemaTypeGraphExtractor {
         type.IsType<IProvidedStack>() ||
         type.Name is "SchemaBinaryReader" or "SchemaBinaryWriter");
 
-  private static bool ImplementsBinarySerializable_(ITypeSymbol symbol)
-    => symbol.IsType<IBinarySerializable>() ||
-       symbol.AllInterfaces.Any(i => i.IsType<IBinarySerializable>());
-
-  private static bool ImplementsBinaryDeserializable_(ITypeSymbol symbol)
-    => symbol.IsType<IBinaryDeserializable>() ||
-       symbol.AllInterfaces.Any(i => i.IsType<IBinaryDeserializable>());
-
   private static bool IsChildType_(ITypeSymbol symbol)
-    => symbol.AllInterfaces.Any(
-        i => i.IsGenericType && i.OriginalDefinition.IsType(typeof(IChildOf<>)));
+    => symbol.Implements(typeof(IChildOf<>), out _);
 
   private static bool IsMarkerInterfaceOrObjectSymbol_(ITypeSymbol symbol)
     => symbol is INamedTypeSymbol named && IsMarkerInterfaceOrObject_(named);
@@ -651,18 +627,6 @@ internal static class SchemaTypeGraphExtractor {
        symbol.IsType<IBinaryDeserializable>() ||
        symbol.IsType<IBinaryConvertible>() ||
        symbol.SpecialType == SpecialType.System_ValueType;
-
-  private static bool HasAttributeByType_(ISymbol symbol, Type attributeType) {
-    var fullName = attributeType.FullName;
-    foreach (var attr in symbol.GetAttributes()) {
-      if (attr.AttributeClass?.ToDisplayString() == fullName ||
-          attr.AttributeClass?.IsType(attributeType) == true) {
-        return true;
-      }
-    }
-
-    return false;
-  }
 
   private static void CollectRwRoleEntry_(
       INamedTypeSymbol containerSymbol,
@@ -832,7 +796,7 @@ internal static class SchemaTypeGraphExtractor {
         return;
       }
 
-      if (HasAttributeByType_(foundMember, typeof(InjectIntoContextAttribute))) {
+      if (foundMember.HasAttribute(typeof(InjectIntoContextAttribute))) {
         resolved = true;
         isViaInject = true;
         return;
@@ -857,9 +821,9 @@ internal static class SchemaTypeGraphExtractor {
         var isMutableInPlace =
             !hasSetter && IsMutableInPlaceReferenceType_(memberType);
         isTargetReadOnlyOrIgnored =
-            HasAttributeByType_(foundMember, typeof(IgnoreAttribute)) ||
+            foundMember.HasAttribute(typeof(IgnoreAttribute)) ||
             (!hasSetter && !isMutableInPlace);
-        targetTypeKey = GetTypeKey_(currentType);
+        targetTypeKey = currentType.GetFullyQualifiedKey();
         targetMemberName = foundMember.Name;
         return;
       }
@@ -905,8 +869,4 @@ internal static class SchemaTypeGraphExtractor {
            i => i.IsGenericType &&
                 i.OriginalDefinition.SpecialType ==
                 SpecialType.System_Collections_Generic_IEnumerable_T);
-
-  private static string GetTypeKey_(ITypeSymbol symbol)
-    => symbol.WithNullableAnnotation(NullableAnnotation.None)
-             .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 }
