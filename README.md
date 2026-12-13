@@ -4,17 +4,41 @@
 [![Nuget](https://img.shields.io/nuget/v/schema)](https://www.nuget.org/packages/schema)
 ![Nuget](https://img.shields.io/nuget/dt/schema)
 ![Unit tests](https://github.com/MeltyPlayer/Schema/actions/workflows/dotnet.yml/badge.svg)
-[![Coverage Status](https://coveralls.io/repos/github/MeltyPlayer/Schema/badge.svg?service=github)](https://coveralls.io/github/MeltyPlayer/Schema)
+[![Coverage Status](https://coveralls.io/repos/github/MeltyPlayer/Schema/badge.svg?service=github)](https://coveralls.io/repos/github/MeltyPlayer/Schema/badge.svg?service=github)
+
+## Contents
+
+- [Overview](#overview)
+- [Credits](#credits)
+- [Usage](#usage)
+  - [Implementing binary schema classes](#implementing-binary-schema-classes)
+  - [How to use a binary schema class](#how-to-use-a-binary-schema-class)
+- [Quick-Reference Attribute Table](#quick-reference-attribute-table)
+- [Supported Attributes](#supported-attributes)
+  - [Alignment & Padding](#alignment--padding)
+  - [Endianness](#endianness)
+  - [Conditionals](#conditionals)
+  - [Discriminated Unions](#discriminated-unions)
+  - [Custom Method Hooks](#custom-method-hooks)
+  - [Parent, Context, & Index](#parent-context--index)
+  - [Ignore](#ignore)
+  - [Zero-Overhead Expectations & Constants](#zero-overhead-expectations--constants)
+  - [Bit Fields](#bit-fields)
+  - [Numbers, Matrices, & Enums](#numbers-matrices--enums)
+  - [Strings](#strings)
+  - [Elements & Sequences](#elements--sequences)
+  - [Pointers, Memory Layout, Scoped Reads, & Deferred Blocks](#pointers-memory-layout-scoped-reads--deferred-blocks)
+- [Design-Time Documentation (`<remarks>`)](#design-time-documentation-remarks)
 
 ## Overview
 
-Library for serializing C# types to/from binary. Provides a Roslyn generator that automatically implements read/write logic.
+Library for serializing C# types to/from binary. Provides a Roslyn source generator that automatically implements `Read`/`Write` logic and rich `<remarks>` layout documentation.
 
 **Warning: The design of this library is still in flux, so anticipate making changes when upgrading to future versions.**
 
 ## Credits
 
-- [@connorhaigh](https://github.com/connorhaigh), whose [SubstreamSharp](https://github.com/connorhaigh/SubstreamSharp) library was pulled in for reading substreams.
+- [@connorhaigh](https://github.com/connorhaigh), whose [SubstreamSharp](https://github.com/connorhaigh/SubstreamSharp) library inspired substream reading.
 - [@jefffhaynes](https://github.com/jefffhaynes), whose [BinarySerializer](https://github.com/jefffhaynes/BinarySerializer) attribute library inspired the schema attributes for configuring how binary data is read.
 - [@Kermalis](https://github.com/Kermalis), whose [EndianBinaryIO](https://github.com/Kermalis/EndianBinaryIO) library inspired [Span](https://learn.microsoft.com/en-us/archive/msdn-magazine/2018/january/csharp-all-about-span-exploring-a-new-net-mainstay)-based performance improvements.
 - [@Sergio0694](https://github.com/Sergio0694), whose [BinaryPack](https://github.com/Sergio0694/BinaryPack) generator inspired the schema source generator used to generate read/write methods.
@@ -23,48 +47,66 @@ Library for serializing C# types to/from binary. Provides a Roslyn generator tha
 
 ### Implementing binary schema classes
 
-To write a binary schema class, you must first have it implement the `IBinarySerializable` or `IBinaryDeserializable` interfaces (or `IBinaryConvertible` if you need both).
+To write a binary schema class or struct, first have it implement `IBinarySerializable` or `IBinaryDeserializable` (or `IBinaryConvertible` for both).
 
-Then, based on how complicated your schema class is, you can either choose to automatically or manually implement `Read()`/`Write()` methods.
+Based on how complex your type is, you can implement `Read()`/`Write()` either automatically or manually.
 
 #### Automatically
 
-For most schema classes, you should be able to use the automatic code generator.
+Annotate your `partial` class or struct with `[BinarySchema]`. The generator implements `Read(IBinaryReader br)` and/or `Write(IBinaryWriter bw)` automatically by processing fields and properties in declaration order.
 
-All you have to do is annotate the schema class with the `[BinarySchema]` attribute and mark it as `partial`; this will flag to the generator that it should implement `Read`/`Write` methods for this class.
-It will then look into all fields/properties in the schema class, and attempt to implement read/write logic in the same order that the fields/properties appear.
+Nested schema types are automatically serialized in place.
 
-Any nested schema classes will be automatically read/written as expected.
+Some types need attributes to clarify binary wire representations. For example, booleans need `[IntegerFormat(IntegerType.Byte)]` (or `[IntegerFormat<byte>]` on .NET 7+ / `[IntegerFormat(typeof(byte))]`) to specify how many bytes represent the flag on disk.
 
-Some types require additional attributes in order to clarify any ambiguity.
-For example, booleans require `[IntegerFormat(SchemaIntegerType.###)]` to know what type of integer to read, which it will then compare to 0.
-
-Any readonly primitives will be treated as assertions, which is useful for validating things like magic text or padding.
+Read-only primitive or `string` `const`/get-only members are validated on `Read` and emitted on `Write`, which is useful for fixed magic tags or padding.
 
 #### Manually
 
-For schema classes with custom logic (such as decompression or custom checksums), you can either annotate helper methods with `[RLogic]` / `[WLogic]` inside a `[BinarySchema]` type, or implement `Read(IBinaryReader br)` and/or `Write(IBinaryWriter bw)` manually.
+For formats requiring custom logic (decompression, checksums, custom branching), annotate helper methods with `[RLogic]` / `[WLogic]` inside a `[BinarySchema]` type, or implement `Read(IBinaryReader br)` and/or `Write(IBinaryWriter bw)` directly.
 
-The `SchemaBinaryReader` and `SchemaBinaryWriter` classes provide many helpful methods for reading/writing a number of different primitive formats, including basic ones such as `byte`/`int`/`float`, variable-length integers (`ULeb128`, `SLeb128`, `Vlq`), `Int128`/`UInt128`/`decimal`, as well as specialized formats such as `Half` (two-byte float), `Int24`/`UInt24`, fixed-point numbers, and `Un8`/`Sn8`/`Un16`/`Sn16` normalized floats (including bulk `ReadHalves`/`WriteHalves`, `ReadNullTerminatedString`/`WriteNullTerminatedString`, transposed `ReadMatrix3x2Transposed`/`WriteMatrix3x2Transposed`, non-advancing `Peek*`/`TryPeek*`, `TryRead*`, streaming `ScopedRead(Stream, ...)`, `CancellationToken` async APIs, and `WriteComputedFixup` with `CreateLabel`/`MarkLabel`).
+`SchemaBinaryReader` and `SchemaBinaryWriter` provide rich binary primitives:
 
-Similar to the automatic process, you can nest schema classes and manually read/write them by calling their `Read()`/`Write()` methods.
-This allows you to automatically generate most structures while isolating custom logic cleanly.
+- **Integers & variable-length ints:** `byte`/`sbyte`/`short`/`ushort`/`int`/`uint`/`long`/`ulong`, `Int24`/`UInt24`, `Int128`/`UInt128`, `ULeb128`, `SLeb128`, and `Vlq`
+- **Floating-point, decimal, & normalized integers:** `float`/`double`/`decimal`, two-byte half floats (`ReadHalf`/`WriteHalf` operating on `float`, and `ReadSystemHalf`/`WriteSystemHalf` operating on `System.Half`), fixed-point numbers, and normalized integers (`ReadUNorm8`/`ReadSNorm8`/`ReadUNorm16`/`ReadSNorm16`, plus `Write*`, `Assert*`, and bulk `*s`)
+- **Strings, padding, & matrices:** `ReadString`/`WriteString`/`WriteStringWithExactCharCount`, `ReadNullTerminatedString`/`WriteNullTerminatedString`, `WriteRepeated(byte value, uint count)`, `ReadMatrix3x2`/`ReadMatrix4x4`, and `ReadMatrix3x2Transposed`/`WriteMatrix3x2Transposed`
+- **Non-advancing & safe reads:** `Peek*`, `TryPeek*`, `TryRead*`, and `TryReadNew<T>`
+- **Streaming & delayed fixups:** `ScopedRead(Stream, ...)` / `ScopedRead(len, ...)` / `EnterScopedRead(len)`, `WriteComputedFixup` with `CreateLabel()` / `MarkLabel(...)`, and async `CompleteAndCopyToAsync(..., CancellationToken)`
 
 ### How to use a binary schema class
 
-To convert a given schema class to or from binary, simply instantiate a `SchemaBinaryReader` or `SchemaBinaryWriter` and pass it into the corresponding `Read()` or `Write()` methods in the schema class.
+Instantiate `SchemaBinaryReader` or `SchemaBinaryWriter` over a `Stream` (or buffer) and pass it into `Read(br)` / `Write(bw)` on your root schema object. For types using forward pointers (`[WPointerTo*]`) or deferred queues (`[WDeferTo]`), call `bw.CompleteAndCopyTo(outStream)` (or `CompleteAndCopyToAsync`) when finished writing.
 
-### Supported Attributes
+## Quick-Reference Attribute Table
 
-The following attributes are currently supported in this library **when automatically generating code**. Some attributes are only used at read or write time—these are prefixed with an `R` or `W` respectively.
+All wire-type attributes accepting `IntegerType` or `NumberType` also accept `typeof(T)` (e.g. `[IntegerFormat(typeof(ushort))]`) and, on .NET 7+, generic attribute subclasses (`[IntegerFormat<ushort>]`).
 
-**Warning: These names are not final, so they may change in future versions.**
+| Category | Attributes | Purpose |
+| --- | --- | --- |
+| **Core** | `[BinarySchema]`, `[BitField]`, `[Ignore]` | Enable container or bitfield codegen; skip computed/runtime members |
+| **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions or insert/skip fixed padding bytes (optional `FillByte`) |
+| **Endianness** | `[Endianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order on the reader/writer stack |
+| **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, or bitmask) |
+| **Discriminated Unions** | `[SwitchOn]`, `[SwitchCase]`, `[SwitchDefault]` | Dispatch polymorphic interface/base-class members from a tag field |
+| **Custom Method Hooks** | `[RLogic]`, `[WLogic]` | Execute custom `Read`/`Write` helper methods inline at declaration position |
+| **Context & Parent** | `[ProvideToContext]`, `[InjectFromContext]` | Pass objects down arbitrary container nesting depths across scopes |
+| **Expectations** | `[Magic]`, `[AssertBytes]` | Validate and emit fixed magic text or byte patterns with zero fields |
+| **Bit Fields** | `[BitField]`, `[Bits]`, `[PadBits]` | Pack/unpack `partial struct` integer bitfields (`LsbFirst`/`MsbFirst`) |
+| **Numbers & Matrices** | `[IntegerFormat]`, `[NumberFormat]`, `[FixedPoint]`, `[ColumnMajor]` | Specify integer/float/normalized/scaled wire formats and column-major matrices |
+| **Strings** | `[CharCount]`, `[RCharCount]`, `[WCharCountOf]`, `[NullTerminated]`, `[TerminatedBy]`, `[StringEncoding]` | Control string length sources, terminators, and character encodings |
+| **Sequences** | `[ElementCount]`, `[RElementCount]`, `[WElementCountOf]`, `[SequenceByteCount]`, `[RSequenceByteCount]`, `[WSequenceByteCountOf]`, `[RUntilEof]`, `[UntilSentinel]`, `[UntilPredicate]` | Control element/byte counts or sentinel/EOF termination for arrays, `Memory<T>`, lists, and custom sequences |
+| **Pointer Tables** | `[PointersToElements]`, `[PointersToElementsOrNull]`, `[RPointersToElements]`, `[RPointersToElementsOrNull]` | Serialize contiguous offset tables directly into element arrays/lists |
+| **Pointers, Queues, & Scopes** | `[WPointerTo]`, `[WPointerToOrNull]`, `[RAtPointer]`, `[RAtPointerOrNull]`, `[WDeferTo]`, `[WEmitDeferredAtEnd]`, `[WEmitDeferredAt]`, `[BasePosition]`, `[ScopedSize]`, `[RScopedSize]`, `[WSizeOfMember]`, `[WSizeOfStream]`, `[RPosition]`, `[SharedReference]` | Manage offsets, deferred sections, local base positions, scoped sub-reads, delayed sizes, and deduplicated shared objects |
 
-#### Alignment & Padding
+## Supported Attributes
 
-##### AlignStart / AlignEnd
+Attributes are used when automatically generating code. Read-only attributes are prefixed with `R`, and write-only attributes with `W`.
 
-`[AlignStart]` specifies how a field or property's offset (relative to the start of the stream or enclosing `[PositionOrigin]`) should be aligned before reading/writing, and `[AlignEnd]` specifies trailing alignment after a field/property or at the end of a container class/struct. Both accept either a constant alignment or another integer member (`nameof(...)`). If misaligned, `SchemaBinaryReader`/`SchemaBinaryWriter` automatically skips or zero-pads the remaining alignment bytes.
+### Alignment & Padding
+
+#### AlignStart / AlignEnd
+
+`[AlignStart]` aligns a member's offset (relative to the stream start or enclosing `[BasePosition]`) before reading/writing, and `[AlignEnd]` aligns after a member or at the end of a container type. Both accept either a constant alignment or another integer member (`nameof(...)`), plus an optional `FillByte` on write.
 
 ```cs
 [BinarySchema]
@@ -85,9 +127,9 @@ public partial class AlignedStruct : IBinaryConvertible {
 }
 ```
 
-##### PadStart / PadEnd
+#### PadStart / PadEnd
 
-Skips a fixed number of bytes before (`[PadStart]`) or after (`[PadEnd]`) a field/property—or at the end of a container with `[PadEnd]` (`br.Position += count;` on read, `bw.WriteZeros(count);` / optional `FillByte = 0xFF` fill byte on write)—without declaring a dummy backing field. Padded byte counts are included in `SCHEMA_SIZE` and offset remarks. Both `[AlignStart]` and `[AlignEnd]` also accept `FillByte`.
+Skips a fixed number of bytes before (`[PadStart]`) or after (`[PadEnd]`) a member—or at the end of a container with `[PadEnd]` (`br.Position += count;` on read; `bw.WriteZeros(count)` or `bw.WriteRepeated(fillByte, count)` when `FillByte != 0` on write)—without declaring a dummy field. Padded byte counts are included in `SCHEMA_SIZE` and offset remarks.
 
 ```cs
 [BinarySchema]
@@ -95,73 +137,81 @@ Skips a fixed number of bytes before (`[PadStart]`) or after (`[PadEnd]`) a fiel
 public partial class PaddedHeader : IBinaryConvertible {
   public ushort Magic { get; set; }
 
-  [PadStart(6)]
+  [PadStart(6, FillByte = 0xAA)]
   [PadEnd(2)]
   public uint PayloadOffset { get; set; }
 }
 ```
 
-#### Endianness
+### Endianness
 
-Forces a type, field, or property to be read/written with a given [endianness](https://en.wikipedia.org/wiki/Endianness) (`Endianness.BigEndian` or `Endianness.LittleEndian`). Tracked via a stack within `SchemaBinaryReader`/`SchemaBinaryWriter`. If unspecified, uses whatever endianness was last specified in the stack (or the system endianness by default).
+#### Endianness / BigEndian / LittleEndian
+
+Forces a container or member to use a specific [endianness](https://en.wikipedia.org/wiki/Endianness). Use either `[Endianness(Endianness.BigEndian)]` / `[Endianness(Endianness.LittleEndian)]` or the shorthand `[BigEndian]` / `[LittleEndian]` attributes. Conflicting endianness attributes on the same symbol are rejected at compile time. Tracked via a stack inside `IBinaryReader` / `IBinaryWriter`; when unspecified, inherits the enclosing endianness.
 
 ```cs
 [BinarySchema]
-[Endianness(Endianness.BigEndian)]
+[BigEndian]
 public partial class BigEndianType : IBinaryConvertible {
   public uint BigEndianValue { get; set; }
 
-  [Endianness(Endianness.LittleEndian)]
+  [LittleEndian]
   public int LittleEndianProperty { get; set; }
 }
 ```
 
-#### Conditionals
+### Conditionals
 
-##### If / RIf / RIfNot / RIfFlag / WHasValue
+#### If / RIf / RIfNot / RIfFlag / WHasValue
 
-Marks that a nullable field or property is only read/written when a condition is true:
+Marks that a nullable field or property is conditional:
 
-1. **Immediate boolean flag** (`[If(SchemaIntegerType)]`): reads/writes a boolean integer immediately before the member (`this.Value != null` on write).
-2. **Boolean or negated member** (`[RIf(nameof(HasValue))]`, `[RIfNot(nameof(OmitValue))]`): reads the member when the flag is true/false (clears to `null` otherwise).
-3. **Bitmask/enum flag check** (`[RIfFlag(nameof(Flags), MyFlags.HasExtra)]`): reads the member when `(Flags & MyFlags.HasExtra) != 0`.
+1. **Immediate boolean flag** (`[If(IntegerType.Byte)]`, `[If(typeof(byte))]`, or `[If<byte>]`): reads/writes a boolean integer immediately before the member (`this.Value != null` on write).
+2. **Boolean or negated member** (`[RIf(nameof(HasValue))]`, `[RIfNot(nameof(OmitTag))]`): reads the member when true/false (clears to `null` otherwise).
+3. **Bitmask/enum flag check** (`[RIfFlag(nameof(ModeFlags), MyFlags.HasExtra)]`): reads the member when `(ModeFlags & MyFlags.HasExtra) != 0`.
 4. **Comparison against a member** (`[RIf(nameof(Version), IfCompare.GreaterOrEqual, 2)]`): supports `Equal`, `NotEqual`, `Less`, `LessOrEqual`, `Greater`, and `GreaterOrEqual` on numbers, chars, bools, and enums.
-5. **Write presence flag** (`[WHasValue(nameof(ConditionalMember))]`): pairs with `[RIf]` to automatically write `1`/`true` when non-null and `0`/`false` when `null`.
+5. **Write presence flag** (`[WHasValue(nameof(ConditionalMember))]`): pairs with `[RIf]` to automatically write `1`/`true` when `ConditionalMember != null` and `0`/`false` when `null`.
+
+*Note on `Write`:* On write, `[RIf]` / `[RIfNot]` / `[RIfFlag]` guard serialization with a `this.Member != null` check (writing the member payload only when non-null). Pair `[RIf]` with `[WHasValue]` if the flag member itself should also be automatically populated during `Write`.
 
 ```cs
-[WHasValue(nameof(ConditionalFromMember))]
-public byte HasValue { get; private set; }
+[BinarySchema]
+public partial class ConditionalPacket : IBinaryConvertible {
+  [WHasValue(nameof(HasValueConditional))]
+  [IntegerFormat<byte>]
+  public bool HasValue { get; private set; }
 
-[IntegerFormat(SchemaIntegerType.Byte)]
-public bool OmitTag { get; private set; }
+  [IntegerFormat<byte>]
+  public bool OmitTag { get; private set; }
 
-public uint ModeFlags { get; private set; }
-public ushort Version { get; private set; }
+  public uint ModeFlags { get; private set; }
+  public ushort Version { get; private set; }
 
-[RIf(nameof(HasValue), IfCompare.NotEqual, 0)]
-public int? ConditionalFromMember { get; set; }
+  [RIf(nameof(HasValue))]
+  public int? HasValueConditional { get; set; }
 
-[RIfNot(nameof(OmitTag))]
-public short? OptionalTag { get; set; }
+  [RIfNot(nameof(OmitTag))]
+  public short? OptionalTag { get; set; }
 
-[RIfFlag(nameof(ModeFlags), 0x4u)]
-public byte? ExtraFlagByte { get; set; }
+  [RIfFlag(nameof(ModeFlags), 0x4u)]
+  public byte? ExtraFlagByte { get; set; }
 
-[RIf(nameof(Version), IfCompare.GreaterOrEqual, 2)]
-public uint? SinceV2 { get; set; }
+  [RIf(nameof(Version), IfCompare.GreaterOrEqual, 2)]
+  public uint? SinceV2 { get; set; }
 
-[If(SchemaIntegerType.UInt32)]
-public ushort? ConditionalWithImmediateFlag { get; set; }
+  [If<uint>]
+  public ushort? ConditionalWithImmediateFlag { get; set; }
+}
 ```
 
-#### Discriminated Unions
+### Discriminated Unions
 
-##### SwitchOn / SwitchCase / SwitchDefault
+#### SwitchOn / SwitchCase / SwitchDefault
 
-Reads and writes polymorphic interface/base-class members based on a tag field or property (`tagMemberName`, including dotted sub-paths such as `nameof(Header) + "." + nameof(Header.Kind)`). Every `[SwitchCase]` tag constant must match the non-nullable type of the `[SwitchOn]` member, and `[SwitchDefault(typeof(FallbackType))]` (or `[SwitchDefault(null)]`) handles unmatched tags on read/write.
+Reads and writes polymorphic interface/base-class members based on a tag field or property (`tagMemberName`, including dotted paths such as `nameof(Header) + "." + nameof(Header.Kind)`). Every `[SwitchCase]` tag constant must match the non-nullable type of the `[SwitchOn]` member, and `[SwitchDefault(typeof(FallbackType))]` (or `[SwitchDefault(null)]`) handles unmatched tags on read/write.
 
-- **On `Read`:** switches on the tag, instantiates the matching `targetType` (wiring `IChildOf<T>.Parent` if applicable) or assigns `null` when `targetType` is `null`.
-- **On `Write`:** automatically updates the tag member at the start of `Write` from the union member's runtime type (preserving an already-matching tag when multiple tags map to the same type), then writes the union payload.
+- **On `Read`:** switches on the tag, instantiates the matching target type (wiring `IChildOf<T>.Parent` if applicable), or assigns `null` when mapped to `null`.
+- **On `Write`:** updates the tag member at the start of `Write` from the union member's runtime type (preserving an already-matching tag when multiple tags map to the same type), then writes the payload.
 
 ```cs
 public interface ISection : IBinaryConvertible;
@@ -175,15 +225,16 @@ public partial class TaggedContainer : IBinaryConvertible {
   [SwitchCase("IMGE", typeof(ImageSection))]
   [SwitchCase("SOND", typeof(SoundSection))]
   [SwitchCase("NONE", null)]
+  [SwitchDefault(typeof(UnknownSection))]
   public ISection? Section { get; set; }
 }
 ```
 
-#### Custom Method Hooks
+### Custom Method Hooks
 
-##### RLogic / WLogic
+#### RLogic / WLogic
 
-Marks partial/helper methods with `[RLogic]` (`void Method(IBinaryReader br)`) or `[WLogic]` (`void Method(IBinaryWriter bw)`) so custom serialization steps execute inline at their declaration position inside generated `Read` or `Write`.
+Marks helper methods with `[RLogic]` (`void Method(IBinaryReader br)`) or `[WLogic]` (`void Method(IBinaryWriter bw)`) so custom serialization steps execute inline at their declaration position inside generated `Read` or `Write`.
 
 ```cs
 [BinarySchema]
@@ -202,16 +253,16 @@ public partial class CustomChunk : IBinaryConvertible {
 }
 ```
 
-#### Parent & Index Pseudo-Attributes
+### Parent, Context, & Index
 
-##### IChildOf&lt;TParent&gt;
+#### IChildOf&lt;TParent&gt;
 
-Marks a type as a child of `TParent` (class, abstract base class, or interface) and automatically passes `this` to `Parent` before reading or writing (both for direct members and element/union items).
+Marks a type as a child of `TParent` (class, abstract base class, or interface) and automatically passes `this` to `Parent` before reading or writing (for direct members, elements, and union cases).
 
 ```cs
 [BinarySchema]
 public partial class ParentType : IBinaryConvertible {
-  [IntegerFormat(SchemaIntegerType.Byte)]
+  [IntegerFormat<byte>]
   public bool ChildHasSomeField { get; set; }
 
   public ChildType Child { get; } = new();
@@ -219,7 +270,7 @@ public partial class ParentType : IBinaryConvertible {
 
 [BinarySchema]
 public partial class ChildType : IBinaryConvertible, IChildOf<ParentType> {
-  // Automatically skipped while reading/writing.
+  // Automatically skipped during serialization.
   public ParentType Parent { get; set; } = null!;
 
   [Ignore]
@@ -230,12 +281,12 @@ public partial class ChildType : IBinaryConvertible, IChildOf<ParentType> {
 }
 ```
 
-##### ProvideFromContext / InjectIntoContext
+#### ProvideToContext / InjectFromContext
 
-Zero-hop ancestor context injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[PositionOrigin]` boundaries and preserves deferred `[WDeferWithin]` writes):
+Zero-hop ancestor context injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[BasePosition]` boundaries and preserves deferred `[WDeferTo]` writes):
 
-- `[ProvideFromContext]` (or `[ProvideFromContext(typeof(IExported))]`): on a container class, exposes `this` for the duration of `Read`/`Write`; on a member (including `[Ignore]` computed properties), exposes that member's value to subsequent sibling members and their descendants.
-- `[InjectIntoContext]`: injects the nearest matching provided instance (or `null` when nullable `T?`, allowing optional or caller-provided values via `br.PushProvided(...)`). Checked at compile time against ancestor providers.
+- `[ProvideToContext]` (or `[ProvideToContext(typeof(IExported))]`): on a container type, exposes `this` for the duration of `Read`/`Write`; on a member (including `[Ignore]` computed properties), exposes that member's value to subsequent sibling members and their descendants.
+- `[InjectFromContext]`: injects the nearest matching provided instance (or `null` when nullable `T?`, allowing optional or caller-provided values via `br.PushProvided(...)`). Checked at compile time against ancestor providers.
 
 ```cs
 public interface IVersionHeader {
@@ -243,7 +294,7 @@ public interface IVersionHeader {
 }
 
 [BinarySchema]
-[ProvideFromContext]
+[ProvideToContext(typeof(IVersionHeader))]
 public partial class FileRoot : IBinaryConvertible, IVersionHeader {
   public byte Version { get; set; }
   public NestedGroup Group { get; } = new();
@@ -251,7 +302,7 @@ public partial class FileRoot : IBinaryConvertible, IVersionHeader {
 
 [BinarySchema]
 public partial class LeafBlock : IBinaryConvertible {
-  [InjectIntoContext]
+  [InjectFromContext]
   private IVersionHeader header_ = null!;
 
   [Ignore]
@@ -262,9 +313,9 @@ public partial class LeafBlock : IBinaryConvertible {
 }
 ```
 
-##### IIndexed
+#### IIndexed
 
-When an element type implements `IIndexed`, Schema automatically sets `e.Index = i` on each element during both `Read` and `Write`, and automatically skips the `Index` property from binary serialization.
+When an element type implements `IIndexed`, Schema automatically assigns `e.Index = i` on each element during both `Read` and `Write`, and automatically excludes the `Index` property from binary serialization.
 
 ```cs
 [BinarySchema]
@@ -274,9 +325,9 @@ public partial class IndexedEntry : IBinaryConvertible, IIndexed {
 }
 ```
 
-#### Ignore
+### Ignore
 
-Designates that a field or property should be ignored during reading/writing.
+Excludes a field or property from binary serialization.
 
 *Note: `IChildOf<TParent>.Parent` and `IIndexed.Index` are automatically ignored.*
 
@@ -292,18 +343,19 @@ public string Magic { get; set; } = "";
 
 [Ignore]
 public MagicType Type => this.Magic switch {
-  "IMGE" => MagicType.IMAGE,
-  "SOND" => MagicType.SOUND,
-  "TEXT" => MagicType.TEXT,
+  "IMGE" => MagicType.Image,
+  "SOND" => MagicType.Sound,
+  "TEXT" => MagicType.Text,
+  _      => MagicType.Unknown,
 };
 ```
 
-#### Zero-Overhead Expectations & Constants
+### Zero-Overhead Expectations & Constants
 
-##### Magic / AssertBytes / Const Members
+#### Magic / AssertBytes / Const Members
 
-- `[Magic("TEXT")]` (supports optional `StringEncodingType` and `NullTerminated = true`) and `[AssertBytes(0x01, 0x02, ...)]` on a container type—or on a member—validate expected magic bytes on `Read` and emit them on `Write` with zero instance fields.
-- `const` primitive/string fields on `[BinarySchema]` containers are likewise asserted on `Read`, emitted on `Write`, and folded into `SCHEMA_SIZE`.
+- `[Magic("TEXT")]` (with optional `TextEncoding` and `NullTerminated = true`) and `[AssertBytes(0x01, 0x02, ...)]` on a container type or member validate expected bytes on `Read` and emit them on `Write` with zero instance fields.
+- `const` primitive or `string` fields on `[BinarySchema]` containers are likewise asserted on `Read`, emitted on `Write`, and folded into `SCHEMA_SIZE`.
 
 ```cs
 [BinarySchema]
@@ -314,14 +366,15 @@ public partial class ChunkEnvelope : IBinaryConvertible {
 }
 ```
 
-#### Bit Fields
+### Bit Fields
 
-##### BitField / Bits / PadBits
+#### BitField / Bits / PadBits
 
-Generates zero-allocation bit-packed `partial struct` types backed by an unsigned `RawValue` (`SchemaIntegerType.Byte`, `UInt16`, `UInt24`, `UInt32`, `UInt64`) with `BitOrder.LsbFirst` (default) or `BitOrder.MsbFirst`, compile-time bit-budget validation (`AllowUnusedBits = true` to opt out of full width fill), `[PadBits(n)]` gaps, sign extension for signed members, `bool` 1-bit flags, and enums:
+Generates zero-allocation bit-packed `partial struct` types backed by an unsigned `RawValue` (`IntegerType.Byte`, `UInt16`, `UInt24`, `UInt32`, `UInt64`, or generic/typeof equivalent such as `[BitField<ushort>]` / `[BitField(typeof(ushort))]`). Supports `BitOrder.LsbFirst` (default) or `BitOrder.MsbFirst`, `[BigEndian]` / `[LittleEndian]`, compile-time bit-budget checks (`AllowUnusedBits = true` to allow unused high bits), `[PadBits(n)]` gaps, sign extension for signed members, `bool` 1-bit flags, and enums. Each generated partial property receives `<remarks>` showing its bit range and hex mask.
 
 ```cs
-[BitField(SchemaIntegerType.UInt16)]
+[BitField<ushort>]
+[BigEndian]
 public partial struct VertexFlags : IBinaryConvertible {
   [Bits(1)]
   public partial bool HasNormals { get; set; }
@@ -335,33 +388,33 @@ public partial struct VertexFlags : IBinaryConvertible {
 }
 ```
 
-#### Numbers, Matrices, & Enums
+### Numbers, Matrices, & Enums
 
-##### IntegerFormat
+#### IntegerFormat
 
-Specifies the integer representation (`SchemaIntegerType`, including fixed sizes as well as variable-length `ULeb128`, `SLeb128`, and `Vlq`) used when serializing `bool`, `enum`, or converted integer values.
+Specifies the integer wire representation (`IntegerType`, `typeof(T)`, or `[IntegerFormat<T>]`, including fixed sizes as well as `ULeb128`, `SLeb128`, and `Vlq`) for `bool`, `enum`, or integer conversions.
 
-##### NumberFormat
+#### NumberFormat
 
-Specifies a generalized binary number format (`SchemaNumberType`, including normalized integers `UNorm8`/`SNorm8`/`UNorm16`/`SNorm16`, `Half`, `Int24`/`UInt24`, `ULeb128`/`SLeb128`/`Vlq`, `Int128`/`UInt128`, and `Decimal`) for a numeric field or property.
+Specifies a generalized binary number format (`NumberType`, `typeof(T)`, or `[NumberFormat<T>]`, including `UNorm8`/`SNorm8`/`UNorm16`/`SNorm16`, `Half`, `Int24`/`UInt24`, `ULeb128`/`SLeb128`/`Vlq`, `Int128`/`UInt128`, and `Decimal`) on numeric members.
 
-##### FixedPoint
+#### FixedPoint
 
-Reads/writes signed or unsigned fixed-point numbers (`(signBits, integerBits, fractionBits)`) into `float`, `double`, or `float[]`/`List<float>` sequence members (with 64-bit precision supported).
+Reads/writes signed or unsigned fixed-point numbers (`(signBits, integerBits, fractionBits)`) into `float`, `double`, or `float[]`/`List<float>` sequence members (with 64-bit backing integers supported).
 
-##### ColumnMajor
+#### ColumnMajor
 
-Marks a `Matrix4x4` or `Matrix3x2` field/property so rows/columns are transposed automatically on both `Read` and `Write`.
+Marks a `Matrix4x4` or `Matrix3x2` member so rows and columns are stored column-major (transposed automatically on `Read` and `Write`).
 
-#### Strings
+### Strings
 
-##### CharCount / RCharCount / WCharCountOf
+#### CharCount / RCharCount / WCharCountOf
 
-Designates the character count of a string field or property via one of three cases (trailing null terminators are trimmed on read, and `ReadString` counts characters rather than bytes):
+Designates a string member's character count via one of three forms (trailing nulls trimmed on read; `ReadString` counts characters rather than bytes):
 
-1. **Constant character count** (`[CharCount(8)]`): reads/writes an exact character count.
-2. **Preceding count integer** (`[CharCount(SchemaIntegerType.Byte)]`): reads/writes a character-count integer immediately before the string.
-3. **Another member** (`[RCharCount(nameof(TextLength))]` + optional `[WCharCountOf(nameof(Text))]`): reads using another member's character count and automatically populates that member when writing.
+1. **Constant character count** (`[CharCount(8)]`): reads/writes an exact character count (`bw.WriteStringWithExactCharCount`).
+2. **Preceding count integer** (`[CharCount(IntegerType.Byte)]`, `[CharCount(typeof(byte))]`, or `[CharCount<byte>]`): reads/writes a character-count integer immediately before the string.
+3. **Another member** (`[RCharCount(nameof(TextLength))]` + optional `[WCharCountOf(nameof(Text))]`): reads using another member's value and populates that member on `Write`.
 
 ```cs
 [WCharCountOf(nameof(DynamicText))]
@@ -373,13 +426,13 @@ public string DynamicText { get; set; } = "";
 [CharCount(8)]
 public string FixedText { get; set; } = "";
 
-[CharCount(SchemaIntegerType.UInt16)]
+[CharCount<ushort>]
 public string PrefixedText { get; set; } = "";
 ```
 
-##### NullTerminated / TerminatedBy
+#### NullTerminated / TerminatedBy
 
-- `[NullTerminated]`: reads until `'\0'` (`br.ReadNullTerminatedString(...)`) and appends `'\0'` when writing (`bw.WriteNullTerminatedString(...)`).
+- `[NullTerminated]`: reads until `'\0'` (`br.ReadNullTerminatedString(...)`) and appends `'\0'` on `Write` (`bw.WriteNullTerminatedString(...)`).
 - `[TerminatedBy(';')]`: reads until a custom terminator character (`br.ReadUpTo(...)`) and writes the string followed by that terminator.
 
 ```cs
@@ -390,27 +443,27 @@ public string Text { get; set; } = "";
 public string SemiColonDelimited { get; set; } = "";
 ```
 
-##### StringEncoding
+#### StringEncoding
 
-Configures the character encoding (`StringEncodingType`: `Ascii`, `Utf8`, `Utf16`, `Utf32`, `ShiftJis`, `Latin1`, `Windows1252`) for a string member or inline string sequence (`string[]`, `List<string>`, `ImmutableArray<string>`, etc.).
+Configures the encoding (`TextEncoding`: `Ascii`, `Utf8`, `Utf16`, `Utf32`, `ShiftJis`, `Latin1`, `Windows1252`) for a `string` member or inline `string` sequence (`string[]`, `List<string>`, `ImmutableArray<string>`, etc.).
 
 ```cs
-[StringEncoding(StringEncodingType.ShiftJis)]
+[StringEncoding(TextEncoding.ShiftJis)]
 [NullTerminated]
 public string JapaneseTitle { get; set; } = "";
 ```
 
-#### Elements & Sequences
+### Elements & Sequences
 
-*Note: Arrays (`T[]`, `T[,]`, `T[][]`), `Memory<T>`, `ReadOnlyMemory<T>`, `List<T>`, `ImmutableArray<T>`, inline `string` sequences, and custom collections implementing `IElements<,>`, `IConstLengthElements<,>`, or `IReadOnlyElements<,>` are all supported.*
+*Note: Arrays (`T[]`, `T[,]`, `T[][]`), `Memory<T>`, `ReadOnlyMemory<T>`, `List<T>`, `ImmutableArray<T>`, inline `string` sequences, and custom collections implementing `ISchemaSequence<TSelf, T>`, `IConstLengthSchemaSequence<TSelf, T>`, or `IReadOnlySchemaSequence<TSelf, T>` are all supported.*
 
-##### ElementCount / RElementCount / WElementCountOf / ByteLength / RByteLength / WByteLengthOf
+#### ElementCount / RElementCount / WElementCountOf / SequenceByteCount / RSequenceByteCount / WSequenceByteCountOf
 
-Specifies how an array, memory, or list's element count (or byte length) is obtained:
+Controls how a sequence's element count or total byte count is read and written:
 
-1. **Constant count** (`[ElementCount(4)]` / `[ByteLength(16)]`): fixed element count or byte length (unless the collection is already fixed-length/readonly).
-2. **Preceding count integer** (`[ElementCount(SchemaIntegerType.UInt32)]` / `[ByteLength(SchemaIntegerType.UInt32)]`): reads/writes the count or byte length immediately before elements.
-3. **Another member** (`[RElementCount(nameof(ItemCount))]` + `[WElementCountOf(nameof(Items))]`, or `[RByteLength(nameof(ByteCount))]` + `[WByteLengthOf(nameof(Items))]`): reads count/byte length from another member and writes it automatically when serializing.
+1. **Constant count** (`[ElementCount(4)]` / `[SequenceByteCount(16)]`): fixed element count or byte count (unless the sequence is already fixed-length/readonly).
+2. **Preceding count integer** (`[ElementCount<uint>]` / `[SequenceByteCount<uint>]` or `IntegerType` / `typeof(T)`): reads/writes the count immediately before the sequence.
+3. **Another member** (`[RElementCount(nameof(ItemCount))]` + `[WElementCountOf(nameof(Items))]`, or `[RSequenceByteCount(nameof(ByteCount))]` + `[WSequenceByteCountOf(nameof(Items))]`): links a separate length member for `Read` and `Write`.
 
 ```cs
 [WElementCountOf(nameof(Items))]
@@ -422,15 +475,20 @@ public ushort[] Items { get; set; } = [];
 [ElementCount(4)]
 public byte[] FourBytes { get; set; } = [];
 
-[ElementCount(SchemaIntegerType.UInt16)]
+[ElementCount<ushort>]
 public List<float> PrefixedFloats { get; } = [];
+
+[SequenceByteCount<byte>]
+public ushort[] ByteSizedShorts { get; set; } = [];
 ```
 
-##### RUntilEof / UntilSentinel / UntilPredicate
+#### RUntilEof / UntilSentinel / UntilPredicate
 
-- `[RUntilEof]`: reads elements continuously until the current reader/scoped read reaches EOF (`br.Eof`).
-- `[UntilSentinel(sentinel, IncludeTerminator = false)]`: reads/writes elements until a matching primitive/enum sentinel value is encountered.
-- `[UntilPredicate(nameof(IsEnd), IncludeTerminator = false, Terminator = nameof(CreateEnd))]`: reads until the predicate returns true; on `IBinaryConvertible` with `IncludeTerminator = false`, also writes `Terminator`.
+- `[RUntilEof]`: reads elements continuously until the current reader or scoped read reaches EOF (`br.Eof`).
+- `[UntilSentinel(sentinel, IncludeTerminator = false)]`: reads elements until `sentinel` is encountered. On `Write`:
+  - When `IncludeTerminator = false` (default): writes all elements in the sequence and then automatically emits `sentinel` as the terminator.
+  - When `IncludeTerminator = true`: the sentinel is stored in the sequence itself, so `Write` writes the sequence elements directly (asserting that the sequence ends with `sentinel`).
+- `[UntilPredicate(nameof(IsEnd), IncludeTerminator = false, Terminator = nameof(CreateEnd))]`: reads until the predicate returns true; on `IBinaryConvertible` with `IncludeTerminator = false`, invokes `Terminator` to write the trailing sentinel entry.
 
 ```cs
 [RUntilEof]
@@ -440,44 +498,41 @@ public byte[] TrailingBytes { get; set; } = [];
 public ushort[] TerminatedIndices { get; set; } = [];
 ```
 
-##### PointersToElements / PointersToElementsOrNull / RPointersToElements / RPointersToElementsOrNull
+#### PointersToElements / PointersToElementsOrNull / RPointersToElements / RPointersToElementsOrNull
 
-Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements (containers including `IChildOf<T>`/`IIndexed`, primitives, known structs, or strings) without wrapper objects:
+Serializes a contiguous pointer table directly over `T[]` or `List<T>` elements (containers including `IChildOf<T>`/`IIndexed`, primitives, known structs, or strings):
 
-- **On `Read`:** reads `N` pointers (according to the element count) and deserializes each non-null element with `br.ScopedReadAt(ptr, ...)`. With `[PointersToElementsOrNull]` / `[RPointersToElementsOrNull]` (default `nullValue = 0`), matching pointers yield `null`.
-- **On `Write`:** `[PointersToElements]` / `[PointersToElementsOrNull]` emits `N` delayed pointer placeholders and writes the element payloads either inline after the table or deferred into a `[WDeferWithin]` block (`[RPointersToElements]` / `[RPointersToElementsOrNull]` skips writing the pointer table itself).
-- **Relative bases:** Supports optional `Base = ...`, `BaseQueue = "..."` (write-side deferred block start origin), and `SelfRelative = true` (relative to each pointer slot's own position).
+- **On `Read`:** reads `N` pointers and deserializes each element at its target offset (`br.ScopedReadAt(ptr, ...)`). With `*OrNull` (default `nullValue = 0`), matching pointers yield `null`.
+- **On `Write`:** `[PointersToElements*]` writes `N` delayed pointer placeholders followed by element payloads either inline or inside a `[WDeferTo]` queue (`[RPointersToElements*]` skips writing the pointer table).
+- **Relative bases & scaling:** supports optional `Base = ...`, `BaseQueue = "..."`, `SelfRelative = true`, and `BytesPerUnit`. Also supports `IntegerType`, `typeof(T)`, and generic `<T>` variants (`[PointersToElementsOrNull<ushort>(0xFFFF)]`).
 
 ```cs
 [BinarySchema]
 [WEmitDeferredAtEnd("Strings")]
 public partial class StringTable : IBinaryConvertible {
-  [ElementCount(SchemaIntegerType.UInt32)]
-  [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+  [ElementCount<uint>]
+  [PointersToElementsOrNull<uint>]
   [NullTerminated]
-  [WDeferWithin("Strings")]
+  [WDeferTo("Strings")]
   public string?[] Names { get; set; } = [];
 }
 ```
 
-#### Pointers, Memory Layout, Scoped Reads, & Deferred Blocks
+### Pointers, Memory Layout, Scoped Reads, & Deferred Blocks
 
-##### WPointerTo / WPointerToOrNull
+#### WPointerTo / WPointerToOrNull
 
-Marks an integer field/property as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[PositionOrigin]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when the target member is `null`.
+Marks an integer member as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[BasePosition]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when `Member` is `null`.
 
-Optional relative-base modes (mutually exclusive):
-- `Base = nameof(Member)` (or a member path such as `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
-- `BaseQueue = "Data"`: writes `targetPos - queueStartPos` (where `"Data"` is emitted via `[WEmitDeferredAtEnd("Data")]` in scope).
+Optional modes:
+- `Base = nameof(Member)` (or a path like `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
+- `BaseQueue = "Data"`: writes `targetPos - queueStartPos`.
 - `SelfRelative = true`: writes `targetPos - pointerFieldPos`.
+- `BytesPerUnit = N`: scales pointer units (must be divisible cleanly).
 
-##### RAtPointer / RAtPointerOrNull
+#### RAtPointer / RAtPointerOrNull
 
-Jumps temporarily (`var tmp = br.Position; ... br.Position = tmp;`) to read a member at a given member pointer (`[RAtPointer(nameof(DataOffset))]`) or fixed constant offset (`[RAtPointer(0x20)]`) during `Read`, without affecting `Write`. `[RAtPointerOrNull(nameof(DataOffset), nullValue: 0)]` checks the raw pointer against `nullValue` and assigns `null` instead of seeking when matched.
-
-Optional relative-base modes (mutually exclusive):
-- `Base = nameof(DataStart)` (or a path through `[ProvideFromContext]`/`[InjectIntoContext]`, e.g., `nameof(offsets_) + "." + nameof(IWorldOffsets.MainDataOffset)` paired with `[RPosition]`): seeks to `baseOffset + rawOffset`.
-- `SelfRelative = true`: seeks relative to the offset field's own read position (`offsetFieldPos + rawOffset`), or relative to the current read position for constant offsets.
+Temporarily seeks to a member pointer (`[RAtPointer(nameof(DataOffset))]`) or fixed constant offset (`[RAtPointer(0x20)]`) during `Read`, restoring `br.Position` afterward, without affecting `Write`. `[RAtPointerOrNull(nameof(DataOffset), nullValue: 0)]` assigns `null` when matched. Supports `Base = ...`, `SelfRelative = true`, and `BytesPerUnit`.
 
 ```cs
 [BinarySchema]
@@ -494,26 +549,23 @@ public partial class OffsetPacket : IBinaryConvertible {
 }
 ```
 
-##### SharedReference
+#### SharedReference
 
-Marks an out-of-line reference member (`[RAtPointer]`, `[RAtPointerOrNull]`, `[WDeferWithin]`) or pointer-table sequence (`[PointersToElements*]`, `[RPointersToElements*]`) holding class containers or strings so shared references are deduplicated by physical stream address on `Read` and by reference identity on `Write`:
+Deduplicates out-of-line class containers or strings by physical stream address on `Read` (reusing existing instances from `ReadContext`) and by reference identity on `Write` (emitting shared payloads once and aliasing `[WPointerTo*]` / `[PointersToElements*]` offsets).
 
-- **On `Read`:** looks up `(br.GetAbsolutePosition(), typeof(T))` in `ReadContext`; hits reuse the existing instance instead of allocating and reading again (safe across `[PositionOrigin]` boundaries).
-- **On `Write`:** tracks written object references by reference equality in `WriteContext`; repeated references emit their payload once and alias all `[WPointerTo*]` / `[PointersToElements*]` offsets to the first instance's position.
+#### WDeferTo / WEmitDeferredAtEnd / WEmitDeferredAt
 
-##### WDeferWithin / WEmitDeferredAtEnd / WEmitDeferredAt
+Defers write-time serialization of out-of-line members into named queues, flushed either at the end of `Write` in `[WEmitDeferredAtEnd]` order (inside `[BasePosition]` and container endianness, before `[AlignEnd]`) or mid-container before a specific member/`[WLogic]` method via `[WEmitDeferredAt("queueName")]`.
 
-Defers write-time serialization of out-of-line members (or `[PointersToElements]` payloads) into named queues managed by `IBinaryWriter`'s write context, flushed either at the end of `Write` in `[WEmitDeferredAtEnd]` order (inside `[PositionOrigin]` and container `[Endianness]`, before `[AlignEnd]`) or mid-container immediately before a specific member/`[WLogic]` method via `[WEmitDeferredAt("queueName")]` (ideal before trailing footers or checksums).
-
-- Child/element/`[SwitchCase]` containers can use `[WDeferWithin]` to feed an enclosing parent's `[WEmitDeferredAtEnd]` / `[WEmitDeferredAt]` within the same position origin.
-- Both compile-time graph validation and a runtime check in `CompleteAndCopyTo` enforce that every `[WDeferWithin]` has a matching flush in scope and no member defers after `[WEmitDeferredAt]`.
+- Child/element/`[SwitchCase]` containers can use `[WDeferTo]` to feed an ancestor's `[WEmitDeferredAtEnd]` / `[WEmitDeferredAt]` within the same `[BasePosition]` scope.
+- Enforced both at compile time and at runtime inside `CompleteAndCopyTo`.
 
 ```cs
 [BinarySchema]
-[PositionOrigin]
+[BasePosition]
 [WEmitDeferredAtEnd("Data")]
 [WEmitDeferredAtEnd("Strings")]
-public partial class SectionedArchive : IBinaryConvertible {
+public partial class DeferredQueueArchive : IBinaryConvertible {
   [WPointerTo(nameof(Name))]
   public uint NameOffset { get; private set; }
 
@@ -522,48 +574,59 @@ public partial class SectionedArchive : IBinaryConvertible {
 
   [RAtPointer(nameof(NameOffset))]
   [NullTerminated]
-  [WDeferWithin("Strings")]
+  [WDeferTo("Strings")]
   public string Name { get; set; } = "";
 
   [RAtPointer(nameof(PayloadOffset))]
-  [WDeferWithin("Data")]
+  [WDeferTo("Data")]
   public byte[] Payload { get; set; } = [];
 }
 ```
 
-##### ScopedSize / RScopedSize
+#### ScopedSize / RScopedSize
 
-Clamps `IBinaryReader` reads to a scoped read window (`br.ScopedRead(...)`, advancing cleanly past any unread trailing bytes and bounding `[RUntilEof]`), and on `Write` automatically measures `ImmediateValue` blocks via `bw.ScopedWrite(...)`:
+Clamps `IBinaryReader` reads to a scoped read window (`br.ScopedRead(...)`, advancing past unread trailing bytes and bounding `[RUntilEof]`):
 
-- `[ScopedSize(SchemaIntegerType.UInt32, BytesPerUnit = 1, IncludedHeaderBytes = 0)]`: reads/writes an immediate size prefix around the member payload (`BytesPerUnit` scales stored units such as 4-byte words; `IncludedHeaderBytes` subtracts/adds a fixed header byte count included in the stored size, e.g., `IncludedHeaderBytes = 8`).
-- `[ScopedSize(16)]`: reads a fixed-size `16`-byte scoped read window.
-- `[RScopedSize(nameof(PayloadSize), BytesPerUnit = 1, IncludedHeaderBytes = 0)]`: uses another member's value on read (commonly paired with `[WSizeOfMember]`). Note `BytesPerUnit` and `IncludedHeaderBytes` are also supported on `[WSizeOfMember]` and `[WSizeOfStream]`, and `BytesPerUnit` on pointer attributes.
+- `[ScopedSize<uint>(includedHeaderBytes: 0)]` (or `IntegerType` / `typeof(T)`): reads an immediate size prefix on `Read` and automatically measures/patches written bytes (`bw.ScopedWrite(...)`) on `Write`.
+- `[ScopedSize(16)]`: clamps reads to `16` bytes on `Read`, and **enforces an exact 16-byte written length assertion on `Write`** (`ConstSize`).
+- `[RScopedSize(nameof(PayloadSize), includedHeaderBytes: 0)]`: uses another member's value on `Read` (commonly paired with `[WSizeOfMember]`). Note `BytesPerUnit` and `IncludedHeaderBytes` are supported on `[ScopedSize]`, `[RScopedSize]`, `[WSizeOfMember]`, and `[WSizeOfStream]`.
 
 ```cs
 [BinarySchema]
-public partial class SizedChunk : IBinaryConvertible {
+public partial class SizedPacket : IBinaryConvertible {
   [WSizeOfMember(nameof(ExplicitBody))]
   public uint ExplicitSize { get; private set; }
 
   [RScopedSize(nameof(ExplicitSize))]
   public Payload ExplicitBody { get; } = new();
 
-  [ScopedSize(SchemaIntegerType.UInt32)]
+  [ScopedSize<uint>]
   public Payload ImmediateBody { get; } = new();
 }
 ```
 
-##### PositionOrigin
+*Companion types (`SchemaTypes` project in repository):* `SizedChunk32<T>`, `ISizedChunk<T>`, and `IMagicChunk<T>` provide reusable generic chunk wrappers with `includedHeaderBytes` support.
 
-Applies `[PositionOrigin]` to a class or struct so `PushPositionScope()` / `PopPositionScope()` wraps all member reads/writes, making offsets and `[WPointerTo]` pointers relative to the start of that container rather than the start of the entire stream.
+#### BasePosition
 
-##### RPosition
+Applies `[BasePosition]` to a container class or struct so `PushBasePosition()` / `PopBasePosition()` wraps its serialization, making `[WPointerTo*]`, `[RAtPointer*]`, and alignment relative to that container's start rather than the outer stream start.
 
-Reads (`long` setter) or asserts (`long` getter-only) the current `br.Position` without consuming stream bytes.
+#### RPosition
 
-##### WSizeOfMember / WSizeOfStream
+Reads (`long` setter) or asserts (`long` getter-only) `br.Position` without consuming stream bytes.
+
+#### WSizeOfMember / WSizeOfStream
 
 Populates an integer member automatically at write time using delayed writes:
 
-- `[WSizeOfMember(nameof(Member))]`: writes the serialized byte size of `Member` (also works with `[RScopedSize]`).
+- `[WSizeOfMember(nameof(Member))]`: writes the serialized byte size of `Member` (with optional `BytesPerUnit` / `IncludedHeaderBytes`).
 - `[WSizeOfStream]`: writes the total serialized byte length of the enclosing stream.
+
+## Design-Time Documentation (`<remarks>`)
+
+For every `[BinarySchema]` and `[BitField]` type, Schema generates XML `<remarks>` documentation alongside partial `SCHEMA_SIZE` constants (for fixed-size types) so IDE tooltips display the exact binary layout at a glance:
+
+- **Container header:** exact or minimum `Size` (`0x18 (24 bytes)` or `variable (min 0x10 / 16 bytes)`), `Endianness`, `BasePosition`, `Child of`, `Provides`, `Injects`, and `Emits queues`.
+- **Sequential offsets:** hex offset (`0x00`, or `(indeterminate)` after variable fields), member name, byte size (retained even after indeterminate offsets), wire format (`U16 -> int`, `ASCII`, `Q1.7.8`), explicit `[Pad]` intervals (plus fill byte), deterministic `Align(K) (+M B)` inside `[BasePosition]`, `[Magic]`/`[AssertBytes]` byte counts, mid-stream `[EmitQueue]`, and relationship tags (`pointer -> ...`, `size -> ...`, `count -> ...`, `if ...`).
+- **`Out-of-line:` section:** lists `[RAtPointer*]` and `[WDeferTo]` members with their pointer target, format, and destination queue.
+- **`[BitField]` documentation:** shows backing format, bit order, endianness, ordered bit ranges (`bit 0`, `bits 1..5`, `[PadBits]`), and zero-padded hex masks on both the struct and each generated partial property.
