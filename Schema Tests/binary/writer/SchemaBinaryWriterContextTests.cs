@@ -498,4 +498,58 @@ public sealed class SchemaBinaryWriterContextTests {
         new byte[] { 4, 0, 0, 0, 0xCD, 0xAB },
         bytes);
   }
+
+  [Test]
+  public async Task TestForwardNestedMemberPathThroughUntrackedLeafContainerResolvesPointer() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushTrackedContainerScope();
+
+    bw.MarkStartOfMember("Header");
+    bw.PushTrackedContainerScope();
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UInt32,
+        "Chunk.Entry.Data",
+        1);
+    bw.PopContainerScope();
+    bw.MarkEndOfMember();
+
+    bw.MarkStartOfMember("Chunk");
+    bw.PushTrackedContainerScope();
+    bw.MarkStartOfMember("Prefix");
+    bw.WriteByte(0x11);
+    bw.MarkEndOfMember();
+
+    // Unrelated leaf sibling before Entry stays untracked.
+    bw.MarkStartOfMember("OtherLeaf");
+    bw.PushContainerScope();
+    bw.MarkStartOfMember("Dummy");
+    bw.WriteByte(0x22);
+    bw.MarkEndOfMember();
+    bw.PopContainerScope();
+    bw.MarkEndOfMember();
+
+    // Target path passes through untracked Chunk.Entry into untracked leaf Entry.Data.
+    bw.MarkStartOfMember("Entry");
+    bw.PushContainerScope();
+    bw.MarkStartOfMember("Tag");
+    bw.WriteByte(0x33);
+    bw.MarkEndOfMember();
+    bw.MarkStartOfMember("Data");
+    bw.WriteUInt16(0x5544);
+    bw.MarkEndOfMember();
+    bw.PopContainerScope();
+    bw.MarkEndOfMember();
+
+    bw.PopContainerScope();
+    bw.MarkEndOfMember();
+
+    bw.PopContainerScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    // Offset 0..4: ptr to Data (= 7)
+    // Offset 4: Prefix (0x11), 5: Dummy (0x22), 6: Tag (0x33), 7..9: Data (0x44, 0x55)
+    CollectionAssert.AreEqual(
+        new byte[] { 7, 0, 0, 0, 0x11, 0x22, 0x33, 0x44, 0x55 },
+        bytes);
+  }
 }

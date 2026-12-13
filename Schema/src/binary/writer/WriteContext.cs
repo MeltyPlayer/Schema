@@ -22,6 +22,8 @@ internal sealed class WriteContext {
   private Stack<(bool Tracked, bool Cascaded)>? deepScopeTrackStack_;
   private int cascadeTrackDepth_;
   private int memberTrackOverflow_;
+  private List<(int ContainerNodeId, string RemainingPath)>? pendingTrackedPaths_;
+  private List<(int MemberNodeId, string RemainingPath)>? pendingMemberContainerPaths_;
 
   public ProvidedStack Provided => this.provided_ ??= new();
 
@@ -66,19 +68,41 @@ internal sealed class WriteContext {
   }
 
   public void PushContainerScope() {
-    var tracked = this.cascadeTrackDepth_ > 0;
+    var parentNodeId = this.pendingMemberContainerPaths_ is { Count: > 0 } ||
+                       this.pendingTrackedPaths_ is { Count: > 0 }
+        ? this.scopes_?.CurrentNodeId ?? -1
+        : -1;
+    var hasPendingTarget =
+        parentNodeId >= 0 && this.HasPendingPathForParent_(parentNodeId);
+    var tracked = this.cascadeTrackDepth_ > 0 || hasPendingTarget;
     this.PushScopeTrackingState_(tracked, cascaded: false);
     if (tracked) {
-      this.GetOrCreateScopes_().PushContainerScope();
+      var scopes = this.GetOrCreateScopes_();
+      scopes.PushContainerScope();
+      if (hasPendingTarget) {
+        this.PromotePendingPathsToContainer_(
+            parentNodeId,
+            scopes.CurrentContainerNodeId);
+      }
     }
   }
 
   public void PushTrackedContainerScope(bool cascadeToChildren = false) {
+    var parentNodeId = this.pendingMemberContainerPaths_ is { Count: > 0 } ||
+                       this.pendingTrackedPaths_ is { Count: > 0 }
+        ? this.scopes_?.CurrentNodeId ?? -1
+        : -1;
     this.PushScopeTrackingState_(tracked: true, cascaded: cascadeToChildren);
     if (cascadeToChildren) {
       this.cascadeTrackDepth_++;
     }
-    this.GetOrCreateScopes_().PushContainerScope();
+    var scopes = this.GetOrCreateScopes_();
+    scopes.PushContainerScope();
+    if (parentNodeId >= 0) {
+      this.PromotePendingPathsToContainer_(
+          parentNodeId,
+          scopes.CurrentContainerNodeId);
+    }
   }
 
   public void PopContainerScope() {
@@ -96,7 +120,7 @@ internal sealed class WriteContext {
       return;
     }
 
-    this.GetOrCreateScopes_().MarkStartOfMember(memberName, absolutePosition);
+    this.MarkStartOfTrackedPathMember_(memberName, absolutePosition);
   }
 
   public void MarkEndOfMember(long absolutePosition) {
@@ -104,13 +128,13 @@ internal sealed class WriteContext {
       return;
     }
 
-    this.scopes_!.MarkEndOfMember(absolutePosition);
+    this.MarkEndOfTrackedPathMember_(absolutePosition);
   }
 
   public void MarkStartOfTrackedMember(string memberName, long absolutePosition) {
     this.cascadeTrackDepth_++;
     if (this.IsCurrentScopeTracked) {
-      this.GetOrCreateScopes_().MarkStartOfMember(memberName, absolutePosition);
+      this.MarkStartOfTrackedPathMember_(memberName, absolutePosition);
     } else {
       this.memberTrackOverflow_++;
     }
@@ -119,10 +143,129 @@ internal sealed class WriteContext {
   public void MarkEndOfTrackedMember(long absolutePosition) {
     this.cascadeTrackDepth_--;
     if (this.IsCurrentScopeTracked && this.memberTrackOverflow_ == 0) {
-      this.scopes_!.MarkEndOfMember(absolutePosition);
+      this.MarkEndOfTrackedPathMember_(absolutePosition);
     } else if (this.memberTrackOverflow_ > 0) {
       this.memberTrackOverflow_--;
     }
+  }
+
+  private void MarkStartOfTrackedPathMember_(
+      string memberName,
+      long absolutePosition) {
+    var scopes = this.GetOrCreateScopes_();
+    var containerIdBefore = scopes.CurrentContainerNodeId;
+    scopes.MarkStartOfMember(memberName, absolutePosition);
+    if (this.pendingTrackedPaths_ is not { Count: > 0 } paths) {
+      return;
+    }
+
+    var memberNodeId = scopes.CurrentNodeId;
+    for (var i = 0; i < paths.Count; ++i) {
+      var (containerNodeId, remainingPath) = paths[i];
+      if (containerNodeId == containerIdBefore &&
+          TryConsumePathSegment_(remainingPath, memberName, out var rest) &&
+          rest.Length > 0) {
+        var memberPaths = this.pendingMemberContainerPaths_ ??= new();
+        var entry = (memberNodeId, rest);
+        if (!memberPaths.Contains(entry)) {
+          memberPaths.Add(entry);
+        }
+      }
+    }
+  }
+
+  private void MarkEndOfTrackedPathMember_(long absolutePosition) {
+    var scopes = this.scopes_!;
+    if (this.pendingMemberContainerPaths_ is { Count: > 0 } memberPaths) {
+      var endingMemberId = scopes.CurrentNodeId;
+      for (var i = memberPaths.Count - 1; i >= 0; --i) {
+        if (memberPaths[i].MemberNodeId == endingMemberId) {
+          memberPaths.RemoveAt(i);
+        }
+      }
+    }
+
+    scopes.MarkEndOfMember(absolutePosition);
+  }
+
+  private int ResolveAndTrackMemberScope_(
+      int parentScopeHops,
+      string memberPath) {
+    var targetContainerId =
+        this.GetOrCreateScopes_().ResolveContainerScope(parentScopeHops);
+    if (memberPath.IndexOf('.') >= 0) {
+      var paths = this.pendingTrackedPaths_ ??= new();
+      var entry = (targetContainerId, memberPath);
+      if (!paths.Contains(entry)) {
+        paths.Add(entry);
+      }
+    }
+    return targetContainerId;
+  }
+
+  private bool HasPendingPathForParent_(int parentNodeId) {
+    if (this.pendingMemberContainerPaths_ is { Count: > 0 } memberPaths) {
+      for (var i = 0; i < memberPaths.Count; ++i) {
+        if (memberPaths[i].MemberNodeId == parentNodeId) {
+          return true;
+        }
+      }
+    }
+
+    if (this.pendingTrackedPaths_ is { Count: > 0 } trackedPaths) {
+      for (var i = 0; i < trackedPaths.Count; ++i) {
+        if (trackedPaths[i].ContainerNodeId == parentNodeId) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  private void PromotePendingPathsToContainer_(
+      int parentNodeId,
+      int newContainerId) {
+    if (this.pendingMemberContainerPaths_ is { Count: > 0 } memberPaths) {
+      for (var i = 0; i < memberPaths.Count; ++i) {
+        var (memberNodeId, remainingPath) = memberPaths[i];
+        if (memberNodeId == parentNodeId) {
+          var paths = this.pendingTrackedPaths_ ??= new();
+          var entry = (newContainerId, remainingPath);
+          if (!paths.Contains(entry)) {
+            paths.Add(entry);
+          }
+        }
+      }
+    }
+
+    if (this.pendingTrackedPaths_ is { Count: > 0 } trackedPaths) {
+      var count = trackedPaths.Count;
+      for (var i = 0; i < count; ++i) {
+        var (containerNodeId, remainingPath) = trackedPaths[i];
+        if (containerNodeId == parentNodeId) {
+          var entry = (newContainerId, remainingPath);
+          if (!trackedPaths.Contains(entry)) {
+            trackedPaths.Add(entry);
+          }
+        }
+      }
+    }
+  }
+
+  private static bool TryConsumePathSegment_(
+      string path,
+      string segment,
+      out string rest) {
+    var dotIndex = path.IndexOf('.');
+    var firstSegment = dotIndex < 0 ? path.AsSpan() : path.AsSpan(0, dotIndex);
+    if (!firstSegment.Equals(segment.AsSpan(), StringComparison.Ordinal)) {
+      rest = string.Empty;
+      return false;
+    }
+
+    rest = dotIndex < 0 ? string.Empty : path.Substring(dotIndex + 1);
+    return true;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -210,7 +353,7 @@ internal sealed class WriteContext {
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToMember(
         patch,
         label,
-        this.GetOrCreateScopes_().ResolveContainerScope(baseParentScopeHops),
+        this.ResolveAndTrackMemberScope_(baseParentScopeHops, baseMemberPath),
         baseMemberPath,
         baseParentScopeHops,
         bytesPerUnit);
@@ -241,7 +384,7 @@ internal sealed class WriteContext {
       int includedHeaderBytes = 0)
     => this.GetOrCreateFixups_().AddMemberSize(
         patch,
-        this.GetOrCreateScopes_().ResolveContainerScope(parentScopeHops),
+        this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
         memberPath,
         parentScopeHops,
         bytesPerUnit,
@@ -254,7 +397,7 @@ internal sealed class WriteContext {
       uint bytesPerUnit = 1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
-        this.GetOrCreateScopes_().ResolveContainerScope(parentScopeHops),
+        this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
         memberPath,
         parentScopeHops,
         this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
@@ -268,7 +411,7 @@ internal sealed class WriteContext {
       uint bytesPerUnit = 1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
-        this.GetOrCreateScopes_().ResolveContainerScope(parentScopeHops),
+        this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
         memberPath,
         parentScopeHops,
         pointerAbsolutePosition,
@@ -283,10 +426,10 @@ internal sealed class WriteContext {
       uint bytesPerUnit = 1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToMember(
         patch,
-        this.GetOrCreateScopes_().ResolveContainerScope(targetParentScopeHops),
+        this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
         targetMemberPath,
         targetParentScopeHops,
-        this.GetOrCreateScopes_().ResolveContainerScope(baseParentScopeHops),
+        this.ResolveAndTrackMemberScope_(baseParentScopeHops, baseMemberPath),
         baseMemberPath,
         baseParentScopeHops,
         bytesPerUnit);
@@ -299,7 +442,7 @@ internal sealed class WriteContext {
       uint bytesPerUnit = 1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToQueue(
         patch,
-        this.GetOrCreateScopes_().ResolveContainerScope(targetParentScopeHops),
+        this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
         targetMemberPath,
         targetParentScopeHops,
         this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
