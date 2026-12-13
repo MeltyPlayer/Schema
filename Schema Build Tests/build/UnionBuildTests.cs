@@ -74,6 +74,7 @@ internal partial class UnionBuildTests {
     public NestedTagHeader Header { get; } = new();
 
     [SwitchOn(nameof(Header) + "." + nameof(NestedTagHeader.Format))]
+    [SwitchCase(PayloadFormat.NONE, typeof(FallbackSection))]
     [SwitchCase(PayloadFormat.IMAGE, typeof(ImageSection))]
     [SwitchCase(PayloadFormat.SOUND, typeof(SoundSection))]
     public ISection Body { get; set; } = new SoundSection();

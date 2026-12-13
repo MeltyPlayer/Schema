@@ -279,5 +279,50 @@ internal class UnionAndChunkLoopTests {
     Assert.That(stringChunkLoops.Reader, Does.Contain("br.ReadString(4)"));
     Assert.That(stringChunkLoops.Writer, Does.Contain("WriteStringWithExactCharCount(\"HEAD\", 4)"));
   }
+
+  [Test]
+  public void TestInlineSwitchTagEnumExhaustiveness() {
+    var missingEnumMember = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum ItemKind : byte { NONE = 0, A = 1, B = 2 }
+
+        [BinarySchema]
+        public partial class IncompleteInlineEnum : IBinaryConvertible {
+          [InlineSwitchTag(typeof(ItemKind), EndTag = ItemKind.NONE)]
+          [SwitchCase(ItemKind.A, typeof(int))]
+          public List<object> Items { get; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        missingEnumMember.Diagnostics,
+        UnionValidator.UNION_MISSING_CASE_RULE.DiagnosticDescriptor);
+    Assert.That(missingEnumMember.Diagnostics[0].GetMessage(), Does.Contain("B"));
+
+    var coveredByCasesAndEndTag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum ItemKind : byte { NONE = 0, A = 1, B = 2 }
+
+        [BinarySchema]
+        public partial class CompleteInlineEnum : IBinaryConvertible {
+          [InlineSwitchTag(typeof(ItemKind), EndTag = ItemKind.NONE)]
+          [SwitchCase(ItemKind.A, typeof(int))]
+          [SwitchCase(ItemKind.B, typeof(short))]
+          public List<object> Items { get; } = [];
+        }
+        """);
+    Assert.IsEmpty(coveredByCasesAndEndTag.Diagnostics);
+  }
 }
 

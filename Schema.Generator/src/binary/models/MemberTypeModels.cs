@@ -97,7 +97,9 @@ public sealed record InlineSwitchTagModel(
     EquatableArray<UnionCaseModel> Cases,
     UnionCaseModel? DefaultCase = null,
     bool HasInvalidEndTag = false,
-    bool HasInvalidTagType = false);
+    bool HasInvalidTagType = false,
+    string TagDisplayName = "",
+    EquatableArray<string> MissingCases = default);
 
 public sealed record UnionCaseModel(
     string TagLiteral,
@@ -118,6 +120,8 @@ public interface IUnionMemberType : IMemberType {
   bool IsTagNullable { get; }
   EquatableArray<UnionCaseModel> Cases { get; }
   UnionCaseModel? DefaultCase { get; }
+  string TagDisplayName { get; }
+  EquatableArray<string> MissingCases { get; }
 }
 
 public interface IKnownStructMemberType : IMemberType {
@@ -298,7 +302,9 @@ public sealed record UnionMemberType(
     bool IsTagReadOnly,
     bool IsTagNullable,
     EquatableArray<UnionCaseModel> Cases,
-    UnionCaseModel? DefaultCase = null) : IUnionMemberType;
+    UnionCaseModel? DefaultCase = null,
+    string TagDisplayName = "",
+    EquatableArray<string> MissingCases = default) : IUnionMemberType;
 
 public sealed record KnownStructMemberType(
     bool IsReadOnly,

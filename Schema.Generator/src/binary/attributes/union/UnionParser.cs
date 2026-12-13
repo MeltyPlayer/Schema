@@ -48,15 +48,25 @@ internal static class UnionParser {
     var declaredIsObject =
         declaredTargetNonNullableType.SpecialType == SpecialType.System_Object;
 
-    var (cases, finalDefaultCase) = ParseSwitchCasesAndDefault_(
+    var tagKind = ResolveTagKindFromSymbol_(tagTypeSymbol);
+    var (cases, finalDefaultCase, validCaseConstants) = ParseSwitchCasesAndDefault_(
         memberBetterSymbol,
         declaredTargetNonNullableType,
         declaredIsObject,
         tagTypeSymbol,
         tagTypeInfo,
         tagIntType: IntegerType.Undefined,
-        tagKind: ResolveTagKindFromSymbol_(tagTypeSymbol),
+        tagKind: tagKind,
         containerTypeSymbol);
+
+    var (tagDisplayName, missingCases) = ComputeMissingClosedDomainCases_(
+        tagTypeSymbol,
+        tagKind,
+        tagTypeInfo?.IsNullable ?? false,
+        validCaseConstants,
+        extraTagConstants: [],
+        hasDefaultCase: finalDefaultCase != null,
+        hasAnyValidCase: validCaseConstants.Count > 0);
 
     unionMemberType = new UnionMemberType(
         IsReadOnly: isReadOnly,
@@ -65,7 +75,9 @@ internal static class UnionParser {
         IsTagReadOnly: tagTypeInfo.IsReadOnly,
         IsTagNullable: tagTypeInfo.IsNullable,
         Cases: cases,
-        DefaultCase: finalDefaultCase);
+        DefaultCase: finalDefaultCase,
+        TagDisplayName: tagDisplayName,
+        MissingCases: missingCases);
     return true;
   }
 
@@ -114,7 +126,7 @@ internal static class UnionParser {
     var declaredIsObject =
         declaredElemNonNull.SpecialType == SpecialType.System_Object;
 
-    var (cases, defaultCase) = ParseSwitchCasesAndDefault_(
+    var (cases, defaultCase, validCaseConstants) = ParseSwitchCasesAndDefault_(
         memberBetterSymbol,
         declaredElemNonNull,
         declaredIsObject,
@@ -124,6 +136,7 @@ internal static class UnionParser {
         tagKind,
         containerTypeSymbol);
 
+    var extraEndTags = new List<TypedConstant>();
     string? endTagLiteral = null;
     var hasInvalidEndTag = false;
     var endTagArg = inlineAttrData.NamedArguments
@@ -138,6 +151,7 @@ internal static class UnionParser {
       if (endStatus != UnionTagValidationStatus.VALID) {
         hasInvalidEndTag = true;
       } else {
+        extraEndTags.Add(endTagArg);
         endTagLiteral = FormatTagLiteral(
             endTagArg,
             tagTypeSymbol,
@@ -146,6 +160,29 @@ internal static class UnionParser {
             containerTypeSymbol);
       }
     }
+
+    var sentinelAttrData =
+        memberBetterSymbol.Symbol
+                          .GetAttributeData<UntilSentinelAttribute>()
+                          .FirstOrDefault();
+    if (sentinelAttrData is { ConstructorArguments.Length: 1 }) {
+      var sentinelConst = sentinelAttrData.ConstructorArguments[0];
+      if (!sentinelConst.IsNull &&
+          sentinelConst.Value != null &&
+          ValidateTagConstant(sentinelConst, tagTypeSymbol, tagKind, tagIntType) ==
+          UnionTagValidationStatus.VALID) {
+        extraEndTags.Add(sentinelConst);
+      }
+    }
+
+    var (tagDisplayName, missingCases) = ComputeMissingClosedDomainCases_(
+        tagTypeSymbol,
+        tagKind,
+        isTagNullable: false,
+        validCaseConstants,
+        extraEndTags,
+        hasDefaultCase: defaultCase != null,
+        hasAnyValidCase: validCaseConstants.Count > 0);
 
     inlineSwitchTagModel = new InlineSwitchTagModel(
         TagKind: tagKind,
@@ -159,7 +196,9 @@ internal static class UnionParser {
         Cases: cases,
         DefaultCase: defaultCase,
         HasInvalidEndTag: hasInvalidEndTag,
-        HasInvalidTagType: hasInvalidTagType);
+        HasInvalidTagType: hasInvalidTagType,
+        TagDisplayName: tagDisplayName,
+        MissingCases: missingCases);
     return true;
   }
 
@@ -174,7 +213,7 @@ internal static class UnionParser {
     return SwitchTagKind.INTEGER;
   }
 
-  public static (EquatableArray<UnionCaseModel> Cases, UnionCaseModel? DefaultCase)
+  public static (EquatableArray<UnionCaseModel> Cases, UnionCaseModel? DefaultCase, IReadOnlyList<TypedConstant> ValidCaseConstants)
       ParseSwitchCasesAndDefault_(
           IBetterSymbol memberBetterSymbol,
           ITypeSymbol declaredTargetNonNullableType,
@@ -195,6 +234,7 @@ internal static class UnionParser {
     }
 
     var parsedCases = new List<(ITypeSymbol? Type, UnionCaseModel Model)>();
+    var validCaseConstants = new List<TypedConstant>();
     UnionCaseModel? parsedDefaultCase = null;
     ITypeSymbol? parsedDefaultTargetType = null;
 
@@ -258,6 +298,9 @@ internal static class UnionParser {
           tagKind,
           effectiveTagIntType,
           tagTypeInfo?.IsNullable ?? false);
+      if (tagValidationStatus == UnionTagValidationStatus.VALID) {
+        validCaseConstants.Add(tagConstant);
+      }
       var tagLiteral = FormatTagLiteral(
           tagConstant,
           tagTypeSymbol,
@@ -312,7 +355,104 @@ internal static class UnionParser {
     var finalDefaultCase = parsedDefaultCase != null
         ? orderedAll[parsedCases.Count]
         : null;
-    return (cases, finalDefaultCase);
+    return (cases, finalDefaultCase, validCaseConstants);
+  }
+
+  private static (string TagDisplayName, EquatableArray<string> MissingCases)
+      ComputeMissingClosedDomainCases_(
+          ITypeSymbol? tagTypeSymbol,
+          SwitchTagKind tagKind,
+          bool isTagNullable,
+          IReadOnlyList<TypedConstant> validCaseConstants,
+          IReadOnlyList<TypedConstant> extraTagConstants,
+          bool hasDefaultCase,
+          bool hasAnyValidCase) {
+    if (hasDefaultCase || !hasAnyValidCase || tagTypeSymbol == null) {
+      return ("", EquatableArray<string>.Empty);
+    }
+
+    var unwrapped = tagTypeSymbol.AsNonNullable();
+    var allValid = validCaseConstants.Concat(extraTagConstants).ToArray();
+    var hasNullCase = validCaseConstants.Any(c => c.IsNull || c.Value == null);
+
+    if (tagKind == SwitchTagKind.ENUM &&
+        unwrapped.IsEnum(out var enumUnderlying) &&
+        !unwrapped.HasAttribute<FlagsAttribute>()) {
+      var coveredKeys = new HashSet<ulong>();
+      foreach (var c in allValid) {
+        if (!c.IsNull &&
+            TryGetEnumConstantKey_(c.Value, enumUnderlying, out var key)) {
+          coveredKeys.Add(key);
+        }
+      }
+
+      var missing = new List<string>();
+      var seenMissingKeys = new HashSet<ulong>();
+      foreach (var enumField in unwrapped.GetMembers().OfType<IFieldSymbol>()) {
+        if (!enumField.HasConstantValue ||
+            !TryGetEnumConstantKey_(enumField.ConstantValue, enumUnderlying, out var fieldKey)) {
+          continue;
+        }
+
+        if (!coveredKeys.Contains(fieldKey) && seenMissingKeys.Add(fieldKey)) {
+          missing.Add(enumField.Name);
+        }
+      }
+
+      if (isTagNullable && !hasNullCase) {
+        missing.Add("null");
+      }
+
+      var displayName = unwrapped.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+      return (displayName + (isTagNullable ? "?" : ""), missing.ToEquatableArray());
+    }
+
+    if (unwrapped.SpecialType == SpecialType.System_Boolean) {
+      var hasFalse = false;
+      var hasTrue = false;
+      foreach (var c in allValid) {
+        if (!c.IsNull && c.Value is bool b) {
+          if (b) {
+            hasTrue = true;
+          } else {
+            hasFalse = true;
+          }
+        }
+      }
+
+      var missing = new List<string>();
+      if (!hasFalse) {
+        missing.Add("false");
+      }
+      if (!hasTrue) {
+        missing.Add("true");
+      }
+      if (isTagNullable && !hasNullCase) {
+        missing.Add("null");
+      }
+
+      return (isTagNullable ? "bool?" : "bool", missing.ToEquatableArray());
+    }
+
+    return ("", EquatableArray<string>.Empty);
+  }
+
+  private static bool TryGetEnumConstantKey_(
+      object? value,
+      IntegerType underlyingType,
+      out ulong key) {
+    if (value == null) {
+      key = 0;
+      return false;
+    }
+
+    if (underlyingType == IntegerType.UInt64 || value is ulong) {
+      key = Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+      return true;
+    }
+
+    key = unchecked((ulong) Convert.ToInt64(value, CultureInfo.InvariantCulture));
+    return true;
   }
 
   public static (

@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 
+using Microsoft.CodeAnalysis;
+
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
 
@@ -69,6 +72,11 @@ public sealed class UnionValidator : IValueMemberValidator {
           $"Invalid {nameof(InlineSwitchTagAttribute)} tag type",
           $"Member '{{0}}' specifies an unsupported or Undefined tag type on {nameof(InlineSwitchTagAttribute)}.");
 
+  public static readonly Rule UNION_MISSING_CASE_RULE
+      = new(
+          $"Exhaustive {nameof(SwitchOnAttribute)}/{nameof(InlineSwitchTagAttribute)} tag has unhandled cases",
+          $"Member '{{0}}' switches on '{{1}}' without [{nameof(SwitchDefaultAttribute)}] and does not handle: {{2}}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
@@ -109,7 +117,9 @@ public sealed class UnionValidator : IValueMemberValidator {
           inlineSwitch.Cases,
           inlineSwitch.DefaultCase,
           isNullableTarget: seqMember.ElementType.IsNullable,
-          allowDefaultNullSkip: inlineSwitch.SizeType != IntegerType.Undefined);
+          allowDefaultNullSkip: inlineSwitch.SizeType != IntegerType.Undefined,
+          tagDisplayName: inlineSwitch.TagDisplayName,
+          missingCases: inlineSwitch.MissingCases);
       return;
     }
 
@@ -121,7 +131,9 @@ public sealed class UnionValidator : IValueMemberValidator {
         memberSymbol,
         unionMemberType.Cases,
         unionMemberType.DefaultCase,
-        isNullableTarget: unionMemberType.IsNullable);
+        isNullableTarget: unionMemberType.IsNullable,
+        tagDisplayName: unionMemberType.TagDisplayName,
+        missingCases: unionMemberType.MissingCases);
 
     if (unionMemberType.IsTagReadOnly &&
         (memberSymbol.GetContainingType()
@@ -136,7 +148,9 @@ public sealed class UnionValidator : IValueMemberValidator {
       EquatableArray<UnionCaseModel> cases,
       UnionCaseModel? defaultCase,
       bool isNullableTarget,
-      bool allowDefaultNullSkip = false) {
+      bool allowDefaultNullSkip = false,
+      string tagDisplayName = "",
+      EquatableArray<string> missingCases = default) {
     if (cases.Count == 0 && defaultCase == null) {
       memberSymbol.Report(SWITCH_ON_REQUIRES_UNION_CASE_RULE);
     }
@@ -192,6 +206,17 @@ public sealed class UnionValidator : IValueMemberValidator {
 
     if (hasTagOutOfRange) {
       memberSymbol.Report(UNION_CASE_TAG_OUT_OF_RANGE_RULE);
+    }
+
+    if (!missingCases.IsEmpty) {
+      var location = memberSymbol.Symbol.Locations.FirstOrDefault() ?? Location.None;
+      memberSymbol.ReportDiagnosticModel(
+          DiagnosticModel.Create(
+              UNION_MISSING_CASE_RULE.DiagnosticDescriptor,
+              location,
+              memberSymbol.Name,
+              tagDisplayName,
+              string.Join(", ", missingCases)));
     }
   }
 }

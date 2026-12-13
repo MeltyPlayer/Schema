@@ -510,4 +510,165 @@ internal class SwitchOnUnionTests {
         unboundGenericTarget.Diagnostics,
         UnionValidator.UNION_CASE_TARGET_TYPE_INVALID_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestEnumAndBoolExhaustivenessValidation() {
+    var missingEnumCase = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum Kind : byte { Zero = 0, One = 1, Two = 2, TwoAlias = 2 }
+
+        [BinarySchema]
+        public sealed partial class IncompleteEnumUnion : IBinaryDeserializable {
+          public Kind Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(Kind.Zero, typeof(ItemA))]
+          [SwitchCase(Kind.Two, typeof(ItemB))]
+          public object Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ItemA : IBinaryConvertible { public byte V { get; set; } }
+
+        [BinarySchema]
+        public sealed partial class ItemB : IBinaryConvertible { public ushort V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        missingEnumCase.Diagnostics,
+        UnionValidator.UNION_MISSING_CASE_RULE.DiagnosticDescriptor);
+    Assert.That(missingEnumCase.Diagnostics[0].GetMessage(), Does.Contain("One"));
+    Assert.That(missingEnumCase.Diagnostics[0].GetMessage(), Does.Not.Contain("TwoAlias"));
+
+    var coveredWithAlias = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum Kind : byte { Zero = 0, One = 1, OneAlias = 1 }
+
+        [BinarySchema]
+        public sealed partial class CompleteEnumUnion : IBinaryDeserializable {
+          public Kind Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(Kind.Zero, typeof(ItemA))]
+          [SwitchCase(Kind.One, typeof(ItemB))]
+          public object Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ItemA : IBinaryConvertible { public byte V { get; set; } }
+
+        [BinarySchema]
+        public sealed partial class ItemB : IBinaryConvertible { public ushort V { get; set; } }
+        """);
+    Assert.IsEmpty(coveredWithAlias.Diagnostics);
+
+    var coveredWithDefault = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum Kind : byte { Zero = 0, One = 1, Two = 2 }
+
+        [BinarySchema]
+        public sealed partial class DefaultedEnumUnion : IBinaryDeserializable {
+          public Kind Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(Kind.Zero, typeof(ItemA))]
+          [SwitchDefault(typeof(ItemB))]
+          public object Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ItemA : IBinaryConvertible { public byte V { get; set; } }
+
+        [BinarySchema]
+        public sealed partial class ItemB : IBinaryConvertible { public ushort V { get; set; } }
+        """);
+    Assert.IsEmpty(coveredWithDefault.Diagnostics);
+
+    var flagsEnumAllowed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [Flags]
+        public enum KindFlags : byte { A = 1, B = 2 }
+
+        [BinarySchema]
+        public sealed partial class FlagsEnumUnion : IBinaryDeserializable {
+          public KindFlags Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(KindFlags.A, typeof(ItemA))]
+          public object Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ItemA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    Assert.IsEmpty(flagsEnumAllowed.Diagnostics);
+
+    var missingBoolAndNullableCases = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class IncompleteBoolUnion : IBinaryDeserializable {
+          [IntegerFormat(IntegerType.Byte)]
+          public bool Flag { get; set; }
+
+          [SwitchOn(nameof(Flag))]
+          [SwitchCase(true, typeof(ItemA))]
+          public object? Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ItemA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        missingBoolAndNullableCases.Diagnostics,
+        UnionValidator.UNION_MISSING_CASE_RULE.DiagnosticDescriptor);
+    Assert.That(missingBoolAndNullableCases.Diagnostics[0].GetMessage(), Does.Contain("false"));
+
+    var completeBool = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class CompleteBoolUnion : IBinaryDeserializable {
+          [IntegerFormat(IntegerType.Byte)]
+          public bool Flag { get; set; }
+
+          [SwitchOn(nameof(Flag))]
+          [SwitchCase(false, null)]
+          [SwitchCase(true, typeof(ItemA))]
+          public object? Entry { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ItemA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    Assert.IsEmpty(completeBool.Diagnostics);
+  }
 }
