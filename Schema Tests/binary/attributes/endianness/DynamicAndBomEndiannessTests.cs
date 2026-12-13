@@ -236,7 +236,7 @@ internal class DynamicAndBomEndiannessTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
         [Endianness("X")]
         public partial struct BadBitField {
           [Bits(1)]

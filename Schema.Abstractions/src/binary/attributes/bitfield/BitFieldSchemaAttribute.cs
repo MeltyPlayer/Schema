@@ -9,15 +9,15 @@ namespace schema.binary.attributes;
 ///   <see cref="BitsAttribute"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Struct)]
-public class BitFieldAttribute : Attribute {
-  public BitFieldAttribute(
+public class BitFieldSchemaAttribute : Attribute {
+  public BitFieldSchemaAttribute(
       IntegerType backingType,
       BitOrder bitOrder = BitOrder.LsbFirst) {
     this.BackingType = backingType;
     this.BitOrder = bitOrder;
   }
 
-  public BitFieldAttribute(
+  public BitFieldSchemaAttribute(
       Type backingType,
       BitOrder bitOrder = BitOrder.LsbFirst) {
     this.BackingType =
@@ -31,10 +31,10 @@ public class BitFieldAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
-/// <inheritdoc cref="BitFieldAttribute"/>
+/// <inheritdoc cref="BitFieldSchemaAttribute"/>
 /// <typeparam name="T">An unsigned integer type representing the bitfield backing storage.</typeparam>
 [AttributeUsage(AttributeTargets.Struct)]
-public sealed class BitFieldAttribute<T>(BitOrder bitOrder = BitOrder.LsbFirst)
-    : BitFieldAttribute(typeof(T), bitOrder);
+public sealed class BitFieldSchemaAttribute<T>(BitOrder bitOrder = BitOrder.LsbFirst)
+    : BitFieldSchemaAttribute(typeof(T), bitOrder);
 #endif
 

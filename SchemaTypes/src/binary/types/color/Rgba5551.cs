@@ -9,7 +9,7 @@ namespace schema.binary.types.color;
 /// <summary>
 ///   16-bit packed RGBA5551 color (<c>0xRRRRRGGGGGBBBBBA</c>, A in bit 0, B in [1..5], G in [6..10], R in [11..15]).
 /// </summary>
-[BitField(typeof(ushort), BitOrder.LsbFirst)]
+[BitFieldSchema(typeof(ushort), BitOrder.LsbFirst)]
 public partial struct Rgba5551 : IBinaryConvertible, IEquatable<Rgba5551> {
   [Bits(1)]
   public partial byte A { get; set; }

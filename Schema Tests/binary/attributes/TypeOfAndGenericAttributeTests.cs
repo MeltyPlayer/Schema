@@ -204,7 +204,7 @@ internal class TypeOfAndGenericAttributeTests {
           public GenericBitField Flags { get; set; }
         }
 
-        [BitField<ushort>]
+        [BitFieldSchema<ushort>]
         [BigEndian]
         public partial struct GenericBitField : IBinaryConvertible {
           [Bits(4)]
@@ -395,7 +395,7 @@ internal class TypeOfAndGenericAttributeTests {
 
         namespace foo.bar;
 
-        [BitField<ushort>]
+        [BitFieldSchema<ushort>]
         [BigEndian]
         public partial struct ValidGenericBitField : IBinaryConvertible {
           [Bits(4)]
@@ -405,7 +405,7 @@ internal class TypeOfAndGenericAttributeTests {
           public partial ushort High { get; set; }
         }
 
-        [BitField<float>]
+        [BitFieldSchema<float>]
         public partial struct InvalidGenericBitField : IBinaryConvertible {
           [Bits(4)]
           public partial byte Low { get; set; }
@@ -440,7 +440,7 @@ internal class TypeOfAndGenericAttributeTests {
           public ValidGenericBitField Flags { get; set; }
         }
 
-        [BitField<ushort>]
+        [BitFieldSchema<ushort>]
         [BigEndian]
         public partial struct ValidGenericBitField : IBinaryConvertible {
           [Bits(4)]

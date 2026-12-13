@@ -89,7 +89,7 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 
 | Category | Attributes | Purpose |
 | --- | --- | --- |
-| **Core & Performance** | `[BinarySchema]`, `[BitField]`, `[Ignore]`, `IBinaryBlittable` | Enable container/bitfield codegen; skip runtime members; opt-in same-endian block blitting on `Pack = 1` structs |
+| **Core & Performance** | `[BinarySchema]`, `[BitFieldSchema]`, `[Ignore]`, `IBinaryBlittable` | Enable container/bitfield codegen; skip runtime members; opt-in same-endian block blitting on `Pack = 1` structs |
 | **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions or insert/skip fixed padding bytes (optional `FillByte`) |
 | **Endianness** | `[Endianness]`, `[BomEndianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order (static, member-bound, or BOM) on the reader/writer stack |
 | **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[RIfNotEof]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, bitmask, or `!Eof`) |
@@ -97,7 +97,7 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 | **Hooks, Transforms, & Validation** | `[RLogic]`, `[WLogic]`, `[Transform]`, `[BinaryConverter]`, `[ValidateRange]`, `[Assert]` | Execute custom methods, `IBinaryTransform` stream transforms, `IBinaryConverter<T>` serializers, and range/predicate assertions |
 | **Context & Parent** | `[ProvideToContext]`, `[InjectFromContext]` | Pass objects down arbitrary container nesting depths across scopes |
 | **Expectations** | `[Magic]`, `[AssertBytes]` | Validate and emit fixed magic text or byte patterns with zero fields |
-| **Bit Fields** | `[BitField]`, `[Bits]`, `[PadBits]` | Pack/unpack `partial struct` integer/float/`Half`/`UNorm`/`SNorm`/`[FixedPoint]` bitfields (`LsbFirst`/`MsbFirst`) |
+| **Bit Fields** | `[BitFieldSchema]`, `[Bits]`, `[PadBits]` | Pack/unpack `partial struct` integer/float/`Half`/`UNorm`/`SNorm`/`[FixedPoint]` bitfields (`LsbFirst`/`MsbFirst`) |
 | **Numbers & Matrices** | `[IntegerFormat]`, `[NumberFormat]`, `[FixedPoint]`, `[ColumnMajor]` | Specify integer (including dynamic runtime width via `nameof(member)`), float/normalized/scaled wire formats, and column-major matrices |
 | **Strings & Sequences** | `[CharCount]`, `[RCharCount]`, `[WCharCountOf]`, `[StringByteCount]`, `[RStringByteCount]`, `[WStringByteCountOf]`, `[NullTerminated]`, `[TerminatedBy]`, `[ElementCount]`, `[RElementCount]`, `[WElementCountOf]`, `[SequenceByteCount]`, `[RSequenceByteCount]`, `[WSequenceByteCountOf]`, `[RUntilEof]`, `[UntilSentinel]`, `[UntilPredicate]`, `[Inner*]` | Control string/sequence counts, dynamic runtime count widths, EOF/sentinel termination, and jagged inner-dimension `[Inner*]` attributes |
 | **Pointer Tables** | `[PointersToElements]`, `[PointersToElementsOrNull]`, `[RPointersToElements]`, `[RPointersToElementsOrNull]` | Serialize contiguous offset tables (fixed count or `[UntilSentinel]`) directly into element arrays/lists |
@@ -355,12 +355,12 @@ public partial class ChunkEnvelope : IBinaryConvertible {
 
 ### Bit Fields
 
-#### BitField / Bits / PadBits
+#### BitFieldSchema / Bits / PadBits
 
-Generates zero-allocation bit-packed `partial struct` types backed by an unsigned `RawValue` (`IntegerType.Byte`, `UInt16`, `UInt24`, `UInt32`, `UInt64`, or generic/typeof equivalent such as `[BitField<ushort>]` / `[BitField(typeof(ushort))]`). Supports `BitOrder.LsbFirst` (default) or `BitOrder.MsbFirst`, `[BigEndian]` / `[LittleEndian]`, compile-time bit-budget checks (`AllowUnusedBits = true` to allow unused high bits), `[PadBits(n)]` gaps, sign extension for signed members, `bool` 1-bit flags, and enums. Each generated partial property receives `<remarks>` showing its bit range and hex mask.
+Generates zero-allocation bit-packed `partial struct` types backed by an unsigned `RawValue` (`IntegerType.Byte`, `UInt16`, `UInt24`, `UInt32`, `UInt64`, or generic/typeof equivalent such as `[BitFieldSchema<ushort>]` / `[BitFieldSchema(typeof(ushort))]`). Supports `BitOrder.LsbFirst` (default) or `BitOrder.MsbFirst`, `[BigEndian]` / `[LittleEndian]`, compile-time bit-budget checks (`AllowUnusedBits = true` to allow unused high bits), `[PadBits(n)]` gaps, sign extension for signed members, `bool` 1-bit flags, and enums. Each generated partial property receives `<remarks>` showing its bit range and hex mask.
 
 ```cs
-[BitField<ushort>]
+[BitFieldSchema<ushort>]
 [BigEndian]
 public partial struct VertexFlags : IBinaryConvertible {
   [Bits(1)]
@@ -613,9 +613,9 @@ Populates an integer member automatically at write time using delayed writes:
 
 ## Design-Time Documentation (`<remarks>`)
 
-For every `[BinarySchema]` and `[BitField]` type, Schema generates XML `<remarks>` documentation alongside partial `SCHEMA_SIZE` constants (for fixed-size types) so IDE tooltips display the exact binary layout at a glance:
+For every `[BinarySchema]` and `[BitFieldSchema]` type, Schema generates XML `<remarks>` documentation alongside partial `SCHEMA_SIZE` constants (for fixed-size types) so IDE tooltips display the exact binary layout at a glance:
 
 - **Container header:** exact or minimum `Size` (`0x18 (24 bytes)` or `variable (min 0x10 / 16 bytes)`), `Endianness`, `BasePositionScope`, `Child of`, `Provides`, `Injects`, and `Emits queues`.
 - **Sequential offsets:** hex offset (`0x00`, or `(indeterminate)` after variable fields), member name, byte size (retained even after indeterminate offsets), wire format (`U16 -> int`, `ASCII`, `Q1.7.8`), explicit `[Pad]` intervals (plus fill byte), deterministic `Align(K) (+M B)` inside `[BasePositionScope]`, `[Magic]`/`[AssertBytes]` byte counts, mid-stream `[EmitQueue]`, and relationship tags (`pointer -> ...`, `size -> ...`, `count -> ...`, `if ...`).
 - **`Out-of-line:` section:** lists `[RAtPointer*]` and `[WDeferTo]` members with their pointer target, format, and destination queue.
-- **`[BitField]` documentation:** shows backing format, bit order, endianness, ordered bit ranges (`bit 0`, `bits 1..5`, `[PadBits]`), and zero-padded hex masks on both the struct and each generated partial property.
+- **`[BitFieldSchema]` documentation:** shows backing format, bit order, endianness, ordered bit ranges (`bit 0`, `bits 1..5`, `[PadBits]`), and zero-padded hex masks on both the struct and each generated partial property.

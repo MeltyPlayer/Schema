@@ -4,7 +4,7 @@ using System;
 namespace schema.binary.attributes;
 
 /// <summary>
-///   Maps a <c>partial</c> property on a <see cref="BitFieldAttribute"/> struct
+///   Maps a <c>partial</c> property on a <see cref="BitFieldSchemaAttribute"/> struct
 ///   to a contiguous range of bits.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property)]

@@ -44,8 +44,8 @@ public sealed class EndiannessValidator
 
   public static readonly Rule BITFIELD_REQUIRES_STATIC_ENDIANNESS_RULE
       = new(
-          "[BitField] requires static endianness",
-          "Type '{0}' uses [BitField] and cannot use dynamic [Endianness(nameof(...))] or [BomEndianness].");
+          "[BitFieldSchema] requires static endianness",
+          "Type '{0}' uses [BitFieldSchema] and cannot use dynamic [Endianness(nameof(...))] or [BomEndianness].");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     var attrs = containerSymbol.GetAttributes<EndiannessAttribute>().ToArray();

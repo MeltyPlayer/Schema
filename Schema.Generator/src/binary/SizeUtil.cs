@@ -201,8 +201,8 @@ public static class SizeUtil {
       return true;
     }
 
-    if (typeSymbol.HasAttribute<BitFieldAttribute>()) {
-      var bitFieldAttr = typeSymbol.GetAttributeData<BitFieldAttribute>().FirstOrDefault();
+    if (typeSymbol.HasAttribute<BitFieldSchemaAttribute>()) {
+      var bitFieldAttr = typeSymbol.GetAttributeData<BitFieldSchemaAttribute>().FirstOrDefault();
       if (bitFieldAttr != null) {
         if (WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
                 bitFieldAttr,

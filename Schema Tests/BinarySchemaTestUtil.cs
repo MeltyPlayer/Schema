@@ -355,12 +355,12 @@ internal static class BinarySchemaTestUtil {
       if (semanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol &&
           symbol.GetAttributes().Any(
               a => a.AttributeClass?.ToDisplayString() ==
-                   typeof(BitFieldAttribute).FullName)) {
+                   typeof(BitFieldSchemaAttribute).FullName)) {
         return BitFieldParser.Parse(symbolCache.FromType(symbol));
       }
     }
 
-    throw new InvalidOperationException("No [BitField] type found in source.");
+    throw new InvalidOperationException("No [BitFieldSchema] type found in source.");
   }
 
   public static void AssertBitFieldGenerated(string src, string expected) {

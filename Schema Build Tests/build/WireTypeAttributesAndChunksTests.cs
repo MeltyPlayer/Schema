@@ -39,7 +39,7 @@ internal partial class WireTypeAttributesAndChunksTests {
     public GenericBitField Flags { get; set; }
   }
 
-  [BitField<ushort>]
+  [BitFieldSchema<ushort>]
   [BigEndian]
   public partial struct GenericBitField : IBinaryConvertible {
     [Bits(4)]

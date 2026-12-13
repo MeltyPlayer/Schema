@@ -18,9 +18,9 @@ namespace schema.binary.bitfield;
 
 [Generator(LanguageNames.CSharp)]
 public sealed class BitFieldGenerator
-    : BMappedNamedTypesWithAttributeGenerator<BitFieldAttribute, BitFieldContainerModel> {
+    : BMappedNamedTypesWithAttributeGenerator<BitFieldSchemaAttribute, BitFieldContainerModel> {
   protected override string[] AdditionalAttributeMetadataNames
-    => ["schema.binary.attributes.BitFieldAttribute`1"];
+    => ["schema.binary.attributes.BitFieldSchemaAttribute`1"];
 
   public override BitFieldContainerModel Map(
       TypeDeclarationSyntax syntax,

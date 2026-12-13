@@ -17,7 +17,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.UInt16)]
+        [BitFieldSchema(IntegerType.UInt16)]
         public partial struct PacketFlags : IBinaryConvertible {
           [Bits(1)]
           public partial bool Active { get; set; }
@@ -89,7 +89,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, BitOrder.MsbFirst)]
+        [BitFieldSchema(IntegerType.Byte, BitOrder.MsbFirst)]
         public partial struct NibbleByte : IBinaryConvertible {
           [Bits(4)]
           public partial byte High { get; set; }
@@ -149,7 +149,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte)]
+        [BitFieldSchema(IntegerType.Byte)]
         public partial struct IncompleteBits {
           [Bits(3)]
           public partial byte Low { get; set; }
@@ -166,7 +166,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
         public partial struct OverlapBits {
           [Bits(0, 4)]
           public partial byte A { get; set; }
@@ -186,7 +186,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Int32)]
+        [BitFieldSchema(IntegerType.Int32)]
         public partial struct SignedBacking {
           [Bits(32)]
           public partial uint V { get; set; }
@@ -203,7 +203,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
         public partial struct BadBool {
           [Bits(2)]
           public partial bool Flag { get; set; }
@@ -220,7 +220,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
         public partial struct BadSigned {
           [Bits(1)]
           public partial sbyte SignOnly { get; set; }
@@ -254,7 +254,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
         public partial struct BadReserved {
           [Bits(1)]
           public partial bool RawValue { get; set; }
@@ -271,7 +271,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte)]
+        [BitFieldSchema(IntegerType.Byte)]
         public readonly partial struct BadReadonly {
           [Bits(8)]
           public partial byte Value { get; init; }
@@ -289,7 +289,7 @@ internal class BitFieldGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [BitField(IntegerType.Byte)]
+        [BitFieldSchema(IntegerType.Byte)]
         public partial struct BadCombined : IBinaryConvertible {
           [Bits(8)]
           public partial byte Value { get; set; }
@@ -312,7 +312,7 @@ internal class BitFieldGeneratorTests {
         public enum Mode2 { A = 0, B = 1, C = 2, D = 3 }
         public enum Flag1 { Off = 0, On = 1 }
 
-        [BitField(IntegerType.UInt32)]
+        [BitFieldSchema(IntegerType.UInt32)]
         [Endianness(Endianness.BigEndian)]
         public partial struct AccessorBitField : IBinaryConvertible {
           [Bits(1)]
@@ -405,7 +405,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.UInt32)]
+        [BitFieldSchema(IntegerType.UInt32)]
         public partial struct FloatPackedWord : IBinaryConvertible {
           [Bits(8)]
           public partial float UnormChannel { get; set; }
@@ -477,7 +477,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.UInt16, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.UInt16, AllowUnusedBits = true)]
         public partial struct BadFixedPointWidth {
           [Bits(12)]
           [FixedPoint(1, 3, 7)]
@@ -497,7 +497,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.UInt16)]
+        [BitFieldSchema(IntegerType.UInt16)]
         public partial struct BadFixedPointOnInt {
           [Bits(16)]
           [FixedPoint(1, 7, 8)]
@@ -517,7 +517,7 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
         public partial struct BadOneBitSnorm {
           [Bits(1, SignExtend = true)]
           public partial float Value { get; set; }

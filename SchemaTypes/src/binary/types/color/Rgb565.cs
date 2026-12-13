@@ -9,7 +9,7 @@ namespace schema.binary.types.color;
 /// <summary>
 ///   Packed 16-bit RGB565 color (<c>0xRRRRRGGGGGGBBBBB</c>).
 /// </summary>
-[BitField(typeof(ushort), BitOrder.LsbFirst)]
+[BitFieldSchema(typeof(ushort), BitOrder.LsbFirst)]
 public partial struct Rgb565
     : IBinaryConvertible,
       IEquatable<Rgb565> {

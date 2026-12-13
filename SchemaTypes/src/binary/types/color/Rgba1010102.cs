@@ -9,7 +9,7 @@ namespace schema.binary.types.color;
 /// <summary>
 ///   Packed 32-bit RGBA1010102 color (<c>R:10, G:10, B:10, A:2</c> LSB-first).
 /// </summary>
-[BitField(typeof(uint), BitOrder.LsbFirst)]
+[BitFieldSchema(typeof(uint), BitOrder.LsbFirst)]
 public partial struct Rgba1010102
     : IBinaryConvertible,
       IEquatable<Rgba1010102> {

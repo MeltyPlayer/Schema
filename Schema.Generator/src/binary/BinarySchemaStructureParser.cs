@@ -69,7 +69,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   public IBinarySchemaContainer ParseContainer(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
-    if (containerSymbol.HasAttribute<BitFieldAttribute>()) {
+    if (containerSymbol.HasAttribute<BitFieldSchemaAttribute>()) {
       // BitFieldParser already reports BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE.
       return StubContainer_(containerBetterSymbol, suppressGeneration: true);
     }

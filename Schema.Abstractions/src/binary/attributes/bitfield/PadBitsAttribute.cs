@@ -5,7 +5,7 @@ namespace schema.binary.attributes;
 
 /// <summary>
 ///   Skips <see cref="Count"/> padding bits immediately before the annotated
-///   property within a <see cref="BitFieldAttribute"/> struct.
+///   property within a <see cref="BitFieldSchemaAttribute"/> struct.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class PadBitsAttribute : Attribute {

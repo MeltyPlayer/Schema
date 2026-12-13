@@ -32,8 +32,8 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
   public static readonly Rule BINARY_SCHEMA_ATTRIBUTE_NOT_ALLOWED_ON_BITFIELD_RULE
       = new(
-          "[BinarySchema] attribute cannot be used inside [BitField]",
-          "Attribute '[{0}]' cannot be used on [BitField] type '{1}'.");
+          "[BinarySchema] attribute cannot be used inside [BitFieldSchema]",
+          "Attribute '[{0}]' cannot be used on [BitFieldSchema] type '{1}'.");
 
   public static bool HasCandidateAttributeSyntax(TypeDeclarationSyntax tds) {
     if (tds.AttributeLists.Count > 0) {
@@ -207,13 +207,13 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     => symbol.HasAttribute(typeof(BinarySchemaAttribute));
 
   private static bool HasBitFieldAttribute_(INamedTypeSymbol symbol)
-    => symbol.HasAttribute(typeof(BitFieldAttribute));
+    => symbol.HasAttribute(typeof(BitFieldSchemaAttribute));
 
   private static bool IsBitFieldOnlyAttribute_(INamedTypeSymbol attrClass)
     => attrClass.IsType<BitsAttribute>() || attrClass.IsType<PadBitsAttribute>();
 
   private static bool IsAllowedOnBitFieldType_(INamedTypeSymbol attrClass)
-    => attrClass.IsAttribute<BitFieldAttribute>() ||
+    => attrClass.IsAttribute<BitFieldSchemaAttribute>() ||
        attrClass.IsAttribute<EndiannessAttribute>() ||
        attrClass.IsType<BomEndiannessAttribute>();
 

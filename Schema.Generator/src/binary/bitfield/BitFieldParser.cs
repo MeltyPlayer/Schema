@@ -24,7 +24,7 @@ public static class BitFieldParser {
 
     var containerSymbol = containerBetterSymbol.TypedSymbol;
     var typeDecl = TypeDeclarationModel.FromSymbol(containerSymbol);
-    if (containerBetterSymbol.GetAttribute<BitFieldAttribute>() is not { } bitFieldAttr) {
+    if (containerBetterSymbol.GetAttribute<BitFieldSchemaAttribute>() is not { } bitFieldAttr) {
       return Stub(containerBetterSymbol);
     }
 
@@ -79,7 +79,7 @@ public static class BitFieldParser {
             out var backingByteSize,
             out var backingBitWidth)) {
       var badBackingName = backingType.ToString();
-      var rawBitFieldAttr = containerSymbol.GetAttributeData<BitFieldAttribute>()
+      var rawBitFieldAttr = containerSymbol.GetAttributeData<BitFieldSchemaAttribute>()
                                            .FirstOrDefault();
       if (rawBitFieldAttr != null &&
           WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(

@@ -605,7 +605,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           public byte Field { get; set; }
         }
 
-        [BitField(IntegerType.Byte)]
+        [BitFieldSchema(IntegerType.Byte)]
         public partial struct BitFieldWithBinaryAttr {
           [Bits(4)]
           public byte A { get; set; }
@@ -699,7 +699,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         namespace foo.bar;
 
-        [BitField(IntegerType.Byte)]
+        [BitFieldSchema(IntegerType.Byte)]
         public partial struct StaticBitsStruct {
           [Bits(8)]
           public partial byte Value { get; set; }
@@ -724,13 +724,13 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
             namespace foo.bar;
 
             [BinarySchema]
-            [BitField(IntegerType.Byte)]
+            [BitFieldSchema(IntegerType.Byte)]
             public partial struct CombinedStruct : IBinaryConvertible {
               [Bits(8)]
               public partial byte Value { get; set; }
             }
 
-            [BitField(IntegerType.Byte)]
+            [BitFieldSchema(IntegerType.Byte)]
             [BomEndianness(0xFEFF)]
             public partial struct BomBitField {
               [Bits(8)]
