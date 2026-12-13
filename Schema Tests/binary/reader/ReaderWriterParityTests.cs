@@ -1,11 +1,13 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Numerics;
 using System.Text;
 
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.util.streams;
 
 
 namespace schema.binary.reader;
@@ -189,6 +191,211 @@ internal class ReaderWriterParityTests {
     Assert.AreEqual("line2", br.ReadLine());
     Assert.True(br.Eof);
     Assert.Throws<NotSupportedException>(() => br.Position = 0);
+  }
+
+  [Test]
+  public void TestStandardPeekTryPeekAndTryReadParityAndReadableMemory() {
+    var bw = new SchemaBinaryWriter(Endianness.BigEndian);
+    bw.WriteByte(0xAB);
+    bw.WriteSByte(-42);
+    bw.WriteInt16(-1234);
+    bw.WriteUInt16(54321);
+    bw.WriteInt24(-123456);
+    bw.WriteUInt24(0xABCDEF);
+    bw.WriteInt32(-987654321);
+    bw.WriteUInt32(0xDEADBEEF);
+    bw.WriteInt64(-123456789012345L);
+    bw.WriteUInt64(0x0123456789ABCDEFUL);
+    bw.WriteHalf(2.5f);
+    bw.WriteSingle(-3.25f);
+    bw.WriteDouble(1234.5d);
+    bw.WriteBytes(new byte[] { 1, 2, 3 });
+
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    var bytes = ms.ToArray();
+
+    using var memReader = new SchemaBinaryReader(new ReadOnlyMemory<byte>(bytes), Endianness.BigEndian);
+    Assert.AreEqual(0xAB, memReader.PeekByte());
+    Assert.True(memReader.TryPeekByte(out var b) && b == 0xAB);
+    Assert.True(memReader.TryReadByte(out b) && b == 0xAB);
+
+    Assert.AreEqual(-42, memReader.PeekSByte());
+    Assert.True(memReader.TryPeekSByte(out var sb) && sb == -42);
+    Assert.True(memReader.TryReadSByte(out sb) && sb == -42);
+
+    Assert.AreEqual(-1234, memReader.PeekInt16());
+    Assert.True(memReader.TryPeekInt16(out var s) && s == -1234);
+    Assert.True(memReader.TryReadInt16(out s) && s == -1234);
+
+    Assert.AreEqual(54321, memReader.PeekUInt16());
+    Assert.True(memReader.TryPeekUInt16(out var us) && us == 54321);
+    Assert.True(memReader.TryReadUInt16(out us) && us == 54321);
+
+    Assert.AreEqual(-123456, memReader.PeekInt24());
+    Assert.True(memReader.TryPeekInt24(out var i24) && i24 == -123456);
+    Assert.True(memReader.TryReadInt24(out i24) && i24 == -123456);
+
+    Assert.AreEqual(0xABCDEFu, memReader.PeekUInt24());
+    Assert.True(memReader.TryPeekUInt24(out var u24) && u24 == 0xABCDEFu);
+    Assert.True(memReader.TryReadUInt24(out u24) && u24 == 0xABCDEFu);
+
+    Assert.AreEqual(-987654321, memReader.PeekInt32());
+    Assert.True(memReader.TryPeekInt32(out var i32) && i32 == -987654321);
+    Assert.True(memReader.TryReadInt32(out i32) && i32 == -987654321);
+
+    Assert.AreEqual(0xDEADBEEFu, memReader.PeekUInt32());
+    Assert.True(memReader.TryPeekUInt32(out var u32) && u32 == 0xDEADBEEFu);
+    Assert.True(memReader.TryReadUInt32(out u32) && u32 == 0xDEADBEEFu);
+
+    Assert.AreEqual(-123456789012345L, memReader.PeekInt64());
+    Assert.True(memReader.TryPeekInt64(out var i64) && i64 == -123456789012345L);
+    Assert.True(memReader.TryReadInt64(out i64) && i64 == -123456789012345L);
+
+    Assert.AreEqual(0x0123456789ABCDEFUL, memReader.PeekUInt64());
+    Assert.True(memReader.TryPeekUInt64(out var u64) && u64 == 0x0123456789ABCDEFUL);
+    Assert.True(memReader.TryReadUInt64(out u64) && u64 == 0x0123456789ABCDEFUL);
+
+    Assert.AreEqual(2.5f, memReader.PeekHalf(), 1e-3f);
+    Assert.True(memReader.TryPeekHalf(out var h) && Math.Abs(h - 2.5f) < 1e-3f);
+    Assert.True(memReader.TryReadHalf(out h) && Math.Abs(h - 2.5f) < 1e-3f);
+
+    Assert.AreEqual(-3.25f, memReader.PeekSingle(), 1e-6f);
+    Assert.True(memReader.TryPeekSingle(out var f32) && f32 == -3.25f);
+    Assert.True(memReader.TryReadSingle(out f32) && f32 == -3.25f);
+
+    Assert.AreEqual(1234.5d, memReader.PeekDouble(), 1e-9d);
+    Assert.True(memReader.TryPeekDouble(out var f64) && f64 == 1234.5d);
+    Assert.True(memReader.TryReadDouble(out f64) && f64 == 1234.5d);
+
+    Span<byte> peekBuf = stackalloc byte[3];
+    memReader.PeekBytes(peekBuf);
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, peekBuf.ToArray());
+    Span<byte> readBuf = stackalloc byte[3];
+    Assert.True(memReader.TryReadBytes(readBuf));
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, readBuf.ToArray());
+    Assert.True(memReader.Eof);
+
+    Assert.False(memReader.TryReadByte(out _));
+    Assert.False(memReader.TryReadSByte(out _));
+    Assert.False(memReader.TryReadInt16(out _));
+    Assert.False(memReader.TryReadUInt16(out _));
+    Assert.False(memReader.TryReadInt24(out _));
+    Assert.False(memReader.TryReadUInt24(out _));
+    Assert.False(memReader.TryReadInt32(out _));
+    Assert.False(memReader.TryReadUInt32(out _));
+    Assert.False(memReader.TryReadInt64(out _));
+    Assert.False(memReader.TryReadUInt64(out _));
+    Assert.False(memReader.TryReadHalf(out _));
+    Assert.False(memReader.TryReadSingle(out _));
+    Assert.False(memReader.TryReadDouble(out _));
+    Assert.False(memReader.TryReadBytes(readBuf));
+  }
+
+  [Test]
+  public void TestKnownStructBulkAndNumberFormatExtensions() {
+    var v2 = new Vector2(1, 2);
+    var v3 = new Vector3(3, 4, 5);
+    var v4 = new Vector4(6, 7, 8, 9);
+    var m32 = new Matrix3x2(1, 2, 3, 4, 5, 6);
+    var m44 = Matrix4x4.CreateScale(2f, 3f, 4f);
+    var quat = new Quaternion(0, 0, 0, 1);
+    var guid = new Guid("11223344-5566-7788-99aa-bbccddeeff00");
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteVector2(v2);
+    bw.WriteVector2s([v2]);
+    bw.WriteVector3(v3);
+    bw.WriteVector3s([v3]);
+    bw.WriteVector4(v4);
+    bw.WriteVector4s([v4]);
+    bw.WriteMatrix3x2(m32);
+    bw.WriteMatrix3x2s([m32]);
+    bw.WriteMatrix4x4(m44);
+    bw.WriteMatrix4x4s([m44]);
+    bw.WriteQuaternion(quat);
+    bw.WriteQuaternions([quat]);
+    bw.WriteGuid(guid);
+    bw.WriteGuids([guid]);
+
+    NumberType[] numTypes = [
+        NumberType.SByte, NumberType.Byte, NumberType.Int16, NumberType.UInt16,
+        NumberType.Int24, NumberType.UInt24, NumberType.Int32, NumberType.UInt32,
+        NumberType.Int64, NumberType.UInt64, NumberType.Half, NumberType.Single,
+        NumberType.Double, NumberType.SNorm8, NumberType.UNorm8, NumberType.SNorm16, NumberType.UNorm16
+    ];
+    foreach (var nt in numTypes) {
+      var val = nt is NumberType.SNorm8 or NumberType.SNorm16 or NumberType.UNorm8 or NumberType.UNorm16
+          ? new Vector2(0f, 1f)
+          : new Vector2(1f, 2f);
+      bw.WriteVector2(val, nt);
+      bw.WriteVector3(new Vector3(val, 0f), nt);
+      bw.WriteVector4(new Vector4(val, 0f, 0f), nt);
+      bw.WriteQuaternion(new Quaternion(val.X, val.Y, 0f, 0f), nt);
+    }
+
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    using var br = new SchemaBinaryReader(ms.ToArray(), Endianness.LittleEndian);
+
+    br.AssertVector2(v2);
+    Assert.AreEqual(v2, br.ReadVector2s(1)[0]);
+    br.AssertVector3(v3);
+    Assert.AreEqual(v3, br.ReadVector3s(1)[0]);
+    br.AssertVector4(v4);
+    Assert.AreEqual(v4, br.ReadVector4s(1)[0]);
+    br.AssertMatrix3x2(m32);
+    Assert.AreEqual(m32, br.ReadMatrix3x2s(1)[0]);
+    br.AssertMatrix4x4(m44);
+    Assert.AreEqual(m44, br.ReadMatrix4x4s(1)[0]);
+    br.AssertQuaternion(quat);
+    Assert.AreEqual(quat, br.ReadQuaternions(1)[0]);
+    br.AssertGuid(guid);
+    Assert.AreEqual(guid, br.ReadGuids(1)[0]);
+
+    foreach (var nt in numTypes) {
+      var expected = nt is NumberType.SNorm8 or NumberType.SNorm16 or NumberType.UNorm8 or NumberType.UNorm16
+          ? new Vector2(0f, 1f)
+          : new Vector2(1f, 2f);
+      br.AssertVector2(expected, nt);
+      br.AssertVector3(new Vector3(expected, 0f), nt);
+      br.AssertVector4(new Vector4(expected, 0f, 0f), nt);
+      br.AssertQuaternion(new Quaternion(expected.X, expected.Y, 0f, 0f), nt);
+    }
+    Assert.True(br.Eof);
+  }
+
+  [Test]
+  public void TestEndianBinaryBufferedStreamAndSchemaPrimitiveTypeExtensions() {
+    var bytes = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
+    var rs = new ReadableStream(new MemoryStream(bytes));
+    var eb = new EndianBinaryBufferedStream(Endianness.BigEndian) { BaseStream = rs };
+
+    Span<ushort> shorts = stackalloc ushort[4];
+    eb.FillBufferAndReverse(shorts);
+    CollectionAssert.AreEqual(new ushort[] { 0x0102, 0x0304, 0x0506, 0x0708 }, shorts.ToArray());
+
+    rs.Position = 0;
+    eb.FillBuffer(8, optStride: 4);
+    Assert.AreEqual(0x01, eb.Buffer[3]);
+
+    rs.Position = 0;
+    eb.FillBuffer(6, optStride: 3);
+    Assert.AreEqual(0x01, eb.Buffer[2]);
+
+    eb.PushMemberEndianness(Endianness.LittleEndian);
+    rs.Position = 0;
+    eb.FillBuffer(4, optStride: 2);
+    Assert.AreEqual(0x01, eb.Buffer[0]);
+    eb.PopEndianness();
+
+    foreach (SchemaPrimitiveType p in Enum.GetValues(typeof(SchemaPrimitiveType))) {
+      _ = p.CanBeReadAsNumber();
+      _ = p.CanBeReadAsInteger();
+      _ = p.GetUnderlyingPrimitiveType();
+      try { _ = p.AsNumberType(); } catch (ArgumentOutOfRangeException) { }
+      try { _ = p.AsIntegerType(); } catch (ArgumentOutOfRangeException) { }
+    }
   }
 }
 

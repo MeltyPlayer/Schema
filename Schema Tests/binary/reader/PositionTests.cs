@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 
 using schema.binary.testing;
+using schema.util.streams;
 
 
 namespace schema.binary;
@@ -156,5 +157,29 @@ public class PositionTests {
       br.Position = 5;
       Assert.AreEqual(0, br.ReadToEnd().Length);
     });
+  }
+
+  [Test]
+  public void TestStreamPositionManagerScopesAndGuards() {
+    var rs = new ReadableStream(new MemoryStream(new byte[64]));
+    var pm = new StreamPositionManager(rs);
+    Assert.AreEqual(0, pm.Position);
+    Assert.AreEqual(0, pm.AbsolutePosition);
+    Assert.AreEqual(0, pm.BaseOffset);
+    Assert.AreEqual(64, pm.Length);
+
+    pm.Position = 10;
+    pm.PushBasePositionScope();
+    Assert.AreEqual(10, pm.BaseOffset);
+    Assert.AreEqual(0, pm.Position);
+    Assert.AreEqual(54, pm.Length);
+
+    pm.PushScopedRead(4, 20);
+    Assert.Throws<ArgumentOutOfRangeException>(() => pm.Position = -7);
+    Assert.Throws<ArgumentOutOfRangeException>(() => pm.PushScopedRead(-1, 5));
+    Assert.Throws<ArgumentOutOfRangeException>(() => pm.PushScopedRead(0, -1));
+    pm.PopScopedRead();
+    pm.PopBasePositionScope();
+    Assert.AreEqual(0, pm.BaseOffset);
   }
 }

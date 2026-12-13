@@ -170,5 +170,114 @@ internal class UnionAndChunkLoopTests {
         badSeqWidth.Select(d => d.Id),
         Does.Contain(RequiredSequenceAttributeValidator.INVALID_DYNAMIC_SEQUENCE_WIDTH_RULE.DiagnosticDescriptor.Id));
   }
+
+  [Test]
+  public void TestInlineSwitchTagAndChunkLoopCodegen() {
+    var enumAndSized = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System;
+        using System.Collections.Generic;
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum PayloadKind : byte { NONE = 0, INT32 = 1, VEC3 = 2, PAIR = 3 }
+
+        [BinarySchema]
+        public partial class InlineStreams : IBinaryConvertible {
+          [InlineSwitchTag(typeof(PayloadKind), EndTag = PayloadKind.NONE)]
+          [SwitchCase(PayloadKind.INT32, typeof(int))]
+          [SwitchCase(PayloadKind.VEC3, typeof(Vector3))]
+          [SwitchCase(PayloadKind.PAIR, typeof(Pair))]
+          public List<object> TaggedList { get; } = [];
+
+          [InlineSwitchTag(IntegerType.Byte)]
+          [SwitchCase((byte) 1, typeof(int))]
+          [SwitchCase((byte) 2, typeof(Pair))]
+          [ElementCount(IntegerType.Byte)]
+          public object[] FixedArray { get; set; } = [];
+
+          [InlineSwitchTag(IntegerType.Byte)]
+          [SwitchCase((byte) 1, typeof(int))]
+          [ElementCount(2)]
+          public Memory<object> MemoryItems { get; set; }
+
+          [InlineSwitchTag(
+              typeof(string),
+              TagCharCount = 4,
+              SizeType = IntegerType.UInt32,
+              EndTag = "IEND",
+              EndTagIncludesSize = true)]
+          [SwitchCase("PAIR", typeof(Pair))]
+          [SwitchCase("NUM ", typeof(int))]
+          [SwitchDefault(null)]
+          public List<object> SizedChunks { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class Pair : IBinaryConvertible { public short A { get; set; } }
+        """);
+
+    Assert.That(enumAndSized.Reader, Does.Contain("switch (_tag)"));
+    Assert.That(enumAndSized.Reader, Does.Contain("BeginScopedRead"));
+    Assert.That(enumAndSized.Reader, Does.Contain("_endScopedEnd"));
+    Assert.That(enumAndSized.Writer, Does.Contain("ResolvePatch"));
+    Assert.That(enumAndSized.Writer, Does.Contain("WriteStringWithExactCharCount(\"IEND\", 4)"));
+
+    var chunkLoops = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, PaddingAlign = 2, EndTag = (byte) 0)]
+        public partial class ByteChunkDoc : IBinaryConvertible {
+          [Chunk((byte) 1)]
+          public byte? Flags { get; set; }
+
+          [Chunk((byte) 2)]
+          public List<Entry> Entries { get; } = [];
+
+          [Chunk((byte) 3)]
+          [NullTerminated]
+          public string? Label { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class Entry : IBinaryConvertible { public uint Id { get; set; } }
+        """);
+
+    Assert.That(chunkLoops.Reader, Does.Contain("var _chunkTag = br.ReadByte();"));
+    Assert.That(chunkLoops.Reader, Does.Contain("Align(2)"));
+    Assert.That(chunkLoops.Writer, Does.Contain("ReservePatch(IntegerType.UInt16)"));
+    Assert.That(chunkLoops.Writer, Does.Contain("bw.WriteByte((byte) 0)"));
+
+    var stringChunkLoops = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [ChunkLoop(PaddingAlign = 4, EndTag = "END ", EndTagIncludesSize = true)]
+        public partial class StringChunkDoc : IBinaryConvertible {
+          [Chunk("HEAD")]
+          public Entry? Header { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class Entry : IBinaryConvertible { public uint Id { get; set; } }
+        """);
+
+    Assert.That(stringChunkLoops.Reader, Does.Contain("br.ReadString(4)"));
+    Assert.That(stringChunkLoops.Writer, Does.Contain("WriteStringWithExactCharCount(\"HEAD\", 4)"));
+  }
 }
 

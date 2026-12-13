@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Text;
 
 using NUnit.Framework;
@@ -100,5 +101,19 @@ internal class SchemaTextReaderNumbersTests {
         TextReaderConstants.NEWLINE_CHARS);
     CollectionAssert.AreEqual(expected, actual);
     Assert.AreEqual("after", tr.ReadLine());
+  }
+
+  [Test]
+  public void TestCharAndReadOnlySpanStringNumberOverloads() {
+    using var trChar = new SchemaTextReader("10, 20\n30,,40\n5,6");
+    CollectionAssert.AreEqual(new byte[] { 10, 20 }, trChar.ReadBytes(',', '\n'));
+    CollectionAssert.AreEqual(new byte?[] { 30, null, 40 }, trChar.ReadBytesIncludingEmpty(',', '\n'));
+    CollectionAssert.AreEqual(new int[] { 5, 6 }, trChar.ReadInt32s(',', '\n'));
+
+    string[] seps = [",", ";"];
+    string[] terms = ["\n", "|"];
+    using var trSpan = new SchemaTextReader("1,2;3|4;;5");
+    CollectionAssert.AreEqual(new int[] { 1, 2, 3 }, trSpan.ReadInt32s(seps, terms));
+    CollectionAssert.AreEqual(new int?[] { 4, null, 5 }, trSpan.ReadInt32sIncludingEmpty(seps, terms));
   }
 }

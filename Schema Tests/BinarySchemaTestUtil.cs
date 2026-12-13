@@ -246,6 +246,19 @@ internal static class BinarySchemaTestUtil {
     }
   }
 
+  public static (string Offsets, string Reader, string Writer) GenerateAll(
+      string src) {
+    ValidatorManager.EnsureInitialized();
+
+    var structure = BinarySchemaTestUtil.ParseFirst(src);
+    Assert.IsEmpty(structure.Diagnostics);
+
+    return (
+        new BinarySchemaOffsetsGenerator().Generate(structure),
+        new BinarySchemaReaderGenerator().Generate(structure),
+        new BinarySchemaWriterGenerator().Generate(structure));
+  }
+
   public static void AssertGenerated(string src,
                                      string expectedReader,
                                      string expectedWriter)

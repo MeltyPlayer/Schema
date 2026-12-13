@@ -185,4 +185,43 @@ internal partial class DataAndTimeTypesTests {
 
     await BinarySchemaAssert.WritesAndReadsIdentically(blittableArrays);
   }
+
+  [Test]
+  public void TestFourCcTimestampDosDateTimeAndChunkHelpersAndGuards() {
+    Assert.Throws<ArgumentException>(() => _ = new FourCc("ABC"));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new FourCc("AB\u00E9D"));
+    var leCc = FourCc.FromLittleEndianUInt32(0x44434241u);
+    var beCc = FourCc.FromBigEndianUInt32(0x41424344u);
+    Assert.AreEqual(leCc, beCc);
+    Assert.AreEqual("ABCD", (string) leCc);
+    Assert.AreEqual(0x44434241u, leCc.ToLittleEndianUInt32());
+    Assert.AreEqual(leCc.GetHashCode(), beCc.GetHashCode());
+    Assert.IsTrue(leCc == beCc);
+    Assert.IsFalse(leCc != beCc);
+
+    var t32a = UnixTimestamp32.FromDateTime(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+    var t32b = new UnixTimestamp32(t32a.Seconds + 10);
+    Assert.Less(t32a.CompareTo(t32b), 0);
+    Assert.IsTrue(t32a < t32b && t32b > t32a && t32a <= t32b && t32b >= t32a && t32a != t32b);
+    _ = t32a.ToDateTimeUtc();
+    _ = t32a.ToString();
+
+    var t64a = UnixTimestamp64.FromMilliseconds(1_700_000_000_000L);
+    var t64b = new UnixTimestamp64(t64a.Seconds + 5);
+    Assert.Less(t64a.CompareTo(t64b), 0);
+    Assert.IsTrue(t64a < t64b && t64b > t64a && t64a <= t64b && t64b >= t64a && t64a != t64b);
+    Assert.AreEqual(1_700_000_000_000L, t64a.ToUnixTimeMilliseconds());
+    _ = t64a.ToString();
+
+    Assert.Throws<ArgumentOutOfRangeException>(() => DosDateTime.FromDateTime(new DateTime(1979, 12, 31)));
+    var badDos = new DosDateTime(0, 0);
+    Assert.False(badDos.TryToDateTime(out _));
+    Assert.Throws<InvalidOperationException>(() => badDos.ToDateTime());
+    _ = badDos.ToString();
+    _ = badDos.GetHashCode();
+
+    var sizedNegative = new SizedChunk32<SamplePayload>(includedHeaderBytes: 100);
+    using var zeroSizeBr = new SchemaBinaryReader(new byte[] { 4, 0, 0, 0, 0, 0, 0, 0 });
+    Assert.Throws<InvalidDataException>(() => sizedNegative.Read(zeroSizeBr));
+  }
 }

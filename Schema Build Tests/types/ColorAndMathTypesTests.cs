@@ -134,5 +134,108 @@ internal partial class ColorAndMathTypesTests {
     Assert.AreEqual(48, Matrix3x4.SCHEMA_SIZE);
     Assert.AreEqual(48, Matrix4x3.SCHEMA_SIZE);
   }
+
+  [BinarySchema]
+  [BigEndian]
+  private partial class BigEndianColorAndMathPacket : IBinaryConvertible {
+    public Rgb24 Rgb { get; set; }
+    public Rgba32 Rgba { get; set; }
+    public Bgra32 Bgra { get; set; }
+    public Argb32 Argb { get; set; }
+    public Rgba5551 Packed5551 { get; set; }
+    public Rgba4444 Packed4444 { get; set; }
+    public Rgba1010102 Packed1010102 { get; set; }
+    public Vector2i V2i { get; set; }
+    public Vector3i V3i { get; set; }
+    public Vector4i V4i { get; set; }
+    public Vector2s V2s { get; set; }
+    public Vector4s V4s { get; set; }
+    public Vector2us V2us { get; set; }
+    public Vector3us V3us { get; set; }
+    public Vector4us V4us { get; set; }
+    public Vector2b V2b { get; set; }
+    public Vector3b V3b { get; set; }
+    public Vector4b V4b { get; set; }
+    public Vector2d V2d { get; set; }
+    public Vector3d V3d { get; set; }
+    public Vector4d V4d { get; set; }
+    public Matrix3x3 M3x3 { get; set; }
+    public Matrix3x4 M3x4 { get; set; }
+    public Matrix4x3 M4x3 { get; set; }
+  }
+
+  [Test]
+  public async Task TestBigEndianColorAndMathRoundTripAndHelpers() {
+    var src = new BigEndianColorAndMathPacket {
+        Rgb = Rgb24.FromNormalized(1f, 0.5f, 0f),
+        Rgba = Rgba32.FromNormalized(0f, 1f, 0.5f, 1f),
+        Bgra = Bgra32.FromRgba32(new Rgba32(1, 2, 3, 4)),
+        Argb = Argb32.FromRgba32(new Rgba32(5, 6, 7, 8)),
+        Packed5551 = Rgba5551.FromRgba32(new Rgba32(255, 128, 0, 255)),
+        Packed4444 = Rgba4444.FromRgba32(255, 128, 64, 255),
+        Packed1010102 = Rgba1010102.FromNormalized(1f, 0.5f, 0.25f, 1f),
+        V2i = new Vector2i(1, 2),
+        V3i = new Vector3i(1, 2, 3),
+        V4i = new Vector4i(1, 2, 3, 4),
+        V2s = new Vector2s(1, 2),
+        V4s = new Vector4s(1, 2, 3, 4),
+        V2us = new Vector2us(1, 2),
+        V3us = new Vector3us(1, 2, 3),
+        V4us = new Vector4us(1, 2, 3, 4),
+        V2b = new Vector2b(1, -2),
+        V3b = new Vector3b(1, -2, 3),
+        V4b = new Vector4b(1, -2, 3, -4),
+        V2d = new Vector2d(1.5, 2.5),
+        V3d = new Vector3d(1.5, 2.5, 3.5),
+        V4d = new Vector4d(1.5, 2.5, 3.5, 4.5),
+        M3x3 = Matrix3x3.Identity,
+        M3x4 = Matrix3x4.Identity,
+        M4x3 = Matrix4x3.Identity,
+    };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+
+    // Helpers, equality, hash codes, ToString
+    Assert.AreNotEqual(src.Rgb, new Rgb24(0, 0, 0));
+    Assert.IsFalse(src.Rgb.Equals((object?) null));
+    _ = src.Rgb.ToRgba32();
+    _ = src.Rgb.ToVector3();
+    _ = src.Rgb.GetHashCode();
+    _ = src.Rgb.ToString();
+    _ = src.Rgba.ToVector4();
+    _ = src.Rgba.GetHashCode();
+    _ = src.Rgba.ToString();
+    _ = src.Bgra.ToVector4();
+    _ = src.Bgra.GetHashCode();
+    _ = src.Bgra.ToString();
+    _ = src.Argb.ToVector4();
+    _ = src.Argb.GetHashCode();
+    _ = src.Argb.ToString();
+    _ = Rgb565.FromRgba32(255, 128, 64).ToVector3();
+    _ = src.Packed5551.ToRgba32();
+    _ = src.Packed5551.ToVector4();
+    _ = src.Packed4444.ToVector4();
+    _ = src.Packed1010102.ToVector4();
+
+    _ = src.V2i.ToVector2(); _ = src.V2i.GetHashCode(); _ = src.V2i.ToString();
+    _ = src.V3i.ToVector3(); _ = src.V3i.GetHashCode(); _ = src.V3i.ToString();
+    _ = src.V4i.ToVector4(); _ = src.V4i.GetHashCode(); _ = src.V4i.ToString();
+    _ = src.V2s.ToVector2(); _ = src.V2s.GetHashCode(); _ = src.V2s.ToString();
+    _ = src.V4s.ToVector4(); _ = src.V4s.GetHashCode(); _ = src.V4s.ToString();
+    _ = src.V2us.ToVector2(); _ = src.V2us.GetHashCode(); _ = src.V2us.ToString();
+    _ = src.V3us.ToVector3(); _ = src.V3us.GetHashCode(); _ = src.V3us.ToString();
+    _ = src.V4us.ToVector4(); _ = src.V4us.GetHashCode(); _ = src.V4us.ToString();
+    _ = src.V2b.ToVector2(); _ = src.V2b.GetHashCode(); _ = src.V2b.ToString();
+    _ = src.V3b.ToVector3(); _ = src.V3b.GetHashCode(); _ = src.V3b.ToString();
+    _ = src.V4b.ToVector4(); _ = src.V4b.GetHashCode(); _ = src.V4b.ToString();
+    _ = src.V2d.ToVector2(); _ = src.V2d.GetHashCode(); _ = src.V2d.ToString();
+    _ = src.V3d.ToVector3(); _ = src.V3d.GetHashCode(); _ = src.V3d.ToString();
+    _ = src.V4d.ToVector4(); _ = src.V4d.GetHashCode(); _ = src.V4d.ToString();
+    _ = src.M3x3.ToMatrix4x4(); _ = src.M3x3.GetHashCode();
+    _ = src.M3x4.ToMatrix4x4(); _ = src.M3x4.GetHashCode();
+    _ = src.M4x3.ToMatrix4x4(); _ = src.M4x3.GetHashCode();
+    Assert.IsTrue(src.V2i == new Vector2i(1, 2));
+    Assert.IsTrue(src.V2i != new Vector2i(9, 9));
+  }
 }
 

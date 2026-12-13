@@ -763,5 +763,39 @@ internal class PointersToElementsTests {
 
         """);
   }
+
+  [Test]
+  public void TestPointersToElementsOrNullScaledAndBiasedCodegen() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class NullableAndScaledPointers : IBinaryConvertible {
+          [PointersToElementsOrNull(IntegerType.UInt32, -1)]
+          [UntilSentinel(0)]
+          [NullTerminated]
+          public string?[] NullableStrings { get; set; } = [];
+
+          [PointersToElementsOrNull(IntegerType.UInt32, -1, BytesPerUnit = 4, OffsetBias = 4)]
+          [ElementCount(IntegerType.Byte)]
+          public List<PtrItem?> ScaledItems { get; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class PtrItem : IBinaryConvertible {
+          public ushort Value { get; set; }
+        }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("if (ptr =="));
+    Assert.That(gen.Reader, Does.Contain("NullTerminatedString"));
+    Assert.That(gen.Writer, Does.Contain("WritePointerToLabel"));
+    Assert.That(gen.Writer, Does.Contain("WriteUInt32"));
+  }
 }
 

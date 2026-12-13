@@ -180,5 +180,78 @@ internal class ExtendedPointersAndSlicingTests {
 
         """);
   }
+
+  [Test]
+  public void TestRScopedToNextOffsetAndPointerTransformsCodegen() {
+    var sliceGen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Archive : IBinaryDeserializable {
+          public byte Count { get; private set; }
+          public uint TotalSize { get; private set; }
+
+          [RElementCount(nameof(Count))]
+          public uint[] Offsets { get; set; } = [];
+
+          [RElementCount(nameof(Count))]
+          [RScopedToNextOffset(nameof(Offsets), TotalSize = nameof(TotalSize), BytesPerUnit = 4, IncludedHeaderBytes = 4)]
+          public SliceEntry[] Containers { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class SliceEntry : IBinaryDeserializable {
+          [RUntilEof]
+          public byte[] Raw { get; set; } = [];
+        }
+        """);
+
+    Assert.That(sliceGen.Reader, Does.Contain("ScopedReadAt(_elemStart, _elemLen"));
+    Assert.That(sliceGen.Reader, Does.Contain("<< 2"));
+
+    var ptrGen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd("Data")]
+        public partial class BiasedPacket : IBinaryConvertible {
+          [WPointerTo(nameof(Target), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+          public uint Ptr { get; private set; }
+
+          [RAtPointer(nameof(Ptr), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+          [WDeferTo("Data")]
+          public uint Target { get; set; }
+        }
+        """);
+
+    Assert.That(ptrGen.Writer, Does.Contain("WritePointerToMemberRelativeToScope"));
+
+    var maskedFromEndGen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class MaskedFromEndPacket : IBinaryDeserializable {
+          public uint MaskedPtr { get; set; }
+
+          [RAtPointer(nameof(MaskedPtr), AddressMask = 0x7FFFFFFF, FromEnd = true)]
+          public uint TailVal { get; set; }
+        }
+        """);
+
+    Assert.That(maskedFromEndGen.Reader, Does.Contain("0x7FFFFFFFUL"));
+    Assert.That(maskedFromEndGen.Reader, Does.Contain("br.Length - "));
+  }
 }
 

@@ -482,4 +482,70 @@ internal class TypeOfAndGenericAttributeTests {
 
         """);
   }
+
+  [Test]
+  public void TestAllPrimitiveWireTypesSupportedInTypeOfAttributes() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class AllTypeOfFormats : IBinaryConvertible {
+          [IntegerFormat(typeof(sbyte))] public int I8 { get; set; }
+          [IntegerFormat(typeof(byte))] public int U8 { get; set; }
+          [IntegerFormat(typeof(short))] public int I16 { get; set; }
+          [IntegerFormat(typeof(ushort))] public int U16 { get; set; }
+          [IntegerFormat(typeof(int))] public long I32 { get; set; }
+          [IntegerFormat(typeof(uint))] public long U32 { get; set; }
+          [IntegerFormat(typeof(long))] public long I64 { get; set; }
+          [IntegerFormat(typeof(ulong))] public ulong U64 { get; set; }
+          [NumberFormat(typeof(float))] public double F32 { get; set; }
+          [NumberFormat(typeof(double))] public float F64 { get; set; }
+          [NumberFormat(typeof(Half))] public float F16 { get; set; }
+        }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("ReadSByte()"));
+    Assert.That(gen.Reader, Does.Contain("ReadDouble()"));
+    Assert.That(gen.Reader, Does.Contain("ReadHalf()"));
+
+    var badWire = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadTypeOfWire : IBinaryDeserializable {
+          [NumberFormat(typeof(string))]
+          public float BadFloat { get; set; }
+        }
+        """);
+    Assert.That(
+        badWire.Select(d => d.Id),
+        Does.Contain(WireTypeValidator.UNSUPPORTED_NUMBER_WIRE_TYPE_RULE.DiagnosticDescriptor.Id));
+  }
+
+  [Test]
+  public void TestRuntimeWireTypeAttributeConstructors() {
+    Type[] intTypes = [
+        typeof(sbyte), typeof(byte), typeof(short), typeof(ushort),
+        typeof(int), typeof(uint), typeof(long), typeof(ulong)
+    ];
+    foreach (var t in intTypes) {
+      Assert.AreNotEqual(IntegerType.Undefined, new IntegerFormatAttribute(t).IntegerType);
+      Assert.AreNotEqual(NumberType.Undefined, new NumberFormatAttribute(t).NumberType);
+    }
+
+    Assert.AreEqual(IntegerType.Undefined, new IntegerFormatAttribute(typeof(string)).IntegerType);
+    Assert.AreEqual(NumberType.Single, new NumberFormatAttribute(typeof(float)).NumberType);
+    Assert.AreEqual(NumberType.Double, new NumberFormatAttribute(typeof(double)).NumberType);
+    Assert.AreEqual(NumberType.Half, new NumberFormatAttribute(typeof(Half)).NumberType);
+    Assert.AreEqual(NumberType.Undefined, new NumberFormatAttribute(typeof(string)).NumberType);
+  }
 }

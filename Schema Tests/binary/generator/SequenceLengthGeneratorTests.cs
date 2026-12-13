@@ -385,4 +385,69 @@ internal class SequenceLengthGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestMultiDimJaggedSentinelAndRuntimeWidthCodegen() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System;
+        using System.Collections.Generic;
+        using System.Collections.Immutable;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ComplexSequences : IBinaryConvertible {
+          public ushort[,] PrimGrid { get; } = new ushort[2, 3];
+          public Cell[,] CellGrid { get; } = new Cell[2, 2];
+
+          [ElementCount(IntegerType.Byte)]
+          [InnerElementCount(IntegerType.Byte)]
+          public byte[][] JaggedBytes { get; set; } = [];
+
+          [ElementCount(IntegerType.Byte)]
+          [InnerUntilSentinel((ushort) 0xFFFF)]
+          public List<List<ushort>> SentinelRows { get; } = [];
+
+          [ElementCount(IntegerType.Byte)]
+          [InnerElementCount(IntegerType.Byte)]
+          [InnerNullTerminated]
+          public string[][] NullTermRows { get; set; } = [];
+
+          [ElementCount(2)]
+          public ImmutableArray<int> ImmutableInts { get; set; }
+
+          [ElementCount(2)]
+          public Memory<int> MemoryInts { get; set; }
+
+          [ElementCount(2)]
+          public ReadOnlyMemory<int> ReadOnlyMemoryInts { get; set; }
+
+          [UntilSentinel((byte) 0xFF)]
+          public byte[] SentinelBytes { get; set; } = [];
+
+          public byte Mode { get; set; }
+
+          [Ignore]
+          public IntegerType Width => this.Mode == 0 ? IntegerType.Byte : IntegerType.UInt32;
+
+          [ElementCount(nameof(Width))]
+          public ushort[] DynamicCountItems { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial struct Cell : IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("GetLength(0)"));
+    Assert.That(gen.Reader, Does.Contain("GetLength(1)"));
+    Assert.That(gen.Reader, Does.Contain("ReadUInt64("));
+    Assert.That(gen.Reader, Does.Contain("MoveToImmutableArray"));
+    Assert.That(gen.Writer, Does.Contain("bw.WriteByte(((byte)255));"));
+    Assert.That(gen.Writer, Does.Contain("ReadOnlyMemoryInts"));
+  }
 }
