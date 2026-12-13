@@ -874,20 +874,30 @@ public static partial class BinaryStepExtensions {
             : modeText;
       }
       case ISequenceMemberType seq: {
-        var isColMajor = seq.ElementType is IKnownStructMemberType { IsColumnMajor: true };
-        var elemLabel = seq.ElementType is IKnownStructMemberType ks
-            ? FormatKnownStructName_(ks.KnownStruct, ks.NonNullableQualifiedName)
+        var elemKs = seq.ElementType as IKnownStructMemberType;
+        var elemLabel = elemKs != null
+            ? FormatKnownStructName_(elemKs.KnownStruct, elemKs.NonNullableQualifiedName)
             : FormatElementShort_(seq.ElementType, seq.ElementNonNullableQualifiedName);
         var suffix = seq.PointersToElements is { } ptrs
             ? $"[], pointers: {SchemaRemarksFormatting.FormatIntegerType(ptrs.PointerType)}"
             : seq.LengthSourceType == SequenceCountType.ConstLength
                 ? $"[{seq.ConstLength}]"
                 : "[]";
-        var baseText = $"{elemLabel}{suffix}";
-        return isColMajor ? $"{baseText}, column-major" : baseText;
+        var seqParts = new List<string> { $"{elemLabel}{suffix}" };
+        if (elemKs?.NumberFormat is { } seqNumFmt &&
+            seqNumFmt is not (NumberType.Undefined or NumberType.Single)) {
+          seqParts.Add(SchemaRemarksFormatting.FormatNumberType(seqNumFmt));
+        }
+        if (elemKs is { IsColumnMajor: true }) {
+          seqParts.Add("column-major");
+        }
+        return string.Join(", ", seqParts);
       }
       case IKnownStructMemberType known: {
         var name = FormatKnownStructName_(known.KnownStruct, known.NonNullableQualifiedName);
+        if (known.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+          name = $"{name} ({SchemaRemarksFormatting.FormatNumberType(known.NumberFormat)})";
+        }
         return known.IsColumnMajor ? $"{name}, column-major" : name;
       }
       case IContainerMemberType container: {

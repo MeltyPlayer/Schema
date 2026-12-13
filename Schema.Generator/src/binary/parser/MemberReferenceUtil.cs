@@ -203,6 +203,11 @@ internal static class MemberReferenceUtil {
 
   public static bool IsKnownStruct(this ITypeSymbol typeSymbol,
                                    out KnownStruct knownStruct) {
+    if (typeSymbol is not INamedTypeSymbol) {
+      knownStruct = default;
+      return false;
+    }
+
     if (typeSymbol.IsType<Vector2>()) {
       knownStruct = KnownStruct.VECTOR2;
       return true;

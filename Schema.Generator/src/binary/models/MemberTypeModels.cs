@@ -124,6 +124,7 @@ public interface IKnownStructMemberType : IMemberType {
   KnownStruct KnownStruct { get; }
   string NonNullableQualifiedName { get; }
   bool IsColumnMajor { get; }
+  NumberType NumberFormat { get; }
 }
 
 public interface IGenericMemberType : IMemberType {
@@ -304,7 +305,8 @@ public sealed record KnownStructMemberType(
     bool IsNullable,
     KnownStruct KnownStruct,
     string NonNullableQualifiedName,
-    bool IsColumnMajor = false) : IKnownStructMemberType;
+    bool IsColumnMajor = false,
+    NumberType NumberFormat = NumberType.Undefined) : IKnownStructMemberType;
 
 public sealed record GenericMemberType(
     bool IsReadOnly,

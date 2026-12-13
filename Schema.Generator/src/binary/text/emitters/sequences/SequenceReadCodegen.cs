@@ -385,8 +385,12 @@ internal static class SequenceReadCodegen {
         }
         var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
             readonlyKnownStructType.KnownStruct);
+        var extraFormatArg =
+            readonlyKnownStructType.NumberFormat is not (NumberType.Undefined or NumberType.Single)
+                ? $", NumberType.{readonlyKnownStructType.NumberFormat}"
+                : "";
         sw.EnterBlock($"foreach (var e in {loopExpr})")
-          .WriteLine($"{READER_}.Assert{knownStructName}(e);")
+          .WriteLine($"{READER_}.Assert{knownStructName}(e{extraFormatArg});")
           .ExitBlock();
       } else if (elementType is IStringType readonlyStringType) {
         sw.EnterBlock($"foreach (var e in {loopExpr})");

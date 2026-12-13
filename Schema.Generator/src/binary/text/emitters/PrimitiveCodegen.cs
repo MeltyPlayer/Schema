@@ -346,17 +346,21 @@ internal static class PrimitiveCodegen {
       };
     }
 
-    if (memberType is IKnownStructMemberType {
-            IsColumnMajor: true,
-            KnownStruct: var colMajorKnown
-        }) {
-      return colMajorKnown switch {
-          KnownStruct.MATRIX4X4
-              => $"System.Numerics.Matrix4x4.Transpose({READER_}.ReadMatrix4x4())",
-          KnownStruct.MATRIX3X2
-              => $"{READER_}.ReadMatrix3x2Transposed()",
-          _ => $"{READER_}.Read{SchemaGeneratorUtil.GetKnownStructName(colMajorKnown)}()",
-      };
+    if (memberType is IKnownStructMemberType knownStructForRead) {
+      if (knownStructForRead.IsColumnMajor) {
+        return knownStructForRead.KnownStruct switch {
+            KnownStruct.MATRIX4X4
+                => $"System.Numerics.Matrix4x4.Transpose({READER_}.ReadMatrix4x4())",
+            KnownStruct.MATRIX3X2
+                => $"{READER_}.ReadMatrix3x2Transposed()",
+            _ => $"{READER_}.Read{SchemaGeneratorUtil.GetKnownStructName(knownStructForRead.KnownStruct)}()",
+        };
+      }
+
+      if (knownStructForRead.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+        var name = SchemaGeneratorUtil.GetKnownStructName(knownStructForRead.KnownStruct);
+        return $"{READER_}.Read{name}(NumberType.{knownStructForRead.NumberFormat})";
+      }
     }
 
     if (memberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {

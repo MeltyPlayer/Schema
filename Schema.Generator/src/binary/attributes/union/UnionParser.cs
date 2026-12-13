@@ -336,12 +336,22 @@ internal static class UnionParser {
                            declaredTargetNonNullableType);
 
     if (nonNullableSymbol.IsKnownStruct(out var knownStruct)) {
+      var numFmt = NumberType.Undefined;
+      if (SchemaTypeSpec.TryGetKnownStructComponentCount(knownStruct, out _) &&
+          memberBetterSymbol.GetAttribute<NumberFormatAttribute>() is {
+              NumberType: var nt and not NumberType.Undefined
+          } &&
+          SchemaTypeSpec.Get(nt).ByteSize != null) {
+        numFmt = nt;
+      }
+
       var knownType = new KnownStructMemberType(
           IsReadOnly: false,
           IsNullable: false,
           KnownStruct: knownStruct,
           NonNullableQualifiedName: qualifiedName,
-          IsColumnMajor: memberBetterSymbol.HasAttribute<ColumnMajorAttribute>());
+          IsColumnMajor: memberBetterSymbol.HasAttribute<ColumnMajorAttribute>(),
+          NumberFormat: numFmt);
       return (nonNullableSymbol, qualifiedName, false, true, isAssignable, knownType);
     }
 

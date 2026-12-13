@@ -198,4 +198,48 @@ public partial class KnownStructTests {
     var src = new ReadOnlyKnownStructArrayWrapper();
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
   }
+
+
+  [BinarySchema]
+  [BigEndian]
+  private partial class FormattedKnownStructPacket : IBinaryConvertible {
+    [NumberFormat(NumberType.Half)]
+    public Vector3 HalfPos { get; set; }
+
+    [NumberFormat(NumberType.UNorm8)]
+    public Vector4 ByteColor { get; set; }
+
+    [NumberFormat(NumberType.SNorm16)]
+    public Quaternion Rot { get; set; }
+
+    [NumberFormat<double>]
+    public Vector2 DoubleUv { get; set; }
+
+    [NumberFormat<Half>]
+    [ElementCount(2)]
+    public List<Vector2> HalfUvs { get; } = [];
+
+    [NumberFormat(NumberType.UNorm8)]
+    public Vector2[] FixedColors { get; } = [new Vector2(0f, 1f)];
+  }
+
+  [Test]
+  public async Task TestFormattedVectorAndQuaternionRoundTrip() {
+    var src = new FormattedKnownStructPacket {
+        HalfPos = new Vector3(1.5f, -2.25f, 4.0f),
+        ByteColor = new Vector4(0f, 1f, 0f, 1f),
+        Rot = new Quaternion(-1f, 0f, 1f, 0f),
+        DoubleUv = new Vector2(12.5f, -3.75f),
+    };
+    src.HalfUvs.Add(new Vector2(0.5f, -0.5f));
+    src.HalfUvs.Add(new Vector2(2f, 4f));
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    // HalfPos (6B) + ByteColor (4B) + Rot (8B) + DoubleUv (16B) + HalfUvs (2*4B) + FixedColors (2B) = 44B
+    Assert.AreEqual(44, bytes.Length);
+  }
 }

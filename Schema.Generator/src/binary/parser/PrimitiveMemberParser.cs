@@ -102,7 +102,11 @@ internal static class PrimitiveMemberParser {
     if (numberFormatAttribute != null) {
       formatNumberType = numberFormatAttribute.NumberType;
 
-      if (!(targetMemberType is IPrimitiveMemberType &&
+      var isSupportedKnownStruct =
+          targetMemberType is KnownStructMemberType ksMember &&
+          SchemaTypeSpec.TryGetKnownStructComponentCount(ksMember.KnownStruct, out _);
+      if (!isSupportedKnownStruct &&
+          !(targetMemberType is IPrimitiveMemberType &&
             targetPrimitiveType.CanBeReadAsNumber())) {
         memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
       }
@@ -160,6 +164,12 @@ internal static class PrimitiveMemberParser {
             UseAltFormat = true,
             AltFormat = formatNumberType,
         },
+        KnownStructMemberType ksMember
+            when SchemaTypeSpec.TryGetKnownStructComponentCount(ksMember.KnownStruct, out _) &&
+                 SchemaTypeSpec.Get(formatNumberType).ByteSize != null =>
+            ksMember with {
+                NumberFormat = formatNumberType,
+            },
         _ => targetMemberType,
     };
   }

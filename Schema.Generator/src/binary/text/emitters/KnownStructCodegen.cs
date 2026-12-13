@@ -56,6 +56,10 @@ internal static class KnownStructCodegen {
     var knownStructName =
         SchemaGeneratorUtil.GetKnownStructName(
             knownStructMemberType.KnownStruct);
+    if (knownStructMemberType.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+      return $"{writerName}.Write{knownStructName}({accessText}, NumberType.{knownStructMemberType.NumberFormat})";
+    }
+
     return $"{writerName}.Write{knownStructName}({accessText})";
   }
 }

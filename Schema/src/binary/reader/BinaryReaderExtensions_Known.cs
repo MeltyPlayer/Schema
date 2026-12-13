@@ -31,8 +31,17 @@ public static partial class BinaryReaderExtensions {
     => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector2());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertVector2(this IBinaryReader br, in Vector2 expectedValue, NumberType format)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector2(format));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector2 ReadVector2(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector2>();
+
+  public static Vector2 ReadVector2(this IBinaryReader br, NumberType format)
+    => format == NumberType.Single
+        ? br.ReadVector2()
+        : new Vector2(br.ReadNumberAsSingle_(format), br.ReadNumberAsSingle_(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector2s(this IBinaryReader br, Span<Vector2> dst)
@@ -52,8 +61,20 @@ public static partial class BinaryReaderExtensions {
     => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector3());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertVector3(this IBinaryReader br, in Vector3 expectedValue, NumberType format)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector3(format));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector3 ReadVector3(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector3>();
+
+  public static Vector3 ReadVector3(this IBinaryReader br, NumberType format)
+    => format == NumberType.Single
+        ? br.ReadVector3()
+        : new Vector3(
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector3s(this IBinaryReader br, Span<Vector3> dst)
@@ -73,8 +94,21 @@ public static partial class BinaryReaderExtensions {
     => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector4());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertVector4(this IBinaryReader br, in Vector4 expectedValue, NumberType format)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadVector4(format));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector4 ReadVector4(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector4>();
+
+  public static Vector4 ReadVector4(this IBinaryReader br, NumberType format)
+    => format == NumberType.Single
+        ? br.ReadVector4()
+        : new Vector4(
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector4s(this IBinaryReader br, Span<Vector4> dst)
@@ -136,8 +170,44 @@ public static partial class BinaryReaderExtensions {
     => SchemaBinaryReader.Assert_(expectedValue, br.ReadQuaternion());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void AssertQuaternion(this IBinaryReader br, in Quaternion expectedValue, NumberType format)
+    => SchemaBinaryReader.Assert_(expectedValue, br.ReadQuaternion(format));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Quaternion ReadQuaternion(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Quaternion>();
+
+  public static Quaternion ReadQuaternion(this IBinaryReader br, NumberType format)
+    => format == NumberType.Single
+        ? br.ReadQuaternion()
+        : new Quaternion(
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format),
+            br.ReadNumberAsSingle_(format));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static float ReadNumberAsSingle_(this IBinaryReader br, NumberType format)
+    => format switch {
+        NumberType.SByte   => br.ReadSByte(),
+        NumberType.Byte    => br.ReadByte(),
+        NumberType.Int16   => br.ReadInt16(),
+        NumberType.UInt16  => br.ReadUInt16(),
+        NumberType.Int24   => br.ReadInt24(),
+        NumberType.UInt24  => br.ReadUInt24(),
+        NumberType.Int32   => br.ReadInt32(),
+        NumberType.UInt32  => br.ReadUInt32(),
+        NumberType.Int64   => br.ReadInt64(),
+        NumberType.UInt64  => br.ReadUInt64(),
+        NumberType.Half    => br.ReadHalf(),
+        NumberType.Single  => br.ReadSingle(),
+        NumberType.Double  => (float) br.ReadDouble(),
+        NumberType.SNorm8  => br.ReadSNorm8(),
+        NumberType.UNorm8  => br.ReadUNorm8(),
+        NumberType.SNorm16 => br.ReadSNorm16(),
+        NumberType.UNorm16 => br.ReadUNorm16(),
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+    };
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadQuaternions(this IBinaryReader br,

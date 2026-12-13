@@ -10,7 +10,10 @@ public static class SchemaGeneratorUtil {
     out string label) {
     if (memberType is IPrimitiveMemberType { UseAltFormat: true } ||
         memberType is IFloatMemberType { FixedPoint: not null } ||
-        memberType is IKnownStructMemberType { IsColumnMajor: true }) {
+        memberType is IKnownStructMemberType { IsColumnMajor: true } ||
+        memberType is IKnownStructMemberType {
+            NumberFormat: not (NumberType.Undefined or NumberType.Single)
+        }) {
       label = "";
       return false;
     }

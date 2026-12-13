@@ -249,6 +249,15 @@ internal sealed class MemberReferenceResolver {
     if (MemberReferenceUtil.IsKnownStruct(
             elementTypeInfo.TypeSymbol,
             out var knownStruct)) {
+      if (SchemaTypeSpec.TryGetKnownStructComponentCount(knownStruct, out var compCount) &&
+          memberSymbol.GetAttribute<NumberFormatAttribute>() is { } ksNumFmt &&
+          ksNumFmt.NumberType != NumberType.Undefined) {
+        return SchemaTypeSpec.TryGet(ksNumFmt.NumberType.AsPrimitiveType(), out var numSpec) &&
+               numSpec.ByteSize is { } compSize
+            ? compCount * compSize
+            : null;
+      }
+
       return SizeUtil.GetSize(knownStruct);
     }
 

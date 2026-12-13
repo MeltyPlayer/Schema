@@ -2,6 +2,7 @@ using System.Linq;
 
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util.diagnostics;
 using schema.util.symbols;
 
 namespace schema.binary.validators;
@@ -21,6 +22,11 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
       = new(
           $"Invalid {nameof(NumberFormatAttribute)}",
           $"Member '{{0}}' specifies NumberType.Undefined in {nameof(NumberFormatAttribute)}.");
+
+  public static readonly Rule VECTOR_NUMBER_FORMAT_CANNOT_BE_VARIABLE_WIDTH_RULE
+      = new(
+          $"Variable-width {nameof(NumberFormatAttribute)} is not supported on vectors or quaternions",
+          $"Member '{{0}}' specifies variable-width NumberType '{{1}}' in {nameof(NumberFormatAttribute)}, which is not supported on vector or quaternion types.");
   
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -37,6 +43,25 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
             NumberType: NumberType.Undefined
         }) {
       memberSymbol.Report(INVALID_NUMBER_FORMAT_RULE);
+    }
+
+    if (memberSymbol.GetAttribute<NumberFormatAttribute>() is {
+            NumberType: var vecNumType and not NumberType.Undefined
+        }) {
+      var formatTargetSymbol = typeInfo is ISequenceTypeInfo seqInfoForNum
+          ? seqInfoForNum.ElementTypeInfo.TypeSymbol
+          : typeInfo?.TypeSymbol;
+      if (formatTargetSymbol != null &&
+          MemberReferenceUtil.IsKnownStruct(formatTargetSymbol, out var formatKs) &&
+          SchemaTypeSpec.TryGetKnownStructComponentCount(formatKs, out _) &&
+          SchemaTypeSpec.Get(vecNumType).ByteSize == null) {
+        memberSymbol.ReportDiagnosticModel(
+            DiagnosticModel.Create(
+                VECTOR_NUMBER_FORMAT_CANNOT_BE_VARIABLE_WIDTH_RULE.DiagnosticDescriptor,
+                memberSymbol.Symbol.Locations.FirstOrDefault(),
+                memberSymbol.Name,
+                vecNumType.ToString()));
+      }
     }
 
     if (memberSymbol.HasAttribute<ColumnMajorAttribute>()) {

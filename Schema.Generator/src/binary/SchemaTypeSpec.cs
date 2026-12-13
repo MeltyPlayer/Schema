@@ -375,5 +375,25 @@ internal readonly record struct SchemaTypeSpec(
             knownStruct,
             null)
     };
+
+  public static bool TryGetKnownStructComponentCount(
+      KnownStruct knownStruct,
+      out int componentCount) {
+    switch (knownStruct) {
+      case KnownStruct.VECTOR2:
+        componentCount = 2;
+        return true;
+      case KnownStruct.VECTOR3:
+        componentCount = 3;
+        return true;
+      case KnownStruct.VECTOR4:
+      case KnownStruct.QUATERNION:
+        componentCount = 4;
+        return true;
+      default:
+        componentCount = 0;
+        return false;
+    }
+  }
 }
 

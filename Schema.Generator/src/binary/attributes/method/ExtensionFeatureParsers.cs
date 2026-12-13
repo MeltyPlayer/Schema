@@ -353,7 +353,8 @@ internal static class ExtensionFeatureParsers {
                floatMem.PrimitiveType is SchemaPrimitiveType.Single
                                       or SchemaPrimitiveType.Double;
       case IKnownStructMemberType knownMem:
-        return !knownMem.IsColumnMajor;
+        return !knownMem.IsColumnMajor &&
+               knownMem.NumberFormat is NumberType.Undefined or NumberType.Single;
       case IContainerMemberType contMem:
         return contMem.IsStruct && contMem.IsBlittable && !contMem.IsChild;
       default:

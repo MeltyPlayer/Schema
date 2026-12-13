@@ -499,4 +499,156 @@ internal class KnownStructTests {
                   .COLUMN_MAJOR_CAN_ONLY_BE_USED_ON_MATRICES_RULE
                   .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestVectorNumberFormatCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class FormattedVectors {
+          [NumberFormat(NumberType.Half)]
+          public Vector3 HalfVec { get; set; }
+
+          [NumberFormat(NumberType.UNorm8)]
+          public Vector4 ByteColor { get; set; }
+
+          [NumberFormat(NumberType.SNorm16)]
+          [RUntilEof]
+          public Vector2[] Uvs { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: variable (min 0xA / 10 bytes)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: HalfVec (6 B, Vector3 (F16))<br/>
+        ///     - 0x06: ByteColor (4 B, Vector4 (UNorm8))<br/>
+        ///     - 0x0A: Uvs (variable, Vector2[], SNorm16)<br/>
+        /// </remarks>
+        public partial class FormattedVectors;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class FormattedVectors {
+          public void Read(IBinaryReader br) {
+            this.HalfVec = br.ReadVector3(NumberType.Half);
+            this.ByteColor = br.ReadVector4(NumberType.UNorm8);
+            this.Uvs = new System.Numerics.Vector2[(br.Length - br.Position) >> 2];
+            for (var i = 0; i < this.Uvs.Length; ++i) {
+              this.Uvs[i] = br.ReadVector2(NumberType.SNorm16);
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class FormattedVectors {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("HalfVec");
+              bw.WriteVector3(this.HalfVec, NumberType.Half);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("ByteColor");
+              bw.WriteVector4(this.ByteColor, NumberType.UNorm8);
+              bw.MarkEndOfMember();
+              bw.MarkStartOfMember("Uvs");
+              foreach (var e in this.Uvs) {
+                bw.WriteVector2(e, NumberType.SNorm16);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestVariableWidthNumberFormatOnVectorProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InvalidVectorVarInt : IBinaryConvertible {
+          [NumberFormat(NumberType.ULeb128)]
+          public Vector3 Vec { get; set; }
+        }
+        """);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed.Diagnostics,
+        validators.FloatAttributesCanOnlyBeUsedOnFloatsValidator
+                  .VECTOR_NUMBER_FORMAT_CANNOT_BE_VARIABLE_WIDTH_RULE
+                  .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestNumberFormatOnMatrixAndGuidProducesDiagnostic() {
+    var matrixParsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InvalidMatrixFormat : IBinaryConvertible {
+          [NumberFormat(NumberType.Half)]
+          public Matrix4x4 Mat { get; set; }
+        }
+        """);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        matrixParsed.Diagnostics,
+        Rules.UnexpectedAttribute);
+
+    var guidParsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class InvalidGuidFormat : IBinaryConvertible {
+          [NumberFormat(NumberType.Half)]
+          public Guid Id { get; set; }
+        }
+        """);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        guidParsed.Diagnostics,
+        Rules.UnexpectedAttribute);
+  }
 }

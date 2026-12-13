@@ -35,6 +35,20 @@ public static class SizeUtil {
         return TryGetSize(primitiveMemberType.PrimitiveType, out size);
       }
       case IKnownStructMemberType knownStructMemberType: {
+        if (knownStructMemberType.NumberFormat != NumberType.Undefined &&
+            SchemaTypeSpec.TryGetKnownStructComponentCount(
+                knownStructMemberType.KnownStruct,
+                out var componentCount)) {
+          if (TryGetSize(
+                  knownStructMemberType.NumberFormat.AsPrimitiveType(),
+                  out var componentSize)) {
+            size = componentCount * componentSize;
+            return true;
+          }
+
+          break;
+        }
+
         size = GetSize(knownStructMemberType.KnownStruct);
         return true;
       }
