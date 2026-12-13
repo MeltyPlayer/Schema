@@ -18,10 +18,10 @@ public class StringComparison {
 
   [Benchmark]
   public void ReadCharsSeparately() {
+    Span<char> c = stackalloc char[n];
     for (var iteration = 0; iteration < w; ++iteration) {
       this.stream_.Position = 0;
 
-      Span<char> c = stackalloc char[n];
       for (var i = 0; i < n; i++) {
         c[i] = (char) this.stream_.ReadByte();
       }
@@ -30,13 +30,13 @@ public class StringComparison {
 
   [Benchmark]
   public void ReadCharsViaByteBuffer() {
+    Span<byte> buffer = stackalloc byte[n];
+    Span<char> c = stackalloc char[n];
     for (var iteration = 0; iteration < w; ++iteration) {
       this.stream_.Position = 0;
 
-      Span<byte> buffer = stackalloc byte[n];
-      this.stream_.Read(buffer);
+      this.stream_.ReadExactly(buffer);
 
-      Span<char> c = stackalloc char[n];
       for (var i = 0; i < n; i++) {
         c[i] = (char) buffer[i];
       }

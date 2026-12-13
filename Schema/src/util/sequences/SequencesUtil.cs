@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
-
-using schema.util.enumerables;
+#if NET8_0_OR_GREATER
+using System.Runtime.InteropServices;
+#endif
 
 
 namespace schema.util.sequences;
@@ -15,6 +15,55 @@ public static class SequencesUtil {
     }
   }
 
+  public static T[] AllocateEmptyArray<T>(int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    return length == 0 ? Array.Empty<T>() : new T[length];
+  }
+
+  public static T[] AllocateOrReuseArray<T>(T[]? existing, int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    if (existing != null && existing.Length == length) {
+      return existing;
+    }
+
+    return length == 0 ? Array.Empty<T>() : new T[length];
+  }
+
+  public static T[] AllocateOrReuseUnmanagedArray<T>(
+      T[]? existing,
+      int length) where T : unmanaged {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    if (existing != null && existing.Length == length) {
+      return existing;
+    }
+
+    if (length == 0) {
+      return Array.Empty<T>();
+    }
+
+#if NET5_0_OR_GREATER
+    return GC.AllocateUninitializedArray<T>(length);
+#else
+    return new T[length];
+#endif
+  }
+
+  public static ImmutableArray<T> MoveToImmutableArray<T>(T[] array) {
+#if NET8_0_OR_GREATER
+    return ImmutableCollectionsMarshal.AsImmutableArray(array);
+#else
+    return ImmutableArray.Create(array);
+#endif
+  }
+
+  public static void PrepareListForRead<T>(List<T> list, int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    list.Clear();
+    if (list.Capacity < length) {
+      list.Capacity = length;
+    }
+  }
+
   public static T[] CloneAndResizeSequence<T>(T[]? list, int length)
       where T : new() {
     SequencesUtil.AssertLengthNonnegative_(length);
@@ -23,7 +72,26 @@ public static class SequencesUtil {
       return list;
     }
 
-    return list.Resized(length).ToArray();
+    if (length == 0) {
+      return Array.Empty<T>();
+    }
+
+    var result = new T[length];
+    var copyCount = 0;
+    if (list != null) {
+      copyCount = Math.Min(list.Length, length);
+      if (copyCount > 0) {
+        Array.Copy(list, result, copyCount);
+      }
+    }
+
+    if (!typeof(T).IsValueType) {
+      for (var i = copyCount; i < length; ++i) {
+        result[i] = new T();
+      }
+    }
+
+    return result;
   }
 
   public static ImmutableArray<T> CloneAndResizeSequence<T>(
@@ -36,15 +104,78 @@ public static class SequencesUtil {
         return arr;
       }
 
-      return ((ImmutableArray<T>?) arr).Resized<T>(length).ToImmutableArray();
+      if (length == 0) {
+        return ImmutableArray<T>.Empty;
+      }
+
+      var result = new T[length];
+      var copyCount = Math.Min(arr.Length, length);
+      if (copyCount > 0) {
+        arr.CopyTo(0, result, 0, copyCount);
+      }
+
+      if (!typeof(T).IsValueType) {
+        for (var i = copyCount; i < length; ++i) {
+          result[i] = new T();
+        }
+      }
+
+      return MoveToImmutableArray(result);
     }
 
-    return ((ImmutableArray<T>?) null).Resized<T>(length).ToImmutableArray();
+    if (length == 0) {
+      return ImmutableArray<T>.Empty;
+    }
+
+    var emptyResult = new T[length];
+    if (!typeof(T).IsValueType) {
+      for (var i = 0; i < length; ++i) {
+        emptyResult[i] = new T();
+      }
+    }
+
+    return MoveToImmutableArray(emptyResult);
   }
 
+  public static void ResizeSequenceInPlace<T>(List<T> list, int length)
+      where T : new() {
+    SequencesUtil.AssertLengthNonnegative_(length);
+
+    var count = list.Count;
+    if (count > length) {
+      list.RemoveRange(length, count - length);
+      return;
+    }
+
+    if (count == length) {
+      return;
+    }
+
+    if (list.Capacity < length) {
+      list.Capacity = length;
+    }
+
+#if NET8_0_OR_GREATER
+    if (typeof(T).IsValueType) {
+      CollectionsMarshal.SetCount(list, length);
+      var added = CollectionsMarshal.AsSpan(list).Slice(count);
+      added.Clear();
+      return;
+    }
+#endif
+
+    for (var i = count; i < length; ++i) {
+      list.Add(new T());
+    }
+  }
 
   public static void ResizeSequenceInPlace<T>(IList<T> list, int length)
       where T : new() {
+    if (list is List<T> concreteList) {
+      ResizeSequenceInPlace(concreteList, length);
+      return;
+    }
+
     SequencesUtil.AssertLengthNonnegative_(length);
     while (list.Count > length) {
       list.RemoveAt(list.Count - 1);
@@ -60,6 +191,10 @@ public static class SequencesUtil {
 
     if (list != null && list.Length == length) {
       return list;
+    }
+
+    if (length == 0) {
+      return Array.Empty<string>();
     }
 
     var result = new string[length];
@@ -86,20 +221,51 @@ public static class SequencesUtil {
       return existing;
     }
 
-    var builder = ImmutableArray.CreateBuilder<string>(length);
+    if (length == 0) {
+      return ImmutableArray<string>.Empty;
+    }
+
+    var result = new string[length];
     var copyCount = hasArray ? Math.Min(existing.Length, length) : 0;
-    for (var i = 0; i < copyCount; ++i) {
-      builder.Add(existing[i]);
+    if (copyCount > 0) {
+      existing.CopyTo(0, result, 0, copyCount);
     }
 
     for (var i = copyCount; i < length; ++i) {
-      builder.Add("");
+      result[i] = "";
     }
 
-    return builder.MoveToImmutable();
+    return MoveToImmutableArray(result);
+  }
+
+  public static void ResizeSequenceInPlace(List<string> list, int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+
+    var count = list.Count;
+    if (count > length) {
+      list.RemoveRange(length, count - length);
+      return;
+    }
+
+    if (count == length) {
+      return;
+    }
+
+    if (list.Capacity < length) {
+      list.Capacity = length;
+    }
+
+    for (var i = count; i < length; ++i) {
+      list.Add("");
+    }
   }
 
   public static void ResizeSequenceInPlace(IList<string> list, int length) {
+    if (list is List<string> concreteList) {
+      ResizeSequenceInPlace(concreteList, length);
+      return;
+    }
+
     SequencesUtil.AssertLengthNonnegative_(length);
     while (list.Count > length) {
       list.RemoveAt(list.Count - 1);
@@ -118,7 +284,31 @@ public static class SequencesUtil {
       return list;
     }
 
-    return list.Resized(length).ToList();
+    var result = new List<T>(length);
+    var copyCount = 0;
+    if (list != null) {
+      copyCount = Math.Min(list.Count, length);
+      for (var i = 0; i < copyCount; ++i) {
+        result.Add(list[i]);
+      }
+    }
+
+    if (typeof(T).IsValueType) {
+#if NET8_0_OR_GREATER
+      CollectionsMarshal.SetCount(result, length);
+      CollectionsMarshal.AsSpan(result).Slice(copyCount).Clear();
+#else
+      for (var i = copyCount; i < length; ++i) {
+        result.Add(default!);
+      }
+#endif
+    } else {
+      for (var i = copyCount; i < length; ++i) {
+        result.Add(new T());
+      }
+    }
+
+    return result;
   }
 
   public static IReadOnlyList<T> CloneAndResizeSequence<T>(
@@ -130,7 +320,26 @@ public static class SequencesUtil {
       return list;
     }
 
-    return list.Resized(length).ToList();
+    if (length == 0) {
+      return Array.Empty<T>();
+    }
+
+    var result = new T[length];
+    var copyCount = 0;
+    if (list != null) {
+      copyCount = Math.Min(list.Count, length);
+      for (var i = 0; i < copyCount; ++i) {
+        result[i] = list[i];
+      }
+    }
+
+    if (!typeof(T).IsValueType) {
+      for (var i = copyCount; i < length; ++i) {
+        result[i] = new T();
+      }
+    }
+
+    return result;
   }
 
 

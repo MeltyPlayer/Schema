@@ -47,7 +47,7 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadUpToStartOfTerminator(string terminator) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
 
     while (!this.Eof) {
       var originalLineNumber = this.LineNumber;
@@ -69,11 +69,13 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadUpToAndPastTerminator(string terminator) {
-    var sb = new ValueStringBuilder();
-    this.ReadUpToAndPastTerminatorImpl_(ref sb, terminator);
-    var value = sb.ToString();
-    sb.Dispose();
-    return value;
+    var sb = new ValueStringBuilder(stackalloc char[256]);
+    try {
+      this.ReadUpToAndPastTerminatorImpl_(ref sb, terminator);
+      return sb.ToString();
+    } finally {
+      sb.Dispose();
+    }
   }
 
   private void ReadUpToAndPastTerminatorImpl_(
@@ -125,7 +127,7 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadWhile(string match) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
 
     while (!this.Eof && this.Matches(match)) {
       sb.Append(match);

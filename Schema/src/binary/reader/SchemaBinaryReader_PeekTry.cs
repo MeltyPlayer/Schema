@@ -9,84 +9,122 @@ public sealed partial class SchemaBinaryReader {
   private bool HasRemainingBytes_(long byteCount)
     => byteCount <= 0 || this.Length - this.Position >= byteCount;
 
-  private delegate T PeekReadFunc_<out T>();
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private T PeekCore_<T>(PeekReadFunc_<T> read) {
-    var pos = this.Position;
-    try {
-      return read();
-    } finally {
-      this.Position = pos;
-    }
-  }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private bool TryReadCore_<T>(
-      int byteSize,
-      PeekReadFunc_<T> read,
-      out T value) {
-    if (!this.HasRemainingBytes_(byteSize)) {
-      value = default!;
+  public bool TryReadByte(out byte value) {
+    if (!this.HasRemainingBytes_(sizeof(byte))) {
+      value = default;
       return false;
     }
-
-    value = read();
+    value = this.ReadByte();
     return true;
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private bool TryPeekCore_<T>(
-      int byteSize,
-      PeekReadFunc_<T> read,
-      out T value) {
-    if (!this.HasRemainingBytes_(byteSize)) {
-      value = default!;
+  public bool TryReadSByte(out sbyte value) {
+    if (!this.HasRemainingBytes_(sizeof(sbyte))) {
+      value = default;
       return false;
     }
-
-    value = this.PeekCore_(read);
+    value = this.ReadSByte();
     return true;
   }
 
-  public bool TryReadByte(out byte value)
-    => this.TryReadCore_(1, this.ReadByte, out value);
+  public bool TryReadInt16(out short value) {
+    if (!this.HasRemainingBytes_(sizeof(short))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadInt16();
+    return true;
+  }
 
-  public bool TryReadSByte(out sbyte value)
-    => this.TryReadCore_(1, this.ReadSByte, out value);
+  public bool TryReadUInt16(out ushort value) {
+    if (!this.HasRemainingBytes_(sizeof(ushort))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadUInt16();
+    return true;
+  }
 
-  public bool TryReadInt16(out short value)
-    => this.TryReadCore_(2, this.ReadInt16, out value);
+  public bool TryReadInt24(out int value) {
+    if (!this.HasRemainingBytes_(3)) {
+      value = default;
+      return false;
+    }
+    value = this.ReadInt24();
+    return true;
+  }
 
-  public bool TryReadUInt16(out ushort value)
-    => this.TryReadCore_(2, this.ReadUInt16, out value);
+  public bool TryReadUInt24(out uint value) {
+    if (!this.HasRemainingBytes_(3)) {
+      value = default;
+      return false;
+    }
+    value = this.ReadUInt24();
+    return true;
+  }
 
-  public bool TryReadInt24(out int value)
-    => this.TryReadCore_(3, this.ReadInt24, out value);
+  public bool TryReadInt32(out int value) {
+    if (!this.HasRemainingBytes_(sizeof(int))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadInt32();
+    return true;
+  }
 
-  public bool TryReadUInt24(out uint value)
-    => this.TryReadCore_(3, this.ReadUInt24, out value);
+  public bool TryReadUInt32(out uint value) {
+    if (!this.HasRemainingBytes_(sizeof(uint))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadUInt32();
+    return true;
+  }
 
-  public bool TryReadInt32(out int value)
-    => this.TryReadCore_(4, this.ReadInt32, out value);
+  public bool TryReadInt64(out long value) {
+    if (!this.HasRemainingBytes_(sizeof(long))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadInt64();
+    return true;
+  }
 
-  public bool TryReadUInt32(out uint value)
-    => this.TryReadCore_(4, this.ReadUInt32, out value);
+  public bool TryReadUInt64(out ulong value) {
+    if (!this.HasRemainingBytes_(sizeof(ulong))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadUInt64();
+    return true;
+  }
 
-  public bool TryReadInt64(out long value)
-    => this.TryReadCore_(8, this.ReadInt64, out value);
+  public bool TryReadHalf(out float value) {
+    if (!this.HasRemainingBytes_(sizeof(ushort))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadHalf();
+    return true;
+  }
 
-  public bool TryReadUInt64(out ulong value)
-    => this.TryReadCore_(8, this.ReadUInt64, out value);
+  public bool TryReadSingle(out float value) {
+    if (!this.HasRemainingBytes_(sizeof(float))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadSingle();
+    return true;
+  }
 
-  public bool TryReadHalf(out float value)
-    => this.TryReadCore_(2, this.ReadHalf, out value);
-
-  public bool TryReadSingle(out float value)
-    => this.TryReadCore_(4, this.ReadSingle, out value);
-
-  public bool TryReadDouble(out double value)
-    => this.TryReadCore_(8, this.ReadDouble, out value);
+  public bool TryReadDouble(out double value) {
+    if (!this.HasRemainingBytes_(sizeof(double))) {
+      value = default;
+      return false;
+    }
+    value = this.ReadDouble();
+    return true;
+  }
 
   public bool TryReadBytes(Span<byte> dst) {
     if (!this.HasRemainingBytes_(dst.Length)) {
@@ -97,19 +135,70 @@ public sealed partial class SchemaBinaryReader {
     return true;
   }
 
-  public byte PeekByte() => this.PeekCore_(this.ReadByte);
-  public sbyte PeekSByte() => this.PeekCore_(this.ReadSByte);
-  public short PeekInt16() => this.PeekCore_(this.ReadInt16);
-  public ushort PeekUInt16() => this.PeekCore_(this.ReadUInt16);
-  public int PeekInt24() => this.PeekCore_(this.ReadInt24);
-  public uint PeekUInt24() => this.PeekCore_(this.ReadUInt24);
-  public int PeekInt32() => this.PeekCore_(this.ReadInt32);
-  public uint PeekUInt32() => this.PeekCore_(this.ReadUInt32);
-  public long PeekInt64() => this.PeekCore_(this.ReadInt64);
-  public ulong PeekUInt64() => this.PeekCore_(this.ReadUInt64);
-  public float PeekHalf() => this.PeekCore_(this.ReadHalf);
-  public float PeekSingle() => this.PeekCore_(this.ReadSingle);
-  public double PeekDouble() => this.PeekCore_(this.ReadDouble);
+  public byte PeekByte() {
+    var pos = this.Position;
+    try { return this.ReadByte(); } finally { this.Position = pos; }
+  }
+
+  public sbyte PeekSByte() {
+    var pos = this.Position;
+    try { return this.ReadSByte(); } finally { this.Position = pos; }
+  }
+
+  public short PeekInt16() {
+    var pos = this.Position;
+    try { return this.ReadInt16(); } finally { this.Position = pos; }
+  }
+
+  public ushort PeekUInt16() {
+    var pos = this.Position;
+    try { return this.ReadUInt16(); } finally { this.Position = pos; }
+  }
+
+  public int PeekInt24() {
+    var pos = this.Position;
+    try { return this.ReadInt24(); } finally { this.Position = pos; }
+  }
+
+  public uint PeekUInt24() {
+    var pos = this.Position;
+    try { return this.ReadUInt24(); } finally { this.Position = pos; }
+  }
+
+  public int PeekInt32() {
+    var pos = this.Position;
+    try { return this.ReadInt32(); } finally { this.Position = pos; }
+  }
+
+  public uint PeekUInt32() {
+    var pos = this.Position;
+    try { return this.ReadUInt32(); } finally { this.Position = pos; }
+  }
+
+  public long PeekInt64() {
+    var pos = this.Position;
+    try { return this.ReadInt64(); } finally { this.Position = pos; }
+  }
+
+  public ulong PeekUInt64() {
+    var pos = this.Position;
+    try { return this.ReadUInt64(); } finally { this.Position = pos; }
+  }
+
+  public float PeekHalf() {
+    var pos = this.Position;
+    try { return this.ReadHalf(); } finally { this.Position = pos; }
+  }
+
+  public float PeekSingle() {
+    var pos = this.Position;
+    try { return this.ReadSingle(); } finally { this.Position = pos; }
+  }
+
+  public double PeekDouble() {
+    var pos = this.Position;
+    try { return this.ReadDouble(); } finally { this.Position = pos; }
+  }
 
   public void PeekBytes(Span<byte> dst) {
     var pos = this.Position;
@@ -120,44 +209,83 @@ public sealed partial class SchemaBinaryReader {
     }
   }
 
-  public bool TryPeekByte(out byte value)
-    => this.TryPeekCore_(1, this.ReadByte, out value);
+  public bool TryPeekByte(out byte value) {
+    if (!this.HasRemainingBytes_(sizeof(byte))) { value = default; return false; }
+    value = this.PeekByte();
+    return true;
+  }
 
-  public bool TryPeekSByte(out sbyte value)
-    => this.TryPeekCore_(1, this.ReadSByte, out value);
+  public bool TryPeekSByte(out sbyte value) {
+    if (!this.HasRemainingBytes_(sizeof(sbyte))) { value = default; return false; }
+    value = this.PeekSByte();
+    return true;
+  }
 
-  public bool TryPeekInt16(out short value)
-    => this.TryPeekCore_(2, this.ReadInt16, out value);
+  public bool TryPeekInt16(out short value) {
+    if (!this.HasRemainingBytes_(sizeof(short))) { value = default; return false; }
+    value = this.PeekInt16();
+    return true;
+  }
 
-  public bool TryPeekUInt16(out ushort value)
-    => this.TryPeekCore_(2, this.ReadUInt16, out value);
+  public bool TryPeekUInt16(out ushort value) {
+    if (!this.HasRemainingBytes_(sizeof(ushort))) { value = default; return false; }
+    value = this.PeekUInt16();
+    return true;
+  }
 
-  public bool TryPeekInt24(out int value)
-    => this.TryPeekCore_(3, this.ReadInt24, out value);
+  public bool TryPeekInt24(out int value) {
+    if (!this.HasRemainingBytes_(3)) { value = default; return false; }
+    value = this.PeekInt24();
+    return true;
+  }
 
-  public bool TryPeekUInt24(out uint value)
-    => this.TryPeekCore_(3, this.ReadUInt24, out value);
+  public bool TryPeekUInt24(out uint value) {
+    if (!this.HasRemainingBytes_(3)) { value = default; return false; }
+    value = this.PeekUInt24();
+    return true;
+  }
 
-  public bool TryPeekInt32(out int value)
-    => this.TryPeekCore_(4, this.ReadInt32, out value);
+  public bool TryPeekInt32(out int value) {
+    if (!this.HasRemainingBytes_(sizeof(int))) { value = default; return false; }
+    value = this.PeekInt32();
+    return true;
+  }
 
-  public bool TryPeekUInt32(out uint value)
-    => this.TryPeekCore_(4, this.ReadUInt32, out value);
+  public bool TryPeekUInt32(out uint value) {
+    if (!this.HasRemainingBytes_(sizeof(uint))) { value = default; return false; }
+    value = this.PeekUInt32();
+    return true;
+  }
 
-  public bool TryPeekInt64(out long value)
-    => this.TryPeekCore_(8, this.ReadInt64, out value);
+  public bool TryPeekInt64(out long value) {
+    if (!this.HasRemainingBytes_(sizeof(long))) { value = default; return false; }
+    value = this.PeekInt64();
+    return true;
+  }
 
-  public bool TryPeekUInt64(out ulong value)
-    => this.TryPeekCore_(8, this.ReadUInt64, out value);
+  public bool TryPeekUInt64(out ulong value) {
+    if (!this.HasRemainingBytes_(sizeof(ulong))) { value = default; return false; }
+    value = this.PeekUInt64();
+    return true;
+  }
 
-  public bool TryPeekHalf(out float value)
-    => this.TryPeekCore_(2, this.ReadHalf, out value);
+  public bool TryPeekHalf(out float value) {
+    if (!this.HasRemainingBytes_(sizeof(ushort))) { value = default; return false; }
+    value = this.PeekHalf();
+    return true;
+  }
 
-  public bool TryPeekSingle(out float value)
-    => this.TryPeekCore_(4, this.ReadSingle, out value);
+  public bool TryPeekSingle(out float value) {
+    if (!this.HasRemainingBytes_(sizeof(float))) { value = default; return false; }
+    value = this.PeekSingle();
+    return true;
+  }
 
-  public bool TryPeekDouble(out double value)
-    => this.TryPeekCore_(8, this.ReadDouble, out value);
+  public bool TryPeekDouble(out double value) {
+    if (!this.HasRemainingBytes_(sizeof(double))) { value = default; return false; }
+    value = this.PeekDouble();
+    return true;
+  }
 
   public bool TryPeekBytes(Span<byte> dst) {
     if (!this.HasRemainingBytes_(dst.Length)) {
@@ -168,4 +296,3 @@ public sealed partial class SchemaBinaryReader {
     return true;
   }
 }
-

@@ -25,7 +25,7 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadUpToStartOfTerminator(ReadOnlySpan<char> terminators) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
 
     while (!this.Eof) {
       var originalLineNumber = this.LineNumber;
@@ -47,7 +47,7 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadUpToAndPastTerminator(ReadOnlySpan<char> terminators) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
 
     while (!this.Eof) {
       if (this.Matches(out _, terminators)) {
@@ -61,11 +61,13 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadWhile(ReadOnlySpan<char> matches) {
-    var sb = new ValueStringBuilder();
-    this.ReadWhileImpl_(ref sb, matches);
-    var str = sb.ToString();
-    sb.Dispose();
-    return str;
+    var sb = new ValueStringBuilder(stackalloc char[256]);
+    try {
+      this.ReadWhileImpl_(ref sb, matches);
+      return sb.ToString();
+    } finally {
+      sb.Dispose();
+    }
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

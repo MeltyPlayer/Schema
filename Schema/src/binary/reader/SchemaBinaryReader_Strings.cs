@@ -208,7 +208,7 @@ public sealed partial class SchemaBinaryReader {
   public string ReadUpTo(char endToken) {
     var remainingCharacters = this.Length - this.Position;
 
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
     char c;
     while ((remainingCharacters--) > 0 && (c = this.ReadChar()) != endToken) {
       sb.Append(c);
@@ -222,7 +222,7 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endToken);
 
   public string ReadUpTo(Encoding encoding, char endToken) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
     Span<char> scalar = stackalloc char[2];
     int count;
     while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
@@ -244,7 +244,7 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endTokens);
 
   public string ReadUpTo(Encoding encoding, ReadOnlySpan<char> endTokens) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
     Span<char> scalar = stackalloc char[2];
     int count;
     while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
@@ -261,7 +261,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   public string ReadUpTo(ReadOnlySpan<char> endTokens) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
     while (!this.Eof) {
       var c = this.ReadChar();
       if (endTokens.IndexOf(c) != -1) {
@@ -275,7 +275,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   public string ReadUpTo(ReadOnlySpan<string> endTokens) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
     while (!this.Eof) {
       var firstC = this.ReadChar();
       var originalOffset = this.Position;
@@ -310,7 +310,7 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endTokens);
 
   public string ReadUpTo(Encoding encoding, ReadOnlySpan<string> endTokens) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
     Span<char> scalar = stackalloc char[2];
     Span<char> nextScalar = stackalloc char[2];
     int count;

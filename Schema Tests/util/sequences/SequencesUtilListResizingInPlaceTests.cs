@@ -35,4 +35,27 @@ public class SequencesUtilListResizingInPlaceTests {
     SequencesUtil.ResizeSequenceInPlace(inputList, 3);
     CollectionAssert.AreEqual(new List<int> { 1, 2, 3 }, inputList);
   }
+
+  [Test]
+  public void TestAllocateAndPrepareSequenceHelpers() {
+    var empty = SequencesUtil.AllocateEmptyArray<int>(0);
+    Assert.AreEqual(0, empty.Length);
+
+    var reused = new[] { 10, 20 };
+    Assert.That(SequencesUtil.AllocateOrReuseArray(reused, 2), Is.SameAs(reused));
+
+    var unmanaged = SequencesUtil.AllocateOrReuseUnmanagedArray<int>(null, 4);
+    Assert.AreEqual(4, unmanaged.Length);
+
+    var imm = SequencesUtil.MoveToImmutableArray([1, 2, 3]);
+    CollectionAssert.AreEqual(new[] { 1, 2, 3 }, imm);
+
+    var list = new List<string> { "a", "b", "c" };
+    SequencesUtil.PrepareListForRead(list, 5);
+    Assert.AreEqual(0, list.Count);
+    Assert.That(list.Capacity, Is.GreaterThanOrEqualTo(5));
+
+    SequencesUtil.ResizeSequenceInPlace(list, 2);
+    CollectionAssert.AreEqual(new[] { "", "" }, list);
+  }
 }

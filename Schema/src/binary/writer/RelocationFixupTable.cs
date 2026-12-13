@@ -42,7 +42,7 @@ internal sealed class RelocationFixupTable {
   }
 
   private readonly List<Fixup> fixups_ = [];
-  private readonly List<Fixup> computedFixups_ = [];
+  private List<Fixup>? computedFixups_;
 
   private static uint ValidateBytesPerUnit_(uint bytesPerUnit) {
     if (bytesPerUnit == 0) {
@@ -191,7 +191,7 @@ internal sealed class RelocationFixupTable {
       WriterLabel startLabel,
       WriterLabel endLabel,
       ComputedFixupHandler computeValue)
-    => this.computedFixups_.Add(
+    => (this.computedFixups_ ??= []).Add(
         new Fixup {
             Patch = patch,
             Kind = FixupKind.COMPUTED,
@@ -310,7 +310,7 @@ internal sealed class RelocationFixupTable {
       outputStream.PatchIntegerSlot(fixup.Patch, resolvedValue);
     }
 
-    if (this.computedFixups_.Count == 0) {
+    if (this.computedFixups_ == null || this.computedFixups_.Count == 0) {
       return;
     }
 

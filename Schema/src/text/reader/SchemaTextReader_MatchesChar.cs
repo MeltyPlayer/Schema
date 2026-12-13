@@ -9,7 +9,7 @@ public sealed partial class SchemaTextReader {
   public bool Matches(char match) => this.PeekCharAndProgressIfEqualTo_(match);
 
   public string ReadUpToStartOfTerminator(char terminator) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
 
     while (!this.Eof) {
       var originalLineNumber = this.LineNumber;
@@ -31,11 +31,13 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadUpToAndPastTerminator(char terminator) {
-    var sb = new ValueStringBuilder();
-    this.ReadUpToAndPastTerminatorImpl_(ref sb, terminator);
-    var str = sb.ToString();
-    sb.Dispose();
-    return str;
+    var sb = new ValueStringBuilder(stackalloc char[256]);
+    try {
+      this.ReadUpToAndPastTerminatorImpl_(ref sb, terminator);
+      return sb.ToString();
+    } finally {
+      sb.Dispose();
+    }
   }
 
   private void ReadUpToAndPastTerminatorImpl_(
@@ -81,7 +83,7 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadWhile(char matches) {
-    using var sb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
 
     while (!this.Eof && this.Matches(matches)) {
       sb.Append(matches);

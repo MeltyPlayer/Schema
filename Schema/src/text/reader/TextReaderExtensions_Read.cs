@@ -33,8 +33,8 @@ public static partial class TextReaderExtensions {
 
     var arguments = new List<string>();
 
-    using var sb = new ValueStringBuilder();
-    using var internalWhitespaceSb = new ValueStringBuilder();
+    using var sb = new ValueStringBuilder(stackalloc char[256]);
+    using var internalWhitespaceSb = new ValueStringBuilder(stackalloc char[64]);
 
     char? inQuoteType = null;
 

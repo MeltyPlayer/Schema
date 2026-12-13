@@ -22,16 +22,16 @@ internal sealed class MemberScopeTree {
   }
 
   private readonly WriterLabelTable labels_;
-  private readonly SharedObjectRegistry sharedObjects_;
+  private readonly Func<SharedObjectRegistry?> getSharedObjects_;
   private readonly List<ScopeNode> nodes_ = [];
   private readonly Stack<int> containerStack_ = new();
   private int currentNodeId_;
 
   public MemberScopeTree(
       WriterLabelTable labels,
-      SharedObjectRegistry sharedObjects) {
+      Func<SharedObjectRegistry?> getSharedObjects) {
     this.labels_ = labels;
-    this.sharedObjects_ = sharedObjects;
+    this.getSharedObjects_ = getSharedObjects;
     this.nodes_.Add(
         new ScopeNode {
             ParentNodeId = -1,
@@ -79,7 +79,7 @@ internal sealed class MemberScopeTree {
             AliasedTargetNodeId = -1,
             AliasedSharedEntryId = -1,
         });
-    this.sharedObjects_.TryAttachScopeNodeIfUnset(nodeId);
+    this.getSharedObjects_()?.TryAttachScopeNodeIfUnset(nodeId);
     this.containerStack_.Push(nodeId);
     this.currentNodeId_ = nodeId;
   }
@@ -125,7 +125,7 @@ internal sealed class MemberScopeTree {
     }
 
     this.labels_.Mark(childNode.StartLabel, absolutePosition);
-    this.sharedObjects_.TryAttachScopeNodeIfUnset(childId);
+    this.getSharedObjects_()?.TryAttachScopeNodeIfUnset(childId);
     this.currentNodeId_ = childId;
   }
 
@@ -138,8 +138,9 @@ internal sealed class MemberScopeTree {
   }
 
   public void MarkSharedMember(string memberName, SharedWriteHandle handle) {
+    var sharedObjects = this.getSharedObjects_();
     var (startLabel, endLabel, scopeNodeId) =
-        this.sharedObjects_.GetEntry(handle);
+        sharedObjects!.GetEntry(handle);
     this.AddChild_(
         this.currentNodeId_,
         new ScopeNode {
@@ -208,7 +209,7 @@ internal sealed class MemberScopeTree {
         currentId = currentNode.AliasedTargetNodeId;
       } else if (currentNode.AliasedSharedEntryId >= 0) {
         var targetNodeId =
-            this.sharedObjects_.GetScopeNodeId(currentNode.AliasedSharedEntryId);
+            this.getSharedObjects_()?.GetScopeNodeId(currentNode.AliasedSharedEntryId) ?? -1;
         if (targetNodeId >= 0) {
           currentId = targetNodeId;
         }
