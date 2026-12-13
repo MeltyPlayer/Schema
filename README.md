@@ -13,13 +13,14 @@
 - [Usage](#usage)
   - [Implementing binary schema classes](#implementing-binary-schema-classes)
   - [How to use a binary schema class](#how-to-use-a-binary-schema-class)
+  - [Immutable records, `{ get; init; }`, & `ReadNew`](#immutable-records--get-init---readnew)
 - [Quick-Reference Attribute Table](#quick-reference-attribute-table)
 - [Supported Attributes](#supported-attributes)
   - [Alignment & Padding](#alignment--padding)
   - [Endianness](#endianness)
   - [Conditionals](#conditionals)
-  - [Discriminated Unions](#discriminated-unions)
-  - [Custom Method Hooks](#custom-method-hooks)
+  - [Discriminated Unions & Chunk Loops](#discriminated-unions--chunk-loops)
+  - [Custom Method Hooks, Transforms, Converters, & Validation](#custom-method-hooks-transforms-converters--validation)
   - [Parent, Context, & Index](#parent-context--index)
   - [Ignore](#ignore)
   - [Zero-Overhead Expectations & Constants](#zero-overhead-expectations--constants)
@@ -67,15 +68,20 @@ For formats requiring custom logic (decompression, checksums, custom branching),
 
 `SchemaBinaryReader` and `SchemaBinaryWriter` provide rich binary primitives:
 
-- **Integers & variable-length ints:** `byte`/`sbyte`/`short`/`ushort`/`int`/`uint`/`long`/`ulong`, `Int24`/`UInt24`, `Int128`/`UInt128`, `ULeb128`, `SLeb128`, and `Vlq`
+- **Integers & variable-length ints:** `byte`/`sbyte`/`short`/`ushort`/`int`/`uint`/`long`/`ulong`, `Int24`/`UInt24`, `Int128`/`UInt128`, `ULeb128`, `SLeb128`, `Vlq`, `ZigZag32`, and `ZigZag64`, plus dynamic `ReadInt64(IntegerType)` / `ReadUInt64(IntegerType)` / `WriteInt64` / `WriteUInt64`
 - **Floating-point, decimal, & normalized integers:** `float`/`double`/`decimal`, two-byte half floats (`ReadHalf`/`WriteHalf` operating on `float`, and `ReadSystemHalf`/`WriteSystemHalf` operating on `System.Half`), fixed-point numbers, and normalized integers (`ReadUNorm8`/`ReadSNorm8`/`ReadUNorm16`/`ReadSNorm16`, plus `Write*`, `Assert*`, and bulk `*s`)
 - **Strings, padding, & matrices:** `ReadString`/`WriteString`/`WriteStringWithExactCharCount`, `ReadNullTerminatedString`/`WriteNullTerminatedString`, `WriteRepeated(byte value, uint count)`, `ReadMatrix3x2`/`ReadMatrix4x4`, and `ReadMatrix3x2Transposed`/`WriteMatrix3x2Transposed`
 - **Non-advancing & safe reads:** `Peek*`, `TryPeek*`, `TryRead*`, and `TryReadNew<T>`
-- **Streaming & delayed fixups:** `ScopedRead(Stream, ...)` / `ScopedRead(len, ...)` / `EnterScopedRead(len)`, `WriteComputedFixup` with `CreateLabel()` / `MarkLabel(...)`, and async `CompleteAndCopyToAsync(..., CancellationToken)`
+- **Streaming, transforms, & delayed fixups:** `ScopedRead(Stream, ...)` / `ScopedRead(BinaryTransformHandler, ...)` / `ScopedRead(len, ...)` / `EnterScopedRead(len)`, symmetric `ScopedWrite(BinaryTransformHandler, ...)` / `ScopedWrite(Stream, ...)`, `WriteComputedFixup` / `WriteComputedFixupRelativeToScope`, `TryReadBlittable` / `TryWriteBlittable`, and async `CompleteAndCopyToAsync(..., CancellationToken)`
 
 ### How to use a binary schema class
 
-Instantiate `SchemaBinaryReader` or `SchemaBinaryWriter` over a `Stream` (or buffer) and pass it into `Read(br)` / `Write(bw)` on your root schema object. For types using forward pointers (`[WPointerTo*]`) or deferred queues (`[WDeferTo]`), call `bw.CompleteAndCopyTo(outStream)` (or `CompleteAndCopyToAsync`) when finished writing.
+Instantiate `SchemaBinaryReader` or `SchemaBinaryWriter` over a `Stream` (or buffer) and pass it into `Read(br)` / `Write(bw)` (or `MyType.ReadNew(br)`) on your root schema object. For types using forward pointers (`[WPointerTo*]`), checksums (`[WChecksum]`), or deferred queues (`[WDeferTo]`), call `bw.CompleteAndCopyTo(outStream)` (or `CompleteAndCopyToAsync`) when finished writing.
+
+### Immutable records, `{ get; init; }`, & `ReadNew`
+
+- Every non-abstract deserializable `[BinarySchema]` type generates a static `ReadNew(IBinaryReader br)` factory across all target frameworks (including `netstandard2.0`). On .NET 7+, types can implement `IBinaryDeserializable<TSelf>` and `IBinaryConvertible<TSelf>` (with `static abstract TSelf ReadNew(IBinaryReader br);`).
+- Positional `record` / `readonly record struct` types (`[property: ...]` attributes on constructor parameters), `{ get; init; }` properties, and manual parameterized constructors deserialize fields into locals before invoking the constructor and object initializer. Member-level `[ProvideToContext]` / `[InjectFromContext]`, `[Transform]`, and container `[Assert]` are supported; container self-`[ProvideToContext]` and `IChildOf<Parent>` cycles on constructor-initialized containers are diagnosed at compile time.
 
 ## Quick-Reference Attribute Table
 
@@ -83,20 +89,19 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 
 | Category | Attributes | Purpose |
 | --- | --- | --- |
-| **Core** | `[BinarySchema]`, `[BitField]`, `[Ignore]` | Enable container or bitfield codegen; skip computed/runtime members |
+| **Core & Performance** | `[BinarySchema]`, `[BitField]`, `[Ignore]`, `IBinaryBlittable` | Enable container/bitfield codegen; skip runtime members; opt-in same-endian block blitting on `Pack = 1` structs |
 | **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions or insert/skip fixed padding bytes (optional `FillByte`) |
-| **Endianness** | `[Endianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order on the reader/writer stack |
-| **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, or bitmask) |
-| **Discriminated Unions** | `[SwitchOn]`, `[SwitchCase]`, `[SwitchDefault]` | Dispatch polymorphic interface/base-class members from a tag field |
-| **Custom Method Hooks** | `[RLogic]`, `[WLogic]` | Execute custom `Read`/`Write` helper methods inline at declaration position |
+| **Endianness** | `[Endianness]`, `[BomEndianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order (static, member-bound, or BOM) on the reader/writer stack |
+| **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[RIfNotEof]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, bitmask, or `!Eof`) |
+| **Unions & Chunk Loops** | `[SwitchOn]`, `[SwitchCase]`, `[SwitchDefault]`, `[InlineSwitchTag]`, `[ChunkLoop]`, `[Chunk]` | Dispatch polymorphic/scalar/string/`KnownStruct` payloads or IFF/RIFF/PNG-style tagged chunk loops |
+| **Hooks, Transforms, & Validation** | `[RLogic]`, `[WLogic]`, `[Transform]`, `[BinaryConverter]`, `[ValidateRange]`, `[Assert]` | Execute custom methods, `IBinaryTransform` stream transforms, `IBinaryConverter<T>` serializers, and range/predicate assertions |
 | **Context & Parent** | `[ProvideToContext]`, `[InjectFromContext]` | Pass objects down arbitrary container nesting depths across scopes |
 | **Expectations** | `[Magic]`, `[AssertBytes]` | Validate and emit fixed magic text or byte patterns with zero fields |
-| **Bit Fields** | `[BitField]`, `[Bits]`, `[PadBits]` | Pack/unpack `partial struct` integer bitfields (`LsbFirst`/`MsbFirst`) |
-| **Numbers & Matrices** | `[IntegerFormat]`, `[NumberFormat]`, `[FixedPoint]`, `[ColumnMajor]` | Specify integer/float/normalized/scaled wire formats and column-major matrices |
-| **Strings** | `[CharCount]`, `[RCharCount]`, `[WCharCountOf]`, `[NullTerminated]`, `[TerminatedBy]`, `[StringEncoding]` | Control string length sources, terminators, and character encodings |
-| **Sequences** | `[ElementCount]`, `[RElementCount]`, `[WElementCountOf]`, `[SequenceByteCount]`, `[RSequenceByteCount]`, `[WSequenceByteCountOf]`, `[RUntilEof]`, `[UntilSentinel]`, `[UntilPredicate]` | Control element/byte counts or sentinel/EOF termination for arrays, `Memory<T>`, lists, and custom sequences |
+| **Bit Fields** | `[BitField]`, `[Bits]`, `[PadBits]` | Pack/unpack `partial struct` integer/float/`Half`/`UNorm`/`SNorm`/`[FixedPoint]` bitfields (`LsbFirst`/`MsbFirst`) |
+| **Numbers & Matrices** | `[IntegerFormat]`, `[NumberFormat]`, `[FixedPoint]`, `[ColumnMajor]` | Specify integer (including dynamic runtime width via `nameof(member)`), float/normalized/scaled wire formats, and column-major matrices |
+| **Strings & Sequences** | `[CharCount]`, `[RCharCount]`, `[WCharCountOf]`, `[StringByteCount]`, `[RStringByteCount]`, `[WStringByteCountOf]`, `[NullTerminated]`, `[TerminatedBy]`, `[ElementCount]`, `[RElementCount]`, `[WElementCountOf]`, `[SequenceByteCount]`, `[RSequenceByteCount]`, `[WSequenceByteCountOf]`, `[RUntilEof]`, `[UntilSentinel]`, `[UntilPredicate]`, `[Inner*]` | Control string/sequence counts, dynamic runtime count widths, EOF/sentinel termination, and jagged inner-dimension `[Inner*]` attributes |
 | **Pointer Tables** | `[PointersToElements]`, `[PointersToElementsOrNull]`, `[RPointersToElements]`, `[RPointersToElementsOrNull]` | Serialize contiguous offset tables (fixed count or `[UntilSentinel]`) directly into element arrays/lists |
-| **Pointers, Queues, & Scopes** | `[WPointerTo]`, `[WPointerToOrNull]`, `[RAtPointer]`, `[RAtPointerOrNull]`, `[WDeferTo]`, `[WEmitDeferredAtEnd]`, `[WEmitDeferredAt]`, `[BasePositionScope]`, `[WSizeOfBasePositionScope]`, `[ScopedSize]`, `[RScopedSize]`, `[RScopedToNextOffset]`, `[WSizeOfMember]`, `[WSizeOfStream]`, `[RPosition]`, `[SharedReference]` | Manage offsets (`Base`, `FromEnd`, `OffsetBias`, `SubtractBase`, `AddressMask`), deferred sections, local base positions, scoped sub-reads, delayed sizes, and deduplicated shared objects |
+| **Pointers, Queues, & Scopes** | `[WPointerTo]`, `[WPointerToOrNull]`, `[RAtPointer]`, `[RAtPointerOrNull]`, `[WDeferTo]`, `[WEmitDeferredAtEnd]`, `[WEmitDeferredAt]`, `[BasePositionScope]`, `[WSizeOfBasePositionScope]`, `[ScopedSize]`, `[RScopedSize]`, `[RScopedToNextOffset]`, `[WSizeOfMember]`, `[WSizeOfStream]`, `[WChecksum]`, `[RPosition]`, `[SharedReference]` | Manage offsets (`Base`, `FromEnd`, `OffsetBias`, `SubtractBase`, `AddressMask`), deferred sections, base position scopes, scoped sub-reads, delayed sizes/checksums, and shared objects |
 
 ## Supported Attributes
 
@@ -204,54 +209,36 @@ public partial class ConditionalPacket : IBinaryConvertible {
 }
 ```
 
-### Discriminated Unions
+### Discriminated Unions & Chunk Loops
 
-#### SwitchOn / SwitchCase / SwitchDefault
+#### SwitchOn / SwitchCase / SwitchDefault / InlineSwitchTag / ChunkLoop / Chunk
 
-Reads and writes polymorphic interface/base-class members based on a tag field or property (`tagMemberName`, including dotted paths such as `nameof(Header) + "." + nameof(Header.Kind)`). Every `[SwitchCase]` tag constant must match the non-nullable type of the `[SwitchOn]` member, and `[SwitchDefault(typeof(FallbackType))]` (or `[SwitchDefault(null)]`) handles unmatched tags on read/write.
+Reads and writes polymorphic interfaces/base classes, scalar/string/`KnownStruct` union targets, inline tag-prefixed sequences (`[InlineSwitchTag]`), and unordered/optional IFF/RIFF/PNG chunk loops (`[ChunkLoop]` + `[Chunk]`).
 
-- **On `Read`:** switches on the tag, instantiates the matching target type (wiring `IChildOf<T>.Parent` if applicable), or assigns `null` when mapped to `null`.
-- **On `Write`:** updates the tag member at the start of `Write` from the union member's runtime type (preserving an already-matching tag when multiple tags map to the same type), then writes the payload.
-
-```cs
-public interface ISection : IBinaryConvertible;
-
-[BinarySchema]
-public partial class TaggedContainer : IBinaryConvertible {
-  [CharCount(4)]
-  public string Magic { get; private set; } = "";
-
-  [SwitchOn(nameof(Magic))]
-  [SwitchCase("IMGE", typeof(ImageSection))]
-  [SwitchCase("SOND", typeof(SoundSection))]
-  [SwitchCase("NONE", null)]
-  [SwitchDefault(typeof(UnknownSection))]
-  public ISection? Section { get; set; }
-}
-```
-
-### Custom Method Hooks
-
-#### RLogic / WLogic
-
-Marks helper methods with `[RLogic]` (`void Method(IBinaryReader br)`) or `[WLogic]` (`void Method(IBinaryWriter bw)`) so custom serialization steps execute inline at their declaration position inside generated `Read` or `Write`.
+- **On `Read`:** switches on the tag (or loops reading tags and optional sized windows until EOF / `EndTag`), instantiating matching containers or primitive/string/`Vector*` values and skipping unknown sized chunks automatically.
+- **On `Write`:** updates external `[SwitchOn]` tags from runtime values or emits inline tags / chunk frames around each `[Chunk]` member or repeatable `List<T>`.
 
 ```cs
 [BinarySchema]
-public partial class CustomChunk : IBinaryConvertible {
-  public uint RawValue { get; set; }
+[ChunkLoop(typeof(string), SizeType = IntegerType.UInt32, CharCount = 4, EndTag = "IEND")]
+public partial class ChunkedDocument : IBinaryConvertible {
+  [Chunk("HEAD")]
+  public HeaderChunk? Header { get; set; }
 
-  [RLogic]
-  private void OnRead(IBinaryReader br) {
-    // Runs only during Read(IBinaryReader br)
-  }
-
-  [WLogic]
-  private void OnWrite(IBinaryWriter bw) {
-    // Runs only during Write(IBinaryWriter bw)
-  }
+  [Chunk("DATA")]
+  public List<DataBlock> Blocks { get; } = [];
 }
 ```
+
+### Custom Method Hooks, Transforms, Converters, & Validation
+
+#### RLogic / WLogic / Transform / BinaryConverter / ValidateRange / Assert / IBinaryBlittable
+
+- `[RLogic]` / `[WLogic]`: execute custom inline helper methods (`void Method(IBinaryReader br)` / `void Method(IBinaryWriter bw)`).
+- `[Transform(typeof(T))]` / `[Transform<T>]`: wrap a container or member (such as compression or XOR obfuscation) in an `IBinaryTransform` (`Decode`/`Encode`) backed by symmetric `br.ScopedRead` / `bw.ScopedWrite` sub-streams.
+- `[BinaryConverter(typeof(T))]` / `[BinaryConverter<T>]`: delegate any arbitrary property/field type to an `IBinaryConverter<T>`.
+- `[ValidateRange(min, max)]` & `[Assert(nameof(Predicate))]`: emit inline `Asserts.True(...)` checks after reading and before writing (on both members and containers).
+- `IBinaryBlittable`: opt-in fast-path memcpy/unaligned block reading and writing for unmanaged `[StructLayout(LayoutKind.Sequential, Pack = 1)]` structs (and arrays/spans of them) when endianness matches the host, with automatic field-by-field fallback on opposite endianness.
 
 ### Parent, Context, & Index
 
@@ -615,13 +602,14 @@ Applies `[BasePositionScope]` to a container class or struct so `PushBasePositio
 
 Reads (`long` setter) or asserts (`long` getter-only) `br.Position` without consuming stream bytes.
 
-#### WSizeOfMember / WSizeOfBasePositionScope / WSizeOfStream
+#### WSizeOfMember / WSizeOfBasePositionScope / WSizeOfStream / WChecksum
 
 Populates an integer member automatically at write time using delayed writes:
 
 - `[WSizeOfMember(nameof(Member))]`: writes the serialized byte size of `Member` (with optional `BytesPerUnit` / `IncludedHeaderBytes`).
 - `[WSizeOfBasePositionScope]`: writes the serialized byte size of the innermost enclosing `[BasePositionScope]` container (with optional `BytesPerUnit` / `IncludedHeaderBytes`).
 - `[WSizeOfStream]`: writes the total serialized byte length of the enclosing stream.
+- `[WChecksum(nameof(ComputeMethod), nameof(StartMember), EndMember = nameof(EndMember))]`: computes a checksum/hash over written bytes from `StartMember` through `EndMember` (or `StartMember`'s end when omitted) via `ReadOnlySpan<byte>` and patches the slot before flushing.
 
 ## Design-Time Documentation (`<remarks>`)
 
