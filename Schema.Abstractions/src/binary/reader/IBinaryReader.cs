@@ -40,6 +40,15 @@ public interface IBinaryReader
   void ScopedRead(Stream transformedStream, Action scopedRead);
   T ScopedRead<T>(Stream transformedStream, Func<T> scopedRead);
 
+  void ScopedRead(BinaryTransformHandler transform, Action scopedRead);
+  T ScopedRead<T>(BinaryTransformHandler transform, Func<T> scopedRead);
+
+  void BeginTransformRead(BinaryTransformHandler transform);
+  void EndTransformRead();
+
+  bool TryReadBlittable<T>(out T value) where T : unmanaged;
+  bool TryReadBlittables<T>(Span<T> dst) where T : unmanaged;
+
   void ScopedReadAt(long position, Action scopedRead);
   void ScopedReadAt(long position, long len, Action scopedRead);
 

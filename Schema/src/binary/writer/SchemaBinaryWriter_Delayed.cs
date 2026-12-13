@@ -1,9 +1,13 @@
 ﻿using System;
+using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using schema.binary.io;
 using schema.util.streams;
 
 
@@ -13,6 +17,143 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long ScopedWrite(Action scopedWrite)
     => this.impl_.ScopedWrite(scopedWrite);
+
+  private Stack<(DelayedContentOutputStream Impl, WriteContext Context)>?
+      transformWriteStack_;
+
+  public void BeginTransformWrite() {
+    this.transformWriteStack_ ??=
+        new Stack<(DelayedContentOutputStream, WriteContext)>();
+    this.transformWriteStack_.Push((this.impl_, this.context_));
+    var childImpl = new DelayedContentOutputStream(this.impl_.Endianness);
+    var childContext = new WriteContext(this.context_.Provided);
+    this.impl_ = childImpl;
+    this.context_ = childContext;
+  }
+
+  public void EndTransformWrite(BinaryTransformHandler transform) {
+    if (transform == null) {
+      throw new ArgumentNullException(nameof(transform));
+    }
+    if (this.transformWriteStack_ == null ||
+        this.transformWriteStack_.Count == 0) {
+      throw new InvalidOperationException("No matching BeginTransformWrite call.");
+    }
+
+    var childImpl = this.impl_;
+    var childContext = this.context_;
+    var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
+    byte[] encoded;
+    try {
+      childContext.ResolveAll(childImpl);
+      encoded = childImpl.CompleteToTransformedBytes(transform);
+    } finally {
+      this.impl_ = prevImpl;
+      this.context_ = prevContext;
+      childImpl.Dispose();
+    }
+
+    this.impl_.WriteBytes(encoded);
+  }
+
+  public void AbortTransformWrite() {
+    if (this.transformWriteStack_ == null ||
+        this.transformWriteStack_.Count == 0) {
+      return;
+    }
+
+    var childImpl = this.impl_;
+    var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
+    this.impl_ = prevImpl;
+    this.context_ = prevContext;
+    childImpl.Dispose();
+  }
+
+  public void ScopedWrite(
+      BinaryTransformHandler transform,
+      Action scopedWrite) {
+    if (transform == null) {
+      throw new ArgumentNullException(nameof(transform));
+    }
+    if (scopedWrite == null) {
+      throw new ArgumentNullException(nameof(scopedWrite));
+    }
+
+    this.BeginTransformWrite();
+    var committed = false;
+    try {
+      scopedWrite();
+      this.EndTransformWrite(transform);
+      committed = true;
+    } finally {
+      if (!committed) {
+        this.AbortTransformWrite();
+      }
+    }
+  }
+
+  public void ScopedWrite(Stream transformedStream, Action scopedWrite) {
+    if (transformedStream == null) {
+      throw new ArgumentNullException(nameof(transformedStream));
+    }
+    if (scopedWrite == null) {
+      throw new ArgumentNullException(nameof(scopedWrite));
+    }
+
+    var childImpl = new DelayedContentOutputStream(this.impl_.Endianness);
+    var childContext = new WriteContext(this.context_.Provided);
+    var prevImpl = this.impl_;
+    var prevContext = this.context_;
+    try {
+      this.impl_ = childImpl;
+      this.context_ = childContext;
+      scopedWrite();
+      childContext.ResolveAll(childImpl);
+      childImpl.CompleteAndCopyToStream(transformedStream);
+    } finally {
+      this.impl_ = prevImpl;
+      this.context_ = prevContext;
+      childImpl.Dispose();
+    }
+  }
+
+  public bool TryWriteBlittable<T>(in T value) where T : unmanaged {
+    if (this.IsOppositeEndiannessOfSystem) {
+      return false;
+    }
+
+    var size = Unsafe.SizeOf<T>();
+    if (size == 0) {
+      return true;
+    }
+
+    if (size <= 256) {
+      Span<byte> scratch = stackalloc byte[size];
+      Unsafe.WriteUnaligned(ref scratch[0], Unsafe.AsRef(in value));
+      this.impl_.WriteBytes(scratch);
+      return true;
+    }
+
+    var rented = ArrayPool<byte>.Shared.Rent(size);
+    try {
+      Unsafe.WriteUnaligned(ref rented[0], Unsafe.AsRef(in value));
+      this.impl_.WriteBytes(rented.AsSpan(0, size));
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
+    }
+    return true;
+  }
+
+  public bool TryWriteBlittables<T>(ReadOnlySpan<T> values) where T : unmanaged {
+    if (this.IsOppositeEndiannessOfSystem) {
+      return false;
+    }
+
+    if (!values.IsEmpty) {
+      this.impl_.WriteBytes(MemoryMarshal.Cast<T, byte>(values));
+    }
+    return true;
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetLocalPosition()
@@ -117,6 +258,24 @@ public sealed partial class SchemaBinaryWriter {
       ComputedFixupHandler computeValue) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddComputedFixup(patch, startLabel, endLabel, computeValue);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteComputedFixupRelativeToScope(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      ComputedFixupHandler computeValue,
+      string? endMemberPath = null,
+      int endParentScopeHops = 0) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddMemberComputedFixup(
+        patch,
+        targetMemberPath,
+        targetParentScopeHops,
+        computeValue,
+        endMemberPath,
+        endParentScopeHops);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

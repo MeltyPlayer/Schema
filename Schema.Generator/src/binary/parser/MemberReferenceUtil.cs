@@ -96,7 +96,8 @@ internal static class MemberReferenceUtil {
             IsStruct: containerTypeInfo.TypeSymbol.IsStruct(),
             IsIndexed: containerTypeInfo.TypeSymbol.IsIndexed(),
             NonNullableQualifiedName: nonNullableQualifiedName,
-            StaticSizeInBytes: staticSizeInBytes);
+            StaticSizeInBytes: staticSizeInBytes,
+            IsBlittable: nonNullableTypeSymbol.Implements<IBinaryBlittable>());
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;

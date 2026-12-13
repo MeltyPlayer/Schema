@@ -76,13 +76,15 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
         memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
         memberSymbol.HasAttribute<WStringByteCountOfAttribute>();
     var hasHasValue = memberSymbol.HasAttribute<WHasValueAttribute>();
+    var hasChecksum = memberSymbol.HasAttribute<WChecksumAttribute>();
     var writeKindCount =
         (hasPointerTo ? 1 : 0) +
         (hasSizeOfMember ? 1 : 0) +
         (hasSizeOfStream ? 1 : 0) +
         (hasSizeOfBasePositionScope ? 1 : 0) +
         (hasLengthOf ? 1 : 0) +
-        (hasHasValue ? 1 : 0);
+        (hasHasValue ? 1 : 0) +
+        (hasChecksum ? 1 : 0);
     if (writeKindCount > 1) {
       memberSymbol.Report(CONFLICTING_WRITE_ATTRIBUTES_RULE);
     }
@@ -92,6 +94,10 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
             IsNullable: false
         }) {
       return;
+    }
+
+    if (hasChecksum) {
+      memberSymbol.Report(WSIZE_OF_MEMBER_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
 
     if (memberSymbol.HasAttribute<WElementCountOfAttribute>()) {

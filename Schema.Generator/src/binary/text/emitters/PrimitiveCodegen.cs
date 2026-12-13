@@ -65,6 +65,7 @@ internal static class PrimitiveCodegen {
             SizeOfBasePositionScope: false,
             AccessChainToSizeOf: null,
             PointerToAttribute: null,
+            Checksum: null,
         };
     if (isNotDelayed) {
       var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
@@ -182,7 +183,26 @@ internal static class PrimitiveCodegen {
           var writeIntType = writeType.AsIntegerType();
           var accessChainToSizeOf = integerMemberType?.AccessChainToSizeOf;
           var pointerToAttribute = integerMemberType?.PointerToAttribute;
-          if (accessChainToSizeOf != null) {
+          if (integerMemberType?.Checksum is {
+                  HasInvalidCompute: false,
+                  HasInvalidTarget: false
+              } checksum) {
+            var computeTarget = checksum.IsComputeStatic
+                ? checksum.ComputeMethodName
+                : $"{selfAccessor}.{checksum.ComputeMethodName}";
+            var handlerExpr = checksum.ReturnsLong
+                ? computeTarget
+                : $"_bytes => (long) {computeTarget}(_bytes)";
+            var startLiteral = CodegenFormatting.FormatStringLiteral(checksum.StartChain.Path);
+            var startHops = checksum.StartChain.ParentScopeHops;
+            var endArgs = "";
+            if (checksum.EndChain is { } endChain) {
+              endArgs =
+                  $", {CodegenFormatting.FormatStringLiteral(endChain.Path)}, {endChain.ParentScopeHops}";
+            }
+            sw.WriteLine(
+                $"{writerName}.WriteComputedFixupRelativeToScope(IntegerType.{writeIntType}, {startLiteral}, {startHops}, {handlerExpr}{endArgs});");
+          } else if (accessChainToSizeOf != null) {
             var hopsArg = accessChainToSizeOf.ParentScopeHops > 0
                 ? $", {accessChainToSizeOf.ParentScopeHops}"
                 : "";

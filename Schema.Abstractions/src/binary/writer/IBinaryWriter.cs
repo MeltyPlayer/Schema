@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text;
 
 using schema.binary.attributes;
@@ -191,6 +192,15 @@ public interface IBinaryWriter
   // Synchronous Positions, Labels & Patches
 
   long ScopedWrite(Action scopedWrite);
+  void ScopedWrite(BinaryTransformHandler transform, Action scopedWrite);
+  void ScopedWrite(Stream transformedStream, Action scopedWrite);
+
+  void BeginTransformWrite();
+  void EndTransformWrite(BinaryTransformHandler transform);
+  void AbortTransformWrite();
+
+  bool TryWriteBlittable<T>(in T value) where T : unmanaged;
+  bool TryWriteBlittables<T>(ReadOnlySpan<T> values) where T : unmanaged;
 
   long GetLocalPosition();
   long GetLocalPosition(long absolutePosition);
@@ -234,6 +244,14 @@ public interface IBinaryWriter
       WriterLabel startLabel,
       WriterLabel endLabel,
       ComputedFixupHandler computeValue);
+
+  void WriteComputedFixupRelativeToScope(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      ComputedFixupHandler computeValue,
+      string? endMemberPath = null,
+      int endParentScopeHops = 0);
 
 
   // Container & Member Scopes

@@ -22,6 +22,7 @@ internal sealed class RelocationFixupTable {
     MEMBER_START_RELATIVE_TO_MEMBER,
     MEMBER_START_RELATIVE_TO_QUEUE,
     COMPUTED,
+    MEMBER_COMPUTED,
   }
 
   private readonly struct Fixup {
@@ -244,6 +245,29 @@ internal sealed class RelocationFixupTable {
             BytesPerUnit = 1,
         });
 
+  public void AddMemberComputed(
+      WriterPatch patch,
+      int startScopeNodeId,
+      string startMemberPath,
+      int startParentScopeHops,
+      ComputedFixupHandler computeValue,
+      int endScopeNodeId = 0,
+      string? endMemberPath = null,
+      int endParentScopeHops = 0)
+    => (this.computedFixups_ ??= []).Add(
+        new Fixup {
+            Patch = patch,
+            Kind = FixupKind.MEMBER_COMPUTED,
+            TargetScopeNodeId = startScopeNodeId,
+            TargetMemberPath = startMemberPath,
+            TargetParentScopeHops = startParentScopeHops,
+            BaseScopeNodeId = endScopeNodeId,
+            BaseMemberPath = endMemberPath,
+            BaseParentScopeHops = endParentScopeHops,
+            ComputeValue = computeValue ?? throw new ArgumentNullException(nameof(computeValue)),
+            BytesPerUnit = 1,
+        });
+
   public void ResolveAll(
       IDelayedContentOutputStream outputStream,
       WriterLabelTable labels,
@@ -373,8 +397,32 @@ internal sealed class RelocationFixupTable {
     var resolvedComputed = new List<(Fixup Fixup, long StartPos, long Length)>(
         this.computedFixups_.Count);
     foreach (var fixup in this.computedFixups_) {
-      var startPos = labels.ResolvePosition(fixup.TargetLabel, "computed fixup start");
-      var endPos = labels.ResolvePosition(fixup.EndLabel, "computed fixup end");
+      long startPos, endPos;
+      if (fixup.Kind == FixupKind.MEMBER_COMPUTED) {
+        var (memberStartLabel, memberEndLabel) = scopes.GetMemberLabels(
+            fixup.TargetScopeNodeId,
+            fixup.TargetMemberPath!,
+            fixup.TargetParentScopeHops);
+        startPos = labels.ResolvePosition(
+            memberStartLabel,
+            $"computed fixup member '{fixup.TargetMemberPath}' start");
+        if (fixup.BaseMemberPath != null) {
+          var (_, explicitEndLabel) = scopes.GetMemberLabels(
+              fixup.BaseScopeNodeId,
+              fixup.BaseMemberPath,
+              fixup.BaseParentScopeHops);
+          endPos = labels.ResolvePosition(
+              explicitEndLabel,
+              $"computed fixup member '{fixup.BaseMemberPath}' end");
+        } else {
+          endPos = labels.ResolvePosition(
+              memberEndLabel,
+              $"computed fixup member '{fixup.TargetMemberPath}' end");
+        }
+      } else {
+        startPos = labels.ResolvePosition(fixup.TargetLabel, "computed fixup start");
+        endPos = labels.ResolvePosition(fixup.EndLabel, "computed fixup end");
+      }
       Asserts.True(
           endPos >= startPos,
           $"Computed fixup end ({endPos}) precedes start ({startPos}).");
@@ -403,7 +451,7 @@ internal sealed class RelocationFixupTable {
         }
       }
 
-      outputStream.PatchIntegerSlot(fixup.Patch, computedValue);
+      outputStream.PatchComputedIntegerSlot(fixup.Patch, computedValue);
     }
   }
 }

@@ -9,6 +9,10 @@ using schema.util.asserts;
 namespace schema.binary;
 
 internal sealed class WriteContext {
+  public WriteContext(ProvidedStack? inheritedProvided = null) {
+    this.provided_ = inheritedProvided;
+  }
+
   private WriterLabelTable? labels_;
   private SharedObjectRegistry? sharedObjects_;
   private MemberScopeTree? scopes_;
@@ -406,6 +410,29 @@ internal sealed class WriteContext {
       WriterLabel endLabel,
       ComputedFixupHandler computeValue)
     => this.GetOrCreateFixups_().AddComputed(patch, startLabel, endLabel, computeValue);
+
+  public void AddMemberComputedFixup(
+      WriterPatch patch,
+      string startMemberPath,
+      int startParentScopeHops,
+      ComputedFixupHandler computeValue,
+      string? endMemberPath = null,
+      int endParentScopeHops = 0) {
+    var startScopeNodeId =
+        this.ResolveAndTrackMemberScope_(startParentScopeHops, startMemberPath);
+    var endScopeNodeId = endMemberPath != null
+        ? this.ResolveAndTrackMemberScope_(endParentScopeHops, endMemberPath)
+        : 0;
+    this.GetOrCreateFixups_().AddMemberComputed(
+        patch,
+        startScopeNodeId,
+        startMemberPath,
+        startParentScopeHops,
+        computeValue,
+        endScopeNodeId,
+        endMemberPath,
+        endParentScopeHops);
+  }
 
   public void AddMemberSizeFixup(
       WriterPatch patch,

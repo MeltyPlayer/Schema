@@ -285,7 +285,8 @@ public static partial class BinaryStepExtensions {
           break;
         }
         case MemberTrackingBinaryStep or SharedMemberBinaryStep
-            or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep: {
+            or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep
+            or ValidateMemberBinaryStep: {
           TryToGetStepOffsetsAndContainerSizeImpl_(
               ((IGroupBinaryStep) step).Children,
               stepOffsets,
@@ -296,6 +297,22 @@ public static partial class BinaryStepExtensions {
               inBasePosition: inBasePosition,
               overriddenEndianness: overriddenEndianness,
               activeCondition: activeCondition);
+          break;
+        }
+        case TransformBinaryStep transformStep: {
+          var minBeforeTransform = minSize;
+          TryToGetStepOffsetsAndContainerSizeImpl_(
+              transformStep.Children,
+              stepOffsets,
+              outOfLineEntries,
+              ref containerSize,
+              ref minSize,
+              onlyFirstIsDeterminate: onlyFirstIsDeterminate,
+              inBasePosition: inBasePosition,
+              overriddenEndianness: overriddenEndianness,
+              activeCondition: activeCondition);
+          containerSize = null;
+          minSize = minBeforeTransform;
           break;
         }
         case EmitQueueBinaryStep emitQueueStep: {
@@ -889,6 +906,8 @@ public static partial class BinaryStepExtensions {
       case IGenericMemberType gen:
         return FormatType_(gen.ConstraintType) ??
                SchemaRemarksFormatting.FormatShortTypeName(gen.NonNullableQualifiedName);
+      case IConverterMemberType conv:
+        return SchemaRemarksFormatting.FormatShortTypeName(conv.ValueQualifiedName);
       default:
         return null;
     }

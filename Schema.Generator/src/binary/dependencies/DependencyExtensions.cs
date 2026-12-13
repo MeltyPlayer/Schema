@@ -82,40 +82,46 @@ public static class DependencyExtensions {
 
   public static bool DependsOnReaderAsserts(
       this IBinarySchemaContainer container)
-    => container
-       .Members
-       .OfType<ISchemaValueMember>()
-       .Any(member => member.MemberType is ISequenceMemberType {
-                          IsByteLength: true,
-                      } ||
-                      member.MemberType is ISequenceMemberType {
-                          ScopedToNextOffset: not null,
-                      });
+    => container.AssertMethods.Any(a => a.IsValid) ||
+       container
+           .Members
+           .OfType<ISchemaValueMember>()
+           .Any(member => member.ValidateRange is { IsValid: true } ||
+                          member.AssertMethods.Any(a => a.IsValid) ||
+                          member.MemberType is ISequenceMemberType {
+                              IsByteLength: true,
+                          } ||
+                          member.MemberType is ISequenceMemberType {
+                              ScopedToNextOffset: not null,
+                          });
 
 
   public static bool DependsOnSchemaUtilAsserts(
       this IBinarySchemaContainer container)
-    => container
-       .Members
-       .OfType<ISchemaValueMember>()
-       .Any(member => member.ScopedSize is {
-                          Method: ScopedSizeType.ConstSize,
-                      } ||
-                      member.ScopedSize is {
-                          BytesPerUnit: > 1,
-                      } ||
-                      member.MemberType is
-                IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
-                or IIntegerMemberType { ByteLengthOfStringMembers.Count: > 1 }
-                or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
-                or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
-                or IIntegerMemberType { HasValueMembers.Count: > 1 }
-                or ISequenceMemberType { IsByteLength: true }
-                or ISequenceMemberType { ScopedToNextOffset: not null }
-                or ISequenceMemberType {
-                    LengthSourceType: SequenceCountType.UntilSentinel,
-                    Until.IncludeTerminator: true,
-                });
+    => container.AssertMethods.Any(a => a.IsValid) ||
+       container
+           .Members
+           .OfType<ISchemaValueMember>()
+           .Any(member => member.ValidateRange is { IsValid: true } ||
+                          member.AssertMethods.Any(a => a.IsValid) ||
+                          member.ScopedSize is {
+                              Method: ScopedSizeType.ConstSize,
+                          } ||
+                          member.ScopedSize is {
+                              BytesPerUnit: > 1,
+                          } ||
+                          member.MemberType is
+                              IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
+                              or IIntegerMemberType { ByteLengthOfStringMembers.Count: > 1 }
+                              or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
+                              or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
+                              or IIntegerMemberType { HasValueMembers.Count: > 1 }
+                              or ISequenceMemberType { IsByteLength: true }
+                              or ISequenceMemberType { ScopedToNextOffset: not null }
+                              or ISequenceMemberType {
+                                  LengthSourceType: SequenceCountType.UntilSentinel,
+                                  Until.IncludeTerminator: true,
+                              });
 
 
   public static bool DependsOnCollectionsImports(

@@ -60,9 +60,17 @@ public class BinarySchemaReaderGenerator {
     var steps = container.ToBinarySteps();
     sw.EnterBlock($"public void Read(IBinaryReader {READER})");
     ProvideCodegen.WriteInjectAssignments(sw, container, READER);
+    if (container.IsBlittable) {
+      sw.EnterBlock($"if ({READER}.TryReadBlittable<{container.Type.FullTypeKey}>(out var _blitted))");
+      sw.WriteLine("this = _blitted;");
+      ValidationCodegen.EmitAllValidationsForBlittable(sw, container);
+      sw.WriteLine("return;");
+      sw.ExitBlock();
+    }
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
     EmitCapturedPositionDeclarations_(sw, steps);
     HandleSteps_(sw, steps, false);
+    ValidationCodegen.EmitContainerValidations(sw, container);
     ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
     sw.ExitBlock();
   }
@@ -406,6 +414,22 @@ public class BinarySchemaReaderGenerator {
           or WriteSequenceImmediateLengthBinaryStep: {
         break;
       }
+      case TransformBinaryStep transformStep: {
+        sw.WriteLine(
+            $"{READER}.BeginTransformRead(static _raw => new {transformStep.Transform.TransformQualifiedName}().Decode(_raw));");
+        sw.EnterBlock("try");
+        HandleSteps_(sw, transformStep.Children, true);
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.WriteLine($"{READER}.EndTransformRead();");
+        sw.ExitBlock();
+        break;
+      }
+      case ValidateMemberBinaryStep validateStep: {
+        HandleSteps_(sw, validateStep.Children, inBlock);
+        ValidationCodegen.EmitMemberValidations(sw, validateStep.Member);
+        break;
+      }
       case MemberTrackingBinaryStep or SharedMemberBinaryStep
           or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep: {
         HandleSteps_(sw, ((IGroupBinaryStep) step).Children, inBlock);
@@ -516,6 +540,14 @@ public class BinarySchemaReaderGenerator {
       }
       case ISequenceMemberType: {
         SequenceCodegen.EmitReadArray(sw, member);
+        break;
+      }
+      case IConverterMemberType converterMemberType: {
+        if (converterMemberType.IsConverterValid) {
+          var memberName = member.Name.EscapeKeyword();
+          sw.WriteLine(
+              $"this.{memberName} = new {converterMemberType.ConverterQualifiedName}().Read({READER});");
+        }
         break;
       }
       default: {

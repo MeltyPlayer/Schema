@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 
+using schema.binary.attributes;
 using schema.util.symbols;
 
 
@@ -12,6 +13,8 @@ internal static class ContainerMemberParser {
       ITypeInfo? memberTypeInfo,
       bool hasSwitchOn) {
     if (!hasSwitchOn &&
+        !memberBetterSymbol.HasAttribute<BinaryConverterAttribute>() &&
+        !memberBetterSymbol.HasAttribute<ChunkAttribute>() &&
         memberTypeInfo is IContainerTypeInfo containerTypeInfo &&
         !MemberReferenceUtil.IsKnownStruct(containerTypeInfo.TypeSymbol, out _) &&
         !memberTypeInfo.TypeSymbol.IsAtLeastAsBinaryConvertibleAs(

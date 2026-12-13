@@ -1,0 +1,366 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using schema.binary;
+using schema.binary.attributes;
+using schema.binary.testing;
+using schema.util.asserts;
+
+namespace build;
+
+public partial class ExtensionFeaturesBuildTests {
+  public sealed class Xor5ATransform : IBinaryTransform {
+    public byte[] Decode(ReadOnlySpan<byte> encoded) {
+      var dst = new byte[encoded.Length];
+      for (var i = 0; i < encoded.Length; ++i) {
+        dst[i] = (byte) (encoded[i] ^ 0x5A);
+      }
+      return dst;
+    }
+
+    public byte[] Encode(ReadOnlySpan<byte> decoded) => this.Decode(decoded);
+  }
+
+  public sealed class DeflateTransform : IBinaryTransform {
+    public byte[] Decode(ReadOnlySpan<byte> encoded) {
+      using var src = new MemoryStream(encoded.ToArray());
+      using var deflate = new DeflateStream(src, CompressionMode.Decompress);
+      using var dst = new MemoryStream();
+      deflate.CopyTo(dst);
+      return dst.ToArray();
+    }
+
+    public byte[] Encode(ReadOnlySpan<byte> decoded) {
+      using var dst = new MemoryStream();
+      using (var deflate = new DeflateStream(dst, CompressionLevel.Optimal, leaveOpen: true)) {
+        deflate.Write(decoded);
+      }
+      return dst.ToArray();
+    }
+  }
+
+  [BinarySchema]
+  public partial class InnerPayload : IBinaryConvertible {
+    [WElementCountOf(nameof(Values))]
+    private int count_;
+
+    [RElementCount(nameof(count_))]
+    public int[] Values { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class CompressedMemberContainer : IBinaryConvertible {
+    public uint Magic { get; set; }
+
+    [ScopedSize(IntegerType.Int32)]
+    [Transform(typeof(DeflateTransform))]
+    public InnerPayload Payload { get; } = new();
+
+    public ushort Tail { get; set; }
+  }
+
+  [BinarySchema]
+  [Transform(typeof(Xor5ATransform))]
+  public partial struct TransformedStructPacket : IBinaryConvertible {
+    public ushort Header { get; set; }
+    public int Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ChecksummedRangePacket : IBinaryConvertible {
+    [WChecksum(nameof(ComputeByteSum), nameof(StartHeader), EndMember = nameof(EndMarker))]
+    public uint Checksum { get; set; }
+
+    public int StartHeader { get; set; }
+
+    [WCharCountOf(nameof(Label))]
+    private byte labelLength_;
+
+    [RCharCount(nameof(labelLength_))]
+    public string Label { get; set; } = "";
+
+    public short EndMarker { get; set; }
+
+    private static uint ComputeByteSum(ReadOnlySpan<byte> bytes) {
+      uint sum = 0;
+      foreach (var b in bytes) {
+        sum += b;
+      }
+      return sum;
+    }
+  }
+
+  [BinarySchema]
+  public partial class ChecksummedSingleChildPacket : IBinaryConvertible {
+    public uint HeaderTag { get; set; }
+
+    [WChecksum(nameof(ComputeXorHash), nameof(Body))]
+    public ulong BodyHash { get; set; }
+
+    public InnerPayload Body { get; } = new();
+
+    private static ulong ComputeXorHash(ReadOnlySpan<byte> bytes) {
+      ulong hash = 0x9E3779B97F4A7C15UL;
+      foreach (var b in bytes) {
+        hash = (hash * 1315423911UL) ^ b;
+      }
+      return hash;
+    }
+  }
+
+  public readonly record struct RgbColor(byte R, byte G, byte B);
+
+  public sealed class Rgb24Converter : IBinaryConverter<RgbColor> {
+    public RgbColor Read(IBinaryReader br)
+      => new(br.ReadByte(), br.ReadByte(), br.ReadByte());
+
+    public void Write(IBinaryWriter bw, RgbColor value) {
+      bw.WriteByte(value.R);
+      bw.WriteByte(value.G);
+      bw.WriteByte(value.B);
+    }
+  }
+
+  [BinarySchema]
+  public partial class CustomConvertedPacket : IBinaryConvertible {
+    public ushort Id { get; set; }
+
+    [BinaryConverter(typeof(Rgb24Converter))]
+    public RgbColor Tint { get; set; }
+  }
+
+  [BinarySchema]
+  [StructLayout(LayoutKind.Sequential, Pack = 1)]
+  public partial struct BlittableVertex : IBinaryConvertible, IBinaryBlittable {
+    public float X { get; set; }
+    public float Y { get; set; }
+    public uint Rgba { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class BlittableMeshChunk : IBinaryConvertible {
+    [WElementCountOf(nameof(Vertices))]
+    private int count_;
+
+    [RElementCount(nameof(count_))]
+    public BlittableVertex[] Vertices { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  public partial class BigEndianBlittableMeshChunk : IBinaryConvertible {
+    [WElementCountOf(nameof(Vertices))]
+    private int count_;
+
+    [RElementCount(nameof(count_))]
+    public BlittableVertex[] Vertices { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Assert(nameof(AreBoundsOrdered))]
+  public partial class ValidatedPacket : IBinaryConvertible {
+    [ValidateRange(1, 100)]
+    public int Min { get; set; }
+
+    [Assert(nameof(IsPositive))]
+    public int Max { get; set; }
+
+    [IntegerFormat(IntegerType.Byte)]
+    [WHasValue(nameof(OptionalScore))]
+    private bool hasOptional_;
+
+    [RIf(nameof(hasOptional_))]
+    [ValidateRange(10, 20)]
+    public byte? OptionalScore { get; set; }
+
+    private static bool IsPositive(int value) => value > 0;
+    private bool AreBoundsOrdered() => this.Min <= this.Max;
+  }
+
+  [Test]
+  public async Task TestTransformMemberAndStructContainer() {
+    var container = new CompressedMemberContainer {
+        Magic = 0x11223344,
+        Tail = 0xBEEF,
+    };
+    container.Payload.Values = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    await BinarySchemaAssert.WritesAndReadsIdentically(container);
+
+    var structPacket = new TransformedStructPacket {
+        Header = 0x1234,
+        Value = 0x76543210,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(structPacket);
+  }
+
+  [Test]
+  public void TestManualScopedWriteAndScopedReadSymmetry() {
+    var bw = new SchemaBinaryWriter();
+    bw.ScopedWrite(
+        static decoded => {
+          using var ms = new MemoryStream();
+          using (var deflate = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true)) {
+            deflate.Write(decoded);
+          }
+          return ms.ToArray();
+        },
+        () => {
+          var targetLabel = bw.CreateLabel();
+          bw.WritePointerToLabel(IntegerType.UInt32, targetLabel);
+          bw.WriteUInt32(0xCAFEBABE);
+          bw.MarkLabel(targetLabel);
+          bw.WriteNullTerminatedString("hello deflate");
+        });
+
+    using var outMs = new MemoryStream();
+    bw.CompleteAndCopyTo(outMs);
+
+    using var compressedStream = new MemoryStream(outMs.ToArray());
+    using var deflateIn = new DeflateStream(compressedStream, CompressionMode.Decompress);
+    using var br = new SchemaBinaryReader(Array.Empty<byte>());
+    br.ScopedRead(deflateIn, () => {
+      var offset = br.ReadUInt32();
+      var tag = br.ReadUInt32();
+      Assert.AreEqual(8U, offset);
+      Assert.AreEqual(0xCAFEBABEU, tag);
+      Assert.AreEqual("hello deflate", br.ReadNullTerminatedString());
+    });
+  }
+
+  [Test]
+  public void TestManualStreamScopedWrite() {
+    var bw = new SchemaBinaryWriter();
+    using var compressed = new MemoryStream();
+    using (var deflate = new DeflateStream(compressed, CompressionLevel.Optimal, leaveOpen: true)) {
+      bw.ScopedWrite(deflate, () => {
+        bw.WriteUInt32(0x12345678);
+        bw.WriteNullTerminatedString("stream");
+      });
+    }
+
+    using var readMs = new MemoryStream(compressed.ToArray());
+    using var deflateIn = new DeflateStream(readMs, CompressionMode.Decompress);
+    using var br = new SchemaBinaryReader(Array.Empty<byte>());
+    br.ScopedRead(deflateIn, () => {
+      Assert.AreEqual(0x12345678U, br.ReadUInt32());
+      Assert.AreEqual("stream", br.ReadNullTerminatedString());
+    });
+  }
+
+  [Test]
+  public void TestChecksumComputedValues() {
+    var packet = new ChecksummedRangePacket {
+        StartHeader = 0x01020304,
+        Label = "ABC",
+        EndMarker = 0x0506,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    packet.Write(bw);
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    var bytes = ms.ToArray();
+
+    // Verify checksum = sum of bytes[4..end]
+    uint expectedSum = 0;
+    for (var i = 4; i < bytes.Length; ++i) {
+      expectedSum += bytes[i];
+    }
+
+    using var br = new SchemaBinaryReader(bytes);
+    var decoded = br.ReadNew<ChecksummedRangePacket>();
+    Assert.AreEqual(expectedSum, decoded.Checksum);
+    Assert.AreEqual(packet.StartHeader, decoded.StartHeader);
+    Assert.AreEqual(packet.Label, decoded.Label);
+    Assert.AreEqual(packet.EndMarker, decoded.EndMarker);
+
+    var childSigned = new ChecksummedSingleChildPacket { HeaderTag = 0x44415441 };
+    childSigned.Body.Values = [1, 2, 3, 4];
+    var bw2 = new SchemaBinaryWriter();
+    childSigned.Write(bw2);
+    using var ms2 = new MemoryStream();
+    bw2.CompleteAndCopyTo(ms2);
+    var bytes2 = ms2.ToArray();
+
+    using var br2 = new SchemaBinaryReader(bytes2);
+    var decoded2 = br2.ReadNew<ChecksummedSingleChildPacket>();
+    ulong expectedHash = 0x9E3779B97F4A7C15UL;
+    for (var i = 12; i < bytes2.Length; ++i) {
+      expectedHash = (expectedHash * 1315423911UL) ^ bytes2[i];
+    }
+    Assert.AreEqual(expectedHash, decoded2.BodyHash);
+    CollectionAssert.AreEqual(childSigned.Body.Values, decoded2.Body.Values);
+  }
+
+  [Test]
+  public async Task TestBinaryConverterRoundTrip() {
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new CustomConvertedPacket {
+            Id = 42,
+            Tint = new RgbColor(12, 34, 56),
+        });
+  }
+
+  [Test]
+  public async Task TestBlittableStructAndArraysInBothEndiannesses() {
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new BlittableVertex { X = 1.5f, Y = -2.25f, Rgba = 0x11223344U });
+
+    var mesh = new BlittableMeshChunk {
+        Vertices = [
+            new BlittableVertex { X = 1, Y = 2, Rgba = 3 },
+            new BlittableVertex { X = 4.5f, Y = -5.5f, Rgba = 0xAABBCCDDU },
+        ],
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(mesh);
+
+    var beMesh = new BigEndianBlittableMeshChunk {
+        Vertices = [
+            new BlittableVertex { X = 1, Y = 2, Rgba = 3 },
+            new BlittableVertex { X = 4.5f, Y = -5.5f, Rgba = 0xAABBCCDDU },
+        ],
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(beMesh);
+  }
+
+  [Test]
+  public async Task TestValidationRangeAndAssertOnReadAndWrite() {
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new ValidatedPacket {
+            Min = 10,
+            Max = 50,
+            OptionalScore = null,
+        });
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new ValidatedPacket {
+            Min = 10,
+            Max = 50,
+            OptionalScore = 15,
+        });
+
+    // Write violation (Min out of range)
+    var badRangeWrite = new ValidatedPacket { Min = 200, Max = 300 };
+    Assert.Throws<Asserts.AssertionException>(
+        () => badRangeWrite.Write(new SchemaBinaryWriter()));
+
+    // Write violation (container [Assert] fails: Min > Max)
+    var badContainerWrite = new ValidatedPacket { Min = 50, Max = 10 };
+    Assert.Throws<Asserts.AssertionException>(
+        () => badContainerWrite.Write(new SchemaBinaryWriter()));
+
+    // Read violation (Max <= 0 violates member [Assert])
+    var badBytes = new byte[9];
+    Array.Copy(BitConverter.GetBytes(5), 0, badBytes, 0, 4);
+    Array.Copy(BitConverter.GetBytes(0), 0, badBytes, 4, 4);
+    badBytes[8] = 0;
+    using var br = new SchemaBinaryReader(badBytes);
+    Assert.Throws<Asserts.AssertionException>(() => br.ReadNew<ValidatedPacket>());
+  }
+}
+

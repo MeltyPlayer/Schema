@@ -654,6 +654,39 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
+    if (attrClass.IsType<WChecksumAttribute>()) {
+      if (attrData.ConstructorArguments.Length >= 2 &&
+          attrData.ConstructorArguments[1].Value is string startPath &&
+          !string.IsNullOrWhiteSpace(startPath)) {
+        ResolveMemberPathForRw_(
+            containerSymbol,
+            startPath,
+            out _,
+            out _,
+            out _,
+            out _,
+            out _,
+            scopeTrackedTypeKeys);
+      }
+
+      var endPath = GetNamedStringMemberPathArg_(
+          containerSymbol,
+          attrData,
+          nameof(WChecksumAttribute.EndMember));
+      if (!string.IsNullOrWhiteSpace(endPath)) {
+        ResolveMemberPathForRw_(
+            containerSymbol,
+            endPath!,
+            out _,
+            out _,
+            out _,
+            out _,
+            out _,
+            scopeTrackedTypeKeys);
+      }
+      return;
+    }
+
     RwRoleKind? role = null;
     string attrDisplayName;
     if (attrClass.IsType<RElementCountAttribute>()) {

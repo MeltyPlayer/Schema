@@ -39,6 +39,8 @@ public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
 
   void PatchIntegerSlot(WriterPatch patch, long value);
 
+  void PatchComputedIntegerSlot(WriterPatch patch, long value);
+
   void CopyRangeTo(long startPosition, Span<byte> destination);
 
   void CompleteAndCopyTo(ISizedWritableStream stream);
@@ -428,7 +430,16 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     return new WriterPatch(slotId);
   }
 
-  public void PatchIntegerSlot(WriterPatch patch, long value) {
+  public void PatchIntegerSlot(WriterPatch patch, long value)
+    => this.PatchIntegerSlotImpl_(patch, value, allowNegativeUInt64Bits: false);
+
+  public void PatchComputedIntegerSlot(WriterPatch patch, long value)
+    => this.PatchIntegerSlotImpl_(patch, value, allowNegativeUInt64Bits: true);
+
+  private void PatchIntegerSlotImpl_(
+      WriterPatch patch,
+      long value,
+      bool allowNegativeUInt64Bits) {
     this.AssertNotCompleted_();
     var reservedSlots = this.reservedSlots_;
     Asserts.True(
@@ -438,7 +449,12 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     var byteCount = GetIntegerByteCount_(slot.IntegerType);
     var span = this.chunks_[slot.ChunkIndex]
                    .Bytes.AsSpan(slot.OffsetInChunk, byteCount);
-    WriteIntegerToSpan_(span, slot.IntegerType, slot.IsOppositeEndianness, value);
+    WriteIntegerToSpan_(
+        span,
+        slot.IntegerType,
+        slot.IsOppositeEndianness,
+        value,
+        allowNegativeUInt64Bits);
   }
 
   public void CopyRangeTo(long startPosition, Span<byte> destination) {
@@ -489,6 +505,56 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         if (chunk.Count > 0) {
           stream.Write(chunk.Bytes.AsSpan(0, chunk.Count));
         }
+      }
+    } finally {
+      this.ReturnPooledChunks_();
+    }
+  }
+
+  public void CompleteAndCopyToStream(Stream stream) {
+    this.AssertNotCompleted_();
+    this.isCompleted_ = true;
+    this.FlushTailChunk_();
+
+    try {
+      foreach (var chunk in this.chunks_) {
+        if (chunk.Count > 0) {
+          stream.Write(chunk.Bytes, 0, chunk.Count);
+        }
+      }
+    } finally {
+      this.ReturnPooledChunks_();
+    }
+  }
+
+  public byte[] CompleteToTransformedBytes(
+      BinaryTransformHandler transform) {
+    this.AssertNotCompleted_();
+    this.isCompleted_ = true;
+    this.FlushTailChunk_();
+
+    try {
+      var totalLen = checked((int) this.totalBytesWritten_);
+      if (totalLen == 0) {
+        return transform(ReadOnlySpan<byte>.Empty);
+      }
+
+      if (this.chunks_.Count == 1) {
+        return transform(this.chunks_[0].Bytes.AsSpan(0, totalLen));
+      }
+
+      var rented = ArrayPool<byte>.Shared.Rent(totalLen);
+      try {
+        var offset = 0;
+        foreach (var chunk in this.chunks_) {
+          if (chunk.Count > 0) {
+            chunk.Bytes.AsSpan(0, chunk.Count).CopyTo(rented.AsSpan(offset));
+            offset += chunk.Count;
+          }
+        }
+        return transform(rented.AsSpan(0, totalLen));
+      } finally {
+        ArrayPool<byte>.Shared.Return(rented);
       }
     } finally {
       this.ReturnPooledChunks_();
@@ -592,7 +658,8 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       Span<byte> dst,
       IntegerType integerType,
       bool isOppositeEndianness,
-      long value) {
+      long value,
+      bool allowNegativeUInt64Bits = false) {
     switch (integerType) {
       case IntegerType.Byte: {
         if (value is < 0 or > byte.MaxValue) {
@@ -693,7 +760,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         break;
       }
       case IntegerType.UInt64: {
-        if (value < 0) {
+        if (!allowNegativeUInt64Bits && value < 0) {
           throw new OverflowException($"Value {value} does not fit in UInt64.");
         }
         if (BitConverter.IsLittleEndian) {

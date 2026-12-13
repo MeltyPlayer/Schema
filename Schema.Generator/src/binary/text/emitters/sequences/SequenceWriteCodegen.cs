@@ -209,6 +209,23 @@ internal static class SequenceWriteCodegen {
       var isChild = containerElementType.IsChild;
       var isMemory = target.IsSpanMemory;
 
+      if (containerElementType.IsBlittable &&
+          !isIndexed &&
+          !isChild &&
+          !elementType.IsNullable &&
+          target.Kind is SequenceType.MUTABLE_ARRAY
+                         or SequenceType.MEMORY
+                         or SequenceType.READ_ONLY_MEMORY) {
+        var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
+        sw.EnterBlock(
+            $"if (!{writerName}.TryWriteBlittables<{elemTypeName}>({writeTargetExpr}))");
+        sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+        sw.WriteLine($"e.Write({writerName});");
+        sw.ExitBlock();
+        sw.ExitBlock();
+        return;
+      }
+
       if (!isIndexed && !(isStruct && isChild) && !isMemory) {
         sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
         if (isChild) {

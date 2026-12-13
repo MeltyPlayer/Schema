@@ -35,7 +35,17 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   IPointerToAttribute? PointerToAttribute { get; }
   IChain<IAccessChainNode>? DynamicFormatWidthChain { get; }
   bool HasInvalidDynamicFormatWidth { get; }
+  ChecksumModel? Checksum { get; }
 }
+
+public sealed record ChecksumModel(
+    string ComputeMethodName,
+    bool IsComputeStatic,
+    bool ReturnsLong,
+    IChain<IAccessChainNode> StartChain,
+    IChain<IAccessChainNode>? EndChain = null,
+    bool HasInvalidCompute = false,
+    bool HasInvalidTarget = false);
 
 public interface IFloatMemberType : IPrimitiveMemberType {
   FixedPointModel? FixedPoint { get; }
@@ -47,6 +57,7 @@ public interface IContainerMemberType : IMemberType {
   bool IsIndexed { get; }
   string NonNullableQualifiedName { get; }
   int? StaticSizeInBytes { get; }
+  bool IsBlittable { get; }
 }
 
 public enum KnownStruct {
@@ -237,7 +248,8 @@ public sealed record IntegerMemberType(
     int SizeOfBasePositionScopeIncludedHeaderBytes = 0,
     ushort? BomBigEndian = null,
     IChain<IAccessChainNode>? DynamicFormatWidthChain = null,
-    bool HasInvalidDynamicFormatWidth = false) : IIntegerMemberType;
+    bool HasInvalidDynamicFormatWidth = false,
+    ChecksumModel? Checksum = null) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -255,7 +267,21 @@ public sealed record ContainerMemberType(
     bool IsStruct,
     bool IsIndexed,
     string NonNullableQualifiedName,
-    int? StaticSizeInBytes) : IContainerMemberType;
+    int? StaticSizeInBytes,
+    bool IsBlittable = false) : IContainerMemberType;
+
+public interface IConverterMemberType : IMemberType {
+  string ValueQualifiedName { get; }
+  string ConverterQualifiedName { get; }
+  bool IsConverterValid { get; }
+}
+
+public sealed record ConverterMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    string ValueQualifiedName,
+    string ConverterQualifiedName,
+    bool IsConverterValid) : IConverterMemberType;
 
 public sealed record UnionMemberType(
     bool IsReadOnly,

@@ -54,6 +54,17 @@ public class BinarySchemaWriterGenerator {
     sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
     var steps = container.ToBinarySteps();
     ProvideCodegen.WriteInjectAssignments(sw, container, WRITER);
+    ValidationCodegen.EmitContainerValidations(sw, container);
+    if (container.IsBlittable) {
+      foreach (var member in container.Members) {
+        if (member is ISchemaValueMember { IsSkipped: false } vm) {
+          ValidationCodegen.EmitMemberValidations(sw, vm);
+        }
+      }
+      sw.EnterBlock($"if ({WRITER}.TryWriteBlittable(in this))");
+      sw.WriteLine("return;");
+      sw.ExitBlock();
+    }
     foreach (var step in steps) {
       if (step is UnionTagSyncBinaryStep tagSyncStep) {
         UnionCodegen.EmitWriteTagSync(
@@ -157,6 +168,23 @@ public class BinarySchemaWriterGenerator {
                     hasUpwardParentRefs = true;
                   } else {
                     AddFirstSegmentIfMulti_(baseChain.Path, targets);
+                  }
+                }
+              }
+
+              if (intType.Checksum is { HasInvalidTarget: false } checksum) {
+                hasLocalMemberRefs = true;
+                if (checksum.StartChain.ParentScopeHops > 0) {
+                  hasUpwardParentRefs = true;
+                } else {
+                  AddFirstSegmentIfMulti_(checksum.StartChain.Path, targets);
+                }
+
+                if (checksum.EndChain is { } checksumEndChain) {
+                  if (checksumEndChain.ParentScopeHops > 0) {
+                    hasUpwardParentRefs = true;
+                  } else {
+                    AddFirstSegmentIfMulti_(checksumEndChain.Path, targets);
                   }
                 }
               }
@@ -560,6 +588,32 @@ public class BinarySchemaWriterGenerator {
         }
         break;
       }
+      case TransformBinaryStep transformStep: {
+        sw.EnterBlock();
+        sw.WriteLine($"{writerName}.BeginTransformWrite();");
+        sw.WriteLine("var _txOk = false;");
+        sw.EnterBlock("try");
+        HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, ctx);
+        sw.WriteLine(
+            $"{writerName}.EndTransformWrite(static _raw => new {transformStep.Transform.TransformQualifiedName}().Encode(_raw));");
+        sw.WriteLine("_txOk = true;");
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.EnterBlock("if (!_txOk)");
+        sw.WriteLine($"{writerName}.AbortTransformWrite();");
+        sw.ExitBlock();
+        sw.ExitBlock();
+        sw.ExitBlock();
+        break;
+      }
+      case ValidateMemberBinaryStep validateStep: {
+        ValidationCodegen.EmitMemberValidations(
+            sw,
+            validateStep.Member,
+            selfAccessor);
+        HandleSteps_(sw, validateStep.Children, writerName, selfAccessor, ctx);
+        break;
+      }
       case MemberBinaryStep memberBinaryStep: {
         if (memberBinaryStep.Member is ISchemaValueMember valueMember) {
           WriteValueMember_(sw, valueMember, writerName, selfAccessor);
@@ -631,6 +685,14 @@ public class BinarySchemaWriterGenerator {
       }
       case ISequenceMemberType: {
         SequenceCodegen.EmitWriteArray(sw, member, writerName, selfAccessor);
+        break;
+      }
+      case IConverterMemberType converterMemberType: {
+        if (converterMemberType.IsConverterValid) {
+          var memberName = member.Name.EscapeKeyword();
+          sw.WriteLine(
+              $"new {converterMemberType.ConverterQualifiedName}().Write({writerName}, {selfAccessor}.{memberName});");
+        }
         break;
       }
       default: {

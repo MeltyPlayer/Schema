@@ -209,6 +209,25 @@ public static partial class BinaryStepExtensions {
       }
 
       if (member is ISchemaValueMember outerValueMember) {
+        if (outerValueMember.ValidateRange != null ||
+            outerValueMember.AssertMethods.Count > 0) {
+          memberSteps = [
+              new ValidateMemberBinaryStep {
+                  Member = outerValueMember,
+                  Children = memberSteps.ToEquatableArray(),
+              }
+          ];
+        }
+
+        if (outerValueMember.Transform is { IsValid: true } memberTransform) {
+          memberSteps = [
+              new TransformBinaryStep {
+                  Transform = memberTransform,
+                  Children = memberSteps.ToEquatableArray(),
+              }
+          ];
+        }
+
         if (outerValueMember.ScopedSize is { } scopedSize) {
           memberSteps = [
               new ScopedSizeBinaryStep {
@@ -357,6 +376,15 @@ public static partial class BinaryStepExtensions {
 
     if (container.HasBasePositionScope) {
       steps = [new PositionScopeBinaryStep { Children = steps.ToEquatableArray() }];
+    }
+
+    if (container.Transform is { IsValid: true } containerTransform) {
+      steps = [
+          new TransformBinaryStep {
+              Transform = containerTransform,
+              Children = steps.ToEquatableArray(),
+          }
+      ];
     }
 
     return steps.ToEquatableArray();

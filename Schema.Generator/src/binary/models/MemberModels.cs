@@ -41,7 +41,25 @@ public interface ISchemaValueMember : ISchemaMember {
   EquatableArray<FixedExpectationModel> Expectations { get; }
   bool IsNotEof { get; }
   bool IsChunkMember { get; }
+  TransformModel? Transform { get; }
+  ValidateRangeModel? ValidateRange { get; }
+  EquatableArray<AssertMethodModel> AssertMethods { get; }
 }
+
+public sealed record TransformModel(
+    string TransformQualifiedName,
+    bool IsValid);
+
+public sealed record ValidateRangeModel(
+    string MinLiteral,
+    string MaxLiteral,
+    bool IsValid);
+
+public sealed record AssertMethodModel(
+    string MethodName,
+    bool TakesValue,
+    bool IsStatic,
+    bool IsValid);
 
 public sealed record SchemaMethodMember(
     string Name,
@@ -78,4 +96,7 @@ public sealed record SchemaValueMember(
     EquatableArray<FixedExpectationModel> Expectations = default,
     EquatableArray<string> EmitQueuesBefore = default,
     bool IsNotEof = false,
-    bool IsChunkMember = false) : ISchemaValueMember;
+    bool IsChunkMember = false,
+    TransformModel? Transform = null,
+    ValidateRangeModel? ValidateRange = null,
+    EquatableArray<AssertMethodModel> AssertMethods = default) : ISchemaValueMember;

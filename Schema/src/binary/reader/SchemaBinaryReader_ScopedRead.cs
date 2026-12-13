@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 using schema.util.streams;
 
@@ -10,86 +11,180 @@ using schema.util.streams;
 namespace schema.binary;
 
 public partial class SchemaBinaryReader {
+  private sealed class TransformReadFrame(
+      ISeekableReadableStream? baseStream,
+      byte[]? windowArray,
+      int windowStartIndex,
+      long windowStartAbsPos,
+      int windowPos,
+      int windowValidLen,
+      int windowAvailableEnd,
+      bool isArrayBacked,
+      byte[]? readAheadBuf,
+      ReadOnlyMemory<byte> directMemory,
+      bool hasDirectMemory,
+      long totalLength,
+      long currentBaseOffset,
+      long currentScopeOffset,
+      long currentScopeEnd,
+      int positionStackCount,
+      int currentScopeMinPositionStackCount,
+      Stack<long>? positionStack,
+      Stack<(int positionStackLength, long offset, long length)>? scopedReadStack,
+      Dictionary<(long AbsolutePosition, Type TargetType), object>? prevSharedObjects,
+      ISeekableReadableStream subStream,
+      MemoryStream? ownedStream) {
+    public ISeekableReadableStream? BaseStream { get; } = baseStream;
+    public byte[]? WindowArray { get; } = windowArray;
+    public int WindowStartIndex { get; } = windowStartIndex;
+    public long WindowStartAbsPos { get; } = windowStartAbsPos;
+    public int WindowPos { get; } = windowPos;
+    public int WindowValidLen { get; } = windowValidLen;
+    public int WindowAvailableEnd { get; } = windowAvailableEnd;
+    public bool IsArrayBacked { get; } = isArrayBacked;
+    public byte[]? ReadAheadBuf { get; } = readAheadBuf;
+    public ReadOnlyMemory<byte> DirectMemory { get; } = directMemory;
+    public bool HasDirectMemory { get; } = hasDirectMemory;
+    public long TotalLength { get; } = totalLength;
+    public long CurrentBaseOffset { get; } = currentBaseOffset;
+    public long CurrentScopeOffset { get; } = currentScopeOffset;
+    public long CurrentScopeEnd { get; } = currentScopeEnd;
+    public int PositionStackCount { get; } = positionStackCount;
+    public int CurrentScopeMinPositionStackCount { get; } = currentScopeMinPositionStackCount;
+    public Stack<long>? PositionStack { get; } = positionStack;
+    public Stack<(int positionStackLength, long offset, long length)>? ScopedReadStack { get; } = scopedReadStack;
+    public Dictionary<(long AbsolutePosition, Type TargetType), object>? PrevSharedObjects { get; } = prevSharedObjects;
+    public ISeekableReadableStream SubStream { get; } = subStream;
+    public MemoryStream? OwnedStream { get; } = ownedStream;
+  }
+
+  private Stack<TransformReadFrame>? transformReadStack_;
+
+  public void BeginTransformRead(BinaryTransformHandler transform) {
+    if (transform == null) {
+      throw new ArgumentNullException(nameof(transform));
+    }
+
+    var remaining = checked((int) (this.Length - this.Position));
+    byte[] decoded;
+    if (remaining <= 4096) {
+      Span<byte> buf = stackalloc byte[remaining];
+      this.ReadBytes(buf);
+      decoded = transform(buf);
+    } else {
+      var rented = ArrayPool<byte>.Shared.Rent(remaining);
+      try {
+        var slice = rented.AsSpan(0, remaining);
+        this.ReadBytes(slice);
+        decoded = transform(slice);
+      } finally {
+        ArrayPool<byte>.Shared.Return(rented);
+      }
+    }
+
+    var ms = new MemoryStream(decoded, writable: false);
+    this.PushSubStream_(ms, ownedStream: ms);
+  }
+
+  public void EndTransformRead() {
+    if (this.transformReadStack_ == null || this.transformReadStack_.Count == 0) {
+      throw new InvalidOperationException("No matching BeginTransformRead call.");
+    }
+
+    var frame = this.transformReadStack_.Pop();
+    if (this.readAheadBuf_ != null) {
+      ArrayPool<byte>.Shared.Return(this.readAheadBuf_);
+    }
+
+    if (this.context_ != null) {
+      this.context_.SwapSharedObjects(frame.PrevSharedObjects);
+    }
+
+    this.baseStream_ = frame.BaseStream;
+    this.windowArray_ = frame.WindowArray;
+    this.windowStartIndex_ = frame.WindowStartIndex;
+    this.windowStartAbsPos_ = frame.WindowStartAbsPos;
+    this.windowPos_ = frame.WindowPos;
+    this.windowValidLen_ = frame.WindowValidLen;
+    this.windowAvailableEnd_ = frame.WindowAvailableEnd;
+    this.isArrayBacked_ = frame.IsArrayBacked;
+    this.readAheadBuf_ = frame.ReadAheadBuf;
+    this.directMemory_ = frame.DirectMemory;
+    this.hasDirectMemory_ = frame.HasDirectMemory;
+    this.totalLength_ = frame.TotalLength;
+    this.currentBaseOffset_ = frame.CurrentBaseOffset;
+    this.currentScopeOffset_ = frame.CurrentScopeOffset;
+    this.currentScopeEnd_ = frame.CurrentScopeEnd;
+    this.positionStackCount_ = frame.PositionStackCount;
+    this.currentScopeMinPositionStackCount_ = frame.CurrentScopeMinPositionStackCount;
+    this.positionStack_ = frame.PositionStack;
+    this.scopedReadStack_ = frame.ScopedReadStack;
+
+    frame.SubStream.Dispose();
+    frame.OwnedStream?.Dispose();
+  }
+
+  private void PushSubStream_(Stream stream, MemoryStream? ownedStream) {
+    var subStream = new ReadableStream(stream, leaveOpen: true);
+    var prevSharedObjects = this.context_?.SwapSharedObjects();
+    this.transformReadStack_ ??= new Stack<TransformReadFrame>();
+    this.transformReadStack_.Push(new TransformReadFrame(
+        this.baseStream_,
+        this.windowArray_,
+        this.windowStartIndex_,
+        this.windowStartAbsPos_,
+        this.windowPos_,
+        this.windowValidLen_,
+        this.windowAvailableEnd_,
+        this.isArrayBacked_,
+        this.readAheadBuf_,
+        this.directMemory_,
+        this.hasDirectMemory_,
+        this.totalLength_,
+        this.currentBaseOffset_,
+        this.currentScopeOffset_,
+        this.currentScopeEnd_,
+        this.positionStackCount_,
+        this.currentScopeMinPositionStackCount_,
+        this.positionStack_,
+        this.scopedReadStack_,
+        prevSharedObjects,
+        subStream,
+        ownedStream));
+
+    this.readAheadBuf_ = null;
+    this.directMemory_ = default;
+    this.hasDirectMemory_ = false;
+    this.positionStack_ = null;
+    this.scopedReadStack_ = null;
+    this.positionStackCount_ = 1;
+    this.currentScopeMinPositionStackCount_ = 1;
+    this.InitFromReadableStream_(
+        subStream,
+        (subStream as ReadableStream)?.Impl);
+  }
+
   public void ScopedRead(Stream transformedStream, Action scopedRead) {
     if (transformedStream == null) {
       throw new ArgumentNullException(nameof(transformedStream));
     }
 
     MemoryStream? bufferedCopy = null;
-    ISeekableReadableStream subStream;
+    Stream seekable;
     if (transformedStream.CanSeek) {
-      subStream = new ReadableStream(transformedStream, leaveOpen: true);
+      seekable = transformedStream;
     } else {
       bufferedCopy = new MemoryStream();
       transformedStream.CopyTo(bufferedCopy);
       bufferedCopy.Position = 0;
-      subStream = new ReadableStream(bufferedCopy, leaveOpen: true);
+      seekable = bufferedCopy;
     }
 
-    var prevBaseStream = this.baseStream_;
-    var prevWindowArray = this.windowArray_;
-    var prevWindowStartIndex = this.windowStartIndex_;
-    var prevWindowStartAbsPos = this.windowStartAbsPos_;
-    var prevWindowPos = this.windowPos_;
-    var prevWindowValidLen = this.windowValidLen_;
-    var prevWindowAvailableEnd = this.windowAvailableEnd_;
-    var prevIsArrayBacked = this.isArrayBacked_;
-    var prevReadAheadBuf = this.readAheadBuf_;
-    var prevDirectMemory = this.directMemory_;
-    var prevHasDirectMemory = this.hasDirectMemory_;
-    var prevTotalLength = this.totalLength_;
-    var prevBaseOffset = this.currentBaseOffset_;
-    var prevScopeOffset = this.currentScopeOffset_;
-    var prevScopeEnd = this.currentScopeEnd_;
-    var prevPosStackCount = this.positionStackCount_;
-    var prevScopeMinPosStackCount = this.currentScopeMinPositionStackCount_;
-    var prevPosStack = this.positionStack_;
-    var prevScopedReadStack = this.scopedReadStack_;
-    var prevSharedObjects = this.context_?.SwapSharedObjects();
-
+    this.PushSubStream_(seekable, bufferedCopy);
     try {
-      this.readAheadBuf_ = null;
-      this.directMemory_ = default;
-      this.hasDirectMemory_ = false;
-      this.positionStack_ = null;
-      this.scopedReadStack_ = null;
-      this.positionStackCount_ = 1;
-      this.currentScopeMinPositionStackCount_ = 1;
-      this.InitFromReadableStream_(
-          subStream,
-          (subStream as ReadableStream)?.Impl);
       scopedRead();
     } finally {
-      if (this.readAheadBuf_ != null) {
-        ArrayPool<byte>.Shared.Return(this.readAheadBuf_);
-      }
-
-      if (this.context_ != null) {
-        this.context_.SwapSharedObjects(prevSharedObjects);
-      }
-
-      this.baseStream_ = prevBaseStream;
-      this.windowArray_ = prevWindowArray;
-      this.windowStartIndex_ = prevWindowStartIndex;
-      this.windowStartAbsPos_ = prevWindowStartAbsPos;
-      this.windowPos_ = prevWindowPos;
-      this.windowValidLen_ = prevWindowValidLen;
-      this.windowAvailableEnd_ = prevWindowAvailableEnd;
-      this.isArrayBacked_ = prevIsArrayBacked;
-      this.readAheadBuf_ = prevReadAheadBuf;
-      this.directMemory_ = prevDirectMemory;
-      this.hasDirectMemory_ = prevHasDirectMemory;
-      this.totalLength_ = prevTotalLength;
-      this.currentBaseOffset_ = prevBaseOffset;
-      this.currentScopeOffset_ = prevScopeOffset;
-      this.currentScopeEnd_ = prevScopeEnd;
-      this.positionStackCount_ = prevPosStackCount;
-      this.currentScopeMinPositionStackCount_ = prevScopeMinPosStackCount;
-      this.positionStack_ = prevPosStack;
-      this.scopedReadStack_ = prevScopedReadStack;
-
-      subStream.Dispose();
-      bufferedCopy?.Dispose();
+      this.EndTransformRead();
     }
   }
 
@@ -166,6 +261,69 @@ public partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public ScopedReadGuard EnterScopedRead(long len) => new(this, len);
+
+  public void ScopedRead(
+      BinaryTransformHandler transform,
+      Action scopedRead) {
+    this.BeginTransformRead(transform);
+    try {
+      scopedRead();
+    } finally {
+      this.EndTransformRead();
+    }
+  }
+
+  public T ScopedRead<T>(
+      BinaryTransformHandler transform,
+      Func<T> scopedRead) {
+    T value = default!;
+    this.ScopedRead(transform, () => { value = scopedRead(); });
+    return value;
+  }
+
+  public bool TryReadBlittable<T>(out T value) where T : unmanaged {
+    if (this.isOppositeEndianness_) {
+      value = default;
+      return false;
+    }
+
+    var size = Unsafe.SizeOf<T>();
+    if (size == 0) {
+      value = default;
+      return true;
+    }
+
+    var pos = this.windowPos_;
+    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= size) {
+      this.windowPos_ = pos + size;
+      value = Unsafe.ReadUnaligned<T>(
+          ref this.windowArray_[this.windowStartIndex_ + pos]);
+      return true;
+    }
+
+    if (size <= 256) {
+      Span<byte> scratch = stackalloc byte[size];
+      this.ReadBytes(scratch);
+      value = Unsafe.ReadUnaligned<T>(ref scratch[0]);
+      return true;
+    }
+
+    var arr = new T[1];
+    this.ReadBytes(MemoryMarshal.Cast<T, byte>(arr.AsSpan()));
+    value = arr[0];
+    return true;
+  }
+
+  public bool TryReadBlittables<T>(Span<T> dst) where T : unmanaged {
+    if (this.isOppositeEndianness_) {
+      return false;
+    }
+
+    if (!dst.IsEmpty) {
+      this.ReadBytes(MemoryMarshal.Cast<T, byte>(dst));
+    }
+    return true;
+  }
 
   public readonly ref struct ScopedReadGuard {
     private readonly SchemaBinaryReader reader_;

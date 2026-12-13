@@ -215,11 +215,38 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         membersWithSymbols,
         hasNonContiguousChunkMembers);
 
+    var containerTransform =
+        ExtensionFeatureParsers.ParseTransform(
+            containerBetterSymbol,
+            containerSymbol);
+    var containerAssertMethods =
+        ExtensionFeatureParsers.ParseAssertMethods(
+            containerBetterSymbol,
+            containerSymbol,
+            null);
+    var (isBlittable, blittableErrors) =
+        ExtensionFeatureParsers.AnalyzeBlittable(
+            containerBetterSymbol,
+            membersWithSymbols,
+            hasPositionOrigin,
+            containerEndianness,
+            alignEnd,
+            padEnd,
+            emitQueues.Count,
+            containerExpectations.Count,
+            chunkLoop,
+            containerTransform);
+
     MarkSelfRelativeCapturePositions_(membersWithSymbols);
     ValidateContainerAndMembers_(
         containerBetterSymbol,
         membersWithSymbols);
     ChunkLoopValidator.ValidateContainer(containerBetterSymbol, chunkLoop);
+    ExtensionFeatureValidators.ValidateContainer(
+        containerBetterSymbol,
+        containerTransform,
+        containerAssertMethods,
+        blittableErrors);
 
     return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
@@ -241,7 +268,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsValueType: containerSymbol.IsValueType,
         ChildOfParentTypeName: parentSymbol?.ToDisplayString(
             SymbolDisplayFormat.MinimallyQualifiedFormat),
-        ChunkLoop: chunkLoop);
+        ChunkLoop: chunkLoop,
+        Transform: containerTransform,
+        AssertMethods: containerAssertMethods,
+        IsBlittable: isBlittable,
+        BlittableErrors: blittableErrors);
   }
 
   private static void MarkSelfRelativeCapturePositions_(
@@ -414,7 +445,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     var hasSwitchOn = memberBetterSymbol.HasAttribute<SwitchOnAttribute>();
-    if (!ContainerMemberParser.ValidateConvertibilityIfContainer(
+    var converterMember = ExtensionFeatureParsers.TryParseConverter(
+        memberBetterSymbol,
+        memberTypeInfo!,
+        containerTypeSymbol);
+    var hasConverter = converterMember != null;
+    var hasChunk = memberBetterSymbol.HasAttribute<ChunkAttribute>();
+    if (!hasConverter &&
+        !hasChunk &&
+        !ContainerMemberParser.ValidateConvertibilityIfContainer(
             containerTypeSymbol,
             memberBetterSymbol,
             memberTypeInfo,
@@ -423,7 +462,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     IMemberType memberType;
-    if (hasSwitchOn &&
+    if (converterMember != null) {
+      memberType = converterMember;
+    } else if (hasSwitchOn &&
         UnionParser.TryParseUnionMember(
             memberBetterSymbol,
             containerBetterSymbol,
@@ -440,11 +481,18 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           containerBetterSymbol.SymbolCache);
     }
 
-    memberType = PrimitiveMemberParser.ParseOuterAttributes(
-        memberBetterSymbol,
-        memberTypeInfo!,
-        memberType,
-        boundAttributes);
+    if (converterMember == null) {
+      memberType = PrimitiveMemberParser.ParseOuterAttributes(
+          memberBetterSymbol,
+          memberTypeInfo!,
+          memberType,
+          boundAttributes);
+      memberType = ExtensionFeatureParsers.ParseChecksum(
+          memberBetterSymbol,
+          containerBetterSymbol,
+          memberTypeInfo!,
+          memberType);
+    }
 
     var decorators = MemberDecoratorParser.Parse(
         containerBetterSymbol,
@@ -452,44 +500,57 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberTypeInfo!,
         boundAttributes);
 
-    var (targetMemberType, targetTypeInfo) =
-        memberType is SequenceMemberType sequenceMember &&
-        memberTypeInfo is ISequenceTypeInfo seqTypeInfo
-            ? (sequenceMember.ElementType, seqTypeInfo.ElementTypeInfo)
-            : (memberType, memberTypeInfo!);
+    if (converterMember == null) {
+      var (targetMemberType, targetTypeInfo) =
+          memberType is SequenceMemberType sequenceMember &&
+          memberTypeInfo is ISequenceTypeInfo seqTypeInfo
+              ? (sequenceMember.ElementType, seqTypeInfo.ElementTypeInfo)
+              : (memberType, memberTypeInfo!);
 
-    targetMemberType = PrimitiveMemberParser.ApplyElementFormats(
+      targetMemberType = PrimitiveMemberParser.ApplyElementFormats(
+          memberBetterSymbol,
+          targetTypeInfo,
+          targetMemberType,
+          containerBetterSymbol);
+      targetMemberType = ContainerMemberParser.ApplyChildRelation(
+          containerTypeSymbol,
+          memberBetterSymbol,
+          targetTypeInfo,
+          targetMemberType);
+
+      memberType = memberType is SequenceMemberType outerSequence
+          ? outerSequence with { ElementType = targetMemberType }
+          : targetMemberType;
+
+      memberType = SequenceMemberParser.ParseSequence(
+          containerBetterSymbol,
+          containerTypeSymbol,
+          memberBetterSymbol,
+          memberTypeInfo!,
+          memberType,
+          boundAttributes);
+      memberType = StringMemberParser.ParseString(
+          memberBetterSymbol,
+          memberType,
+          boundAttributes);
+
+      new SupportedElementTypeAsserter()
+          .AssertElementTypesAreSupported(memberBetterSymbol,
+                                          containerTypeSymbol,
+                                          memberTypeInfo!,
+                                          memberType);
+    }
+
+    var memberTransform = ExtensionFeatureParsers.ParseTransform(
         memberBetterSymbol,
-        targetTypeInfo,
-        targetMemberType,
-        containerBetterSymbol);
-    targetMemberType = ContainerMemberParser.ApplyChildRelation(
+        containerTypeSymbol);
+    var validateRange = ExtensionFeatureParsers.ParseValidateRange(
+        memberBetterSymbol,
+        memberType);
+    var assertMethods = ExtensionFeatureParsers.ParseAssertMethods(
+        memberBetterSymbol,
         containerTypeSymbol,
-        memberBetterSymbol,
-        targetTypeInfo,
-        targetMemberType);
-
-    memberType = memberType is SequenceMemberType outerSequence
-        ? outerSequence with { ElementType = targetMemberType }
-        : targetMemberType;
-
-    memberType = SequenceMemberParser.ParseSequence(
-        containerBetterSymbol,
-        containerTypeSymbol,
-        memberBetterSymbol,
-        memberTypeInfo!,
-        memberType,
-        boundAttributes);
-    memberType = StringMemberParser.ParseString(
-        memberBetterSymbol,
-        memberType,
-        boundAttributes);
-
-    new SupportedElementTypeAsserter()
-        .AssertElementTypesAreSupported(memberBetterSymbol,
-                                        containerTypeSymbol,
-                                        memberTypeInfo!,
-                                        memberType);
+        memberTypeInfo!.TypeSymbol);
 
     var memberExpectations = ParseExpectations_(memberBetterSymbol);
     var memberEmitQueues = memberBetterSymbol
@@ -522,7 +583,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Expectations: memberExpectations,
         EmitQueuesBefore: memberEmitQueues,
         IsNotEof: decorators.IsNotEof,
-        IsChunkMember: decorators.IsChunkMember);
+        IsChunkMember: decorators.IsChunkMember,
+        Transform: memberTransform,
+        ValidateRange: validateRange,
+        AssertMethods: assertMethods);
   }
 
   private static ISchemaMember? ParseSkippedField_(

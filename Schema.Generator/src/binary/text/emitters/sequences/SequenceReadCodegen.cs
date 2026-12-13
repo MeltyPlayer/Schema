@@ -504,6 +504,25 @@ internal static class SequenceReadCodegen {
       var isStruct = containerElementType.IsStruct;
       var isIndexed = containerElementType.IsIndexed;
       var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
+      if (containerElementType.IsBlittable &&
+          !isIndexed &&
+          !containerElementType.IsChild &&
+          !elementType.IsNullable &&
+          (target.HasExplicitTarget ||
+           sequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY)) {
+        sw.EnterBlock($"if (!{READER_}.TryReadBlittables<{elemTypeName}>({targetSpanExpr}))");
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+        sw.WriteLine($"var e = {targetSpanExpr}[i];");
+        ElementCodegen.EmitReadExistingContainer(
+            sw,
+            containerElementType,
+            "e",
+            indexExpr: null);
+        sw.WriteLine($"{targetSpanExpr}[i] = e;");
+        sw.ExitBlock();
+        sw.ExitBlock();
+        return;
+      }
       var needsNullInit =
           !isStruct &&
           sequenceMemberType.LengthSourceType != SequenceCountType.ReadOnly &&

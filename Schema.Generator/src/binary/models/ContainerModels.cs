@@ -40,6 +40,10 @@ public interface IBinarySchemaContainer {
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
   string? ChildOfParentTypeName { get; }
   ChunkLoopModel? ChunkLoop { get; }
+  TransformModel? Transform { get; }
+  EquatableArray<AssertMethodModel> AssertMethods { get; }
+  bool IsBlittable { get; }
+  BlittableErrorFlags BlittableErrors { get; }
 
   bool HasAnyProvides { get; }
 
@@ -48,6 +52,14 @@ public interface IBinarySchemaContainer {
 
   IBinarySchemaContainer WithExternalMemberTracking(
       bool hasExternalMemberTrackingReference);
+}
+
+[System.Flags]
+public enum BlittableErrorFlags {
+  NONE = 0,
+  NOT_UNMANAGED_STRUCT = 1 << 0,
+  MISSING_SEQUENTIAL_PACK1_LAYOUT = 1 << 1,
+  HAS_UNSUPPORTED_MEMBERS_OR_MODIFIERS = 1 << 2,
 }
 
 public readonly record struct SectionModel(
@@ -134,7 +146,11 @@ public sealed record BinarySchemaContainer(
     bool IsValueType = false,
     bool HasExternalMemberTrackingReference = false,
     string? ChildOfParentTypeName = null,
-    ChunkLoopModel? ChunkLoop = null) : IBinarySchemaContainer {
+    ChunkLoopModel? ChunkLoop = null,
+    TransformModel? Transform = null,
+    EquatableArray<AssertMethodModel> AssertMethods = default,
+    bool IsBlittable = false,
+    BlittableErrorFlags BlittableErrors = BlittableErrorFlags.NONE) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

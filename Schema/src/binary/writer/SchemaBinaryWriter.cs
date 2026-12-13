@@ -7,8 +7,8 @@ using schema.binary.io;
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
-  private readonly DelayedContentOutputStream impl_;
-  private readonly WriteContext context_;
+  private DelayedContentOutputStream impl_;
+  private WriteContext context_;
 
   private bool disposed_;
 
