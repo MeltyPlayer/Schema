@@ -73,13 +73,17 @@ public class TypeInfoParser {
 
   public IEnumerable<(ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)>
       ParseMembers(
-          INamedTypeSymbol containerSymbol) {
+          INamedTypeSymbol containerSymbol,
+          bool treatInitOnlyAsWritable = false,
+          HashSet<string>? ctorCandidateMemberNames = null) {
     foreach (var memberSymbol in containerSymbol.GetInstanceMembers()) {
       // Tries to parse the type to get info about it
       var parseStatus = this.ParseMember(
           memberSymbol,
           out var memberTypeSymbol,
-          out var memberTypeInfo);
+          out var memberTypeInfo,
+          treatInitOnlyAsWritable,
+          ctorCandidateMemberNames);
       yield return (parseStatus, memberSymbol, memberTypeSymbol,
                     memberTypeInfo);
     }
@@ -87,7 +91,9 @@ public class TypeInfoParser {
 
   public ParseStatus ParseMember(ISymbol memberSymbol,
                                  out ITypeSymbol? memberTypeSymbol,
-                                 out ITypeInfo? memberTypeInfo) {
+                                 out ITypeInfo? memberTypeInfo,
+                                 bool treatInitOnlyAsWritable = false,
+                                 HashSet<string>? ctorCandidateMemberNames = null) {
     memberTypeSymbol = null;
     memberTypeInfo = null;
 
@@ -98,7 +104,9 @@ public class TypeInfoParser {
     if (!GetTypeOfMember_(
             memberSymbol,
             out memberTypeSymbol,
-            out var isReadonly)) {
+            out var isReadonly,
+            treatInitOnlyAsWritable,
+            ctorCandidateMemberNames)) {
       return ParseStatus.NOT_A_FIELD_OR_PROPERTY_OR_METHOD;
     }
 
@@ -280,17 +288,22 @@ public class TypeInfoParser {
   private bool GetTypeOfMember_(
       ISymbol memberSymbol,
       out ITypeSymbol memberTypeSymbol,
-      out bool isMemberReadonly) {
+      out bool isMemberReadonly,
+      bool treatInitOnlyAsWritable = false,
+      HashSet<string>? ctorCandidateMemberNames = null) {
+    var inCtor = ctorCandidateMemberNames?.Contains(memberSymbol.Name) == true;
     switch (memberSymbol) {
       case IPropertySymbol propertySymbol: {
-        isMemberReadonly = propertySymbol.SetMethod is null or {
-            IsInitOnly: true
+        isMemberReadonly = propertySymbol.SetMethod switch {
+            null => !inCtor,
+            { IsInitOnly: true } => !treatInitOnlyAsWritable && !inCtor,
+            _ => false,
         };
         memberTypeSymbol = propertySymbol.Type;
         return true;
       }
       case IFieldSymbol fieldSymbol: {
-        isMemberReadonly = fieldSymbol.IsReadOnly;
+        isMemberReadonly = fieldSymbol.IsReadOnly && !inCtor;
         memberTypeSymbol = fieldSymbol.Type;
         return true;
       }

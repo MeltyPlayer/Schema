@@ -9,23 +9,25 @@ internal static class ProvideCodegen {
   public static void WriteInjectAssignments(
       ISourceWriter sw,
       IBinarySchemaContainer container,
-      string readerOrWriterName) {
+      string readerOrWriterName,
+      string targetPrefix = "this.") {
+    var inReadNew = targetPrefix != "this.";
     foreach (var inject in container.InjectedMembers) {
-      if (inject.IsReadOnly) {
+      if (inReadNew ? !inject.CanAssignInReadNew : inject.IsReadOnly) {
         continue;
       }
 
-      var memberName = inject.Name.EscapeKeyword();
+      var targetExpr = CodegenFormatting.FormatMemberAccess(inject.Name, targetPrefix);
       if (inject.IsNullable) {
         var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
         var defaultExpr = inject.IsValueType
             ? $"default({inject.QualifiedTypeName}?)"
             : "default";
         sw.WriteLine(
-            $"this.{memberName} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
+            $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
       } else {
         sw.WriteLine(
-            $"this.{memberName} = {readerOrWriterName}.GetProvided<{inject.QualifiedTypeName}>();");
+            $"{targetExpr} = {readerOrWriterName}.GetProvided<{inject.QualifiedTypeName}>();");
       }
     }
   }
@@ -75,7 +77,9 @@ internal static class ProvideCodegen {
       ProvideBinaryStep step,
       string readerOrWriterName,
       string selfAccessor = "this") {
-    var memberAccess = $"{selfAccessor}.{step.MemberName.EscapeKeyword()}";
+    var memberAccess = selfAccessor == "_m_"
+        ? CodegenFormatting.FormatMemberAccess(step.MemberName, "_m_")
+        : $"{selfAccessor}.{step.MemberName.EscapeKeyword()}";
     if (step.RequiresNullCheck) {
       sw.EnterBlock($"if ({memberAccess} != null)");
     }

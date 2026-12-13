@@ -133,13 +133,19 @@ internal static class ElementCodegen {
       sw.WriteLine($"{assignPrefix}_shared{assignSuffix}");
       sw.ExitBlock();
       sw.EnterBlock("else");
-      sw.WriteLine($"var e = new {elemNonNullableQualifiedName}();");
-      sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
-      EmitReadExistingContainer(
-          sw,
-          sharedContainerType,
-          "e",
-          sharedContainerType.IsIndexed ? "i" : null);
+      if (!sharedContainerType.ImplementsInstanceRead &&
+          sharedContainerType.HasStaticReadNew) {
+        sw.WriteLine($"var e = {elemNonNullableQualifiedName}.ReadNew({READER_});");
+        sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
+      } else {
+        sw.WriteLine($"var e = new {elemNonNullableQualifiedName}();");
+        sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
+        EmitReadExistingContainer(
+            sw,
+            sharedContainerType,
+            "e",
+            sharedContainerType.IsIndexed ? "i" : null);
+      }
       sw.WriteLine($"{assignPrefix}e{assignSuffix}");
       sw.ExitBlock();
       return;
@@ -187,6 +193,12 @@ internal static class ElementCodegen {
       string elemNonNullableQualifiedName,
       string varName,
       string? indexExpr) {
+    if (!containerElementType.ImplementsInstanceRead &&
+        containerElementType.HasStaticReadNew) {
+      sw.WriteLine($"var {varName} = {elemNonNullableQualifiedName}.ReadNew({READER_});");
+      return;
+    }
+
     sw.WriteLine($"var {varName} = new {elemNonNullableQualifiedName}();");
     EmitReadExistingContainer(sw, containerElementType, varName, indexExpr);
   }

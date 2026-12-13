@@ -19,7 +19,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   public IBinarySchemaContainer StubContainer(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
-    GetReadWriteNeeds_(containerSymbol, out var needsRead, out var needsWrite);
+    var preReadNew = ReadNewParser.AnalyzePreMemberParse(containerSymbol);
+    var needsRead = preReadNew.NeedsRead;
+    GetWriteNeeds_(containerSymbol, out var needsWrite);
     return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
                                                .ToEquatableArray(),
@@ -58,7 +60,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   public IBinarySchemaContainer ParseContainer(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
-    GetReadWriteNeeds_(containerSymbol, out var needsRead, out var needsWrite);
+    var preReadNew = ReadNewParser.AnalyzePreMemberParse(containerSymbol);
+    var needsRead = preReadNew.NeedsRead;
+    GetWriteNeeds_(containerSymbol, out var needsWrite);
 
     INamedTypeSymbol? parentSymbol = null;
     if (containerSymbol.IsChild(out parentSymbol)) {
@@ -110,7 +114,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var containerProvides = ParseProvideModels_(containerSymbol);
     var containerExpectations = ParseExpectations_(containerBetterSymbol);
     var parsedMembers =
-        new TypeInfoParser().ParseMembers(containerSymbol).ToArray();
+        new TypeInfoParser()
+            .ParseMembers(
+                containerSymbol,
+                preReadNew.TreatInitOnlyAsWritable,
+                preReadNew.CtorCandidateMemberNames)
+            .ToArray();
 
     var membersWithSymbols =
         new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)>();
@@ -164,7 +173,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
       if (memberBetterSymbol.HasAttribute<InjectFromContextAttribute>()) {
         injectedMembers.Add(
-            ParseInjectMember_(containerSymbol, memberSymbol, parsedMember.Item3));
+            ParseInjectMember_(
+                containerSymbol,
+                memberSymbol,
+                parsedMember.Item3,
+                preReadNew));
         continue;
       }
 
@@ -237,6 +250,13 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             chunkLoop,
             containerTransform);
 
+    var readNewModel = ReadNewParser.FinalizeAndBuildModel(
+        containerBetterSymbol,
+        preReadNew,
+        membersWithSymbols.Select(pair => pair.Member).ToArray(),
+        injectedMembers,
+        containerProvides.Count);
+
     MarkSelfRelativeCapturePositions_(membersWithSymbols);
     ValidateContainerAndMembers_(
         containerBetterSymbol,
@@ -246,7 +266,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerBetterSymbol,
         containerTransform,
         containerAssertMethods,
-        blittableErrors);
+        blittableErrors,
+        readNewModel);
 
     return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
@@ -272,7 +293,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Transform: containerTransform,
         AssertMethods: containerAssertMethods,
         IsBlittable: isBlittable,
-        BlittableErrors: blittableErrors);
+        BlittableErrors: blittableErrors,
+        ReadNewModel: readNewModel);
   }
 
   private static void MarkSelfRelativeCapturePositions_(
@@ -348,8 +370,13 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       INamedTypeSymbol containerSymbol,
       out bool needsRead,
       out bool needsWrite) {
-    needsRead = containerSymbol.Implements<IBinaryDeserializable>() &&
-                containerSymbol.MemberNames.All(member => member != "Read");
+    needsRead = ReadNewParser.AnalyzePreMemberParse(containerSymbol).NeedsRead;
+    GetWriteNeeds_(containerSymbol, out needsWrite);
+  }
+
+  private static void GetWriteNeeds_(
+      INamedTypeSymbol containerSymbol,
+      out bool needsWrite) {
     needsWrite = containerSymbol.Implements<IBinarySerializable>() &&
                  containerSymbol.MemberNames.All(member => member != "Write");
   }
@@ -396,12 +423,19 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   private static InjectMemberModel ParseInjectMember_(
       INamedTypeSymbol containerSymbol,
       ISymbol memberSymbol,
-      ITypeSymbol memberTypeSymbol) {
+      ITypeSymbol memberTypeSymbol,
+      ReadNewParser.PreAnalysis? preReadNew = null) {
     var isReadOnly = memberSymbol switch {
         IFieldSymbol field => field.IsReadOnly,
         IPropertySymbol prop => prop.SetMethod is null or { IsInitOnly: true },
         _ => true,
     };
+
+    var inCtor = preReadNew?.CtorCandidateMemberNames.Contains(memberSymbol.Name) == true;
+    var canAssignInReadNew = !isReadOnly ||
+                             inCtor ||
+                             (preReadNew?.TreatInitOnlyAsWritable == true &&
+                              memberSymbol is IPropertySymbol { SetMethod.IsInitOnly: true });
 
     var isNullable = false;
     var unwrapped = memberTypeSymbol.WithNullableAnnotation(NullableAnnotation.None);
@@ -425,7 +459,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         QualifiedTypeName: qualifiedTypeName,
         IsNullable: isNullable,
         IsReadOnly: isReadOnly,
-        IsValueType: memberTypeSymbol.IsValueType);
+        IsValueType: memberTypeSymbol.IsValueType,
+        CanAssignInReadNew: canAssignInReadNew);
   }
 
   private static ISchemaValueMember? ParseNonSkippedField_(
@@ -586,7 +621,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsChunkMember: decorators.IsChunkMember,
         Transform: memberTransform,
         ValidateRange: validateRange,
-        AssertMethods: assertMethods);
+        AssertMethods: assertMethods,
+        MemberTypeQualifiedName:
+            containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                parsedMember.Item3));
   }
 
   private static ISchemaMember? ParseSkippedField_(

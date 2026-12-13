@@ -29,3 +29,15 @@ public interface IBinaryDeserializable : IBinary {
 public interface IBinaryConvertible
     : IBinarySerializable,
       IBinaryDeserializable { }
+
+#if NET7_0_OR_GREATER
+public interface IBinaryDeserializable<TSelf> : IBinary
+    where TSelf : IBinaryDeserializable<TSelf> {
+  static abstract TSelf ReadNew(IBinaryReader br);
+}
+
+public interface IBinaryConvertible<TSelf>
+    : IBinarySerializable,
+      IBinaryDeserializable<TSelf>
+    where TSelf : IBinaryConvertible<TSelf> { }
+#endif

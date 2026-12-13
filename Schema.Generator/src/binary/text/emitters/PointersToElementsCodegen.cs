@@ -44,7 +44,9 @@ internal static class PointersToElementsCodegen {
         pointersToElements.OffsetBias != 0 ||
         pointersToElements.FromEnd) {
       var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
-          ? $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}"
+          ? (target.SelfAccessor == "_m_"
+              ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
+              : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}")
           : null;
       targetPosExpr = CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
           "ptr",
@@ -70,8 +72,10 @@ internal static class PointersToElementsCodegen {
       if (pointersToElements.SelfRelative) {
         targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
       } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
-        targetPosExpr =
-            $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + {scaledPtrExpr}";
+        var baseAccess = target.SelfAccessor == "_m_"
+            ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
+            : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}";
+        targetPosExpr = $"{baseAccess} + {scaledPtrExpr}";
       } else {
         targetPosExpr = scaledPtrExpr;
       }
@@ -171,7 +175,7 @@ internal static class PointersToElementsCodegen {
       sw.ExitBlock();
     }
 
-    var targetPosExpr = ComputeReadTargetPosExpr_(pointersToElements);
+    var targetPosExpr = ComputeReadTargetPosExpr_(pointersToElements, target);
     sw.WriteLine($"{qualifiedElementName} _ptrElem = default!;");
     sw.WriteLine($"var _prevPos = {READER_}.Position;");
     sw.WriteLine($"{READER_}.Position = {targetPosExpr};");
@@ -199,13 +203,16 @@ internal static class PointersToElementsCodegen {
   }
 
   private static string ComputeReadTargetPosExpr_(
-      PointersToElementsModel pointersToElements) {
+      PointersToElementsModel pointersToElements,
+      SequenceTarget target) {
     if (pointersToElements.AddressMask != 0 ||
         pointersToElements.SubtractBase != 0 ||
         pointersToElements.OffsetBias != 0 ||
         pointersToElements.FromEnd) {
       var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
-          ? $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}"
+          ? (target.SelfAccessor == "_m_"
+              ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
+              : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}")
           : null;
       return CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
           "ptr",
@@ -233,8 +240,10 @@ internal static class PointersToElementsCodegen {
     if (pointersToElements.SelfRelative) {
       targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
     } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
-      targetPosExpr =
-          $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + {scaledPtrExpr}";
+      var baseAccess = target.SelfAccessor == "_m_"
+          ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
+          : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}";
+      targetPosExpr = $"{baseAccess} + {scaledPtrExpr}";
     } else {
       targetPosExpr = scaledPtrExpr;
     }

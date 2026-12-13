@@ -58,6 +58,8 @@ public interface IContainerMemberType : IMemberType {
   string NonNullableQualifiedName { get; }
   int? StaticSizeInBytes { get; }
   bool IsBlittable { get; }
+  bool ImplementsInstanceRead { get; }
+  bool HasStaticReadNew { get; }
 }
 
 public enum KnownStruct {
@@ -105,7 +107,9 @@ public sealed record UnionCaseModel(
     bool IsTargetValid,
     int WriteOrderIndex = 0,
     UnionTagValidationStatus TagValidationStatus = UnionTagValidationStatus.VALID,
-    IMemberType? InlineMemberType = null);
+    IMemberType? InlineMemberType = null,
+    bool ImplementsInstanceRead = true,
+    bool HasStaticReadNew = false);
 
 public interface IUnionMemberType : IMemberType {
   IChain<IAccessChainNode> AccessChainToTag { get; }
@@ -268,7 +272,9 @@ public sealed record ContainerMemberType(
     bool IsIndexed,
     string NonNullableQualifiedName,
     int? StaticSizeInBytes,
-    bool IsBlittable = false) : IContainerMemberType;
+    bool IsBlittable = false,
+    bool ImplementsInstanceRead = true,
+    bool HasStaticReadNew = false) : IContainerMemberType;
 
 public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }

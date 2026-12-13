@@ -25,6 +25,7 @@ public sealed class InjectValidator : IContainerValidator {
           $"Member '{{0}}' cannot inject marker type '{{1}}' via [{nameof(InjectFromContextAttribute)}].");
 
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
+    var preReadNew = parser.ReadNewParser.AnalyzePreMemberParse(containerSymbol.TypedSymbol);
     foreach (var member in containerSymbol.TypedSymbol.GetInstanceMembers()) {
       if (member is not (IFieldSymbol or IPropertySymbol)) {
         continue;
@@ -40,7 +41,12 @@ public sealed class InjectValidator : IContainerValidator {
           IPropertySymbol prop => prop.SetMethod is null or { IsInitOnly: true },
           _ => true,
       };
-      if (isReadOnly) {
+      var canAssignInReadNew =
+          preReadNew.UsesReadNewConstruction &&
+          (preReadNew.CtorCandidateMemberNames.Contains(member.Name) ||
+           (preReadNew.TreatInitOnlyAsWritable &&
+            member is IPropertySymbol { SetMethod.IsInitOnly: true }));
+      if (isReadOnly && !canAssignInReadNew) {
         memberBetter.Report(INJECT_MEMBER_MUST_BE_MUTABLE_RULE);
       }
 

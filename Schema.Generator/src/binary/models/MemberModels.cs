@@ -44,6 +44,7 @@ public interface ISchemaValueMember : ISchemaMember {
   TransformModel? Transform { get; }
   ValidateRangeModel? ValidateRange { get; }
   EquatableArray<AssertMethodModel> AssertMethods { get; }
+  string MemberTypeQualifiedName { get; }
 }
 
 public sealed record TransformModel(
@@ -99,4 +100,5 @@ public sealed record SchemaValueMember(
     bool IsChunkMember = false,
     TransformModel? Transform = null,
     ValidateRangeModel? ValidateRange = null,
-    EquatableArray<AssertMethodModel> AssertMethods = default) : ISchemaValueMember;
+    EquatableArray<AssertMethodModel> AssertMethods = default,
+    string MemberTypeQualifiedName = "") : ISchemaValueMember;

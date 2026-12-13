@@ -5,7 +5,7 @@ namespace schema.binary.text;
 
 internal class InheritanceAndInitGeneratorTests {
   [Test]
-  public void TestInitOnlyPropertiesTreatedAsReadOnly() {
+  public void TestInitOnlyPropertiesGenerateReadNew() {
     BinarySchemaTestUtil.AssertGenerated(
         """
 
@@ -41,10 +41,18 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         public partial class Wrapper {
-          public void Read(IBinaryReader br) {
-            br.AssertUInt32(this.Magic);
-            this.Value = br.ReadByte();
+          public static global::foo.bar.Wrapper ReadNew(IBinaryReader br) {
+            uint _m_Magic = default!;
+            byte _m_Value = default!;
+            _m_Magic = br.ReadUInt32();
+            _m_Value = br.ReadByte();
+            return new global::foo.bar.Wrapper() {
+              Magic = _m_Magic,
+              Value = _m_Value,
+            };
           }
+          
+          void IBinaryDeserializable.Read(IBinaryReader br) => throw new NotSupportedException("Use ReadNew(IBinaryReader) for immutable or init-only types.");
         }
 
         """,

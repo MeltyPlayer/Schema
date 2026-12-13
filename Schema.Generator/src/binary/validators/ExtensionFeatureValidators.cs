@@ -53,11 +53,37 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
           $"{nameof(IBinaryBlittable)} type has unsupported members or layout attributes",
           $"Type '{{0}}' implements {nameof(IBinaryBlittable)} but contains padding, alignment, conditional, variable-width, endianness, or non-blittable members.");
 
+  public static readonly Rule READ_NEW_MISSING_CONSTRUCTOR_RULE
+      = new(
+          "Immutable type has no matching deserialization constructor",
+          "Type '{0}' requires constructor-based ReadNew generation, but has no parameterless constructor and no constructor whose parameters match its serialized members.");
+
+  public static readonly Rule READ_NEW_CANNOT_SELF_PROVIDE_RULE
+      = new(
+          "Immutable type cannot use container [ProvideToContext]",
+          "Type '{0}' uses ReadNew constructor/init deserialization and cannot use [ProvideToContext] on the container itself; place [ProvideToContext] on specific members instead.");
+
+  public static readonly Rule READ_NEW_CANNOT_ASSIGN_CHILD_PARENT_RULE
+      = new(
+          "Immutable type cannot assign IChildOf<Self>.Parent",
+          "Type '{0}' uses ReadNew constructor/init deserialization and cannot contain IChildOf<Parent> members because the parent instance is not constructed until after fields are read.");
+
+  public static readonly Rule READ_NEW_REQUIRES_STATIC_METHOD_RULE
+      = new(
+          "Member predicates on immutable types must be static",
+          "Type '{0}' uses ReadNew constructor/init deserialization, so member [Assert] and [UntilPredicate] methods must be static.");
+
+  public static readonly Rule READ_NEW_CANNOT_RUN_INSTANCE_RLOGIC_RULE
+      = new(
+          "Immutable types do not support instance [RLogic]",
+          "Type '{0}' uses ReadNew constructor/init deserialization and cannot use instance [RLogic] methods.");
+
   public static void ValidateContainer(
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       TransformModel? transform,
       EquatableArray<AssertMethodModel> assertMethods,
-      BlittableErrorFlags blittableErrors) {
+      BlittableErrorFlags blittableErrors,
+      ReadNewModel? readNewModel = null) {
     if (transform is { IsValid: false }) {
       containerSymbol.Report(TRANSFORM_INVALID_TYPE_RULE);
     }
@@ -77,6 +103,24 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
     }
     if (blittableErrors.HasFlag(BlittableErrorFlags.HAS_UNSUPPORTED_MEMBERS_OR_MODIFIERS)) {
       containerSymbol.Report(BLITTABLE_UNSUPPORTED_MEMBERS_RULE);
+    }
+
+    if (readNewModel != null) {
+      if (readNewModel.HasMissingConstructor) {
+        containerSymbol.Report(READ_NEW_MISSING_CONSTRUCTOR_RULE);
+      }
+      if (readNewModel.HasSelfProvideError) {
+        containerSymbol.Report(READ_NEW_CANNOT_SELF_PROVIDE_RULE);
+      }
+      if (readNewModel.HasChildParentCycleError) {
+        containerSymbol.Report(READ_NEW_CANNOT_ASSIGN_CHILD_PARENT_RULE);
+      }
+      if (readNewModel.HasNonStaticMethodError) {
+        containerSymbol.Report(READ_NEW_REQUIRES_STATIC_METHOD_RULE);
+      }
+      if (readNewModel.HasReadLogicError) {
+        containerSymbol.Report(READ_NEW_CANNOT_RUN_INSTANCE_RLOGIC_RULE);
+      }
     }
   }
 

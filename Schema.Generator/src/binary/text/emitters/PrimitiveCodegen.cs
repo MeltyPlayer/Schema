@@ -13,17 +13,18 @@ internal static class PrimitiveCodegen {
 
   public static void EmitReadMember(
       ISourceWriter sw,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string targetPrefix = "this.") {
     var primitiveType =
         Asserts.CastNonnull(member.MemberType as IPrimitiveMemberType);
-    var memberName = member.Name.EscapeKeyword();
+    var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
 
     if (!primitiveType.IsReadOnly) {
       sw.WriteLine(
-          $"this.{memberName} = {GetReadOneViaMethodText(primitiveType)};");
+          $"{targetExpr} = {GetReadOneViaMethodText(primitiveType, targetPrefix)};");
     } else {
       sw.WriteLine(
-          $"{GetAssertOneViaMethodText(primitiveType, $"this.{memberName}")};");
+          $"{GetAssertOneViaMethodText(primitiveType, targetExpr, targetPrefix)};");
     }
   }
 
@@ -324,7 +325,9 @@ internal static class PrimitiveCodegen {
     }
   }
 
-  public static string GetReadOneViaMethodText(IMemberType memberType) {
+  public static string GetReadOneViaMethodText(
+      IMemberType memberType,
+      string targetPrefix = "this.") {
     if (memberType is IFloatMemberType {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
@@ -364,7 +367,7 @@ internal static class PrimitiveCodegen {
     }
 
     if (memberType is IIntegerMemberType { DynamicFormatWidthChain: { } dynWidthChain } dynInt) {
-      var widthExpr = $"this.{CodegenFormatting.FormatEscapedMemberPath(dynWidthChain.RawPath)}";
+      var widthExpr = CodegenFormatting.FormatMemberAccess(dynWidthChain.RawPath, targetPrefix);
       if (dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
         return $"{READER_}.ReadUInt64({widthExpr}) != 0";
       }
@@ -408,7 +411,8 @@ internal static class PrimitiveCodegen {
 
   public static string GetAssertOneViaMethodText(
       IMemberType memberType,
-      string accessText) {
+      string accessText,
+      string targetPrefix = "this.") {
     if (memberType is IFloatMemberType {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
@@ -442,7 +446,7 @@ internal static class PrimitiveCodegen {
     }
 
     if (memberType is IIntegerMemberType { DynamicFormatWidthChain: { } dynWidthChain } dynInt) {
-      var widthExpr = $"this.{CodegenFormatting.FormatEscapedMemberPath(dynWidthChain.RawPath)}";
+      var widthExpr = CodegenFormatting.FormatMemberAccess(dynWidthChain.RawPath, targetPrefix);
       if (dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
         return $"{READER_}.AssertUInt64({widthExpr}, ({accessText}) ? 1UL : 0UL)";
       }

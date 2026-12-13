@@ -8,11 +8,28 @@ using schema.util.symbols;
 namespace schema.binary.text;
 
 internal static class CodegenFormatting {
+  public static string FormatMemberAccess(
+      string rawMemberPath,
+      string targetPrefix = "this.") {
+    if (targetPrefix == "this.") {
+      return $"this.{FormatEscapedMemberPath(rawMemberPath)}";
+    }
+
+    var dotIndex = rawMemberPath.IndexOf('.');
+    if (dotIndex < 0) {
+      return $"{targetPrefix}{rawMemberPath.TrimStart('@')}";
+    }
+
+    var first = $"{targetPrefix}{rawMemberPath.Substring(0, dotIndex).TrimStart('@')}";
+    var rest = FormatEscapedMemberPath(rawMemberPath.Substring(dotIndex + 1));
+    return $"{first}.{rest}";
+  }
+
   public static string FormatIfCondition(
       IIfAttribute ifAttribute,
-      string selfAccessor = "this") {
+      string targetPrefix = "this.") {
     var target =
-        $"{selfAccessor}.{FormatEscapedMemberPath(ifAttribute.OtherMember!.Name)}";
+        FormatMemberAccess(ifAttribute.OtherMember!.Name, targetPrefix);
     return ifAttribute.ConditionKind switch {
         IfConditionKind.BooleanTrue  => target,
         IfConditionKind.BooleanFalse => $"!{target}",
@@ -206,8 +223,9 @@ internal static class CodegenFormatting {
   private static string FormatDynamicEndiannessArg_(
       EndiannessModel endianness,
       string selfAccessor) {
-    var memberAccess =
-        $"{selfAccessor}.{FormatEscapedMemberPath(endianness.DynamicMemberPath!)}";
+    var memberAccess = selfAccessor == "_m_"
+        ? FormatMemberAccess(endianness.DynamicMemberPath!, "_m_")
+        : $"{selfAccessor}.{FormatEscapedMemberPath(endianness.DynamicMemberPath!)}";
     return endianness.DynamicValueKind switch {
         DynamicEndiannessValueKind.ENDIANNESS_ENUM => memberAccess,
         DynamicEndiannessValueKind.BOOL_IS_BIG_ENDIAN =>

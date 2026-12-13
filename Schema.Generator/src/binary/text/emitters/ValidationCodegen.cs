@@ -7,7 +7,7 @@ internal static class ValidationCodegen {
   public static void EmitMemberValidations(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string selfAccessor = "this") {
+      string memberPrefix = "this.") {
     var hasRange = member.ValidateRange is { IsValid: true };
     var hasAsserts = false;
     foreach (var assertModel in member.AssertMethods) {
@@ -21,8 +21,7 @@ internal static class ValidationCodegen {
       return;
     }
 
-    var escapedMember = member.Name.EscapeKeyword();
-    var valueExpr = $"{selfAccessor}.{escapedMember}";
+    var valueExpr = CodegenFormatting.FormatMemberAccess(member.Name, memberPrefix);
 
     if (member.MemberType.IsNullable) {
       sw.EnterBlock($"if ({valueExpr} != null)");
@@ -34,12 +33,13 @@ internal static class ValidationCodegen {
           $"Asserts.True({valueExpr} >= {range.MinLiteral} && {valueExpr} <= {range.MaxLiteral});");
     }
 
+    var instancePrefix = memberPrefix == "_m_" ? "this." : memberPrefix;
     foreach (var assertModel in member.AssertMethods) {
       if (!assertModel.IsValid) {
         continue;
       }
 
-      var targetPrefix = assertModel.IsStatic ? "" : $"{selfAccessor}.";
+      var targetPrefix = assertModel.IsStatic ? "" : instancePrefix;
       var argExpr = assertModel.TakesValue ? valueExpr : "";
       sw.WriteLine(
           $"Asserts.True({targetPrefix}{assertModel.MethodName.EscapeKeyword()}({argExpr}));");
@@ -69,9 +69,10 @@ internal static class ValidationCodegen {
       ISourceWriter sw,
       IBinarySchemaContainer container,
       string selfAccessor = "this") {
+    var memberPrefix = $"{selfAccessor}.";
     foreach (var member in container.Members) {
       if (member is ISchemaValueMember { IsSkipped: false } vm) {
-        EmitMemberValidations(sw, vm, selfAccessor);
+        EmitMemberValidations(sw, vm, memberPrefix);
       }
     }
 

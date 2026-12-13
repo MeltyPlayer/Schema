@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+using schema.binary.attributes;
+using schema.util.generators;
+using schema.util.symbols;
+
+namespace schema.binary.parser;
+
+internal static class ReadNewParser {
+  public sealed record PreAnalysis(
+      bool UsesReadNewConstruction,
+      bool NeedsRead,
+      bool NeedsInstanceRead,
+      bool NeedsStaticReadNew,
+      bool HasParameterlessCtor,
+      IMethodSymbol? PrimaryCtor,
+      HashSet<string> CtorCandidateMemberNames,
+      bool TreatInitOnlyAsWritable);
+
+  public static PreAnalysis AnalyzePreMemberParse(INamedTypeSymbol containerSymbol) {
+    var implementsInstanceDeser = containerSymbol.Implements<IBinaryDeserializable>();
+    var implementsGenericDeser = containerSymbol.ImplementsGenericBinaryDeserializable();
+    var hasReadMethod = containerSymbol.MemberNames.Any(m => m == "Read");
+    var hasReadNewMethod = containerSymbol.MemberNames.Any(m => m == "ReadNew");
+
+    var needsInstanceRead = implementsInstanceDeser && !hasReadMethod;
+    var needsStaticReadNew = (implementsInstanceDeser || implementsGenericDeser) &&
+                             !containerSymbol.IsAbstractClass() &&
+                             !hasReadNewMethod;
+    var needsRead = needsInstanceRead || needsStaticReadNew;
+
+    var hasParameterlessCtor =
+        containerSymbol.IsValueType ||
+        GetCandidateConstructors_(containerSymbol).Any(c => c.Parameters.Length == 0);
+
+    var primaryCtor = FindPrimaryConstructor_(containerSymbol);
+    var hasInitOnlyProperty = HasNonIgnoredInitOnlyProperty_(containerSymbol);
+
+    var ctorCandidateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    if (primaryCtor != null) {
+      foreach (var p in primaryCtor.Parameters) {
+        ctorCandidateNames.Add(p.Name);
+      }
+    } else if (!hasParameterlessCtor) {
+      foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
+        foreach (var p in ctor.Parameters) {
+          ctorCandidateNames.Add(p.Name);
+        }
+      }
+    }
+
+    var hasMatchingParameterizedCtor = false;
+    if (primaryCtor == null && !hasParameterlessCtor) {
+      var serializableMemberNames = new HashSet<string>(
+          containerSymbol.GetMembers()
+                         .Where(m => m is IPropertySymbol or IFieldSymbol && !m.IsStatic && !m.HasAttribute<IgnoreAttribute>())
+                         .Select(m => m.Name),
+          StringComparer.OrdinalIgnoreCase);
+      foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
+        if (ctor.Parameters.Length > 0 &&
+            ctor.Parameters.All(p => serializableMemberNames.Contains(p.Name))) {
+          hasMatchingParameterizedCtor = true;
+          break;
+        }
+      }
+    }
+
+    var usesReadNewConstruction =
+        !containerSymbol.IsAbstractClass() &&
+        needsRead &&
+        (primaryCtor != null ||
+         hasInitOnlyProperty ||
+         (!implementsInstanceDeser && implementsGenericDeser) ||
+         hasMatchingParameterizedCtor);
+
+    return new PreAnalysis(
+        UsesReadNewConstruction: usesReadNewConstruction,
+        NeedsRead: needsRead,
+        NeedsInstanceRead: needsInstanceRead,
+        NeedsStaticReadNew: needsStaticReadNew,
+        HasParameterlessCtor: hasParameterlessCtor,
+        PrimaryCtor: primaryCtor,
+        CtorCandidateMemberNames: ctorCandidateNames,
+        TreatInitOnlyAsWritable: usesReadNewConstruction || hasInitOnlyProperty);
+  }
+
+  public static ReadNewModel? FinalizeAndBuildModel(
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
+      PreAnalysis pre,
+      IReadOnlyList<ISchemaMember> members,
+      IReadOnlyList<InjectMemberModel> injectedMembers,
+      int containerProvidesCount) {
+    var containerSymbol = containerBetterSymbol.TypedSymbol;
+    if (!pre.NeedsRead) {
+      return null;
+    }
+
+    if (!pre.UsesReadNewConstruction) {
+      return new ReadNewModel(
+          UsesReadNewConstruction: false,
+          NeedsExplicitInterfaceReadStub: false,
+          NeedsStaticReadNewWrapper: pre.NeedsStaticReadNew && pre.HasParameterlessCtor,
+          ConstructorParams: EquatableArray<ReadNewConstructorParamModel>.Empty,
+          InitializerMemberNames: EquatableArray<string>.Empty,
+          NeedsInstanceRead: pre.NeedsInstanceRead);
+    }
+
+    var assignableMembers = new Dictionary<string, (string ExactName, bool IsInjected)>(
+        StringComparer.OrdinalIgnoreCase);
+    var initOrSetMembers = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var member in members) {
+      if (member is ISchemaValueMember { IsSkipped: false } vm &&
+          !vm.MemberType.IsReadOnly &&
+          !vm.IsPosition) {
+        assignableMembers[vm.Name] = (vm.Name, false);
+        if (HasSetterOrNonReadOnlyField_(containerSymbol, vm.Name)) {
+          initOrSetMembers.Add(vm.Name);
+        }
+      } else if (member is ISchemaValueMember { IsSkipped: false, IsPosition: true } posVm &&
+                 HasSetterOrNonReadOnlyField_(containerSymbol, posVm.Name)) {
+        assignableMembers[posVm.Name] = (posVm.Name, false);
+        initOrSetMembers.Add(posVm.Name);
+      }
+    }
+    foreach (var inject in injectedMembers) {
+      if (inject.CanAssignInReadNew) {
+        assignableMembers[inject.Name] = (inject.Name, true);
+        if (HasSetterOrNonReadOnlyField_(containerSymbol, inject.Name)) {
+          initOrSetMembers.Add(inject.Name);
+        }
+      }
+    }
+
+    IMethodSymbol? chosenCtor = null;
+    var ctorParams = new List<ReadNewConstructorParamModel>();
+    var hasMissingCtor = false;
+
+    if (pre.PrimaryCtor != null) {
+      chosenCtor = pre.PrimaryCtor;
+      if (!TryMatchCtorParams_(chosenCtor, assignableMembers, ctorParams)) {
+        hasMissingCtor = true;
+      }
+    } else if (!pre.HasParameterlessCtor) {
+      var candidateCtors = GetCandidateConstructors_(containerSymbol)
+          .Where(c => c.Parameters.Length > 0)
+          .OrderByDescending(c => c.Parameters.Length)
+          .ToList();
+      foreach (var ctor in candidateCtors) {
+        var matched = new List<ReadNewConstructorParamModel>();
+        if (TryMatchCtorParams_(ctor, assignableMembers, matched)) {
+          chosenCtor = ctor;
+          ctorParams = matched;
+          break;
+        }
+      }
+      if (chosenCtor == null) {
+        hasMissingCtor = true;
+      }
+    }
+
+    var passedInCtor = new HashSet<string>(
+        ctorParams.Select(p => p.MemberName),
+        StringComparer.Ordinal);
+    var initMemberNames = initOrSetMembers
+        .Where(name => !passedInCtor.Contains(name))
+        .ToEquatableArray();
+
+    var hasSelfProvideError = containerProvidesCount > 0;
+    var hasChildParentCycleError = false;
+    var hasNonStaticMethodError = false;
+    var hasReadLogicError = false;
+
+    foreach (var member in members) {
+      if (member is ISchemaMethodMember { IsReadLogic: true }) {
+        hasReadLogicError = true;
+      }
+
+      if (member is not ISchemaValueMember { IsSkipped: false } vm) {
+        continue;
+      }
+
+      if (ReferencesChildOfParent_(vm.MemberType)) {
+        hasChildParentCycleError = true;
+      }
+
+      foreach (var assertModel in vm.AssertMethods) {
+        if (assertModel.IsValid && !assertModel.IsStatic) {
+          hasNonStaticMethodError = true;
+        }
+      }
+
+      if (vm.MemberType is ISequenceMemberType {
+              Until: { IsPredicate: true, IsPredicateStatic: false }
+          }) {
+        hasNonStaticMethodError = true;
+      }
+    }
+
+    var needsExplicitInterfaceReadStub =
+        containerSymbol.Implements<IBinaryDeserializable>() &&
+        containerSymbol.MemberNames.All(m => m != "Read");
+
+    return new ReadNewModel(
+        UsesReadNewConstruction: true,
+        NeedsExplicitInterfaceReadStub: needsExplicitInterfaceReadStub,
+        NeedsStaticReadNewWrapper: false,
+        ConstructorParams: ctorParams.ToEquatableArray(),
+        InitializerMemberNames: initMemberNames,
+        HasMissingConstructor: hasMissingCtor,
+        HasSelfProvideError: hasSelfProvideError,
+        HasChildParentCycleError: hasChildParentCycleError,
+        HasNonStaticMethodError: hasNonStaticMethodError,
+        HasReadLogicError: hasReadLogicError,
+        NeedsInstanceRead: pre.NeedsInstanceRead);
+  }
+
+  private static bool TryMatchCtorParams_(
+      IMethodSymbol ctor,
+      Dictionary<string, (string ExactName, bool IsInjected)> assignableMembers,
+      List<ReadNewConstructorParamModel> matched) {
+    foreach (var param in ctor.Parameters) {
+      if (!assignableMembers.TryGetValue(param.Name, out var target)) {
+        return false;
+      }
+      matched.Add(new ReadNewConstructorParamModel(
+          param.Name,
+          target.ExactName,
+          target.IsInjected));
+    }
+    return true;
+  }
+
+  private static IEnumerable<IMethodSymbol> GetCandidateConstructors_(
+      INamedTypeSymbol containerSymbol) {
+    foreach (var ctor in containerSymbol.InstanceConstructors) {
+      if (ctor.IsStatic) {
+        continue;
+      }
+      if (containerSymbol.IsRecord &&
+          ctor.Parameters.Length == 1 &&
+          SymbolEqualityComparer.Default.Equals(
+              ctor.Parameters[0].Type,
+              containerSymbol)) {
+        continue;
+      }
+      yield return ctor;
+    }
+  }
+
+  private static IMethodSymbol? FindPrimaryConstructor_(INamedTypeSymbol containerSymbol) {
+    ParameterListSyntax? primaryParams = null;
+    foreach (var syntaxRef in containerSymbol.DeclaringSyntaxReferences) {
+      if (syntaxRef.GetSyntax() is RecordDeclarationSyntax {
+              ParameterList: { Parameters.Count: > 0 } plist
+          }) {
+        primaryParams = plist;
+        break;
+      }
+    }
+    if (primaryParams == null) {
+      return null;
+    }
+
+    var paramCount = primaryParams.Parameters.Count;
+    foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
+      if (ctor.Parameters.Length != paramCount) {
+        continue;
+      }
+      var allMatch = true;
+      for (var i = 0; i < paramCount; ++i) {
+        if (ctor.Parameters[i].Name != primaryParams.Parameters[i].Identifier.ValueText) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) {
+        return ctor;
+      }
+    }
+    return null;
+  }
+
+  private static bool HasNonIgnoredInitOnlyProperty_(INamedTypeSymbol containerSymbol) {
+    foreach (var prop in containerSymbol.GetMembers().OfType<IPropertySymbol>()) {
+      if (prop.IsStatic || prop.IsIndexer) {
+        continue;
+      }
+      if (containerSymbol.IsRecord && prop.Name == "EqualityContract") {
+        continue;
+      }
+      if (prop.HasAttribute<IgnoreAttribute>()) {
+        continue;
+      }
+      if (prop.SetMethod is { IsInitOnly: true }) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static bool HasSetterOrNonReadOnlyField_(
+      INamedTypeSymbol containerSymbol,
+      string memberName) {
+    foreach (var sym in containerSymbol.GetMembers(memberName)) {
+      if (sym is IPropertySymbol prop && prop.SetMethod != null) {
+        return true;
+      }
+      if (sym is IFieldSymbol field && !field.IsReadOnly) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static bool ReferencesChildOfParent_(IMemberType memberType) => memberType switch {
+      IContainerMemberType { IsChild: true } => true,
+      ISequenceMemberType seq => ReferencesChildOfParent_(seq.ElementType),
+      IUnionMemberType union => union.Cases.Any(c => c.IsTargetChild) ||
+                                union.DefaultCase is { IsTargetChild: true },
+      _ => false,
+  };
+}

@@ -44,6 +44,7 @@ public interface IBinarySchemaContainer {
   EquatableArray<AssertMethodModel> AssertMethods { get; }
   bool IsBlittable { get; }
   BlittableErrorFlags BlittableErrors { get; }
+  ReadNewModel? ReadNewModel { get; }
 
   bool HasAnyProvides { get; }
 
@@ -62,6 +63,24 @@ public enum BlittableErrorFlags {
   HAS_UNSUPPORTED_MEMBERS_OR_MODIFIERS = 1 << 2,
 }
 
+public sealed record ReadNewConstructorParamModel(
+    string ParameterName,
+    string MemberName,
+    bool IsInjected);
+
+public sealed record ReadNewModel(
+    bool UsesReadNewConstruction,
+    bool NeedsExplicitInterfaceReadStub,
+    bool NeedsStaticReadNewWrapper,
+    EquatableArray<ReadNewConstructorParamModel> ConstructorParams,
+    EquatableArray<string> InitializerMemberNames,
+    bool HasMissingConstructor = false,
+    bool HasSelfProvideError = false,
+    bool HasChildParentCycleError = false,
+    bool HasNonStaticMethodError = false,
+    bool HasReadLogicError = false,
+    bool NeedsInstanceRead = true);
+
 public readonly record struct SectionModel(
     string Name,
     uint Align);
@@ -79,7 +98,8 @@ public readonly record struct InjectMemberModel(
     string QualifiedTypeName,
     bool IsNullable,
     bool IsReadOnly,
-    bool IsValueType = false);
+    bool IsValueType = false,
+    bool CanAssignInReadNew = false);
 
 public readonly record struct FixedPointModel(
     int SignBits,
@@ -150,7 +170,8 @@ public sealed record BinarySchemaContainer(
     TransformModel? Transform = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
     bool IsBlittable = false,
-    BlittableErrorFlags BlittableErrors = BlittableErrorFlags.NONE) : IBinarySchemaContainer {
+    BlittableErrorFlags BlittableErrors = BlittableErrorFlags.NONE,
+    ReadNewModel? ReadNewModel = null) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

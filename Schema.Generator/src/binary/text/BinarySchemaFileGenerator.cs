@@ -38,12 +38,26 @@ internal sealed class BinarySchemaFileGenerator {
           }
 
           if (container.NeedsRead) {
-            if (wroteBody) {
-              sw.WriteLine("");
+            if (container.ReadNewModel is not {
+                    UsesReadNewConstruction: false,
+                    NeedsInstanceRead: false,
+                }) {
+              if (wroteBody) {
+                sw.WriteLine("");
+              }
+
+              this.readerImpl_.WriteBody(sw, container);
+              wroteBody = true;
             }
 
-            this.readerImpl_.WriteBody(sw, container);
-            wroteBody = true;
+            if (container.ReadNewModel is { NeedsStaticReadNewWrapper: true }) {
+              if (wroteBody) {
+                sw.WriteLine("");
+              }
+
+              this.readerImpl_.WriteMutableReadNewWrapper(sw, container);
+              wroteBody = true;
+            }
           }
 
           if (container.NeedsWrite) {

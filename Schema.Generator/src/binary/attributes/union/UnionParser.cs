@@ -226,6 +226,7 @@ internal static class UnionParser {
               memberBetterSymbol,
               containerTypeSymbol);
           parsedDefaultTargetType = parsedTarget.NonNullableSymbol;
+          var usesReadNewOnly = UsesStaticReadNewOnly_(parsedTarget.NonNullableSymbol);
           parsedDefaultCase = new UnionCaseModel(
               TagLiteral: "",
               IsNullCase: false,
@@ -233,7 +234,12 @@ internal static class UnionParser {
               IsTargetChild: parsedTarget.IsChild,
               IsTargetStruct: parsedTarget.IsStruct,
               IsTargetValid: parsedTarget.IsValid,
-              InlineMemberType: parsedTarget.InlineMemberType);
+              InlineMemberType: parsedTarget.InlineMemberType,
+              ImplementsInstanceRead: !usesReadNewOnly,
+              HasStaticReadNew: usesReadNewOnly ||
+                                (parsedTarget.NonNullableSymbol.IsBinaryDeserializable() &&
+                                 (parsedTarget.NonNullableSymbol.HasAttribute<BinarySchemaAttribute>() ||
+                                  parsedTarget.NonNullableSymbol.ImplementsGenericBinaryDeserializable())));
         }
         continue;
       }
@@ -281,6 +287,7 @@ internal static class UnionParser {
           declaredIsObject,
           memberBetterSymbol,
           containerTypeSymbol);
+      var caseUsesReadNewOnly = UsesStaticReadNewOnly_(caseTarget.NonNullableSymbol);
       parsedCases.Add((caseTarget.NonNullableSymbol, new UnionCaseModel(
           TagLiteral: tagLiteral,
           IsNullCase: false,
@@ -289,7 +296,12 @@ internal static class UnionParser {
           IsTargetStruct: caseTarget.IsStruct,
           IsTargetValid: caseTarget.IsValid,
           TagValidationStatus: tagValidationStatus,
-          InlineMemberType: caseTarget.InlineMemberType)));
+          InlineMemberType: caseTarget.InlineMemberType,
+          ImplementsInstanceRead: !caseUsesReadNewOnly,
+          HasStaticReadNew: caseUsesReadNewOnly ||
+                            (caseTarget.NonNullableSymbol.IsBinaryDeserializable() &&
+                             (caseTarget.NonNullableSymbol.HasAttribute<BinarySchemaAttribute>() ||
+                              caseTarget.NonNullableSymbol.ImplementsGenericBinaryDeserializable())))));
     }
 
     var allWriteOrderInput = parsedDefaultCase != null
@@ -401,6 +413,13 @@ internal static class UnionParser {
 
     return (nonNullableSymbol, qualifiedName, isChild, nonNullableSymbol.IsStruct(), isValid, null);
   }
+
+  private static bool UsesStaticReadNewOnly_(ITypeSymbol symbol)
+    => (symbol.ImplementsGenericBinaryDeserializable() &&
+        !symbol.Implements<IBinaryDeserializable>()) ||
+       (symbol is INamedTypeSymbol named &&
+        named.HasAttribute<BinarySchemaAttribute>() &&
+        ReadNewParser.AnalyzePreMemberParse(named).UsesReadNewConstruction);
 
   private static UnionCaseModel[] ComputeWriteOrders_(
       IReadOnlyList<(ITypeSymbol? Type, UnionCaseModel Model)> parsedCases) {

@@ -126,7 +126,7 @@ internal static class SchemaTypeGraphExtractor {
     var needsRead =
         hasBinarySchemaAttr &&
         symbol.IsBinaryDeserializable() &&
-        symbol.MemberNames.All(m => m != "Read");
+        symbol.MemberNames.All(m => m != "Read" && m != "ReadNew");
     var needsWrite =
         hasBinarySchemaAttr &&
         symbol.IsBinarySerializable() &&

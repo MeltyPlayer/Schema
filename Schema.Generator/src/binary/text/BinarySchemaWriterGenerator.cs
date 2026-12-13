@@ -610,7 +610,7 @@ public class BinarySchemaWriterGenerator {
         ValidationCodegen.EmitMemberValidations(
             sw,
             validateStep.Member,
-            selfAccessor);
+            $"{selfAccessor}.");
         HandleSteps_(sw, validateStep.Children, writerName, selfAccessor, ctx);
         break;
       }

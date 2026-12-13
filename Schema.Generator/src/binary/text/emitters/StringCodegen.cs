@@ -14,16 +14,17 @@ internal static class StringCodegen {
   public static void EmitReadMember(
       ISourceWriter sw,
       ISchemaValueMember member,
-      bool inBlock) {
+      bool inBlock,
+      string targetPrefix = "this.") {
     var stringType =
         Asserts.CastNonnull(member.MemberType as IStringType);
-    var memberName = member.Name.EscapeKeyword();
+    var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
 
     var (encodingArg, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringType.EncodingType);
 
     if (stringType.IsReadOnly) {
-      EmitAssertStringValue(sw, stringType, $"this.{memberName}");
+      EmitAssertStringValue(sw, stringType, targetExpr);
       return;
     }
 
@@ -31,7 +32,7 @@ internal static class StringCodegen {
       if (member.IsShared) {
         sw.WriteLine($"{READER_}.SetShared(_absPos, {valueExpr});");
       }
-      sw.WriteLine($"this.{memberName} = {valueExpr};");
+      sw.WriteLine($"{targetExpr} = {valueExpr};");
     }
 
     if (member.IsShared) {
@@ -40,7 +41,7 @@ internal static class StringCodegen {
       }
       sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
       sw.EnterBlock($"if ({READER_}.TryGetShared<string>(_absPos, out var _shared))");
-      sw.WriteLine($"this.{memberName} = _shared;");
+      sw.WriteLine($"{targetExpr} = _shared;");
       sw.ExitBlock();
       sw.EnterBlock("else");
     }
@@ -78,12 +79,12 @@ internal static class StringCodegen {
       }
     } else if (stringType.LengthSourceType == StringCountType.OtherMember) {
       var lengthMember = stringType.LengthMember!;
-      var lengthPath = CodegenFormatting.FormatEscapedMemberPath(lengthMember.Name);
+      var lengthExpr = CodegenFormatting.FormatMemberAccess(lengthMember.Name, targetPrefix);
       var castText = lengthMember.PrimitiveType == SchemaPrimitiveType.UInt64
           ? "(long) "
           : "";
       WriteAssignString(
-          FormatFixedReadCall_(encodingWithComma, $"{castText}this.{lengthPath}", stringType));
+          FormatFixedReadCall_(encodingWithComma, $"{castText}{lengthExpr}", stringType));
     } else {
       throw new NotImplementedException();
     }

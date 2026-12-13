@@ -14,27 +14,28 @@ internal static class UnionCodegen {
   public static void EmitReadMember(
       ISourceWriter sw,
       IUnionMemberType unionMemberType,
-      ISchemaValueMember member) {
-    var memberName = member.Name.EscapeKeyword();
-    var tagAccessor =
-        CodegenFormatting.FormatEscapedMemberPath(
-            unionMemberType.AccessChainToTag.RawPath);
+      ISchemaValueMember member,
+      string targetPrefix = "this.") {
+    var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
+    var tagAccessor = CodegenFormatting.FormatMemberAccess(
+        unionMemberType.AccessChainToTag.RawPath,
+        targetPrefix);
 
-    sw.EnterBlock($"switch (this.{tagAccessor})");
+    sw.EnterBlock($"switch ({tagAccessor})");
     foreach (var unionCase in unionMemberType.Cases) {
       sw.EnterBlock($"case {unionCase.TagLiteral}:");
-      EmitReadCasePayload(sw, unionCase, $"this.{memberName}");
+      EmitReadCasePayload(sw, unionCase, targetExpr);
       sw.WriteLine("break;");
       sw.ExitBlock();
     }
 
     sw.EnterBlock("default:");
     if (unionMemberType.DefaultCase is { } defaultCase) {
-      EmitReadCasePayload(sw, defaultCase, $"this.{memberName}");
+      EmitReadCasePayload(sw, defaultCase, targetExpr);
       sw.WriteLine("break;");
     } else {
       sw.WriteLine(
-          $"throw new InvalidOperationException(\"Unsupported union tag '\" + this.{tagAccessor} + \"' for member '{member.Name}'.\");");
+          $"throw new InvalidOperationException(\"Unsupported union tag '\" + {tagAccessor} + \"' for member '{member.Name}'.\");");
     }
     sw.ExitBlock();
 
@@ -59,6 +60,12 @@ internal static class UnionCodegen {
           $"{assignTargetExpr} = ",
           ";",
           isShared: false);
+      return;
+    }
+
+    if (!unionCase.ImplementsInstanceRead && unionCase.HasStaticReadNew) {
+      sw.WriteLine(
+          $"{assignTargetExpr} = {unionCase.NonNullableTargetQualifiedName}.ReadNew({READER_});");
       return;
     }
 
@@ -565,17 +572,18 @@ internal static class UnionCodegen {
 
   public static void EmitChunkLoopRead(
       ISourceWriter sw,
-      ChunkLoopModel chunkLoop) {
+      ChunkLoopModel chunkLoop,
+      string targetPrefix = "this.") {
     // Initialize repeatable lists before reading
     foreach (var chunk in chunkLoop.Chunks) {
-      var memName = chunk.MemberName.EscapeKeyword();
+      var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
       if (chunk.IsRepeatableList) {
-        if (chunk.IsNullable) {
-          sw.WriteLine($"this.{memName} ??= new();");
+        if (chunk.IsNullable || targetPrefix != "this.") {
+          sw.WriteLine($"{memAccess} ??= new();");
         }
-        sw.WriteLine($"this.{memName}.Clear();");
+        sw.WriteLine($"{memAccess}.Clear();");
       } else if (chunk.IsNullable) {
-        sw.WriteLine($"this.{memName} = null;");
+        sw.WriteLine($"{memAccess} = null;");
       }
     }
 
@@ -622,9 +630,10 @@ internal static class UnionCodegen {
         continue;
       }
 
-      var memName = chunk.MemberName.EscapeKeyword();
+      var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
       var tempVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
       sw.EnterBlock($"case {chunk.TagLiteral}:");
+      var chunkContainer = chunk.ChunkValueType as IContainerMemberType;
       var fakeCase = new UnionCaseModel(
           chunk.TagLiteral,
           false,
@@ -632,13 +641,15 @@ internal static class UnionCodegen {
           chunk.IsElementChild,
           chunk.IsElementStruct,
           true,
-          InlineMemberType: chunk.ChunkValueType is IContainerMemberType ? null : chunk.ChunkValueType);
+          InlineMemberType: chunkContainer != null ? null : chunk.ChunkValueType,
+          ImplementsInstanceRead: chunkContainer?.ImplementsInstanceRead ?? true,
+          HasStaticReadNew: chunkContainer?.HasStaticReadNew ?? false);
       sw.WriteLine($"{chunk.NonNullableElementQualifiedName} {tempVar};");
       EmitReadCasePayload(sw, fakeCase, tempVar);
       if (chunk.IsRepeatableList) {
-        sw.WriteLine($"this.{memName}.Add({tempVar});");
+        sw.WriteLine($"{memAccess}.Add({tempVar});");
       } else {
-        sw.WriteLine($"this.{memName} = {tempVar};");
+        sw.WriteLine($"{memAccess} = {tempVar};");
       }
       sw.WriteLine("break;");
       sw.ExitBlock();

@@ -89,6 +89,21 @@ internal static class MemberReferenceUtil {
                 ? size
                 : null;
 
+        var namedContainer = nonNullableTypeSymbol as INamedTypeSymbol;
+        var isGenericOnly =
+            nonNullableTypeSymbol.ImplementsGenericBinaryDeserializable() &&
+            !nonNullableTypeSymbol.Implements<IBinaryDeserializable>();
+        var usesReadNewOnly =
+            isGenericOnly ||
+            (namedContainer != null &&
+             namedContainer.HasAttribute<BinarySchemaAttribute>() &&
+             ReadNewParser.AnalyzePreMemberParse(namedContainer).UsesReadNewConstruction);
+        var hasStaticReadNew =
+            usesReadNewOnly ||
+            (nonNullableTypeSymbol.IsBinaryDeserializable() &&
+             (nonNullableTypeSymbol.HasAttribute<BinarySchemaAttribute>() ||
+              nonNullableTypeSymbol.ImplementsGenericBinaryDeserializable()));
+
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,
             IsNullable: containerTypeInfo.IsNullable,
@@ -97,7 +112,9 @@ internal static class MemberReferenceUtil {
             IsIndexed: containerTypeInfo.TypeSymbol.IsIndexed(),
             NonNullableQualifiedName: nonNullableQualifiedName,
             StaticSizeInBytes: staticSizeInBytes,
-            IsBlittable: nonNullableTypeSymbol.Implements<IBinaryBlittable>());
+            IsBlittable: nonNullableTypeSymbol.Implements<IBinaryBlittable>(),
+            ImplementsInstanceRead: !usesReadNewOnly,
+            HasStaticReadNew: hasStaticReadNew);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;

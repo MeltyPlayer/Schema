@@ -63,4 +63,50 @@ public static class BinarySchemaAssert {
           actualBytes.AsSpan(0, commonLength));
     }
   }
+
+#if NET7_0_OR_GREATER
+  public static async Task<T> WritesAndReadsIdenticallyNew<T>(
+      T value,
+      Endianness endianess = Endianness.LittleEndian,
+      bool assertExactLength = true)
+      where T : IBinaryConvertible<T> {
+    var bw = new SchemaBinaryWriter(endianess);
+    value.Write(bw);
+
+    var actualBytes = await GetEndianBinaryWriterBytes(bw);
+
+    var br = new SchemaBinaryReader(actualBytes, endianess);
+    return await ReadsAndWritesIdenticallyNew<T>(br, assertExactLength);
+  }
+
+  public static async Task<T> ReadsAndWritesIdenticallyNew<T>(
+      IBinaryReader br,
+      bool assertExactLength = true)
+      where T : IBinaryConvertible<T> {
+    var readerStartPos = br.Position;
+    var instance = T.ReadNew(br);
+
+    var expectedReadLength = br.Position - readerStartPos;
+
+    br.Position = readerStartPos;
+    var expectedBytes = br.ReadBytes(expectedReadLength);
+
+    var bw = new SchemaBinaryWriter(br.Endianness);
+    instance.Write(bw);
+
+    var actualBytes = await GetEndianBinaryWriterBytes(bw);
+
+    if (assertExactLength) {
+      Asserts.Equal(expectedReadLength, actualBytes.Length);
+      Asserts.Equal(expectedBytes, actualBytes);
+    } else {
+      var commonLength = Math.Min(expectedBytes.Length, actualBytes.Length);
+      Asserts.Equal<byte>(
+          expectedBytes.AsSpan(0, commonLength),
+          actualBytes.AsSpan(0, commonLength));
+    }
+
+    return instance;
+  }
+#endif
 }

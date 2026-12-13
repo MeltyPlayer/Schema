@@ -10,59 +10,77 @@ internal static class ContainerCodegen {
   public static void EmitReadMember(
       ISourceWriter sw,
       IContainerMemberType containerMemberType,
-      ISchemaValueMember member) {
-    var memberName = member.Name.EscapeKeyword();
+      ISchemaValueMember member,
+      string targetPrefix = "this.") {
+    var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
     var isChild = containerMemberType.IsChild;
     var isNullable = containerMemberType.IsNullable;
     var isStruct = containerMemberType.IsStruct;
     var qualifiedTypeName = containerMemberType.NonNullableQualifiedName;
+    var useStaticReadNew = !containerMemberType.ImplementsInstanceRead &&
+                           containerMemberType.HasStaticReadNew;
 
     if (member.IsShared) {
       sw.EnterBlock()
         .WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();")
         .EnterBlock(
             $"if ({READER_}.TryGetShared<{qualifiedTypeName}>(_absPos, out var _shared))")
-        .WriteLine($"this.{memberName} = _shared;")
+        .WriteLine($"{targetExpr} = _shared;")
         .ExitBlock()
-        .EnterBlock("else")
-        .WriteLine($"var value = new {qualifiedTypeName}();")
-        .WriteLine($"{READER_}.SetShared(_absPos, value);");
-      if (isChild) {
-        sw.WriteLine("value.Parent = this;");
+        .EnterBlock("else");
+      if (useStaticReadNew) {
+        sw.WriteLine($"var value = {qualifiedTypeName}.ReadNew({READER_});")
+          .WriteLine($"{READER_}.SetShared(_absPos, value);")
+          .WriteLine($"{targetExpr} = value;")
+          .ExitBlock()
+          .ExitBlock();
+      } else {
+        sw.WriteLine($"var value = new {qualifiedTypeName}();")
+          .WriteLine($"{READER_}.SetShared(_absPos, value);");
+        if (isChild) {
+          sw.WriteLine("value.Parent = this;");
+        }
+        sw.WriteLine($"value.Read({READER_});")
+          .WriteLine($"{targetExpr} = value;")
+          .ExitBlock()
+          .ExitBlock();
       }
-      sw.WriteLine($"value.Read({READER_});")
-        .WriteLine($"this.{memberName} = value;")
-        .ExitBlock()
-        .ExitBlock();
       return;
     }
 
-    if (isNullable) {
+    if (useStaticReadNew) {
+      sw.WriteLine($"{targetExpr} = {qualifiedTypeName}.ReadNew({READER_});");
+      return;
+    }
+
+    if (isNullable || (targetPrefix != "this." && !isStruct)) {
       if (isChild) {
         sw.EnterBlock()
           .WriteLine($"var value = new {qualifiedTypeName}();")
           .WriteLine("value.Parent = this;")
           .WriteLine($"value.Read({READER_});")
-          .WriteLine($"this.{memberName} = value;")
+          .WriteLine($"{targetExpr} = value;")
           .ExitBlock();
+      } else if (containerMemberType.HasStaticReadNew && targetPrefix != "this.") {
+        sw.WriteLine($"{targetExpr} = {qualifiedTypeName}.ReadNew({READER_});");
       } else {
         sw.WriteLine(
-            $"this.{memberName} = {READER_}.ReadNew<{qualifiedTypeName}>();");
+            $"{targetExpr} = {READER_}.ReadNew<{qualifiedTypeName}>();");
       }
     } else if (isStruct) {
       sw.EnterBlock()
-        .WriteLine($"var value = this.{memberName};");
+        .WriteLine($"var value = {targetExpr};");
       if (isChild) {
         sw.WriteLine("value.Parent = this;");
       }
       sw.WriteLine($"value.Read({READER_});")
-        .WriteLine($"this.{memberName} = value;")
+        .WriteLine($"{targetExpr} = value;")
         .ExitBlock();
     } else {
       if (isChild) {
-        sw.WriteLine($"this.{memberName}.Parent = this;");
+        sw.WriteLine($"{targetExpr}.Parent = this;");
       }
-      sw.WriteLine($"this.{memberName}.Read({READER_});");
+      sw.WriteLine($"{targetExpr}.Read({READER_});");
     }
   }
 

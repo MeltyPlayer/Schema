@@ -275,7 +275,8 @@ internal sealed class MemberReferenceResolver {
   private static bool IsMemberWritePrivateOrSkipped_(ISymbol symbol)
     => symbol switch {
            IPropertySymbol propertySymbol
-               => (propertySymbol.SetMethod
+               => propertySymbol.SetMethod is { IsInitOnly: true } ||
+                  (propertySymbol.SetMethod
                                  ?.DeclaredAccessibility ??
                    Accessibility.Private) ==
                   Accessibility.Private,

@@ -63,8 +63,11 @@ internal static class SequenceCodegen {
 
   public static void EmitReadArray(
       ISourceWriter sw,
-      ISchemaValueMember member)
-    => SequenceReadCodegen.EmitReadArray(sw, new SequenceTarget(member));
+      ISchemaValueMember member,
+      string selfAccessor = "this")
+    => SequenceReadCodegen.EmitReadArray(
+        sw,
+        new SequenceTarget(member, selfAccessor: selfAccessor));
 
   public static void EmitWriteImmediateLength(
       ISourceWriter sw,

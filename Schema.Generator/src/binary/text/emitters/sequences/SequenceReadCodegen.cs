@@ -73,7 +73,7 @@ internal static class SequenceReadCodegen {
     var rawLengthName = arrayType.LengthSourceType switch {
         SequenceCountType.ImmediateValue => "c",
         SequenceCountType.OtherMember =>
-            $"this.{CodegenFormatting.FormatEscapedMemberPath(arrayType.LengthMember!.Name)}",
+            target.FormatSelfPath(arrayType.LengthMember!.Name),
         SequenceCountType.ConstLength =>
             $"{effectiveConstLength}",
         SequenceCountType.ReadOnly =>
@@ -112,7 +112,8 @@ internal static class SequenceReadCodegen {
           new SequenceTarget(
               target.Member,
               targetAccessor: "_arr",
-              arrayLengthExpr: "_arr.Length"));
+              arrayLengthExpr: "_arr.Length",
+              selfAccessor: target.SelfAccessor));
       target.EmitCommitFromArray(sw, "_arr");
       sw.ExitBlock();
       return;
@@ -124,8 +125,7 @@ internal static class SequenceReadCodegen {
       if (isImmediate) {
         sw.EnterBlock();
         if (arrayType.LengthWidthChain is { } lengthWidthChain) {
-          var widthExpr =
-              $"{target.SelfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(lengthWidthChain.RawPath)}";
+          var widthExpr = target.FormatSelfPath(lengthWidthChain.RawPath);
           sw.WriteLine($"var {rawLengthName} = {READER_}.ReadUInt64({widthExpr});");
         } else {
           var readType = SchemaGeneratorUtil.GetIntLabel(
@@ -147,7 +147,9 @@ internal static class SequenceReadCodegen {
           sw,
           target.Member,
           formattedLen,
-          target.HasExplicitTarget ? target.Target : null);
+          target.HasExplicitTarget || target.SelfAccessor == "_m_"
+              ? target.Target
+              : null);
 
       if (isImmediate) {
         sw.ExitBlock();
@@ -504,6 +506,13 @@ internal static class SequenceReadCodegen {
       var isStruct = containerElementType.IsStruct;
       var isIndexed = containerElementType.IsIndexed;
       var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
+      if (!containerElementType.ImplementsInstanceRead &&
+          containerElementType.HasStaticReadNew) {
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+        sw.WriteLine($"{targetSpanExpr}[i] = {elemTypeName}.ReadNew({READER_});");
+        sw.ExitBlock();
+        return;
+      }
       if (containerElementType.IsBlittable &&
           !isIndexed &&
           !containerElementType.IsChild &&
@@ -579,6 +588,11 @@ internal static class SequenceReadCodegen {
     string spanText;
     if (target.HasExplicitTarget) {
       spanText = target.Target;
+    } else if (target.SelfAccessor == "_m_") {
+      if (target.Kind is not (SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY)) {
+        return false;
+      }
+      spanText = target.ReadIndexTarget;
     } else if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(
                    target.SequenceTypeInfo,
                    target.Member,
@@ -615,20 +629,26 @@ internal static class SequenceReadCodegen {
     var indices = string.Join(", ", System.Linq.Enumerable.Range(0, rank).Select(d => $"_d{d}"));
     var elemTarget = $"{target.Target}[{indices}]";
     if (elementType is IContainerMemberType containerElementType) {
-      sw.WriteLine($"var e = {elemTarget};");
-      if (!containerElementType.IsStruct && !containerElementType.IsReadOnly) {
-        sw.EnterBlock("if (e == null)");
-        sw.WriteLine($"e = new {sequenceMemberType.ElementNonNullableQualifiedName}();");
-        sw.WriteLine($"{elemTarget} = e;");
-        sw.ExitBlock();
-      }
-      ElementCodegen.EmitReadExistingContainer(
-          sw,
-          containerElementType,
-          "e",
-          indexExpr: null);
-      if (containerElementType.IsStruct) {
-        sw.WriteLine($"{elemTarget} = e;");
+      if (!containerElementType.ImplementsInstanceRead &&
+          containerElementType.HasStaticReadNew) {
+        sw.WriteLine(
+            $"{elemTarget} = {sequenceMemberType.ElementNonNullableQualifiedName}.ReadNew({READER_});");
+      } else {
+        sw.WriteLine($"var e = {elemTarget};");
+        if (!containerElementType.IsStruct && !containerElementType.IsReadOnly) {
+          sw.EnterBlock("if (e == null)");
+          sw.WriteLine($"e = new {sequenceMemberType.ElementNonNullableQualifiedName}();");
+          sw.WriteLine($"{elemTarget} = e;");
+          sw.ExitBlock();
+        }
+        ElementCodegen.EmitReadExistingContainer(
+            sw,
+            containerElementType,
+            "e",
+            indexExpr: null);
+        if (containerElementType.IsStruct) {
+          sw.WriteLine($"{elemTarget} = e;");
+        }
       }
     } else {
       ElementCodegen.EmitReadAssignedElement(
@@ -654,12 +674,11 @@ internal static class SequenceReadCodegen {
           ? CodegenFormatting.FormatScaledBytes(expr, sliceModel.BytesPerUnit)
           : $"(long) ({expr})";
 
-    var offsetsExpr =
-        $"this.{CodegenFormatting.FormatEscapedMemberPath(sliceModel.OffsetsMemberName)}";
+    var offsetsExpr = target.FormatSelfPath(sliceModel.OffsetsMemberName);
     var fallbackEndExpr = sliceModel.EndOffsetMemberName is { } endName
-        ? ScaleExpr($"this.{CodegenFormatting.FormatEscapedMemberPath(endName)}")
+        ? ScaleExpr(target.FormatSelfPath(endName))
         : sliceModel.TotalSizeMemberName is { } totalName
-            ? ScaleExpr($"this.{CodegenFormatting.FormatEscapedMemberPath(totalName)}")
+            ? ScaleExpr(target.FormatSelfPath(totalName))
             : $"{READER_}.Length";
 
     var lenBias = sliceModel.IncludedHeaderBytes != 0

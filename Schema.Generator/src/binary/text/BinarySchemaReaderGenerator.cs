@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using schema.binary.attributes;
 using schema.binary.dependencies;
@@ -57,6 +58,11 @@ public class BinarySchemaReaderGenerator {
   internal void WriteBody(
       ISourceWriter sw,
       IBinarySchemaContainer container) {
+    if (container.ReadNewModel is { UsesReadNewConstruction: true }) {
+      this.WriteReadNewBody(sw, container);
+      return;
+    }
+
     var steps = container.ToBinarySteps();
     sw.EnterBlock($"public void Read(IBinaryReader {READER})");
     ProvideCodegen.WriteInjectAssignments(sw, container, READER);
@@ -73,6 +79,116 @@ public class BinarySchemaReaderGenerator {
     ValidationCodegen.EmitContainerValidations(sw, container);
     ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
     sw.ExitBlock();
+  }
+
+  internal void WriteMutableReadNewWrapper(
+      ISourceWriter sw,
+      IBinarySchemaContainer container) {
+    sw.EnterBlock(
+        $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
+    sw.WriteLine($"var _result = new {container.Type.FullTypeKey}();");
+    sw.WriteLine($"_result.Read({READER});");
+    sw.WriteLine("return _result;");
+    sw.ExitBlock();
+  }
+
+  internal void WriteReadNewBody(
+      ISourceWriter sw,
+      IBinarySchemaContainer container) {
+    var readNew = container.ReadNewModel!;
+    var steps = container.ToBinarySteps();
+    sw.EnterBlock(
+        $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
+    EmitReadNewLocalDeclarations_(sw, container);
+    ProvideCodegen.WriteInjectAssignments(sw, container, READER, "_m_");
+    if (container.IsBlittable) {
+      sw.EnterBlock(
+          $"if ({READER}.TryReadBlittable<{container.Type.FullTypeKey}>(out var _blitted))");
+      ValidationCodegen.EmitAllValidationsForBlittable(sw, container, "_blitted");
+      sw.WriteLine("return _blitted;");
+      sw.ExitBlock();
+    }
+    ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
+    EmitCapturedPositionDeclarations_(sw, steps);
+    HandleSteps_(sw, steps, false, "_m_");
+
+    var ctorArgs = string.Join(
+        ", ",
+        readNew.ConstructorParams.Select(p => $"_m_{p.MemberName.TrimStart('@')}"));
+    var hasContainerAsserts = false;
+    foreach (var assertModel in container.AssertMethods) {
+      if (assertModel.IsValid) {
+        hasContainerAsserts = true;
+        break;
+      }
+    }
+    var hasProvides = container.HasAnyProvides;
+    var needsResultVar = hasContainerAsserts || hasProvides;
+
+    var createExpr = $"new {container.Type.FullTypeKey}({ctorArgs})";
+    if (readNew.InitializerMemberNames.Count == 0) {
+      if (needsResultVar) {
+        sw.WriteLine($"var _result = {createExpr};");
+      } else {
+        sw.WriteLine($"return {createExpr};");
+      }
+    } else {
+      var targetPrefix = needsResultVar ? "var _result = " : "return ";
+      sw.EnterBlock($"{targetPrefix}{createExpr}");
+      foreach (var initName in readNew.InitializerMemberNames) {
+        sw.WriteLine($"{initName.EscapeKeyword()} = _m_{initName.TrimStart('@')},");
+      }
+      sw.ExitBlock(";");
+    }
+
+    ValidationCodegen.EmitContainerValidations(sw, container, "_result");
+    if (needsResultVar) {
+      sw.WriteLine("return _result;");
+    }
+    ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
+    sw.ExitBlock();
+
+    if (readNew.NeedsExplicitInterfaceReadStub) {
+      sw.WriteLine("");
+      sw.WriteLine(
+          $"void IBinaryDeserializable.Read(IBinaryReader {READER}) => throw new NotSupportedException(\"Use ReadNew(IBinaryReader) for immutable or init-only types.\");");
+    }
+  }
+
+  private static void EmitReadNewLocalDeclarations_(
+      ISourceWriter sw,
+      IBinarySchemaContainer container) {
+    foreach (var inject in container.InjectedMembers) {
+      if (!inject.CanAssignInReadNew) {
+        continue;
+      }
+      var nullableSuffix = inject.IsNullable && !inject.QualifiedTypeName.EndsWith("?")
+          ? "?"
+          : "";
+      sw.WriteLine(
+          $"{inject.QualifiedTypeName}{nullableSuffix} _m_{inject.Name.TrimStart('@')} = default!;");
+    }
+
+    foreach (var member in container.Members) {
+      if (member is not ISchemaValueMember { IsSkipped: false } vm) {
+        continue;
+      }
+      if (string.IsNullOrEmpty(vm.MemberTypeQualifiedName)) {
+        continue;
+      }
+      if (vm.IsPosition && vm.MemberType.IsReadOnly) {
+        continue;
+      }
+
+      var initExpr = vm.MemberType is ISequenceMemberType {
+                         SequenceType: SequenceType.MUTABLE_LIST,
+                         IsNullable: false,
+                     } listSeq
+          ? $"new {listSeq.NonNullableQualifiedName}()"
+          : "default!";
+      sw.WriteLine(
+          $"{vm.MemberTypeQualifiedName} _m_{vm.Name.TrimStart('@')} = {initExpr};");
+    }
   }
 
   private static void EmitCapturedPositionDeclarations_(
@@ -105,16 +221,18 @@ public class BinarySchemaReaderGenerator {
   private static void HandleSteps_(
       ISourceWriter sw,
       IEnumerable<IBinaryStep> steps,
-      bool inBlock) {
+      bool inBlock,
+      string targetPrefix = "this.") {
     foreach (var step in steps) {
-      HandleStep_(sw, step, inBlock);
+      HandleStep_(sw, step, inBlock, targetPrefix);
     }
   }
 
   private static void HandleStep_(
       ISourceWriter sw,
       IBinaryStep step,
-      bool inBlock) {
+      bool inBlock,
+      string targetPrefix = "this.") {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
@@ -154,7 +272,7 @@ public class BinarySchemaReaderGenerator {
         var offset = atPositionBinarySteps.Offset;
         var nullValue = offset.NullValue;
         var offsetExpr = offset.OffsetMemberName is { } offsetMemberName
-            ? $"this.{CodegenFormatting.FormatEscapedMemberPath(offsetMemberName)}"
+            ? CodegenFormatting.FormatMemberAccess(offsetMemberName, targetPrefix)
             : $"{offset.ConstOffset}";
 
         var conditions = new List<string>();
@@ -178,7 +296,7 @@ public class BinarySchemaReaderGenerator {
                   : "tempLocation"
               : null;
           var explicitBaseExpr = offset.BaseChain is { } baseChain
-              ? $"this.{CodegenFormatting.FormatEscapedMemberPath(baseChain.RawPath)}"
+              ? CodegenFormatting.FormatMemberAccess(baseChain.RawPath, targetPrefix)
               : null;
           targetPositionExpr =
               CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
@@ -207,8 +325,8 @@ public class BinarySchemaReaderGenerator {
                 ? $"(_pos_{selfOffsetName.TrimStart('@')} + {scaledOffsetExpr})"
                 : $"(tempLocation + {scaledOffsetExpr})";
           } else if (offset.BaseChain is { } baseChain) {
-            var escapedBasePath = CodegenFormatting.FormatEscapedMemberPath(baseChain.RawPath);
-            targetPositionExpr = $"(this.{escapedBasePath} + {scaledOffsetExpr})";
+            var baseAccess = CodegenFormatting.FormatMemberAccess(baseChain.RawPath, targetPrefix);
+            targetPositionExpr = $"({baseAccess} + {scaledOffsetExpr})";
           } else {
             targetPositionExpr = scaledOffsetExpr;
           }
@@ -232,7 +350,11 @@ public class BinarySchemaReaderGenerator {
               sw.WriteLine($"var tempLocation = {READER}.Position;")
                 .WriteLine($"{READER}.Position = {targetPositionExpr};");
 
-              HandleSteps_(sw, atPositionBinarySteps.ValidOffsetChildren, true);
+              HandleSteps_(
+                  sw,
+                  atPositionBinarySteps.ValidOffsetChildren,
+                  true,
+                  targetPrefix);
 
               sw.WriteLine($"{READER}.Position = tempLocation;");
 
@@ -244,7 +366,8 @@ public class BinarySchemaReaderGenerator {
               HandleSteps_(
                   sw,
                   atPositionBinarySteps.InvalidValidOffsetChildren,
-                  inBlock);
+                  inBlock,
+                  targetPrefix);
             });
         break;
       }
@@ -254,10 +377,10 @@ public class BinarySchemaReaderGenerator {
               sw,
               [$"!{READER}.Eof"],
               enteredBlock => {
-                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix);
               },
               () => {
-                HandleSteps_(sw, ifBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix);
               });
           break;
         }
@@ -275,33 +398,33 @@ public class BinarySchemaReaderGenerator {
               sw,
               ["b"],
               enteredBlock => {
-                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix);
               },
               () => {
-                HandleSteps_(sw, ifBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix);
               });
           sw.ExitBlock();
         } else {
           HandleMaybeIfBlock_(
               sw,
-              [CodegenFormatting.FormatIfCondition(ifAttribute)],
+              [CodegenFormatting.FormatIfCondition(ifAttribute, targetPrefix)],
               enteredBlock => {
-                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix);
               },
               () => {
-                HandleSteps_(sw, ifBinarySteps.FalseChildren, true);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix);
               });
         }
         break;
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
         sw.WriteLine($"{READER}.PushBasePositionScope();");
-        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock);
+        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock, targetPrefix);
         sw.WriteLine($"{READER}.PopBasePositionScope();");
         break;
       }
       case ChunkLoopBinaryStep chunkLoopStep: {
-        UnionCodegen.EmitChunkLoopRead(sw, chunkLoopStep.ChunkLoop);
+        UnionCodegen.EmitChunkLoopRead(sw, chunkLoopStep.ChunkLoop, targetPrefix);
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
@@ -313,18 +436,20 @@ public class BinarySchemaReaderGenerator {
           sw.WriteLine(
               $"{READER}.PushContainerEndianness({READER}.ReadBom({bomArg}));");
         } else {
+          var endSelf = targetPrefix == "_m_" ? "_m_" : "this";
           sw.WriteLine(
-              $"{READER}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness)});");
+              $"{READER}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
         }
-        HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock);
+        HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock, targetPrefix);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }
       case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
         var endianness = memberEndiannessBinaryStep.Endianness;
+        var endSelf = targetPrefix == "_m_" ? "_m_" : "this";
         sw.WriteLine(
-            $"{READER}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(endianness)});");
-        HandleSteps_(sw, memberEndiannessBinaryStep.Children, inBlock);
+            $"{READER}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
+        HandleSteps_(sw, memberEndiannessBinaryStep.Children, inBlock, targetPrefix);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }
@@ -348,7 +473,7 @@ public class BinarySchemaReaderGenerator {
                 : scaledExpr;
             sw.WriteLine($"var _scopedEnd = {READER}.BeginScopedRead({sizeExpr});");
             sw.EnterBlock("try");
-            HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
+            HandleSteps_(sw, scopedSizeBinaryStep.Children, true, targetPrefix);
             sw.ExitBlock();
             sw.EnterBlock("finally");
             sw.WriteLine($"{READER}.EndScopedRead();");
@@ -358,9 +483,9 @@ public class BinarySchemaReaderGenerator {
             break;
           }
           case ScopedSizeType.OtherMember: {
-            var otherMemberName =
-                CodegenFormatting.FormatEscapedMemberPath(attr.OtherMember!.Name);
-            var rawExpr = $"this.{otherMemberName}";
+            var rawExpr = CodegenFormatting.FormatMemberAccess(
+                attr.OtherMember!.Name,
+                targetPrefix);
             var scaledExpr = CodegenFormatting.FormatScaledBytes(
                 rawExpr,
                 bytesPerUnit,
@@ -372,7 +497,7 @@ public class BinarySchemaReaderGenerator {
             sw.EnterBlock();
             sw.WriteLine($"var _scopedEnd = {READER}.BeginScopedRead({sizeExpr});");
             sw.EnterBlock("try");
-            HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
+            HandleSteps_(sw, scopedSizeBinaryStep.Children, true, targetPrefix);
             sw.ExitBlock();
             sw.EnterBlock("finally");
             sw.WriteLine($"{READER}.EndScopedRead();");
@@ -385,7 +510,7 @@ public class BinarySchemaReaderGenerator {
             sw.EnterBlock();
             sw.WriteLine($"var _scopedEnd = {READER}.BeginScopedRead({attr.ConstSize});");
             sw.EnterBlock("try");
-            HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
+            HandleSteps_(sw, scopedSizeBinaryStep.Children, true, targetPrefix);
             sw.ExitBlock();
             sw.EnterBlock("finally");
             sw.WriteLine($"{READER}.EndScopedRead();");
@@ -399,7 +524,7 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case QueueBinaryStep queueBinaryStep: {
-        HandleSteps_(sw, queueBinaryStep.Children, inBlock);
+        HandleSteps_(sw, queueBinaryStep.Children, inBlock, targetPrefix);
         break;
       }
       case PushQueueScopeBinaryStep or EmitQueueBinaryStep: {
@@ -418,7 +543,7 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine(
             $"{READER}.BeginTransformRead(static _raw => new {transformStep.Transform.TransformQualifiedName}().Decode(_raw));");
         sw.EnterBlock("try");
-        HandleSteps_(sw, transformStep.Children, true);
+        HandleSteps_(sw, transformStep.Children, true, targetPrefix);
         sw.ExitBlock();
         sw.EnterBlock("finally");
         sw.WriteLine($"{READER}.EndTransformRead();");
@@ -426,56 +551,61 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case ValidateMemberBinaryStep validateStep: {
-        HandleSteps_(sw, validateStep.Children, inBlock);
-        ValidationCodegen.EmitMemberValidations(sw, validateStep.Member);
+        HandleSteps_(sw, validateStep.Children, inBlock, targetPrefix);
+        ValidationCodegen.EmitMemberValidations(sw, validateStep.Member, targetPrefix);
         break;
       }
       case MemberTrackingBinaryStep or SharedMemberBinaryStep
           or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep: {
-        HandleSteps_(sw, ((IGroupBinaryStep) step).Children, inBlock);
+        HandleSteps_(sw, ((IGroupBinaryStep) step).Children, inBlock, targetPrefix);
         break;
       }
       case MemberBinaryStep memberBinaryStep: {
-        ReadMember_(sw, memberBinaryStep.Member, inBlock);
+        ReadMember_(sw, memberBinaryStep.Member, inBlock, targetPrefix);
         break;
       }
       case ProvideBinaryStep provideBinaryStep: {
-        ProvideCodegen.WriteProvideStep(sw, provideBinaryStep, READER);
+        var provideSelf = targetPrefix == "_m_" ? "_m_" : "this";
+        ProvideCodegen.WriteProvideStep(sw, provideBinaryStep, READER, provideSelf);
         break;
       }
       case ClearMemberBinaryStep clearMemberBinaryStep: {
         var member = clearMemberBinaryStep.Member;
-        var memberName = member.Name.EscapeKeyword();
+        var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
 
         if (member.MemberType.IsNullable) {
-          sw.WriteLine($"this.{memberName} = null;");
+          sw.WriteLine($"{targetExpr} = null;");
         } else {
           switch (member.MemberType) {
             case IPrimitiveMemberType: {
-              sw.WriteLine($"this.{memberName} = default;");
+              sw.WriteLine($"{targetExpr} = default;");
               break;
             }
             case IStringType stringType: {
               var defaultValue = stringType.IsNullable ? "null" : "\"\"";
-              sw.WriteLine($"this.{memberName} = {defaultValue};");
+              sw.WriteLine($"{targetExpr} = {defaultValue};");
               break;
             }
             case IContainerMemberType or IKnownStructMemberType or IGenericMemberType: {
-              sw.WriteLine($"this.{memberName} = default;");
+              sw.WriteLine($"{targetExpr} = default;");
               break;
             }
             case ISequenceMemberType clearSeqType: {
               if (clearSeqType.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
                 sw.WriteLine(
-                    $"this.{memberName} = System.Collections.Immutable.ImmutableArray<{clearSeqType.ElementQualifiedName}>.Empty;");
+                    $"{targetExpr} = System.Collections.Immutable.ImmutableArray<{clearSeqType.ElementQualifiedName}>.Empty;");
               } else if (clearSeqType.SequenceType == SequenceType.MEMORY) {
                 sw.WriteLine(
-                    $"this.{memberName} = Memory<{clearSeqType.ElementQualifiedName}>.Empty;");
+                    $"{targetExpr} = Memory<{clearSeqType.ElementQualifiedName}>.Empty;");
               } else if (clearSeqType.SequenceType == SequenceType.READ_ONLY_MEMORY) {
                 sw.WriteLine(
-                    $"this.{memberName} = ReadOnlyMemory<{clearSeqType.ElementQualifiedName}>.Empty;");
+                    $"{targetExpr} = ReadOnlyMemory<{clearSeqType.ElementQualifiedName}>.Empty;");
               } else {
-                SequenceCodegen.EmitResizeArray(sw, member, "0");
+                SequenceCodegen.EmitResizeArray(
+                    sw,
+                    member,
+                    "0",
+                    targetPrefix == "_m_" ? targetExpr : null);
               }
               break;
             }
@@ -490,9 +620,10 @@ public class BinarySchemaReaderGenerator {
   private static void ReadMember_(
       ISourceWriter sw,
       ISchemaMember member,
-      bool inBlock) {
+      bool inBlock,
+      string targetPrefix = "this.") {
     if (member is ISchemaValueMember valueMember) {
-      ReadValueMember_(sw, valueMember, inBlock);
+      ReadValueMember_(sw, valueMember, inBlock, targetPrefix);
     } else if (member is ISchemaMethodMember { IsReadLogic: true }) {
       sw.WriteLine($"this.{member.Name.EscapeKeyword()}({READER});");
     }
@@ -501,13 +632,14 @@ public class BinarySchemaReaderGenerator {
   private static void ReadValueMember_(
       ISourceWriter sw,
       ISchemaValueMember member,
-      bool inBlock) {
+      bool inBlock,
+      string targetPrefix = "this.") {
+    var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
     if (member.IsPosition) {
-      var memberName = member.Name.EscapeKeyword();
       if (member.MemberType.IsReadOnly) {
-        sw.WriteLine($"{READER}.AssertPosition(this.{memberName});");
+        sw.WriteLine($"{READER}.AssertPosition({targetExpr});");
       } else {
-        sw.WriteLine($"this.{memberName} = {READER}.Position;");
+        sw.WriteLine($"{targetExpr} = {READER}.Position;");
       }
       return;
     }
@@ -519,34 +651,36 @@ public class BinarySchemaReaderGenerator {
 
     switch (memberType) {
       case IPrimitiveMemberType: {
-        PrimitiveCodegen.EmitReadMember(sw, member);
+        PrimitiveCodegen.EmitReadMember(sw, member, targetPrefix);
         break;
       }
       case IStringType: {
-        StringCodegen.EmitReadMember(sw, member, inBlock);
+        StringCodegen.EmitReadMember(sw, member, inBlock, targetPrefix);
         break;
       }
       case IContainerMemberType containerMemberType: {
-        ContainerCodegen.EmitReadMember(sw, containerMemberType, member);
+        ContainerCodegen.EmitReadMember(sw, containerMemberType, member, targetPrefix);
         break;
       }
       case IUnionMemberType unionMemberType: {
-        UnionCodegen.EmitReadMember(sw, unionMemberType, member);
+        UnionCodegen.EmitReadMember(sw, unionMemberType, member, targetPrefix);
         break;
       }
       case IKnownStructMemberType knownStructMemberType: {
-        KnownStructCodegen.EmitReadMember(sw, knownStructMemberType, member);
+        KnownStructCodegen.EmitReadMember(sw, knownStructMemberType, member, targetPrefix);
         break;
       }
       case ISequenceMemberType: {
-        SequenceCodegen.EmitReadArray(sw, member);
+        SequenceCodegen.EmitReadArray(
+            sw,
+            member,
+            targetPrefix == "_m_" ? "_m_" : "this");
         break;
       }
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
-          var memberName = member.Name.EscapeKeyword();
           sw.WriteLine(
-              $"this.{memberName} = new {converterMemberType.ConverterQualifiedName}().Read({READER});");
+              $"{targetExpr} = new {converterMemberType.ConverterQualifiedName}().Read({READER});");
         }
         break;
       }

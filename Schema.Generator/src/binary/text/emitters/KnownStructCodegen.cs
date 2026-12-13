@@ -12,14 +12,16 @@ internal static class KnownStructCodegen {
   public static void EmitReadMember(
       ISourceWriter sw,
       IKnownStructMemberType knownStructMemberType,
-      ISchemaValueMember member) {
+      ISchemaValueMember member,
+      string targetPrefix = "this.") {
     if (knownStructMemberType.IsReadOnly) {
       throw new NotSupportedException(
           $"Read-only known struct member '{member.Name}' is not supported when reading.");
     }
 
+    var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
     sw.WriteLine(
-        $"this.{member.Name.EscapeKeyword()} = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructMemberType)};");
+        $"{targetExpr} = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructMemberType, targetPrefix)};");
   }
 
   public static void EmitWriteMember(
