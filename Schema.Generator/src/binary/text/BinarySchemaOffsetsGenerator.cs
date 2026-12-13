@@ -1,7 +1,4 @@
-﻿using System.IO;
-using System.Text;
-
-using schema.binary.steps;
+﻿using schema.binary.steps;
 using schema.util.text;
 
 
@@ -12,52 +9,55 @@ public class BinarySchemaOffsetsGenerator {
 
   public string Generate(IBinarySchemaContainer container) {
     var type = container.Type;
-
-    var sb = new StringBuilder();
-    using var sw = new SourceWriter(new StringWriter(sb));
-
-    sw.WriteNamespaceAndParentTypeBlocks(
+    return BinarySchemaFileGenerator.GenerateWrapped(
         type,
-        () => {
-          sw.WriteLine("/// <remarks>");
-
-          container.ToBinarySteps()
-                   .TryToGetMemberOffsetsAndContainerSize(
-                       out var memberOffsets,
-                       out var containerSize);
-          if (containerSize == null) {
-            sw.WriteLine("///   Size: (indeterminate)<br/>");
-          } else {
-            sw.WriteLine($"///   Size: 0x{containerSize.Value:X}<br/>");
-          }
-
-          sw.WriteLine("///<br/>");
-
-
-          if (memberOffsets.Count == 0) {
-            sw.WriteLine("///   Offsets: (none)<br/>");
-          } else {
-            sw.WriteLine("///   Offsets:<br/>");
-            foreach (var memberOffset in memberOffsets) {
-              var escapedOffset = System.Security.SecurityElement.Escape(
-                  memberOffset.ToString()) ?? "";
-              sw.WriteLine($"///     - {escapedOffset}<br/>");
-            }
-          }
-
-          sw.WriteLine("/// </remarks>");
+        [],
+        sw => {
+          this.WriteRemarks(sw, container, out var containerSize);
 
           if (containerSize == null) {
             sw.WriteLine($"{type.DeclarationHeader};");
           } else {
             sw.EnterBlock(type.DeclarationHeader);
-            sw.WriteLine(
-                $"public const int {SCHEMA_SIZE_NAME} = 0x{containerSize.Value:X};");
+            WriteSizeConst(sw, containerSize.Value);
             sw.ExitBlock();
           }
         });
-
-    var generatedCode = sb.ToString();
-    return generatedCode;
   }
+
+  internal void WriteRemarks(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      out int? containerSize) {
+    sw.WriteLine("/// <remarks>");
+
+    container.ToBinarySteps()
+             .TryToGetMemberOffsetsAndContainerSize(
+                 out var memberOffsets,
+                 out containerSize);
+    if (containerSize == null) {
+      sw.WriteLine("///   Size: (indeterminate)<br/>");
+    } else {
+      sw.WriteLine($"///   Size: 0x{containerSize.Value:X}<br/>");
+    }
+
+    sw.WriteLine("///<br/>");
+
+    if (memberOffsets.Count == 0) {
+      sw.WriteLine("///   Offsets: (none)<br/>");
+    } else {
+      sw.WriteLine("///   Offsets:<br/>");
+      foreach (var memberOffset in memberOffsets) {
+        var escapedOffset = System.Security.SecurityElement.Escape(
+            memberOffset.ToString()) ?? "";
+        sw.WriteLine($"///     - {escapedOffset}<br/>");
+      }
+    }
+
+    sw.WriteLine("/// </remarks>");
+  }
+
+  internal static void WriteSizeConst(ISourceWriter sw, int containerSize)
+    => sw.WriteLine(
+        $"public const int {SCHEMA_SIZE_NAME} = 0x{containerSize:X};");
 }

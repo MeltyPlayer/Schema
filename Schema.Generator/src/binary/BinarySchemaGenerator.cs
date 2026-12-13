@@ -21,9 +21,7 @@ public class BinarySchemaGenerator
         IBinarySchemaContainer> {
   private readonly BinarySchemaContainerParser parser_ = new();
 
-  private readonly BinarySchemaOffsetsGenerator offsetsImpl_ = new();
-  private readonly BinarySchemaReaderGenerator readerImpl_ = new();
-  private readonly BinarySchemaWriterGenerator writerImpl_ = new();
+  private readonly BinarySchemaFileGenerator fileImpl_ = new();
 
   public override IBinarySchemaContainer Map(
       TypeDeclarationSyntax syntax,
@@ -128,21 +126,11 @@ public class BinarySchemaGenerator
 
   public override IEnumerable<(string fileName, string source)>
       GenerateSourcesForMappedNamedType(IBinarySchemaContainer container) {
-    var uniqueName = container.Type.UniqueGeneratorName;
-
-    if (container.NeedsRead || container.NeedsWrite) {
-      var offsetsCode = this.offsetsImpl_.Generate(container);
-      yield return ($"{uniqueName}_offsets.g", offsetsCode);
+    if (!container.NeedsRead && !container.NeedsWrite) {
+      yield break;
     }
 
-    if (container.NeedsRead) {
-      var readerCode = this.readerImpl_.Generate(container);
-      yield return ($"{uniqueName}_reader.g", readerCode);
-    }
-
-    if (container.NeedsWrite) {
-      var writerCode = this.writerImpl_.Generate(container);
-      yield return ($"{uniqueName}_writer.g", writerCode);
-    }
+    yield return ($"{container.Type.UniqueGeneratorName}.g",
+                  this.fileImpl_.Generate(container));
   }
 }

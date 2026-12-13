@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text;
 
 using schema.binary.attributes;
 using schema.binary.dependencies;
@@ -17,64 +15,59 @@ public class BinarySchemaReaderGenerator {
   public const string READER = "br";
 
   public string Generate(IBinarySchemaContainer container) {
-    var type = container.Type;
+    var dependencies = new HashSet<string>(StringComparer.Ordinal);
+    this.CollectUsings(container, dependencies);
 
-    var sb = new StringBuilder();
-    using var sw = new SourceWriter(new StringWriter(sb));
-
-    {
-      var dependencies = new List<string> { "System", "schema.binary" };
-      if (container.DependsOnSequenceImports()) {
-        dependencies.Add("schema.util.sequences");
-      }
-
-      if (container.DependsOnSchemaAttributes()) {
-        dependencies.Add("schema.binary.attributes");
-      }
-
-      if (container.DependsOnSchemaUtil()) {
-        dependencies.Add("schema.util");
-      }
-
-      if (container.DependsOnReaderAsserts()) {
-        dependencies.Add("schema.util.asserts");
-      }
-
-      if (container.DependsOnCollectionsImports()) {
-        dependencies.Add("System.Collections.Generic");
-      }
-
-      dependencies.Sort(StringComparer.Ordinal);
-      foreach (var dependency in dependencies) {
-        sw.WriteLine($"using {dependency};");
-      }
-
-      sw.WriteLine("");
-    }
-
-    sw.WriteNamespaceAndParentTypeBlocks(
-        type,
-        () => {
-          sw.EnterBlock(type.DeclarationHeader);
-
-          sw.EnterBlock($"public void Read(IBinaryReader {READER})");
-          ProvideCodegen.WriteInjectAssignments(sw, container, READER);
-          ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
-          foreach (var member in container.Members) {
-            if (member is ISchemaValueMember { CaptureReadPosition: true } capMember) {
-              sw.WriteLine($"long _pos_{capMember.Name.TrimStart('@')} = 0;");
-            }
-          }
-          HandleSteps_(sw, container.ToBinarySteps(), false);
-          ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
-          sw.ExitBlock();
-
-          // type
+    return BinarySchemaFileGenerator.GenerateWrapped(
+        container.Type,
+        dependencies,
+        sw => {
+          sw.EnterBlock(container.Type.DeclarationHeader);
+          this.WriteBody(sw, container);
           sw.ExitBlock();
         });
+  }
 
-    var generatedCode = sb.ToString();
-    return generatedCode;
+  internal void CollectUsings(
+      IBinarySchemaContainer container,
+      ISet<string> dependencies) {
+    dependencies.Add("System");
+    dependencies.Add("schema.binary");
+    if (container.DependsOnSequenceImports()) {
+      dependencies.Add("schema.util.sequences");
+    }
+
+    if (container.DependsOnSchemaAttributes()) {
+      dependencies.Add("schema.binary.attributes");
+    }
+
+    if (container.DependsOnSchemaUtil()) {
+      dependencies.Add("schema.util");
+    }
+
+    if (container.DependsOnReaderAsserts()) {
+      dependencies.Add("schema.util.asserts");
+    }
+
+    if (container.DependsOnCollectionsImports()) {
+      dependencies.Add("System.Collections.Generic");
+    }
+  }
+
+  internal void WriteBody(
+      ISourceWriter sw,
+      IBinarySchemaContainer container) {
+    sw.EnterBlock($"public void Read(IBinaryReader {READER})");
+    ProvideCodegen.WriteInjectAssignments(sw, container, READER);
+    ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
+    foreach (var member in container.Members) {
+      if (member is ISchemaValueMember { CaptureReadPosition: true } capMember) {
+        sw.WriteLine($"long _pos_{capMember.Name.TrimStart('@')} = 0;");
+      }
+    }
+    HandleSteps_(sw, container.ToBinarySteps(), false);
+    ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
+    sw.ExitBlock();
   }
 
   private static void HandleSteps_(

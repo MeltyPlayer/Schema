@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text;
 
 using schema.binary.attributes;
 using schema.binary.dependencies;
@@ -17,68 +15,63 @@ public class BinarySchemaWriterGenerator {
   public const string WRITER = "bw";
 
   public string Generate(IBinarySchemaContainer container) {
-    var type = container.Type;
+    var dependencies = new HashSet<string>(StringComparer.Ordinal);
+    this.CollectUsings(container, dependencies);
 
-    var sb = new StringBuilder();
-    using var sw = new SourceWriter(new StringWriter(sb));
-
-    {
-      var dependencies = new List<string> { "System", "schema.binary" };
-
-      if (container.DependsOnSchemaAttributes()) {
-        dependencies.Add("schema.binary.attributes");
-      }
-
-      if (container.DependsOnSchemaUtil()) {
-        dependencies.Add("schema.util");
-      }
-
-      if (container.DependsOnSchemaUtilAsserts()) {
-        dependencies.Add("schema.util.asserts");
-      }
-
-      dependencies.Sort(StringComparer.Ordinal);
-      foreach (var dependency in dependencies) {
-        sw.WriteLine($"using {dependency};");
-      }
-
-      sw.WriteLine("");
-    }
-
-    sw.WriteNamespaceAndParentTypeBlocks(
-        type,
-        () => {
-          sw.EnterBlock(type.DeclarationHeader);
-
-          sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
-          var steps = container.ToBinarySteps();
-          ProvideCodegen.WriteInjectAssignments(sw, container, WRITER);
-          UnionCodegen.EmitWriteTagSyncs(sw, container);
-          sw.WriteLine($"{WRITER}.PushContainerScope();");
-          ProvideCodegen.WriteProvideContainerBegin(
-              sw,
-              container,
-              WRITER,
-              alreadyInTry: true);
-          sw.EnterBlock("try");
-          HandleSteps_(sw, steps, WRITER);
-          sw.ExitBlock();
-          sw.EnterBlock("finally");
-          ProvideCodegen.WriteProvideContainerEnd(
-              sw,
-              container,
-              WRITER,
-              keepTryOpen: true);
-          sw.WriteLine($"{WRITER}.PopContainerScope();");
-          sw.ExitBlock();
-          sw.ExitBlock();
-
-          // type
+    return BinarySchemaFileGenerator.GenerateWrapped(
+        container.Type,
+        dependencies,
+        sw => {
+          sw.EnterBlock(container.Type.DeclarationHeader);
+          this.WriteBody(sw, container);
           sw.ExitBlock();
         });
+  }
 
-    var generatedCode = sb.ToString();
-    return generatedCode;
+  internal void CollectUsings(
+      IBinarySchemaContainer container,
+      ISet<string> dependencies) {
+    dependencies.Add("System");
+    dependencies.Add("schema.binary");
+
+    if (container.DependsOnSchemaAttributes()) {
+      dependencies.Add("schema.binary.attributes");
+    }
+
+    if (container.DependsOnSchemaUtil()) {
+      dependencies.Add("schema.util");
+    }
+
+    if (container.DependsOnSchemaUtilAsserts()) {
+      dependencies.Add("schema.util.asserts");
+    }
+  }
+
+  internal void WriteBody(
+      ISourceWriter sw,
+      IBinarySchemaContainer container) {
+    sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
+    var steps = container.ToBinarySteps();
+    ProvideCodegen.WriteInjectAssignments(sw, container, WRITER);
+    UnionCodegen.EmitWriteTagSyncs(sw, container);
+    sw.WriteLine($"{WRITER}.PushContainerScope();");
+    ProvideCodegen.WriteProvideContainerBegin(
+        sw,
+        container,
+        WRITER,
+        alreadyInTry: true);
+    sw.EnterBlock("try");
+    HandleSteps_(sw, steps, WRITER);
+    sw.ExitBlock();
+    sw.EnterBlock("finally");
+    ProvideCodegen.WriteProvideContainerEnd(
+        sw,
+        container,
+        WRITER,
+        keepTryOpen: true);
+    sw.WriteLine($"{WRITER}.PopContainerScope();");
+    sw.ExitBlock();
+    sw.ExitBlock();
   }
 
   private static void HandleSteps_(

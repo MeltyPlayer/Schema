@@ -73,13 +73,9 @@ internal class BinarySchemaGeneratorPipelineTests {
                           .ToArray();
     CollectionAssert.AreEquivalent(
         new[] {
-            "foo.bar.QualifiedTarget_0_offsets.g.cs",
-            "foo.bar.QualifiedTarget_0_reader.g.cs",
-            "foo.bar.QualifiedTarget_0_writer.g.cs",
+            "foo.bar.QualifiedTarget_0.g.cs",
             "foo.bar.QualifiedTarget_0_interface.g.cs",
-            "foo.bar.GlobalQualifiedTarget_0_offsets.g.cs",
-            "foo.bar.GlobalQualifiedTarget_0_reader.g.cs",
-            "foo.bar.GlobalQualifiedTarget_0_writer.g.cs",
+            "foo.bar.GlobalQualifiedTarget_0.g.cs",
         },
         hintNames);
   }
@@ -114,13 +110,13 @@ internal class BinarySchemaGeneratorPipelineTests {
                                 .SelectMany(r => r.GeneratedSources)
                                 .ToDictionary(s => s.HintName,
                                               s => s.SourceText.ToString());
-    Assert.AreEqual(4, generatedByHint.Count);
-    StringAssert.Contains(
-        "this.First = br.ReadByte();",
-        generatedByHint["foo.bar.SplitType_0_reader.g.cs"]);
-    StringAssert.Contains(
-        "this.Second = br.ReadUInt16();",
-        generatedByHint["foo.bar.SplitType_0_reader.g.cs"]);
+    Assert.AreEqual(2, generatedByHint.Count);
+    var generated = generatedByHint["foo.bar.SplitType_0.g.cs"];
+    StringAssert.Contains("public const int SCHEMA_SIZE = 0x3;", generated);
+    StringAssert.Contains("this.First = br.ReadByte();", generated);
+    StringAssert.Contains("this.Second = br.ReadUInt16();", generated);
+    StringAssert.Contains("bw.WriteByte(this.First);", generated);
+    StringAssert.Contains("bw.WriteUInt16(this.Second);", generated);
   }
 
   [Test]
@@ -147,7 +143,8 @@ internal class BinarySchemaGeneratorPipelineTests {
                             .SelectMany(r => r.GeneratedSources)
                             .Select(s => s.HintName)
                             .ToArray();
-      Assert.AreEqual(3, generated.Length);
+      Assert.AreEqual(1, generated.Length);
+      Assert.AreEqual($"foo.concurrent{i}.GenericWrapper_1.g.cs", generated[0]);
     });
   }
 
@@ -332,7 +329,7 @@ internal class BinarySchemaGeneratorPipelineTests {
         sourceV1,
         generators: new BinarySchemaGenerator());
     Assert.IsEmpty(firstResult.Diagnostics);
-    Assert.AreEqual(6, firstResult.Results[0].GeneratedSources.Length);
+    Assert.AreEqual(2, firstResult.Results[0].GeneratedSources.Length);
 
     // Editing only TypeFoo must leave TypeBar's outputs Cached / Unchanged.
     var sourceV2 = """
@@ -427,7 +424,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var childWriterV1 =
         firstResult.Results[0]
                    .GeneratedSources
-                   .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
+                   .Single(s => s.HintName == "foo.deps.ChildContainer_0.g.cs")
                    .SourceText
                    .ToString();
     StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV1);
@@ -472,7 +469,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var childWriterV2 =
         secondResult.Results[0]
                     .GeneratedSources
-                    .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
+                    .Single(s => s.HintName == "foo.deps.ChildContainer_0.g.cs")
                     .SourceText
                     .ToString();
     StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV2);
@@ -502,7 +499,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var childWriterV3 =
         thirdResult.Results[0]
                    .GeneratedSources
-                   .Single(s => s.HintName == "foo.deps.ChildContainer_0_writer.g.cs")
+                   .Single(s => s.HintName == "foo.deps.ChildContainer_0.g.cs")
                    .SourceText
                    .ToString();
     StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV3);
@@ -604,12 +601,8 @@ internal class BinarySchemaGeneratorPipelineTests {
                           .ToArray();
     CollectionAssert.AreEquivalent(
         new[] {
-            "foo.nested.Outer_1.Inner_0_offsets.g.cs",
-            "foo.nested.Outer_1.Inner_0_reader.g.cs",
-            "foo.nested.Outer_1.Inner_0_writer.g.cs",
-            "foo.nested.Outer_2.Inner_0_offsets.g.cs",
-            "foo.nested.Outer_2.Inner_0_reader.g.cs",
-            "foo.nested.Outer_2.Inner_0_writer.g.cs",
+            "foo.nested.Outer_1.Inner_0.g.cs",
+            "foo.nested.Outer_2.Inner_0.g.cs",
         },
         hintNames);
   }
@@ -678,5 +671,68 @@ internal class BinarySchemaGeneratorPipelineTests {
         """,
         generators: new BinarySchemaGenerator());
     Assert.IsEmpty(writeOnlyResult.Diagnostics);
+  }
+
+  [Test]
+  public void TestSingleMergedFileCombinesOffsetsReaderWriterAndDeduplicatesUsings() {
+    var result = RunGenerators_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.single;
+
+        [BinarySchema]
+        public partial class CombinedPacket : IBinaryConvertible {
+          [WByteLengthOf(nameof(trailing_))]
+          private uint byteLen_;
+
+          [RByteLength(nameof(byteLen_))]
+          public uint[] trailing_ { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class ReadOnlyPacket : IBinaryDeserializable {
+          public byte Value { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class WriteOnlyPacket : IBinarySerializable {
+          public byte Value { get; set; }
+        }
+        """,
+        new BinarySchemaGenerator());
+
+    Assert.IsEmpty(result.Diagnostics);
+
+    var generatedByHint = result.Results
+                                .SelectMany(r => r.GeneratedSources)
+                                .ToDictionary(s => s.HintName,
+                                              s => s.SourceText.ToString());
+    CollectionAssert.AreEquivalent(
+        new[] {
+            "foo.single.CombinedPacket_0.g.cs",
+            "foo.single.ReadOnlyPacket_0.g.cs",
+            "foo.single.WriteOnlyPacket_0.g.cs",
+        },
+        generatedByHint.Keys);
+
+    var combined = generatedByHint["foo.single.CombinedPacket_0.g.cs"];
+    StringAssert.Contains("/// <remarks>", combined);
+    StringAssert.Contains("public void Read(IBinaryReader br)", combined);
+    StringAssert.Contains("public void Write(IBinaryWriter bw)", combined);
+    // Deduplicated 'using System;' and 'using schema.util.asserts;' appear once.
+    Assert.AreEqual(1, combined.Split("using System;\r\n".Replace("\r\n", System.Environment.NewLine)).Length - 1);
+    Assert.AreEqual(1, combined.Split("using schema.util.asserts;").Length - 1);
+
+    var readOnly = generatedByHint["foo.single.ReadOnlyPacket_0.g.cs"];
+    StringAssert.Contains("public const int SCHEMA_SIZE = 0x1;", readOnly);
+    StringAssert.Contains("public void Read(IBinaryReader br)", readOnly);
+    StringAssert.DoesNotContain("public void Write(", readOnly);
+
+    var writeOnly = generatedByHint["foo.single.WriteOnlyPacket_0.g.cs"];
+    StringAssert.Contains("public const int SCHEMA_SIZE = 0x1;", writeOnly);
+    StringAssert.Contains("public void Write(IBinaryWriter bw)", writeOnly);
+    StringAssert.DoesNotContain("public void Read(", writeOnly);
   }
 }
