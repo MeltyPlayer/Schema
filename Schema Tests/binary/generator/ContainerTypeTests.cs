@@ -27,10 +27,10 @@ internal class ContainerTypeTests {
           namespace foo.bar;
 
           /// <remarks>
-          ///   Size: 0x4<br/>
+          ///   Size: 0x4 (4 bytes)<br/>
           ///<br/>
           ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
+          ///     - 0x00: Field (4 B, I32)<br/>
           /// </remarks>
           public partial {{containerType}} Wrapper {
             public const int SCHEMA_SIZE = 0x4;
@@ -96,11 +96,11 @@ internal class ContainerTypeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Value: 0x0<br/>
-        ///     - Children: 0x4<br/>
+        ///     - 0x00: Value (4 B, I32)<br/>
+        ///     - 0x04: Children (variable, NodeB[])<br/>
         /// </remarks>
         public partial class NodeA;
 

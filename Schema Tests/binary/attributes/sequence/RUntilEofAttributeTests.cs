@@ -24,10 +24,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, U8[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -91,10 +91,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, U8[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -162,10 +162,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, I24 -&gt; int[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -232,10 +232,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, I32[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -299,10 +299,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, I32[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -373,10 +373,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, A[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -454,10 +454,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, A[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -532,10 +532,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, A[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -613,10 +613,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, A[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -692,10 +692,10 @@ internal class RUntilEofAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, FixedStruct[])<br/>
         /// </remarks>
         public partial class Wrapper;
 

@@ -26,10 +26,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
+        ///     - 0x00: Offset (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Primitive: @Offset (1 B, U8)<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -105,10 +108,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
+        ///     - 0x00: Offset (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Class: @Offset (variable, A)<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -184,10 +190,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
+        ///     - 0x00: Offset (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Struct: @Offset (variable, A)<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -266,10 +275,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
+        ///     - 0x00: Offset (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Array: @Offset (3 B, U8[3])<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -346,10 +358,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
+        ///     - 0x00: Offset (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - ImmediateArray: @Offset (variable, U8[])<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -430,10 +445,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
+        ///     - 0x00: Offset (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - EndOfStreamArray: @Offset (variable, U8[])<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -514,9 +532,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
+        ///   Child of: Parent<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Field: @Parent.Offset (1 B, U8)<br/>
         /// </remarks>
         public partial class OffsetWrapper {
           public const int SCHEMA_SIZE = 0x0;
@@ -586,10 +608,13 @@ internal class RAtPositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Header: 0x0<br/>
+        ///     - 0x00: Header (4 B, U32)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Value: @0x18 (4 B, I32)<br/>
         /// </remarks>
         public partial class ConstantOffsetWrapper {
           public const int SCHEMA_SIZE = 0x4;

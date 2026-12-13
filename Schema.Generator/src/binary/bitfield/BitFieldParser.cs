@@ -124,6 +124,7 @@ public static class BitFieldParser {
     var sequentialCursor = 0;
     var accountedBitCount = 0;
     var memberModels = new List<BitFieldMemberModel>();
+    var layoutEntries = new List<BitFieldLayoutEntry>();
 
     foreach (var memberSymbol in containerSymbol.GetInstanceMembers()) {
       if (memberSymbol is IMethodSymbol) {
@@ -301,6 +302,12 @@ public static class BitFieldParser {
           }
           occupiedMask |= padMask;
           accountedBitCount += padCount;
+          layoutEntries.Add(new BitFieldLayoutEntry(
+              IsPadding: true,
+              Name: "[PadBits]",
+              LsbShift: (byte) padLsbStart,
+              Count: (byte) padCount,
+              PropertyTypeQualifiedName: null));
         }
 
         var seqOffset = sequentialCursor + padCount;
@@ -361,6 +368,12 @@ public static class BitFieldParser {
           HasSetter: propSymbol.SetMethod != null,
           SetModifierPrefix: setModifierPrefix,
           IsInitOnly: isInitOnly));
+      layoutEntries.Add(new BitFieldLayoutEntry(
+          IsPadding: false,
+          Name: propSymbol.Name,
+          LsbShift: lsbShift,
+          Count: count,
+          PropertyTypeQualifiedName: propTypeQualifiedName));
     }
 
     if (!bitFieldAttr.AllowUnusedBits &&
@@ -385,7 +398,9 @@ public static class BitFieldParser {
         needsRead,
         needsWrite,
         endianness,
-        memberModels.ToEquatableArray());
+        memberModels.ToEquatableArray(),
+        bitFieldAttr.BitOrder,
+        layoutEntries.ToEquatableArray());
   }
 
   public static BitFieldContainerModel Stub(

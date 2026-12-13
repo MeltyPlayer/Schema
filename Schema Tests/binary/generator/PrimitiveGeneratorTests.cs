@@ -8,6 +8,12 @@ internal class PrimitiveGeneratorTests {
   [TestCase("sbyte", "SByte", 1)]
   [TestCase("short", "Int16", 2)]
   public void TestBasicPrimitive(string primitiveType, string primitiveLabel, int size) {
+    var wireLabel = primitiveLabel switch {
+        "Byte"  => "U8",
+        "SByte" => "I8",
+        "Int16" => "I16",
+        _       => primitiveLabel,
+    };
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
           using schema.binary;
@@ -24,11 +30,11 @@ internal class PrimitiveGeneratorTests {
           namespace foo.bar;
 
           /// <remarks>
-          ///   Size: 0x{{2*size:X}}<br/>
+          ///   Size: 0x{{2*size:X}} ({{2*size}} bytes)<br/>
           ///<br/>
           ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
-          ///     - ReadonlyField: 0x{{size:X}}<br/>
+          ///     - 0x00: Field ({{size}} B, {{wireLabel}})<br/>
+          ///     - 0x{{size:X2}}: ReadonlyField ({{size}} B, {{wireLabel}})<br/>
           /// </remarks>
           public partial class Wrapper {
             public const int SCHEMA_SIZE = 0x{{2*size:X}};
@@ -84,6 +90,11 @@ internal class PrimitiveGeneratorTests {
                                    bool expectCast) {
     var schemaNumberTypeText = $"NumberType.{primitiveLabel}";
     var castText = expectCast ? $"({primitiveType}) " : "";
+    var wireLabel = primitiveLabel switch {
+        "Int24" => "I24 -&gt; int",
+        "Half"  => "F16 -&gt; float",
+        _       => primitiveLabel,
+    };
 
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
@@ -104,16 +115,16 @@ internal class PrimitiveGeneratorTests {
             public readonly {{primitiveType}}[] ArrayField = new {{primitiveType}}[5];
           }
           """,
-          $"""
+          $$"""
           namespace foo.bar;
 
           /// <remarks>
-          ///   Size: (indeterminate)<br/>
+          ///   Size: variable (min 0x{{2 * size:X}} / {{2 * size}} bytes)<br/>
           ///<br/>
           ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
-          ///     - ReadonlyField: 0x{size:X}<br/>
-          ///     - ArrayField: 0x{2*size:X}<br/>
+          ///     - 0x00: Field ({{size}} B, {{wireLabel}})<br/>
+          ///     - 0x{{size:X2}}: ReadonlyField ({{size}} B, {{wireLabel}})<br/>
+          ///     - 0x{{2*size:X2}}: ArrayField (variable, {{wireLabel}}[])<br/>
           /// </remarks>
           public partial class Wrapper;
 

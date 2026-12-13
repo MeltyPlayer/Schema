@@ -27,11 +27,11 @@ internal class WLengthOfStringAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Text: 0x4<br/>
+        ///     - 0x00: Length (4 B, U32, char count -&gt; Text)<br/>
+        ///     - 0x04: Text (variable, ASCII)<br/>
         /// </remarks>
         public partial class intsWrapper;
 
@@ -99,11 +99,11 @@ internal class WLengthOfStringAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Text: 0x4<br/>
+        ///     - 0x00: Length (4 B, U32, char count -&gt; Text)<br/>
+        ///     - 0x04: Text (variable, ASCII)<br/>
         /// </remarks>
         public partial class intsWrapper;
 
@@ -177,12 +177,12 @@ internal class WLengthOfStringAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Text1: 0x4<br/>
-        ///     - Text2: (indeterminate)<br/>
+        ///     - 0x00: Length (4 B, U32, char count -&gt; Text1, Text2)<br/>
+        ///     - 0x04: Text1 (variable, ASCII)<br/>
+        ///     - (indeterminate): Text2 (variable, ASCII)<br/>
         /// </remarks>
         public partial class intsWrapper;
 
@@ -260,12 +260,12 @@ internal class WLengthOfStringAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Text1: 0x4<br/>
-        ///     - Text2: (indeterminate)<br/>
+        ///     - 0x00: Length (4 B, U32, char count -&gt; Text1, Text2)<br/>
+        ///     - 0x04: Text1 (variable, ASCII)<br/>
+        ///     - (indeterminate): Text2 (variable, ASCII)<br/>
         /// </remarks>
         public partial class intsWrapper;
 

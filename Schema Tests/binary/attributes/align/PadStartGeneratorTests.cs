@@ -26,11 +26,12 @@ internal class PadStartGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xA<br/>
+        ///   Size: 0xA (10 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field1: 0x0<br/>
-        ///     - Field2: 0x6<br/>
+        ///     - 0x00: Field1 (2 B, U16)<br/>
+        ///     - 0x02: [Pad] (4 B)<br/>
+        ///     - 0x06: Field2 (4 B, U32)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0xA;

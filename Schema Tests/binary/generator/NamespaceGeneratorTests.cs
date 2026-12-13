@@ -25,10 +25,10 @@ internal class NamespaceGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -94,10 +94,10 @@ internal class NamespaceGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -163,10 +163,10 @@ internal class NamespaceGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -234,10 +234,10 @@ internal class NamespaceGeneratorTests {
         namespace foo.bar.gar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -296,10 +296,10 @@ internal class NamespaceGeneratorTests {
         """,
         """
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -356,10 +356,10 @@ internal class NamespaceGeneratorTests {
         """,
         """
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -418,10 +418,10 @@ internal class NamespaceGeneratorTests {
         namespace foo;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; A)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x1;

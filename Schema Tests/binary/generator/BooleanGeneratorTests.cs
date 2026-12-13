@@ -15,6 +15,13 @@ internal class BooleanGeneratorTests {
     var schemaIntegerType = $"IntegerType.{primitiveLabel}";
     var castText = expectCast ? $"({primitiveType}) " : "";
 
+    var wireLabel = primitiveLabel switch {
+        "Byte"  => "U8",
+        "Int16" => "I16",
+        "Int32" => "I32",
+        _       => primitiveLabel,
+    };
+
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
 
@@ -36,11 +43,11 @@ internal class BooleanGeneratorTests {
           namespace foo.bar;
 
           /// <remarks>
-          ///   Size: 0x{{2 * bytesPerBool}}<br/>
+          ///   Size: 0x{{2 * bytesPerBool:X}} ({{2 * bytesPerBool}} bytes)<br/>
           ///<br/>
           ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
-          ///     - ReadonlyField: 0x{{bytesPerBool}}<br/>
+          ///     - 0x00: Field ({{bytesPerBool}} B, {{wireLabel}} -&gt; bool)<br/>
+          ///     - 0x{{bytesPerBool:X2}}: ReadonlyField ({{bytesPerBool}} B, {{wireLabel}} -&gt; bool)<br/>
           /// </remarks>
           public partial class Wrapper {
             public const int SCHEMA_SIZE = 0x{{2*bytesPerBool:X}};
@@ -109,10 +116,10 @@ internal class BooleanGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (4 B, U8 -&gt; bool[4])<br/>
         /// </remarks>
         public partial class ByteWrapper {
           public const int SCHEMA_SIZE = 0x4;

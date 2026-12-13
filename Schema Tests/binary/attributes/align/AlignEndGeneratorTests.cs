@@ -24,11 +24,11 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - Align: 0x1<br/>
+        ///     - 0x00: Field (1 B, U8)<br/>
+        ///     - 0x01: Align(2)<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -93,12 +93,12 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x5 / 5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Value: 0x0<br/>
-        ///     - Align: 0x4<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Value (4 B, U32)<br/>
+        ///     - 0x04: Align(Value)<br/>
+        ///     - (indeterminate): Field (1 B, U8)<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -171,12 +171,12 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Wrapper: 0x0<br/>
-        ///     - Align: (indeterminate)<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Wrapper (variable, Wrapper)<br/>
+        ///     - (indeterminate): Align(Wrapper.Value)<br/>
+        ///     - (indeterminate): Field (1 B, U8)<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -244,12 +244,12 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Align: 0x0<br/>
-        ///     - Field.Length: (indeterminate)<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Align(2)<br/>
+        ///     - (indeterminate): Field.Length (4 B, U32)<br/>
+        ///     - (indeterminate): Field (variable, I32[])<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -319,13 +319,16 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
+        ///   BasePosition<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - Align: 0x1<br/>
+        ///     - 0x00: Field (1 B, U8)<br/>
+        ///     - 0x01: Align(4) (+3 B)<br/>
         /// </remarks>
-        public partial class LocalAlignWrapper;
+        public partial class LocalAlignWrapper {
+          public const int SCHEMA_SIZE = 0x4;
+        }
 
         """,
         """
@@ -395,14 +398,14 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x3 / 3 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Alignment: 0x0<br/>
-        ///     - First: 0x1<br/>
-        ///     - Align: 0x2<br/>
-        ///     - Second: (indeterminate)<br/>
-        ///     - Align: (indeterminate)<br/>
+        ///     - 0x00: Alignment (1 B, U8)<br/>
+        ///     - 0x01: First (1 B, U8)<br/>
+        ///     - 0x02: Align(4)<br/>
+        ///     - (indeterminate): Second (1 B, U8)<br/>
+        ///     - (indeterminate): Align(Alignment)<br/>
         /// </remarks>
         public partial class MemberAlignEndWrapper;
 
@@ -477,13 +480,13 @@ internal class AlignEndGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x8 / 8 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Alignment: 0x0<br/>
-        ///     - SelfAligned: 0x4<br/>
-        ///     - Align: 0x8<br/>
-        ///     - Align: (indeterminate)<br/>
+        ///     - 0x00: Alignment (4 B, I32)<br/>
+        ///     - 0x04: SelfAligned (4 B, U32)<br/>
+        ///     - 0x08: Align(SelfAligned)<br/>
+        ///     - (indeterminate): Align(Alignment)<br/>
         /// </remarks>
         public partial class ContainerAlignEndModel;
 

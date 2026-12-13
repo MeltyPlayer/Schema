@@ -26,11 +26,11 @@ internal class SizeOfMemberGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - FooSize: 0x0<br/>
-        ///     - Foo: 0x4<br/>
+        ///     - 0x00: FooSize (4 B, U32, size -&gt; Foo)<br/>
+        ///     - 0x04: Foo (1 B, U8)<br/>
         /// </remarks>
         public partial class SizeWrapper {
           public const int SCHEMA_SIZE = 0x5;
@@ -104,11 +104,11 @@ internal class SizeOfMemberGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - FooBarSize: 0x0<br/>
-        ///     - Foo: 0x4<br/>
+        ///     - 0x00: FooBarSize (4 B, U32, size -&gt; Foo.Bar)<br/>
+        ///     - 0x04: Foo (1 B, Child)<br/>
         /// </remarks>
         public partial class SizeWrapper {
           public const int SCHEMA_SIZE = 0x5;

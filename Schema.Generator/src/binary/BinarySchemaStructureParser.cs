@@ -35,7 +35,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ContainerProvides: EquatableArray<ProvideModel>.Empty,
         InjectedMembers: EquatableArray<InjectMemberModel>.Empty,
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
-        IsValueType: containerSymbol.IsValueType);
+        IsValueType: containerSymbol.IsValueType,
+        ChildOfParentTypeName: null);
   }
 
   private static bool IsPubliclyAccessible_(INamedTypeSymbol symbol) {
@@ -59,7 +60,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
     GetReadWriteNeeds_(containerSymbol, out var needsRead, out var needsWrite);
 
-    if (containerSymbol.IsChild(out var parentSymbol)) {
+    INamedTypeSymbol? parentSymbol = null;
+    if (containerSymbol.IsChild(out parentSymbol)) {
       if (!parentSymbol.IsInterface() &&
           !parentSymbol.IsAbstractClass() &&
           !parentSymbol.IsAtLeastAsBinaryConvertibleAs(containerSymbol)) {
@@ -221,7 +223,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         PadEndFillByte: padEndFillByte,
         ContainerExpectations: containerExpectations,
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
-        IsValueType: containerSymbol.IsValueType);
+        IsValueType: containerSymbol.IsValueType,
+        ChildOfParentTypeName: parentSymbol?.ToDisplayString(
+            SymbolDisplayFormat.MinimallyQualifiedFormat));
   }
 
   private static void MarkSelfRelativeCapturePositions_(

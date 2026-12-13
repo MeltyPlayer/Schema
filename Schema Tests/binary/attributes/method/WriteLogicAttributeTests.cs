@@ -33,13 +33,13 @@ internal class WriteLogicAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field1: 0x0<br/>
-        ///     - ReadCustom: 0x1<br/>
-        ///     - WriteCustom: (indeterminate)<br/>
-        ///     - Field2: (indeterminate)<br/>
+        ///     - 0x00: Field1 (1 B, U8)<br/>
+        ///     - 0x01: ReadCustom (method)<br/>
+        ///     - (indeterminate): WriteCustom (method)<br/>
+        ///     - (indeterminate): Field2 (1 B, U8)<br/>
         /// </remarks>
         public partial class Wrapper;
 

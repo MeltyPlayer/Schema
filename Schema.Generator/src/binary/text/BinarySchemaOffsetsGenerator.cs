@@ -1,4 +1,7 @@
-﻿using schema.binary.steps;
+﻿using System.Collections.Generic;
+using System.Linq;
+
+using schema.binary.steps;
 using schema.util.text;
 
 
@@ -31,26 +34,103 @@ public class BinarySchemaOffsetsGenerator {
       out int? containerSize) {
     sw.WriteLine("/// <remarks>");
 
-    container.ToBinarySteps()
-             .TryToGetMemberOffsetsAndContainerSize(
-                 out var memberOffsets,
-                 out containerSize);
+    var layout = container.ToBinarySteps().BuildLayoutSpec();
+    containerSize = layout.ContainerSize;
+
     if (containerSize == null) {
-      sw.WriteLine("///   Size: (indeterminate)<br/>");
+      sw.WriteLine(
+          $"///   Size: variable (min 0x{layout.MinSize:X} / {SchemaRemarksFormatting.FormatBytesWord(layout.MinSize)})<br/>");
     } else {
-      sw.WriteLine($"///   Size: 0x{containerSize.Value:X}<br/>");
+      sw.WriteLine(
+          $"///   Size: 0x{containerSize.Value:X} ({SchemaRemarksFormatting.FormatBytesWord(containerSize.Value)})<br/>");
+    }
+
+    if (container.Endianness is { } endianness) {
+      sw.WriteLine($"///   Endianness: {endianness}<br/>");
+    }
+
+    if (container.HasBasePosition) {
+      sw.WriteLine("///   BasePosition<br/>");
+    }
+
+    if (!string.IsNullOrEmpty(container.ChildOfParentTypeName)) {
+      var escapedParent = SchemaRemarksFormatting.Escape(
+          container.ChildOfParentTypeName!);
+      sw.WriteLine($"///   Child of: {escapedParent}<br/>");
+    }
+
+    var allProvides = new List<string>();
+    foreach (var provide in container.ContainerProvides) {
+      if (!string.IsNullOrEmpty(provide.ExportedTypeQualifiedName)) {
+        allProvides.Add(
+            SchemaRemarksFormatting.FormatShortTypeName(
+                provide.ExportedTypeQualifiedName!));
+      } else {
+        allProvides.Add(
+            SchemaRemarksFormatting.FormatShortTypeName(container.Type.Name));
+      }
+    }
+    foreach (var member in container.Members) {
+      if (member is ISchemaProvideMember { Provides.Count: > 0 } provideMember) {
+        foreach (var p in provideMember.Provides) {
+          var name = !string.IsNullOrEmpty(p.ExportedTypeQualifiedName)
+              ? SchemaRemarksFormatting.FormatShortTypeName(p.ExportedTypeQualifiedName!)
+              : provideMember.Name;
+          allProvides.Add(name);
+        }
+      } else if (member is ISchemaValueMember { IsSkipped: true, Provides.Count: > 0 } skipped) {
+        foreach (var p in skipped.Provides) {
+          var name = !string.IsNullOrEmpty(p.ExportedTypeQualifiedName)
+              ? SchemaRemarksFormatting.FormatShortTypeName(p.ExportedTypeQualifiedName!)
+              : skipped.Name;
+          allProvides.Add(name);
+        }
+      }
+    }
+    if (allProvides.Count > 0) {
+      sw.WriteLine(
+          $"///   Provides: {SchemaRemarksFormatting.Escape(string.Join(", ", allProvides.Distinct()))}<br/>");
+    }
+
+    if (container.InjectedMembers.Count > 0) {
+      var injects = string.Join(
+          ", ",
+          container.InjectedMembers.Select(
+              m => $"{SchemaRemarksFormatting.FormatShortTypeName(m.QualifiedTypeName)} {m.Name}"));
+      sw.WriteLine(
+          $"///   Injects: {SchemaRemarksFormatting.Escape(injects)}<br/>");
+    }
+
+    var emitQueues = container.EmitQueues
+                              .Concat(container.Members.SelectMany(m => m.EmitQueuesBefore))
+                              .Where(q => !string.IsNullOrWhiteSpace(q))
+                              .Distinct()
+                              .ToArray();
+    if (emitQueues.Length > 0) {
+      var formattedQueues = string.Join(", ", emitQueues.Select(q => $"\"{q}\""));
+      sw.WriteLine(
+          $"///   Emits queues: {SchemaRemarksFormatting.Escape(formattedQueues)}<br/>");
     }
 
     sw.WriteLine("///<br/>");
 
-    if (memberOffsets.Count == 0) {
+    if (layout.StepOffsets.Count == 0) {
       sw.WriteLine("///   Offsets: (none)<br/>");
     } else {
       sw.WriteLine("///   Offsets:<br/>");
-      foreach (var memberOffset in memberOffsets) {
-        var escapedOffset = System.Security.SecurityElement.Escape(
-            memberOffset.ToString()) ?? "";
+      foreach (var memberOffset in layout.StepOffsets) {
+        var escapedOffset = SchemaRemarksFormatting.Escape(
+            memberOffset.ToString());
         sw.WriteLine($"///     - {escapedOffset}<br/>");
+      }
+    }
+
+    if (layout.OutOfLineEntries.Count > 0) {
+      sw.WriteLine("///<br/>");
+      sw.WriteLine("///   Out-of-line:<br/>");
+      foreach (var outOfLine in layout.OutOfLineEntries) {
+        var escapedOut = SchemaRemarksFormatting.Escape(outOfLine.ToString());
+        sw.WriteLine($"///     - {escapedOut}<br/>");
       }
     }
 

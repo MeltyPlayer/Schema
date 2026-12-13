@@ -31,11 +31,11 @@ internal class EnumGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - fieldA: 0x0<br/>
-        ///     - fieldB: 0x1<br/>
+        ///     - 0x00: fieldA (1 B, U8 -&gt; A)<br/>
+        ///     - 0x01: fieldB (4 B, I32 -&gt; B)<br/>
         /// </remarks>
         public partial class EnumWrapper {
           public const int SCHEMA_SIZE = 0x5;
@@ -109,11 +109,11 @@ internal class EnumGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - fieldA: 0x0<br/>
-        ///     - fieldB: 0x1<br/>
+        ///     - 0x00: fieldA (1 B, U8 -&gt; A)<br/>
+        ///     - 0x01: fieldB (4 B, I32 -&gt; B)<br/>
         /// </remarks>
         public partial class EnumWrapper {
           public const int SCHEMA_SIZE = 0x5;
@@ -187,11 +187,11 @@ internal class EnumGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - fieldA: 0x0<br/>
-        ///     - fieldB: (indeterminate)<br/>
+        ///     - 0x00: fieldA (variable, U8 -&gt; A[])<br/>
+        ///     - (indeterminate): fieldB (variable, I32 -&gt; B[])<br/>
         /// </remarks>
         public partial class EnumWrapper;
 

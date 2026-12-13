@@ -64,23 +64,23 @@ internal class TypeOfAndGenericAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x17 / 23 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - IntField: 0x0<br/>
-        ///     - FloatField: 0x2<br/>
-        ///     - BoolField: 0x4<br/>
-        ///     - If (Immediate): 0x5<br/>
-        ///     - OptField: 0x6<br/>
-        ///     - Text.Length: (indeterminate)<br/>
-        ///     - Text: (indeterminate)<br/>
-        ///     - Items.Length: (indeterminate)<br/>
-        ///     - Items: (indeterminate)<br/>
-        ///     - ByteLenItems.Length: (indeterminate)<br/>
-        ///     - ByteLenItems: (indeterminate)<br/>
-        ///     - ScopedChild.Size: (indeterminate)<br/>
-        ///     - ScopedChild: (indeterminate)<br/>
-        ///     - Pointers: (indeterminate)<br/>
+        ///     - 0x00: IntField (2 B, U16 -&gt; int)<br/>
+        ///     - 0x02: FloatField (2 B, F16 -&gt; float)<br/>
+        ///     - 0x04: BoolField (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x05: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x06: OptField (4 B, I32, if Immediate)<br/>
+        ///     - (indeterminate): Text.Length (1 B, U8)<br/>
+        ///     - (indeterminate): Text (variable, ASCII)<br/>
+        ///     - (indeterminate): Items.Length (2 B, U16)<br/>
+        ///     - (indeterminate): Items (variable, U32[])<br/>
+        ///     - (indeterminate): ByteLenItems.Length (1 B, U8, byte count)<br/>
+        ///     - (indeterminate): ByteLenItems (variable, U16[])<br/>
+        ///     - (indeterminate): ScopedChild.Size (2 B, U16)<br/>
+        ///     - (indeterminate): ScopedChild (1 B, ChildItem)<br/>
+        ///     - (indeterminate): Pointers (10 B, ChildItem[], pointers: U32)<br/>
         /// </remarks>
         public partial class TypeOfWrapper;
 
@@ -223,27 +223,27 @@ internal class TypeOfAndGenericAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2B / 43 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - IntField: 0x0<br/>
-        ///     - FloatField: 0x2<br/>
-        ///     - BoolField: 0x4<br/>
-        ///     - If (Immediate): 0x5<br/>
-        ///     - OptField: 0x6<br/>
-        ///     - Text.Length: (indeterminate)<br/>
-        ///     - Text: (indeterminate)<br/>
-        ///     - Items.Length: (indeterminate)<br/>
-        ///     - Items: (indeterminate)<br/>
-        ///     - ByteLenItems.Length: (indeterminate)<br/>
-        ///     - ByteLenItems: (indeterminate)<br/>
-        ///     - ScopedChild.Size: (indeterminate)<br/>
-        ///     - ScopedChild: (indeterminate)<br/>
-        ///     - Pointers: (indeterminate)<br/>
-        ///     - OrNullPointers: (indeterminate)<br/>
-        ///     - RPointers: (indeterminate)<br/>
-        ///     - ROrNullPointers: (indeterminate)<br/>
-        ///     - Flags: (indeterminate)<br/>
+        ///     - 0x00: IntField (2 B, U16 -&gt; int)<br/>
+        ///     - 0x02: FloatField (2 B, F16 -&gt; float)<br/>
+        ///     - 0x04: BoolField (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x05: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x06: OptField (4 B, I32, if Immediate)<br/>
+        ///     - (indeterminate): Text.Length (1 B, U8)<br/>
+        ///     - (indeterminate): Text (variable, ASCII)<br/>
+        ///     - (indeterminate): Items.Length (2 B, U16)<br/>
+        ///     - (indeterminate): Items (variable, U32[])<br/>
+        ///     - (indeterminate): ByteLenItems.Length (1 B, U8, byte count)<br/>
+        ///     - (indeterminate): ByteLenItems (variable, U16[])<br/>
+        ///     - (indeterminate): ScopedChild.Size (2 B, U16)<br/>
+        ///     - (indeterminate): ScopedChild (1 B, ChildItem)<br/>
+        ///     - (indeterminate): Pointers (10 B, ChildItem[], pointers: U32)<br/>
+        ///     - (indeterminate): OrNullPointers (variable, ChildItem[], pointers: U16)<br/>
+        ///     - (indeterminate): RPointers (10 B, ChildItem[], pointers: U32)<br/>
+        ///     - (indeterminate): ROrNullPointers (variable, ChildItem[], pointers: U16)<br/>
+        ///     - (indeterminate): Flags (2 B, GenericBitField)<br/>
         /// </remarks>
         public partial class GenericWrapper;
 
@@ -454,10 +454,10 @@ internal class TypeOfAndGenericAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x2<br/>
+        ///   Size: 0x2 (2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Flags: 0x0<br/>
+        ///     - 0x00: Flags (2 B, ValidGenericBitField)<br/>
         /// </remarks>
         public partial class GenericBitFieldHost {
           public const int SCHEMA_SIZE = 0x2;

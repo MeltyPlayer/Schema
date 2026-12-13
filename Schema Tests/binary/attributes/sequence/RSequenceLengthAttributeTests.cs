@@ -28,11 +28,11 @@ internal class RSequenceLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - count_: 0x0<br/>
-        ///     - Values: 0x4<br/>
+        ///     - 0x00: count_ (4 B, U32, count -&gt; Values)<br/>
+        ///     - 0x04: Values (variable, I32[])<br/>
         /// </remarks>
         public partial class ReadonlyListClass;
 
@@ -105,11 +105,11 @@ internal class RSequenceLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - count_: 0x0<br/>
-        ///     - Values: 0x4<br/>
+        ///     - 0x00: count_ (4 B, U32, count -&gt; Values)<br/>
+        ///     - 0x04: Values (variable, A[])<br/>
         /// </remarks>
         public partial class ReadonlyListClass;
 
@@ -186,11 +186,11 @@ internal class RSequenceLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - count_: 0x0<br/>
-        ///     - Values: 0x4<br/>
+        ///     - 0x00: count_ (4 B, U32, count -&gt; Values)<br/>
+        ///     - 0x04: Values (variable, A[])<br/>
         /// </remarks>
         public partial class ReadonlyListClass;
 

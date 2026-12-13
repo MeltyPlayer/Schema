@@ -24,10 +24,10 @@ internal class NullTerminatedAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, ASCII, null-terminated)<br/>
         /// </remarks>
         public partial class intsWrapper;
 
@@ -96,10 +96,10 @@ internal class NullTerminatedAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, ASCII, null-terminated)<br/>
         /// </remarks>
         public partial class intsWrapper;
 

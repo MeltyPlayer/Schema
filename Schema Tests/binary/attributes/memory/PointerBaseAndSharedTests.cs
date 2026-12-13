@@ -32,12 +32,15 @@ internal class PointerBaseAndSharedTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - PayloadOffset: 0x0<br/>
-        ///     - DataBase: 0x4<br/>
-        ///     - Prefix: 0x4<br/>
+        ///     - 0x00: PayloadOffset (4 B, U32, pointer -&gt; Payload)<br/>
+        ///     - 0x04: DataBase (0 B, [RPosition])<br/>
+        ///     - 0x04: Prefix (1 B, U8)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Payload: @PayloadOffset (1 B, U8, base DataBase)<br/>
         /// </remarks>
         public partial class BasePacket {
           public const int SCHEMA_SIZE = 0x5;
@@ -120,11 +123,14 @@ internal class PointerBaseAndSharedTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Offset: 0x0<br/>
-        ///     - Padding: 0x4<br/>
+        ///     - 0x00: Offset (4 B, I32, pointer -&gt; Payload)<br/>
+        ///     - 0x04: Padding (1 B, U8)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Payload: @Offset (1 B, U8, self-relative)<br/>
         /// </remarks>
         public partial class SelfRelPacket {
           public const int SCHEMA_SIZE = 0x5;

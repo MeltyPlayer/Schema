@@ -24,7 +24,7 @@ internal class IgnoreGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
         /// </remarks>
@@ -85,7 +85,7 @@ internal class IgnoreGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
         /// </remarks>
@@ -150,7 +150,7 @@ internal class IgnoreGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
         /// </remarks>

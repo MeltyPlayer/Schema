@@ -22,10 +22,10 @@ internal partial class StringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class StringWrapper;
 
@@ -86,10 +86,10 @@ internal partial class StringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x3<br/>
+        ///   Size: 0x3 (3 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (3 B, ASCII, 3 chars)<br/>
         /// </remarks>
         public partial class StringWrapper {
           public const int SCHEMA_SIZE = 0x3;
@@ -152,10 +152,10 @@ internal partial class StringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (0 B, ASCII, 0 chars)<br/>
         /// </remarks>
         public partial class StringWrapper {
           public const int SCHEMA_SIZE = 0x0;

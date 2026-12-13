@@ -36,15 +36,15 @@ internal class IfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x3 / 3 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - If (Immediate): 0x0<br/>
-        ///     - ImmediateValue: 0x1<br/>
-        ///     - If (Immediate): (indeterminate)<br/>
-        ///     - NullableArray: (indeterminate)<br/>
-        ///     - Field: (indeterminate)<br/>
-        ///     - OtherValue: (indeterminate)<br/>
+        ///     - 0x00: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x01: ImmediateValue (variable, A, if Immediate)<br/>
+        ///     - (indeterminate): If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - (indeterminate): NullableArray (variable, A[4], if Immediate)<br/>
+        ///     - (indeterminate): Field (1 B, U8 -&gt; bool)<br/>
+        ///     - (indeterminate): OtherValue (4 B, I32, if Field)<br/>
         /// </remarks>
         public partial class ByteWrapper;
 
@@ -171,11 +171,11 @@ internal class IfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - OtherValue: 0x1<br/>
+        ///     - 0x00: Field (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x01: OtherValue (4 B, I32, if Field)<br/>
         /// </remarks>
         public partial class ByteWrapper;
 
@@ -257,11 +257,11 @@ internal class IfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - OtherValue: (indeterminate)<br/>
+        ///     - 0x00: Field (variable, Wrapper)<br/>
+        ///     - (indeterminate): OtherValue (4 B, I32, if Field.Bool)<br/>
         /// </remarks>
         public partial class ByteWrapper;
 
@@ -347,15 +347,15 @@ internal class IfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - If (Immediate): 0x0<br/>
-        ///     - Align: 0x1<br/>
-        ///     - ImmediateValue: (indeterminate)<br/>
-        ///     - Flag: (indeterminate)<br/>
-        ///     - Align: (indeterminate)<br/>
-        ///     - OtherContainer: (indeterminate)<br/>
+        ///     - 0x00: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x01: Align(4)<br/>
+        ///     - (indeterminate): ImmediateValue (variable, A, if Immediate)<br/>
+        ///     - (indeterminate): Flag (1 B, U8 -&gt; bool)<br/>
+        ///     - (indeterminate): Align(4)<br/>
+        ///     - (indeterminate): OtherContainer (variable, A, if Flag)<br/>
         /// </remarks>
         public partial class Wrapper;
 

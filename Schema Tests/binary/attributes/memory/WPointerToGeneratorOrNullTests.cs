@@ -26,11 +26,11 @@ internal class WPointerToGeneratorOrNullTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - FooOffset: 0x0<br/>
-        ///     - Foo: 0x4<br/>
+        ///     - 0x00: FooOffset (4 B, U32, pointer -&gt; Foo)<br/>
+        ///     - 0x04: Foo (1 B, U8)<br/>
         /// </remarks>
         public partial class SizeWrapper {
           public const int SCHEMA_SIZE = 0x5;
@@ -111,11 +111,11 @@ internal class WPointerToGeneratorOrNullTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - FooBarOffset: 0x0<br/>
-        ///     - Foo: 0x4<br/>
+        ///     - 0x00: FooBarOffset (4 B, U32, pointer -&gt; Foo.Bar)<br/>
+        ///     - 0x04: Foo (1 B, Child)<br/>
         /// </remarks>
         public partial class SizeWrapper {
           public const int SCHEMA_SIZE = 0x5;

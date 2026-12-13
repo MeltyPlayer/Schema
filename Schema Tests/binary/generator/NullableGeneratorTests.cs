@@ -25,11 +25,11 @@ internal class NullableGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field1: 0x0<br/>
-        ///     - Field2: 0x1<br/>
+        ///     - 0x00: Field1 (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x01: Field2 (4 B, I32)<br/>
         /// </remarks>
         public partial class NullableWrapper {
           public const int SCHEMA_SIZE = 0x5;

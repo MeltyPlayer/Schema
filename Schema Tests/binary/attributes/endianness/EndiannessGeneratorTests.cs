@@ -22,10 +22,10 @@ internal class EndiannessGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (4 B, U32)<br/>
         /// </remarks>
         public partial class EndiannessWrapper {
           public const int SCHEMA_SIZE = 0x4;
@@ -92,12 +92,12 @@ internal class EndiannessGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xC<br/>
+        ///   Size: 0xC (12 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field1: 0x0<br/>
-        ///     - Field2: 0x4<br/>
-        ///     - Field3: 0x8<br/>
+        ///     - 0x00: Field1 (4 B, U32)<br/>
+        ///     - 0x04: Field2 (4 B, U32, [BE])<br/>
+        ///     - 0x08: Field3 (4 B, U32)<br/>
         /// </remarks>
         public partial class EndiannessWrapper {
           public const int SCHEMA_SIZE = 0xC;
@@ -173,12 +173,13 @@ internal class EndiannessGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xC<br/>
+        ///   Size: 0xC (12 bytes)<br/>
+        ///   Endianness: BigEndian<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field1: 0x0<br/>
-        ///     - Field2: 0x4<br/>
-        ///     - Field3: 0x8<br/>
+        ///     - 0x00: Field1 (4 B, U32)<br/>
+        ///     - 0x04: Field2 (4 B, U32)<br/>
+        ///     - 0x08: Field3 (4 B, U32)<br/>
         /// </remarks>
         public partial class EndiannessWrapper {
           public const int SCHEMA_SIZE = 0xC;
@@ -255,11 +256,12 @@ internal class EndiannessGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x8<br/>
+        ///   Size: 0x8 (8 bytes)<br/>
+        ///   Endianness: BigEndian<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - BigField: 0x0<br/>
-        ///     - LittleField: 0x4<br/>
+        ///     - 0x00: BigField (4 B, U32)<br/>
+        ///     - 0x04: LittleField (4 B, U32, [LE])<br/>
         /// </remarks>
         public partial class EndiannessWrapper {
           public const int SCHEMA_SIZE = 0x8;

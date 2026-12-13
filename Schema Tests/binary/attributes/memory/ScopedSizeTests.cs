@@ -36,13 +36,13 @@ internal class ScopedSizeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x9 / 9 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Header: 0x0<br/>
-        ///     - Payload.Size: 0x4<br/>
-        ///     - Payload: 0x8<br/>
-        ///     - Trailer: (indeterminate)<br/>
+        ///     - 0x00: Header (4 B, U32)<br/>
+        ///     - 0x04: Payload.Size (4 B, U32)<br/>
+        ///     - 0x08: Payload (variable, Inner)<br/>
+        ///     - (indeterminate): Trailer (1 B, U8)<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -141,13 +141,13 @@ internal class ScopedSizeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0xD / 13 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - PayloadSize: 0x0<br/>
-        ///     - Payload: 0x4<br/>
-        ///     - Fixed: (indeterminate)<br/>
-        ///     - Trailer: (indeterminate)<br/>
+        ///     - 0x00: PayloadSize (4 B, U32, size -&gt; Payload)<br/>
+        ///     - 0x04: Payload (variable, Inner)<br/>
+        ///     - (indeterminate): Fixed (variable, Inner)<br/>
+        ///     - (indeterminate): Trailer (1 B, U8)<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -255,11 +255,11 @@ internal class ScopedSizeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xA<br/>
+        ///   Size: 0xA (10 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Inner: 0x0<br/>
-        ///     - Trailer: 0x8<br/>
+        ///     - 0x00: Inner (variable, VariableInner)<br/>
+        ///     - 0x08: Trailer (2 B, U16)<br/>
         /// </remarks>
         public partial class FixedEnvelope {
           public const int SCHEMA_SIZE = 0xA;

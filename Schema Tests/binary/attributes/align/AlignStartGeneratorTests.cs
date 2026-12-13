@@ -24,11 +24,11 @@ internal class AlignStartGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Align: 0x0<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Align(2)<br/>
+        ///     - (indeterminate): Field (1 B, U8)<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -93,12 +93,12 @@ internal class AlignStartGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x5 / 5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Value: 0x0<br/>
-        ///     - Align: 0x4<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Value (4 B, U32)<br/>
+        ///     - 0x04: Align(Value)<br/>
+        ///     - (indeterminate): Field (1 B, U8)<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -171,12 +171,12 @@ internal class AlignStartGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Wrapper: 0x0<br/>
-        ///     - Align: (indeterminate)<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Wrapper (variable, Wrapper)<br/>
+        ///     - (indeterminate): Align(Wrapper.Value)<br/>
+        ///     - (indeterminate): Field (1 B, U8)<br/>
         /// </remarks>
         public partial class AlignWrapper;
 
@@ -244,12 +244,12 @@ internal class AlignStartGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Align: 0x0<br/>
-        ///     - Field.Length: (indeterminate)<br/>
-        ///     - Field: (indeterminate)<br/>
+        ///     - 0x00: Align(2)<br/>
+        ///     - (indeterminate): Field.Length (4 B, U32)<br/>
+        ///     - (indeterminate): Field (variable, I32[])<br/>
         /// </remarks>
         public partial class AlignWrapper;
 

@@ -22,10 +22,10 @@ internal class GenericGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Data: 0x0<br/>
+        ///     - 0x00: Data (variable, IBinaryConvertible)<br/>
         /// </remarks>
         public partial class GenericWrapper<T>;
 
@@ -87,11 +87,11 @@ internal class GenericGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Data1: 0x0<br/>
-        ///     - Data2: (indeterminate)<br/>
+        ///     - 0x00: Data1 (variable, IBinaryConvertible)<br/>
+        ///     - (indeterminate): Data2 (variable, IBinaryConvertible)<br/>
         /// </remarks>
         public partial class GenericWrapper<T1, T2>;
 
@@ -154,10 +154,10 @@ internal class GenericGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Data: 0x0<br/>
+        ///     - 0x00: Data (variable, IBinaryConvertible[])<br/>
         /// </remarks>
         public partial class GenericWrapper<T>;
 
@@ -222,7 +222,7 @@ internal class GenericGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
         /// </remarks>
@@ -298,10 +298,10 @@ internal class GenericGeneratorTests {
         """,
         """
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - impl_: 0x0<br/>
+        ///     - 0x00: impl_ (variable, MagicSectionStub&lt;T&gt;)<br/>
         /// </remarks>
         public partial class SwitchMagicStringUInt32SizedSection<T>;
 
@@ -357,10 +357,10 @@ internal class GenericGeneratorTests {
         """,
         """
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - impl_: 0x0<br/>
+        ///     - 0x00: impl_ (variable, SizedChunk32&lt;A&gt;)<br/>
         /// </remarks>
         public partial class Parent;
 

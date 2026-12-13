@@ -27,11 +27,11 @@ internal class RStringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - length: 0x0<br/>
-        ///     - Field: 0x4<br/>
+        ///     - 0x00: length (4 B, I32, char count -&gt; Field)<br/>
+        ///     - 0x04: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 
@@ -99,11 +99,11 @@ internal class RStringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - length: 0x0<br/>
-        ///     - Field: 0x4<br/>
+        ///     - 0x00: length (4 B, I32, char count -&gt; Field)<br/>
+        ///     - 0x04: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 
@@ -171,11 +171,11 @@ internal class RStringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - length: 0x0<br/>
-        ///     - Field: 0x4<br/>
+        ///     - 0x00: length (4 B, I32, char count -&gt; Field)<br/>
+        ///     - 0x04: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 
@@ -243,11 +243,11 @@ internal class RStringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - length: 0x0<br/>
-        ///     - Field: 0x4<br/>
+        ///     - 0x00: length (4 B, I32, char count -&gt; Field)<br/>
+        ///     - 0x04: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 
@@ -315,11 +315,11 @@ internal class RStringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - length: 0x0<br/>
-        ///     - Field: 0x4<br/>
+        ///     - 0x00: length (4 B, I32, char count -&gt; Field)<br/>
+        ///     - 0x04: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 

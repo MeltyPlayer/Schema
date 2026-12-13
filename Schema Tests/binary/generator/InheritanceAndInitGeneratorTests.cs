@@ -23,11 +23,11 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x5<br/>
+        ///   Size: 0x5 (5 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Magic: 0x0<br/>
-        ///     - Value: 0x4<br/>
+        ///     - 0x00: Magic (4 B, U32)<br/>
+        ///     - 0x04: Value (1 B, U8)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x5;
@@ -101,12 +101,12 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Header: 0x0<br/>
-        ///     - Count: 0x1<br/>
-        ///     - Items: 0x2<br/>
+        ///     - 0x00: Header (1 B, U8)<br/>
+        ///     - 0x01: Count (1 B, U8)<br/>
+        ///     - 0x02: Items (variable, U8[])<br/>
         /// </remarks>
         public partial class Derived;
 
@@ -185,13 +185,13 @@ internal class InheritanceAndInitGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Count1: 0x0<br/>
-        ///     - Count2: 0x1<br/>
-        ///     - First: 0x2<br/>
-        ///     - Second: (indeterminate)<br/>
+        ///     - 0x00: Count1 (1 B, U8)<br/>
+        ///     - 0x01: Count2 (1 B, U8)<br/>
+        ///     - 0x02: First (variable, U8[])<br/>
+        ///     - (indeterminate): Second (variable, U8[])<br/>
         /// </remarks>
         public partial class Wrapper;
 

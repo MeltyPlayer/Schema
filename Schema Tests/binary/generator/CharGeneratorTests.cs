@@ -25,11 +25,11 @@ internal class CharGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x2<br/>
+        ///   Size: 0x2 (2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - ReadonlyField: 0x1<br/>
+        ///     - 0x00: Field (1 B, char)<br/>
+        ///     - 0x01: ReadonlyField (1 B, char)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x2;
@@ -97,10 +97,10 @@ internal class CharGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x4<br/>
+        ///   Size: 0x4 (4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (4 B, char[4])<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x4;

@@ -24,11 +24,11 @@ internal partial class StringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field.Length: 0x0<br/>
-        ///     - Field: 0x4<br/>
+        ///     - 0x00: Field.Length (4 B, U32)<br/>
+        ///     - 0x04: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 
@@ -93,11 +93,11 @@ internal partial class StringLengthAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field.Length: 0x0<br/>
-        ///     - Field: 0x1<br/>
+        ///     - 0x00: Field.Length (1 B, U8)<br/>
+        ///     - 0x01: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 

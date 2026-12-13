@@ -29,10 +29,11 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
+        ///   Child of: Parent<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (1 B, U8)<br/>
         /// </remarks>
         public partial class ChildOfWrapper {
           public const int SCHEMA_SIZE = 0x1;
@@ -100,10 +101,10 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Child: 0x0<br/>
+        ///     - 0x00: Child (variable, ChildOfWrapper, child)<br/>
         /// </remarks>
         public partial class Parent;
 
@@ -172,7 +173,8 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
         
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
+        ///   Child of: Parent<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
         /// </remarks>
@@ -239,11 +241,11 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Child: 0x4<br/>
+        ///     - 0x00: Length (4 B, U32)<br/>
+        ///     - 0x04: Child (variable, ChildOfWrapper, child[])<br/>
         /// </remarks>
         public partial class Parent;
 
@@ -323,11 +325,11 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - If (Immediate): 0x0<br/>
-        ///     - Child: 0x1<br/>
+        ///     - 0x00: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x01: Child (variable, ChildOfWrapper, child, if Immediate)<br/>
         /// </remarks>
         public partial class Parent;
 
@@ -414,10 +416,10 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Child: 0x0<br/>
+        ///     - 0x00: Child (variable, ChildStruct, child)<br/>
         /// </remarks>
         public partial class Parent;
 
@@ -493,11 +495,11 @@ internal class IChildOfGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Children.Length: 0x0<br/>
-        ///     - Children: 0x1<br/>
+        ///     - 0x00: Children.Length (1 B, U8)<br/>
+        ///     - 0x01: Children (variable, ChildStruct, child[])<br/>
         /// </remarks>
         public partial class Parent;
 

@@ -38,6 +38,7 @@ public interface IBinarySchemaContainer {
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
+  string? ChildOfParentTypeName { get; }
 
   bool HasAnyProvides { get; }
 
@@ -102,7 +103,8 @@ public sealed record BinarySchemaContainer(
     EquatableArray<FixedExpectationModel> ContainerExpectations = default,
     bool IsPubliclyAccessible = true,
     bool IsValueType = false,
-    bool HasExternalMemberTrackingReference = false) : IBinarySchemaContainer {
+    bool HasExternalMemberTrackingReference = false,
+    string? ChildOfParentTypeName = null) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

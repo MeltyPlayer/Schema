@@ -23,10 +23,10 @@ internal class UntilAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Values: 0x0<br/>
+        ///     - 0x00: Values (variable, U16[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -100,10 +100,10 @@ internal class UntilAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Values: 0x0<br/>
+        ///     - 0x00: Values (variable, U8[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -189,10 +189,10 @@ internal class UntilAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Items: 0x0<br/>
+        ///     - 0x00: Items (variable, Item[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -279,10 +279,10 @@ internal class UntilAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Items: 0x0<br/>
+        ///     - 0x00: Items (variable, Item[])<br/>
         /// </remarks>
         public partial class Wrapper;
 

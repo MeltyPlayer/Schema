@@ -40,11 +40,11 @@ internal class KnownStructTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x{{2 * knownStructSize:X}}<br/>
+        ///   Size: 0x{{2 * knownStructSize:X}} ({{2 * knownStructSize}} bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - PrivateField: 0x{{knownStructSize:X}}<br/>
+        ///     - 0x00: Field ({{knownStructSize}} B, {{knownStructName}})<br/>
+        ///     - 0x{{knownStructSize:X2}}: PrivateField ({{knownStructSize}} B, {{knownStructName}})<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x{{2 * knownStructSize:X}};
@@ -94,6 +94,7 @@ internal class KnownStructTests {
   [Test]
   [TestCaseSource(nameof(KNOWN_STRUCT_TEST_CASES))]
   public void TestSystemNumericsNullableField(string knownStructName) {
+    var sizeBytes = KNOWN_STRUCT_AND_LENGTH_TEST_CASES.Single(x => x.Item1 == knownStructName).Item2;
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
           using System.Numerics;
@@ -108,15 +109,15 @@ internal class KnownStructTests {
             public {{knownStructName}}? Field { get; set; }
           }
           """,
-        """
+        $$"""
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - If (Immediate): 0x0<br/>
-        ///     - Field: 0x1<br/>
+        ///     - 0x00: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x01: Field ({{sizeBytes}} B, {{knownStructName}}, if Immediate)<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -187,14 +188,14 @@ internal class KnownStructTests {
             public {{knownStructName}}[] Field { get; }
           }
           """,
-        """
+        $$"""
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, {{knownStructName}}[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -259,14 +260,14 @@ internal class KnownStructTests {
             public {{knownStructName}}[] Field { get; set; }
           }
           """,
-          """
+          $$"""
           namespace foo.bar;
 
           /// <remarks>
-          ///   Size: (indeterminate)<br/>
+          ///   Size: variable (min 0x0 / 0 bytes)<br/>
           ///<br/>
           ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
+          ///     - 0x00: Field (variable, {{knownStructName}}[])<br/>
           /// </remarks>
           public partial class Wrapper;
 
@@ -331,10 +332,10 @@ internal class KnownStructTests {
           namespace foo.bar;
 
           /// <remarks>
-          ///   Size: 0x{{10*knownStructSize:X}}<br/>
+          ///   Size: 0x{{10*knownStructSize:X}} ({{10*knownStructSize}} bytes)<br/>
           ///<br/>
           ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
+          ///     - 0x00: Field ({{10*knownStructSize}} B, {{knownStructName}}[10])<br/>
           /// </remarks>
           public partial class Wrapper {
             public const int SCHEMA_SIZE = 0x{{10*knownStructSize:X}};
@@ -407,12 +408,12 @@ internal class KnownStructTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xD8<br/>
+        ///   Size: 0xD8 (216 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Mat4: 0x0<br/>
-        ///     - Mat3x2: 0x40<br/>
-        ///     - Mats: 0x58<br/>
+        ///     - 0x00: Mat4 (64 B, Matrix4x4, column-major)<br/>
+        ///     - 0x40: Mat3x2 (24 B, Matrix3x2, column-major)<br/>
+        ///     - 0x58: Mats (128 B, Matrix4x4[2], column-major)<br/>
         /// </remarks>
         public partial class MatrixHolder {
           public const int SCHEMA_SIZE = 0xD8;

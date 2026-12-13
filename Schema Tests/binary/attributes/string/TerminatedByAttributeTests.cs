@@ -23,10 +23,10 @@ internal class TerminatedByAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Value: 0x0<br/>
+        ///     - 0x00: Value (variable, ASCII, terminated &apos;&quot;&apos;)<br/>
         /// </remarks>
         public partial class QuotedString;
 
@@ -94,11 +94,11 @@ internal class TerminatedByAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Header: 0x0<br/>
-        ///     - Payload: (indeterminate)<br/>
+        ///     - 0x00: Header (variable, ASCII, terminated &apos;:&apos;)<br/>
+        ///     - (indeterminate): Payload (variable, UTF8, terminated &apos;;&apos;)<br/>
         /// </remarks>
         public partial class DelimitedPacket;
 

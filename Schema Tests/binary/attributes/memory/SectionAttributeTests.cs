@@ -40,11 +40,16 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x8 / 8 bytes)<br/>
+        ///   Emits queues: &quot;Data&quot;, &quot;Strings&quot;<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - LabelPtr: 0x0<br/>
-        ///     - PayloadPtr: 0x4<br/>
+        ///     - 0x00: LabelPtr (4 B, U32, pointer -&gt; Label)<br/>
+        ///     - 0x04: PayloadPtr (4 B, U32, pointer -&gt; Payload)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Label: @LabelPtr (variable, ASCII, null-terminated, deferred -&gt; &quot;Strings&quot;)<br/>
+        ///     - Payload: @PayloadPtr (4 B, U32, deferred -&gt; &quot;Data&quot;)<br/>
         /// </remarks>
         public partial class SectionedHeader;
 
@@ -141,10 +146,14 @@ internal class SectionAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
+        ///   Emits queues: &quot;Strings&quot;<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - NamePtr: 0x0<br/>
+        ///     - 0x00: NamePtr (4 B, U32, pointer -&gt; Name)<br/>
+        ///<br/>
+        ///   Out-of-line:<br/>
+        ///     - Name: @NamePtr (variable, ASCII, null-terminated, deferred -&gt; &quot;Strings&quot;)<br/>
         /// </remarks>
         public partial class OptionalSectionContainer;
 

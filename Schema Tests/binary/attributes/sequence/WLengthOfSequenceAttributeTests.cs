@@ -27,11 +27,11 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Sequence: 0x4<br/>
+        ///     - 0x00: Length (4 B, I32, count -&gt; Sequence)<br/>
+        ///     - 0x04: Sequence (variable, U8[])<br/>
         /// </remarks>
         public partial class SequenceWrapper;
 
@@ -101,11 +101,11 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Sequence: 0x4<br/>
+        ///     - 0x00: Length (4 B, I32, count -&gt; Sequence)<br/>
+        ///     - 0x04: Sequence (variable, U8[])<br/>
         /// </remarks>
         public partial class SequenceWrapper;
 
@@ -178,11 +178,11 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Sequence: 0x2<br/>
+        ///     - 0x00: Length (2 B, U16, count -&gt; Sequence)<br/>
+        ///     - 0x02: Sequence (variable, U8[])<br/>
         /// </remarks>
         public partial class SequenceWrapper;
 
@@ -253,11 +253,11 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Sequence: 0x2<br/>
+        ///     - 0x00: Length (2 B, U16, count -&gt; Sequence)<br/>
+        ///     - 0x02: Sequence (variable, U8[])<br/>
         /// </remarks>
         public partial class SequenceWrapper;
 
@@ -334,12 +334,12 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Sequence1: 0x4<br/>
-        ///     - Sequence2: (indeterminate)<br/>
+        ///     - 0x00: Length (4 B, I32, count -&gt; Sequence1, Sequence2)<br/>
+        ///     - 0x04: Sequence1 (variable, U8[])<br/>
+        ///     - (indeterminate): Sequence2 (variable, U8[])<br/>
         /// </remarks>
         public partial class SequenceWrapper;
 
@@ -421,12 +421,12 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Length: 0x0<br/>
-        ///     - Sequence1: 0x4<br/>
-        ///     - Sequence2: (indeterminate)<br/>
+        ///     - 0x00: Length (4 B, I32, count -&gt; Sequence1, Sequence2)<br/>
+        ///     - 0x04: Sequence1 (variable, U8[])<br/>
+        ///     - (indeterminate): Sequence2 (variable, U8[])<br/>
         /// </remarks>
         public partial class SequenceWrapper;
 
@@ -511,11 +511,11 @@ internal class WLengthOfSequenceAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Count: 0x0<br/>
-        ///     - Inner: 0x4<br/>
+        ///     - 0x00: Count (4 B, I32, count -&gt; Inner.Items)<br/>
+        ///     - 0x04: Inner (variable, Inner, child)<br/>
         /// </remarks>
         public partial class Outer;
 

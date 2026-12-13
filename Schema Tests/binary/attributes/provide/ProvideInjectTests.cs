@@ -66,12 +66,13 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
+        ///   Provides: Root<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Version: 0x0<br/>
-        ///     - Header: 0x1<br/>
-        ///     - Mid: 0x2<br/>
+        ///     - 0x00: Version (1 B, U8)<br/>
+        ///     - 0x01: Header (1 B, Header, provides)<br/>
+        ///     - 0x02: Mid (variable, Middle)<br/>
         /// </remarks>
         public partial class Root;
 
@@ -223,12 +224,13 @@ internal class ProvideInjectTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
+        ///   Provides: IHasVersion<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Version: 0x0<br/>
-        ///     - If (Immediate): 0x1<br/>
-        ///     - Cfg: 0x2<br/>
+        ///     - 0x00: Version (1 B, U8)<br/>
+        ///     - 0x01: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x02: Cfg (variable, SubCfg, provides, if Immediate)<br/>
         /// </remarks>
         public partial class Exporter;
 

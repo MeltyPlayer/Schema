@@ -68,10 +68,12 @@ public sealed class BitFieldGenerator
     var calcType = is64 ? "ulong" : "uint";
     var litSuffix = is64 ? "UL" : "u";
     var methodLabel = SchemaGeneratorUtil.GetIntLabel(container.BackingType);
+    var hexDigits = container.BackingByteSize * 2;
 
     sw.WriteNamespaceAndParentTypeBlocks(
         container.Type,
         () => {
+          WriteStructRemarks_(sw, container, hexDigits);
           sw.EnterBlock(container.Type.DeclarationHeader);
           sw.WriteLine(
               $"public const int {BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME} = 0x{container.BackingByteSize:X};");
@@ -141,7 +143,10 @@ public sealed class BitFieldGenerator
     var shiftedMaskVal = maskVal << shift;
     var shiftedMaskHex = $"0x{shiftedMaskVal:X}{litSuffix}";
     var propName = member.Name.EscapeKeyword();
+    var hexDigits = container.BackingByteSize * 2;
 
+    sw.WriteLine(
+        $"/// <remarks>{FormatPropertyBitSpec_(shift, count, hexDigits, shiftedMaskVal)}</remarks>");
     sw.EnterBlock($"{member.AccessibilityText} partial {member.PropertyTypeQualifiedName} {propName}");
 
     if (member.HasGetter) {
@@ -232,6 +237,64 @@ public sealed class BitFieldGenerator
     }
 
     return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";
+  }
+
+  private static void WriteStructRemarks_(
+      ISourceWriter sw,
+      BitFieldContainerModel container,
+      int hexDigits) {
+    sw.WriteLine("/// <remarks>");
+
+    var backingLabel = SchemaRemarksFormatting.FormatIntegerType(container.BackingType);
+    var endianSuffix = container.Endianness is { } endianness
+        ? $", {endianness}"
+        : "";
+    sw.WriteLine(
+        $"///   Backing: {backingLabel} (0x{container.BackingByteSize:X} / {SchemaRemarksFormatting.FormatBytesWord(container.BackingByteSize)}, {container.BitOrder}{endianSuffix})<br/>");
+    sw.WriteLine("///<br/>");
+
+    if (container.LayoutEntries.Count == 0) {
+      sw.WriteLine("///   Bits: (none)<br/>");
+    } else {
+      sw.WriteLine("///   Bits:<br/>");
+      foreach (var entry in container.LayoutEntries) {
+        var rangeText = FormatBitRange_(entry.LsbShift, entry.Count);
+        var bitCountWord = entry.Count == 1 ? "1 bit" : $"{entry.Count} bits";
+        string line;
+        if (entry.IsPadding) {
+          line = $"{rangeText}: {entry.Name} ({bitCountWord})";
+        } else {
+          var widthMask = entry.Count >= 64 ? ulong.MaxValue : ((1UL << entry.Count) - 1);
+          var shiftedMask = entry.LsbShift >= 64 ? 0UL : widthMask << entry.LsbShift;
+          var maskHex = $"0x{shiftedMask.ToString($"X{hexDigits}")}";
+          var shortType = SchemaRemarksFormatting.FormatShortTypeName(
+              entry.PropertyTypeQualifiedName ?? "");
+          line = $"{rangeText}: {entry.Name} ({bitCountWord}, {shortType}, mask {maskHex})";
+        }
+        sw.WriteLine($"///     - {SchemaRemarksFormatting.Escape(line)}<br/>");
+      }
+    }
+
+    sw.WriteLine("/// </remarks>");
+  }
+
+  private static string FormatBitRange_(byte lsbShift, byte count)
+    => count == 1
+        ? $"bit {lsbShift}"
+        : $"bits {lsbShift}..{lsbShift + count - 1}";
+
+  private static string FormatPropertyBitSpec_(
+      byte lsbShift,
+      byte count,
+      int hexDigits,
+      ulong shiftedMask) {
+    var rangeText = FormatBitRange_(lsbShift, count);
+    var maskHex = $"0x{shiftedMask.ToString($"X{hexDigits}")}";
+    if (count == 1) {
+      return $"{rangeText} (mask {maskHex})";
+    }
+
+    return $"{rangeText} ({count} bits, mask {maskHex})";
   }
 }
 

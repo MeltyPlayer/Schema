@@ -39,13 +39,13 @@ internal class SequenceLengthGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x18 / 24 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - NullableField: 0xC<br/>
-        ///     - IfArray: 0x18<br/>
-        ///     - IfList: (indeterminate)<br/>
+        ///     - 0x00: Field (12 B, I32[3])<br/>
+        ///     - 0x0C: NullableField (12 B, I32[3])<br/>
+        ///     - 0x18: IfArray (12 B, I32[3], if Toggle)<br/>
+        ///     - (indeterminate): IfList (12 B, I32[3], if Toggle)<br/>
         /// </remarks>
         public partial class ConstLengthWrapper;
 
@@ -164,13 +164,13 @@ internal class SequenceLengthGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
-        ///     - NullableField: 0x0<br/>
-        ///     - IfArray: 0x0<br/>
-        ///     - IfList: (indeterminate)<br/>
+        ///     - 0x00: Field (0 B, I32[0])<br/>
+        ///     - 0x00: NullableField (0 B, I32[0])<br/>
+        ///     - 0x00: IfArray (0 B, I32[0], if Toggle)<br/>
+        ///     - (indeterminate): IfList (0 B, I32[0], if Toggle)<br/>
         /// </remarks>
         public partial class ConstLengthWrapper;
 
@@ -274,10 +274,10 @@ internal class SequenceLengthGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, (int First, int Second)[3])<br/>
         /// </remarks>
         public partial class ConstLengthWrapper;
 
@@ -338,10 +338,10 @@ internal class SequenceLengthGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Rows: 0x0<br/>
+        ///     - 0x00: Rows (variable, I32[][])<br/>
         /// </remarks>
         public partial class JaggedMemoryContainer;
 

@@ -36,21 +36,33 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        /// <remarks>
+        ///   Backing: U16 (0x2 / 2 bytes, LsbFirst)<br/>
+        ///<br/>
+        ///   Bits:<br/>
+        ///     - bit 0: Active (1 bit, bool, mask 0x0001)<br/>
+        ///     - bits 1..5: Delta (5 bits, sbyte, mask 0x003E)<br/>
+        ///     - bits 6..7: [PadBits] (2 bits)<br/>
+        ///     - bits 8..15: Tag (8 bits, byte, mask 0xFF00)<br/>
+        /// </remarks>
         public partial struct PacketFlags {
           public const int SCHEMA_SIZE = 0x2;
           
           public ushort RawValue { get; set; }
           
+          /// <remarks>bit 0 (mask 0x0001)</remarks>
           public partial bool Active {
             get => ((this.RawValue & 1u) != 0);
             set => this.RawValue = value ? (ushort) (this.RawValue | 0x1u) : unchecked((ushort) (this.RawValue & ~0x1u));
           }
           
+          /// <remarks>bits 1..5 (5 bits, mask 0x003E)</remarks>
           public partial sbyte Delta {
             get => unchecked((sbyte) (((int) ((this.RawValue >> 1) & 0x1Fu) << 27) >> 27));
             set => this.RawValue = unchecked((ushort) ((this.RawValue & ~0x3Eu) | ((((uint) value) & 0x1Fu) << 1)));
           }
           
+          /// <remarks>bits 8..15 (8 bits, mask 0xFF00)</remarks>
           public partial byte Tag {
             get => unchecked((byte) ((this.RawValue >> 8) & 0xFFu));
             set => this.RawValue = unchecked((ushort) ((this.RawValue & ~0xFF00u) | ((((uint) value) & 0xFFu) << 8)));
@@ -92,16 +104,25 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        /// <remarks>
+        ///   Backing: U8 (0x1 / 1 byte, MsbFirst)<br/>
+        ///<br/>
+        ///   Bits:<br/>
+        ///     - bits 4..7: High (4 bits, byte, mask 0xF0)<br/>
+        ///     - bits 0..3: Low (4 bits, byte, mask 0x0F)<br/>
+        /// </remarks>
         public partial struct NibbleByte {
           public const int SCHEMA_SIZE = 0x1;
           
           public byte RawValue { get; set; }
           
+          /// <remarks>bits 4..7 (4 bits, mask 0xF0)</remarks>
           public partial byte High {
             get => unchecked((byte) ((this.RawValue >> 4) & 0xFu));
             set => this.RawValue = unchecked((byte) ((this.RawValue & ~0xF0u) | ((((uint) value) & 0xFu) << 4)));
           }
           
+          /// <remarks>bits 0..3 (4 bits, mask 0x0F)</remarks>
           public partial byte Low {
             get => unchecked((byte) (this.RawValue & 0xFu));
             set => this.RawValue = unchecked((byte) ((this.RawValue & ~0xFu) | (((uint) value) & 0xFu)));
@@ -313,26 +334,39 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        /// <remarks>
+        ///   Backing: U32 (0x4 / 4 bytes, LsbFirst, BigEndian)<br/>
+        ///<br/>
+        ///   Bits:<br/>
+        ///     - bit 0: SingleBitEnum (1 bit, Flag1, mask 0x00000001)<br/>
+        ///     - bits 1..2: TwoBitEnum (2 bits, Mode2, mask 0x00000006)<br/>
+        ///     - bits 3..5: ExplicitSignedEnum (3 bits, Mode2, mask 0x00000038)<br/>
+        ///     - bits 6..31: Remaining (26 bits, int, mask 0xFFFFFFC0)<br/>
+        /// </remarks>
         public partial struct AccessorBitField {
           public const int SCHEMA_SIZE = 0x4;
           
           public uint RawValue { get; set; }
           
+          /// <remarks>bit 0 (mask 0x00000001)</remarks>
           public partial Flag1 SingleBitEnum {
             get => unchecked((Flag1) (this.RawValue & 0x1u));
             private set => this.RawValue = unchecked((uint) ((this.RawValue & ~0x1u) | (((uint) (int) value) & 0x1u)));
           }
           
+          /// <remarks>bits 1..2 (2 bits, mask 0x00000006)</remarks>
           public partial Mode2 TwoBitEnum {
             readonly get => unchecked((Mode2) ((this.RawValue >> 1) & 0x3u));
             init => this.RawValue = unchecked((uint) ((this.RawValue & ~0x6u) | ((((uint) (int) value) & 0x3u) << 1)));
           }
           
+          /// <remarks>bits 3..5 (3 bits, mask 0x00000038)</remarks>
           public partial Mode2 ExplicitSignedEnum {
             get => unchecked((Mode2) (int) (((int) ((this.RawValue >> 3) & 0x7u) << 29) >> 29));
             internal set => this.RawValue = unchecked((uint) ((this.RawValue & ~0x38u) | ((((uint) (int) value) & 0x7u) << 3)));
           }
           
+          /// <remarks>bits 6..31 (26 bits, mask 0xFFFFFFC0)</remarks>
           public partial int Remaining {
             get => (((int) ((this.RawValue >> 6) & 0x3FFFFFFu) << 6) >> 6);
             set => this.RawValue = unchecked((uint) ((this.RawValue & ~0xFFFFFFC0u) | ((((uint) value) & 0x3FFFFFFu) << 6)));

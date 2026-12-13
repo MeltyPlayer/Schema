@@ -43,11 +43,11 @@ internal class SwitchOnUnionTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Magic: 0x0<br/>
-        ///     - Section: 0x4<br/>
+        ///     - 0x00: Magic (4 B, ASCII, 4 chars)<br/>
+        ///     - 0x04: Section (variable, switch on Magic)<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -285,11 +285,11 @@ internal class SwitchOnUnionTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Kind: 0x0<br/>
-        ///     - Body: 0x1<br/>
+        ///     - 0x00: Kind (1 B, U8)<br/>
+        ///     - 0x01: Body (variable, switch on Kind)<br/>
         /// </remarks>
         public partial class Packet;
 

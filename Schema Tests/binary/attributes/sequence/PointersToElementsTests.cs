@@ -34,11 +34,11 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Items.Length: 0x0<br/>
-        ///     - Items: 0x4<br/>
+        ///     - 0x00: Items.Length (4 B, U32)<br/>
+        ///     - 0x04: Items (variable, Item, child[], pointers: U32)<br/>
         /// </remarks>
         public partial class BListChunk;
 
@@ -143,11 +143,12 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
+        ///   Emits queues: &quot;Strings&quot;<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Names.Length: 0x0<br/>
-        ///     - Names: 0x1<br/>
+        ///     - 0x00: Names.Length (1 B, U8)<br/>
+        ///     - 0x01: Names (variable, ASCII, null-terminated[], pointers: U32, deferred -&gt; &quot;Strings&quot;)<br/>
         /// </remarks>
         public partial class StringTable;
 
@@ -264,10 +265,10 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0xC / 12 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Slots: 0x0<br/>
+        ///     - 0x00: Slots (variable, Entry[], pointers: U32)<br/>
         /// </remarks>
         public partial class FixedSlotTable;
 
@@ -467,12 +468,12 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x9 / 9 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - ElemCharLen: 0x0<br/>
-        ///     - Names.Length: 0x8<br/>
-        ///     - Names: 0x9<br/>
+        ///     - 0x00: ElemCharLen (8 B, U64)<br/>
+        ///     - 0x08: Names.Length (1 B, U8)<br/>
+        ///     - 0x09: Names (variable, ASCII[], pointers: U32)<br/>
         /// </remarks>
         public partial class FixedLenStringPtrTable;
 
@@ -592,11 +593,11 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Matrices.Length: 0x0<br/>
-        ///     - Matrices: 0x1<br/>
+        ///     - 0x00: Matrices.Length (1 B, U8)<br/>
+        ///     - 0x01: Matrices (variable, Matrix4x4[], pointers: U32, column-major)<br/>
         /// </remarks>
         public partial class MatrixTable;
 
@@ -690,10 +691,10 @@ internal class PointersToElementsTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Values: 0x0<br/>
+        ///     - 0x00: Values (variable, I32[], pointers: U32)<br/>
         /// </remarks>
         public partial class IntMemoryTable;
 

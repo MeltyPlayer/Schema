@@ -35,14 +35,14 @@ internal class VarIntAndSpecialTypesTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - UnsignedLeb: 0x0<br/>
-        ///     - SignedLeb: (indeterminate)<br/>
-        ///     - MidiVarLen: (indeterminate)<br/>
-        ///     - Payload.Length: (indeterminate)<br/>
-        ///     - Payload: (indeterminate)<br/>
+        ///     - 0x00: UnsignedLeb (variable, ULeb128 -&gt; ulong)<br/>
+        ///     - (indeterminate): SignedLeb (variable, SLeb128 -&gt; long)<br/>
+        ///     - (indeterminate): MidiVarLen (variable, Vlq -&gt; uint)<br/>
+        ///     - (indeterminate): Payload.Length (variable, ULeb128)<br/>
+        ///     - (indeterminate): Payload (variable, U8[])<br/>
         /// </remarks>
         public partial class Packet;
 
@@ -162,15 +162,15 @@ internal class VarIntAndSpecialTypesTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x3E<br/>
+        ///   Size: 0x3E (62 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - H: 0x0<br/>
-        ///     - Dec: 0x2<br/>
-        ///     - S128: 0x12<br/>
-        ///     - U128: 0x22<br/>
-        ///     - Fixed64: 0x32<br/>
-        ///     - FixedArray: 0x3A<br/>
+        ///     - 0x00: H (2 B, SystemHalf)<br/>
+        ///     - 0x02: Dec (16 B, Decimal)<br/>
+        ///     - 0x12: S128 (16 B, I128)<br/>
+        ///     - 0x22: U128 (16 B, U128)<br/>
+        ///     - 0x32: Fixed64 (8 B, Q1.31.32)<br/>
+        ///     - 0x3A: FixedArray (4 B, Q1.7.8[2])<br/>
         /// </remarks>
         public partial class WideTypes {
           public const int SCHEMA_SIZE = 0x3E;

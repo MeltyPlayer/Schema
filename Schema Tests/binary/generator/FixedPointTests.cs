@@ -27,11 +27,11 @@ internal class FixedPointTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x8<br/>
+        ///   Size: 0x8 (8 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - SingleField: 0x0<br/>
-        ///     - DoubleField: 0x4<br/>
+        ///     - 0x00: SingleField (4 B, Q1.19.12)<br/>
+        ///     - 0x04: DoubleField (4 B, Q1.19.12)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x8;
@@ -102,11 +102,11 @@ internal class FixedPointTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x8<br/>
+        ///   Size: 0x8 (8 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - SingleField: 0x0<br/>
-        ///     - DoubleField: 0x4<br/>
+        ///     - 0x00: SingleField (4 B, Q1.19.12)<br/>
+        ///     - 0x04: DoubleField (4 B, Q1.19.12)<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x8;
@@ -177,12 +177,12 @@ internal class FixedPointTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - ReadonlyByteField: 0x0<br/>
-        ///     - If (Immediate): 0x1<br/>
-        ///     - NullableFloat: 0x2<br/>
+        ///     - 0x00: ReadonlyByteField (1 B, Q1.3.4)<br/>
+        ///     - 0x01: If (Immediate) (1 B, U8 -&gt; bool)<br/>
+        ///     - 0x02: NullableFloat (2 B, Q1.7.8, if Immediate)<br/>
         /// </remarks>
         public partial class Wrapper;
 

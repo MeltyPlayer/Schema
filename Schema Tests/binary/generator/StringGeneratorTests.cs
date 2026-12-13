@@ -12,6 +12,25 @@ internal class StringGeneratorTests {
   [TestCase(TextEncoding.Utf32)]
   [TestCase(TextEncoding.ShiftJis)]
   public void TestStringEncoding(TextEncoding encodingType) {
+    var encLabel = encodingType switch {
+        TextEncoding.Utf8     => "UTF8",
+        TextEncoding.Utf16    => "UTF16",
+        TextEncoding.Utf32    => "UTF32",
+        TextEncoding.ShiftJis => "ShiftJIS",
+        _                     => encodingType.ToString(),
+    };
+    var expectedOffsets = $$"""
+          namespace foo.bar;
+
+          /// <remarks>
+          ///   Size: variable (min 0x0 / 0 bytes)<br/>
+          ///<br/>
+          ///   Offsets:<br/>
+          ///     - 0x00: Field (variable, {{encLabel}}, 10 chars)<br/>
+          /// </remarks>
+          public partial class Wrapper;
+
+          """;
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
 
@@ -27,18 +46,7 @@ internal class StringGeneratorTests {
             public string Field { get; set; }
           }
           """,
-          """
-          namespace foo.bar;
-
-          /// <remarks>
-          ///   Size: (indeterminate)<br/>
-          ///<br/>
-          ///   Offsets:<br/>
-          ///     - Field: 0x0<br/>
-          /// </remarks>
-          public partial class Wrapper;
-
-          """,
+        expectedOffsets,
         $$"""
           using System;
           using schema.binary;
@@ -98,11 +106,11 @@ internal class StringGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x4 / 4 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Items.Length: 0x0<br/>
-        ///     - Items: 0x4<br/>
+        ///     - 0x00: Items.Length (4 B, U32)<br/>
+        ///     - 0x04: Items (variable, ASCII, null-terminated[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -175,10 +183,10 @@ internal class StringGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x10<br/>
+        ///   Size: 0x10 (16 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Names: 0x0<br/>
+        ///     - 0x00: Names (16 B, ASCII, 8 chars[2])<br/>
         /// </remarks>
         public partial class Wrapper {
           public const int SCHEMA_SIZE = 0x10;

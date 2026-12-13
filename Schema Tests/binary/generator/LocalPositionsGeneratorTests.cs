@@ -24,10 +24,11 @@ internal class PositionScopeGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
+        ///   BasePosition<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Value: 0x0<br/>
+        ///     - 0x00: Value (1 B, U8)<br/>
         /// </remarks>
         public partial class PositionScopeWrapper {
           public const int SCHEMA_SIZE = 0x1;

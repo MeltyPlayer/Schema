@@ -29,12 +29,12 @@ internal class PositionGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x1<br/>
+        ///   Size: 0x1 (1 byte)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Position: 0x0<br/>
-        ///     - Value: 0x0<br/>
-        ///     - ExpectedPosition: 0x1<br/>
+        ///     - 0x00: Position (0 B, [RPosition])<br/>
+        ///     - 0x00: Value (1 B, U8)<br/>
+        ///     - 0x01: ExpectedPosition (0 B, [RPosition])<br/>
         /// </remarks>
         public partial class PositionWrapper {
           public const int SCHEMA_SIZE = 0x1;

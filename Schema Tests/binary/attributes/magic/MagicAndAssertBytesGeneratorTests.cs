@@ -30,13 +30,13 @@ internal class MagicAndAssertBytesGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0xF<br/>
+        ///   Size: 0xF (15 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Magic(&quot;RIFF&quot;): 0x0<br/>
-        ///     - AssertBytes: 0x4<br/>
-        ///     - Magic(&quot;END!&quot;): 0x6<br/>
-        ///     - Size: 0xB<br/>
+        ///     - 0x00: Magic(&quot;RIFF&quot;) (4 B, ASCII)<br/>
+        ///     - 0x04: AssertBytes (2 B)<br/>
+        ///     - 0x06: Magic(&quot;END!&quot;) (5 B, ASCII, null-terminated)<br/>
+        ///     - 0x0B: Size (4 B, U32)<br/>
         /// </remarks>
         public partial class ChunkHeader {
           public const int SCHEMA_SIZE = 0xF;
@@ -108,11 +108,12 @@ internal class MagicAndAssertBytesGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x6<br/>
+        ///   Size: 0x6 (6 bytes)<br/>
+        ///   Endianness: BigEndian<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Magic(&quot;AB&quot;): 0x0<br/>
-        ///     - Value: 0x4<br/>
+        ///     - 0x00: Magic(&quot;AB&quot;) (4 B, UTF16)<br/>
+        ///     - 0x04: Value (2 B, U16)<br/>
         /// </remarks>
         public partial class Utf16Magic {
           public const int SCHEMA_SIZE = 0x6;

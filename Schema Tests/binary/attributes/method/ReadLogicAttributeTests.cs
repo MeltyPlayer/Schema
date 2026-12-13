@@ -28,12 +28,12 @@ internal class ReadLogicAttributeTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x2 / 2 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field1: 0x0<br/>
-        ///     - Method: 0x1<br/>
-        ///     - Field2: (indeterminate)<br/>
+        ///     - 0x00: Field1 (1 B, U8)<br/>
+        ///     - 0x01: Method (method)<br/>
+        ///     - (indeterminate): Field2 (1 B, U8)<br/>
         /// </remarks>
         public partial class Wrapper;
 

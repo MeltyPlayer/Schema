@@ -14,6 +14,13 @@ public enum BitFieldMemberKind {
   ENUM,
 }
 
+public sealed record BitFieldLayoutEntry(
+    bool IsPadding,
+    string Name,
+    byte LsbShift,
+    byte Count,
+    string? PropertyTypeQualifiedName);
+
 public sealed record BitFieldMemberModel(
     string AccessibilityText,
     string Name,
@@ -41,7 +48,9 @@ public sealed record BitFieldContainerModel(
     bool NeedsRead,
     bool NeedsWrite,
     Endianness? Endianness,
-    EquatableArray<BitFieldMemberModel> Members) {
+    EquatableArray<BitFieldMemberModel> Members,
+    BitOrder BitOrder = BitOrder.LsbFirst,
+    EquatableArray<BitFieldLayoutEntry> LayoutEntries = default) {
   public BitFieldContainerModel WithExtraDiagnostics(
       System.Collections.Generic.IEnumerable<DiagnosticModel> extras)
     => new(
@@ -54,5 +63,7 @@ public sealed record BitFieldContainerModel(
         this.NeedsRead,
         this.NeedsWrite,
         this.Endianness,
-        this.Members);
+        this.Members,
+        this.BitOrder,
+        this.LayoutEntries);
 }

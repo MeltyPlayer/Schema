@@ -23,7 +23,7 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: 0x0<br/>
+        ///   Size: 0x0 (0 bytes)<br/>
         ///<br/>
         ///   Offsets: (none)<br/>
         /// </remarks>
@@ -86,10 +86,10 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, Value, indexed[10])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -163,10 +163,10 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, IValue, indexed[10])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -239,10 +239,10 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, IValue, indexed[10])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -317,10 +317,10 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - Field: 0x0<br/>
+        ///     - 0x00: Field (variable, IValue, indexed[10])<br/>
         /// </remarks>
         public partial class Wrapper;
 
@@ -408,11 +408,11 @@ internal class IIndexedGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: (indeterminate)<br/>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - FixedArray: 0x0<br/>
-        ///     - VarList: (indeterminate)<br/>
+        ///     - 0x00: FixedArray (variable, FixedElem, indexed[])<br/>
+        ///     - (indeterminate): VarList (variable, VarElem, indexed[])<br/>
         /// </remarks>
         public partial class Wrapper;
 
