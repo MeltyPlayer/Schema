@@ -46,7 +46,13 @@ public class BinarySchemaOffsetsGenerator {
     }
 
     if (container.Endianness is { } endianness) {
-      sw.WriteLine($"///   Endianness: {endianness}<br/>");
+      var endText = endianness.Kind switch {
+          EndiannessBindingKind.BOM => $"BOM (0x{endianness.BigEndianBom:X4})",
+          EndiannessBindingKind.DYNAMIC_MEMBER =>
+              SchemaRemarksFormatting.Escape(endianness.DynamicMemberPath ?? ""),
+          _ => endianness.StaticEndianness.ToString(),
+      };
+      sw.WriteLine($"///   Endianness: {endText}<br/>");
     }
 
     if (container.HasBasePositionScope) {

@@ -108,8 +108,15 @@ public static class BitFieldParser {
 
     var endiannessAttrs =
         containerBetterSymbol.GetAttributes<EndiannessAttribute>().ToArray();
-    if (endiannessAttrs.Length > 1 &&
-        endiannessAttrs.Select(a => a.Endianness).Distinct().Count() > 1) {
+    if (endiannessAttrs.Any(a => a.IsDynamic) ||
+        containerBetterSymbol.HasAttribute<BomEndiannessAttribute>()) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          EndiannessValidator.BITFIELD_REQUIRES_STATIC_ENDIANNESS_RULE,
+          containerSymbol.Name);
+    } else if (endiannessAttrs.Length > 1 &&
+               endiannessAttrs.Select(a => a.Endianness).Distinct().Count() > 1) {
       Report_(
           containerBetterSymbol,
           containerSymbol,
@@ -117,7 +124,8 @@ public static class BitFieldParser {
           containerSymbol.Name);
     }
 
-    var endianness = new EndiannessParser().GetEndianness(containerBetterSymbol);
+    var rawEndiannessAttr = endiannessAttrs.FirstOrDefault(a => !a.IsDynamic);
+    Endianness? endianness = rawEndiannessAttr?.Endianness;
     var isMsbFirst = bitFieldAttr.BitOrder == BitOrder.MsbFirst;
 
     ulong occupiedMask = 0;

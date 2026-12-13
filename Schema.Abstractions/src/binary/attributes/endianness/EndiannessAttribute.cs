@@ -25,5 +25,11 @@ public class EndiannessAttribute : Attribute {
     this.Endianness = endianness;
   }
 
+  public EndiannessAttribute(string memberName) {
+    this.MemberName = memberName;
+  }
+
   public Endianness Endianness { get; }
+  public string? MemberName { get; }
+  public bool IsDynamic => this.MemberName != null;
 }

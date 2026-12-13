@@ -6,5 +6,9 @@ public interface IAtPointerAttribute {
   long? NullValue { get; }
   string? Base { get; }
   bool SelfRelative { get; }
+  bool FromEnd { get; }
   uint BytesPerUnit { get; }
+  long OffsetBias { get; }
+  long SubtractBase { get; }
+  ulong AddressMask { get; }
 }

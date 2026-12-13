@@ -179,6 +179,9 @@ public interface IBinaryWriter
       byte fractionBits,
       IntegerType integerType);
 
+  void WriteBom(Endianness value, ushort bigEndianBom = 0xFEFF);
+  void WriteBomUInt16(ushort value, ushort bigEndianBom = 0xFEFF);
+
   void Close();
 
 
@@ -198,22 +201,30 @@ public interface IBinaryWriter
   void WritePointerToLabel(
       IntegerType integerType,
       WriterLabel label,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
   void WritePointerToLabelRelativeToSelf(
       IntegerType integerType,
       WriterLabel label,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
   void WritePointerToLabelRelativeToMember(
       IntegerType integerType,
       WriterLabel label,
       string baseMemberPath,
       int baseParentScopeHops = 0,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
   void WritePointerToLabelRelativeToQueue(
       IntegerType integerType,
       WriterLabel label,
       string queueName,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
 
   void WriteComputedFixup(
       IntegerType integerType,
@@ -257,25 +268,33 @@ public interface IBinaryWriter
       IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
   void WritePointerToMemberRelativeToSelf(
       IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
   void WritePointerToMemberRelativeToMember(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
       string baseMemberPath,
       int baseParentScopeHops,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
   void WritePointerToMemberRelativeToQueue(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
       string queueName,
-      uint bytesPerUnit = 1);
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0);
 
 
   // Shared Writes

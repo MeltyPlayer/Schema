@@ -35,7 +35,7 @@ public interface ISchemaValueMember : ISchemaMember {
   bool IsPosition { get; }
   bool CaptureReadPosition { get; }
   bool IsShared { get; }
-  Endianness? Endianness { get; }
+  EndiannessModel? Endianness { get; }
   EquatableArray<ProvideModel> Provides { get; }
   bool ProvideRequiresNullCheck { get; }
   EquatableArray<FixedExpectationModel> Expectations { get; }
@@ -68,7 +68,7 @@ public sealed record SchemaValueMember(
     bool IsPosition,
     bool CaptureReadPosition,
     bool IsShared,
-    Endianness? Endianness,
+    EndiannessModel? Endianness,
     EquatableArray<ProvideModel> Provides,
     bool ProvideRequiresNullCheck,
     byte PadStartFillByte = 0,

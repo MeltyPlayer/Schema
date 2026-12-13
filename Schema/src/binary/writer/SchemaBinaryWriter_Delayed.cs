@@ -46,23 +46,29 @@ public sealed partial class SchemaBinaryWriter {
   public void WritePointerToLabel(
       IntegerType integerType,
       WriterLabel label,
-      uint bytesPerUnit = 1) {
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddLabelPointerFixup(patch, label, bytesPerUnit);
+    this.context_.AddLabelPointerFixup(patch, label, bytesPerUnit, offsetBias, subtractBase);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToSelf(
       IntegerType integerType,
       WriterLabel label,
-      uint bytesPerUnit = 1) {
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
     this.context_.AddLabelPointerRelativeToSelfFixup(
         patch,
         label,
         pointerAbsPos,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -71,14 +77,18 @@ public sealed partial class SchemaBinaryWriter {
       WriterLabel label,
       string baseMemberPath,
       int baseParentScopeHops = 0,
-      uint bytesPerUnit = 1) {
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddLabelPointerRelativeToMemberFixup(
         patch,
         label,
         baseMemberPath,
         baseParentScopeHops,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -86,13 +96,17 @@ public sealed partial class SchemaBinaryWriter {
       IntegerType integerType,
       WriterLabel label,
       string queueName,
-      uint bytesPerUnit = 1) {
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
     this.context_.AddLabelPointerRelativeToQueueFixup(
         patch,
         label,
         queueName,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

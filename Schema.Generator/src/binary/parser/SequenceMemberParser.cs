@@ -65,7 +65,68 @@ internal static class SequenceMemberParser {
               BaseChain: baseChain,
               BaseQueue: baseQueue,
               SelfRelative: pointersToElementsAttr.SelfRelative,
-              BytesPerUnit: pointersToElementsAttr.BytesPerUnit)
+              BytesPerUnit: pointersToElementsAttr.BytesPerUnit,
+              FromEnd: pointersToElementsAttr.FromEnd,
+              OffsetBias: pointersToElementsAttr.OffsetBias,
+              SubtractBase: pointersToElementsAttr.SubtractBase,
+              AddressMask: pointersToElementsAttr.AddressMask)
+      };
+    }
+
+    var scopedToNextOffsetAttr =
+        memberBetterSymbol.GetAttribute<RScopedToNextOffsetAttribute>();
+    if (scopedToNextOffsetAttr != null &&
+        SymbolTypeUtil.TryGetMemberRelativeToAnother(
+            memberBetterSymbol,
+            containerBetterSymbol,
+            scopedToNextOffsetAttr.OffsetsMemberName,
+            memberBetterSymbol.Name,
+            true,
+            out _,
+            out _,
+            out var offsetsTypeInfo) &&
+        offsetsTypeInfo is ISequenceTypeInfo {
+            ElementTypeInfo: IIntegerTypeInfo {
+                IntegerType: not IntegerType.Undefined,
+                IsNullable: false
+            } offsetElemIntInfo
+        }) {
+      string? endOffsetMemberName = null;
+      if (!string.IsNullOrWhiteSpace(scopedToNextOffsetAttr.EndOffset) &&
+          SymbolTypeUtil.TryGetMemberRelativeToAnother(
+              memberBetterSymbol,
+              containerBetterSymbol,
+              scopedToNextOffsetAttr.EndOffset!,
+              memberBetterSymbol.Name,
+              true,
+              out _,
+              out _,
+              out _)) {
+        endOffsetMemberName = scopedToNextOffsetAttr.EndOffset;
+      }
+
+      string? totalSizeMemberName = null;
+      if (!string.IsNullOrWhiteSpace(scopedToNextOffsetAttr.TotalSize) &&
+          SymbolTypeUtil.TryGetMemberRelativeToAnother(
+              memberBetterSymbol,
+              containerBetterSymbol,
+              scopedToNextOffsetAttr.TotalSize!,
+              memberBetterSymbol.Name,
+              true,
+              out _,
+              out _,
+              out _)) {
+        totalSizeMemberName = scopedToNextOffsetAttr.TotalSize;
+      }
+
+      sequenceMemberType = sequenceMemberType with {
+          ScopedToNextOffset = new ScopedToNextOffsetModel(
+              scopedToNextOffsetAttr.OffsetsMemberName,
+              offsetElemIntInfo.IntegerType,
+              endOffsetMemberName,
+              totalSizeMemberName,
+              scopedToNextOffsetAttr.IncludedHeaderBytes,
+              scopedToNextOffsetAttr.BytesPerUnit),
       };
     }
 
@@ -86,9 +147,23 @@ internal static class SequenceMemberParser {
           Until = untilModel,
       };
     } else if (untilSentinelAttribute != null) {
+      var sentinelTargetType = sequenceMemberType.PointersToElements is { } ptrsModel
+          ? new IntegerMemberType(
+              PrimitiveType: ptrsModel.PointerType.AsPrimitiveType(),
+              IsReadOnly: false,
+              IsNullable: false,
+              UseAltFormat: false,
+              AltFormat: default,
+              EnumQualifiedName: "",
+              SizeOfStream: false,
+              LengthOfStringMembers: default,
+              LengthOfSequenceMembers: default,
+              AccessChainToSizeOf: null,
+              PointerToAttribute: null)
+          : sequenceMemberType.ElementType;
       var untilModel = UntilHelper.ParseUntilSentinelModel(
           untilSentinelAttribute,
-          sequenceMemberType.ElementType);
+          sentinelTargetType);
       sequenceMemberType = sequenceMemberType with {
           LengthSourceType =
           sequenceMemberType.LengthSourceType == SequenceCountType.Unspecified

@@ -180,7 +180,9 @@ public sealed class BoundMemberAttributes {
         baseChain,
         baseQueue,
         attr.SelfRelative,
-        attr.BytesPerUnit);
+        attr.BytesPerUnit,
+        attr.OffsetBias,
+        attr.SubtractBase);
   }
 
   public IScopedSizeAttribute? GetScopedSize() {

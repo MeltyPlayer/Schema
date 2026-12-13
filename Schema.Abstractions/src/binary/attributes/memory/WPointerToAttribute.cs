@@ -10,6 +10,8 @@ public interface IWPointerToAttribute {
   string? BaseQueue { get; }
   bool SelfRelative { get; }
   uint BytesPerUnit { get; }
+  long OffsetBias { get; }
+  long SubtractBase { get; }
 }
 
 /// <summary>
@@ -28,4 +30,6 @@ public class WPointerToAttribute : Attribute, IWPointerToAttribute {
   public string? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
+  public long OffsetBias { get; set; }
+  public long SubtractBase { get; set; }
 }

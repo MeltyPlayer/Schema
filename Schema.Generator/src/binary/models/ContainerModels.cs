@@ -30,7 +30,7 @@ public interface IBinarySchemaContainer {
   bool HasExternalMemberTrackingReference { get; }
   EquatableArray<ISchemaMember> Members { get; }
   bool HasBasePositionScope { get; }
-  Endianness? Endianness { get; }
+  EndiannessModel? Endianness { get; }
   AlignEndModel? AlignEnd { get; }
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
@@ -93,7 +93,7 @@ public sealed record BinarySchemaContainer(
     bool NeedsWrite,
     EquatableArray<ISchemaMember> Members,
     bool HasBasePositionScope,
-    Endianness? Endianness,
+    EndiannessModel? Endianness,
     AlignEndModel? AlignEnd,
     uint? PadEnd,
     EquatableArray<string> EmitQueues,

@@ -26,6 +26,8 @@ public static partial class BinaryStepExtensions {
 
     AddPushQueueScopeSteps_(container, steps);
 
+    var containerEndianness = container.Endianness;
+    int? endiannessSplitStepIdx = null;
     foreach (var exp in container.ContainerExpectations) {
       steps.Add(new FixedExpectationBinaryStep { Expectation = exp });
     }
@@ -225,10 +227,10 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (outerValueMember.Endianness != null) {
+        if (member is ISchemaValueMember { Endianness: { } memberEndianness }) {
           memberSteps = [
               new MemberEndiannessBinaryStep {
-                  Endianness = outerValueMember.Endianness.Value,
+                  Endianness = memberEndianness,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
@@ -290,6 +292,15 @@ public static partial class BinaryStepExtensions {
       }
 
       steps.AddRange(memberSteps);
+
+      if (containerEndianness is {
+              Kind: EndiannessBindingKind.DYNAMIC_MEMBER,
+              DynamicMemberIsSelfSerialized: true,
+              DynamicSelfMemberName: { } splitMemberName
+          } &&
+          member.Name == splitMemberName) {
+        endiannessSplitStepIdx = steps.Count;
+      }
     }
 
     AddEmitQueueSteps_(container, steps);
@@ -305,14 +316,22 @@ public static partial class BinaryStepExtensions {
       steps.Add(new AlignEndBinaryStep { Attribute = container.AlignEnd.Value });
     }
 
-    var containerEndianness = container.Endianness;
     if (containerEndianness != null) {
-      steps = [
-          new ContainerEndiannessBinaryStep {
-              Endianness = containerEndianness.Value,
-              Children = steps.ToEquatableArray()
-          }
-      ];
+      if (endiannessSplitStepIdx is { } splitIdx && splitIdx < steps.Count) {
+        var prefixSteps = steps.Take(splitIdx).ToList();
+        prefixSteps.Add(new ContainerEndiannessBinaryStep {
+            Endianness = containerEndianness,
+            Children = steps.Skip(splitIdx).ToEquatableArray()
+        });
+        steps = prefixSteps;
+      } else {
+        steps = [
+            new ContainerEndiannessBinaryStep {
+                Endianness = containerEndianness,
+                Children = steps.ToEquatableArray()
+            }
+        ];
+      }
     }
 
     if (container.HasBasePositionScope) {

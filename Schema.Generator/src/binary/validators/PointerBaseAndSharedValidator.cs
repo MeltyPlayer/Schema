@@ -11,7 +11,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule CANNOT_COMBINE_POINTER_BASE_MODES_RULE
       = new(
           "Pointer base modes cannot be combined",
-          "Member '{0}' specifies multiple base options (Base, BaseQueue, SelfRelative) on the same attribute. At most one may be used.");
+          "Member '{0}' specifies multiple incompatible addressing modes (Base, BaseQueue, SelfRelative, FromEnd) on the same attribute. At most one may be used.");
 
   public static readonly Rule CANNOT_COMBINE_AT_POINTER_ATTRIBUTES_RULE
       = new(
@@ -75,7 +75,11 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       return;
     }
 
-    if (!string.IsNullOrWhiteSpace(atPos.Base) && atPos.SelfRelative) {
+    var readModeCount =
+        (!string.IsNullOrWhiteSpace(atPos.Base) ? 1 : 0) +
+        (atPos.SelfRelative ? 1 : 0) +
+        (atPos.FromEnd ? 1 : 0);
+    if (readModeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
     }
 
@@ -141,7 +145,8 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
     var modeCount =
         (ptrsModel.BaseChain != null ? 1 : 0) +
         (ptrsModel.BaseQueue != null ? 1 : 0) +
-        (ptrsModel.SelfRelative ? 1 : 0);
+        (ptrsModel.SelfRelative ? 1 : 0) +
+        (ptrsModel.FromEnd ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
     }

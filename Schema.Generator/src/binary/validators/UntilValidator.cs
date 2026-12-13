@@ -142,9 +142,15 @@ public sealed class UntilValidator : IValueMemberValidator {
       return;
     }
 
+    var sentinelTargetType = sequenceMemberType.PointersToElements is { } ptrsModel
+        ? new IntegerMemberType(
+            ptrsModel.PointerType.AsPrimitiveType(),
+            false, false, false, default, "", false, default, default, null, null)
+        : sequenceMemberType.ElementType;
+
     if (!UntilHelper.TryFormatSentinelLiteral(
             untilSentinelAttribute!.SentinelValue,
-            sequenceMemberType.ElementType,
+            sentinelTargetType,
             out _,
             out var sentinelStatus)) {
       switch (sentinelStatus) {

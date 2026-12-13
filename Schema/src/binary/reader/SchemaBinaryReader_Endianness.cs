@@ -53,4 +53,40 @@ public sealed partial class SchemaBinaryReader {
     this.currentEndianness_ = endianness;
     this.isOppositeEndianness_ = !endianness.MatchesSystem();
   }
+
+  public Endianness ReadBom(ushort bigEndianBom = 0xFEFF) {
+    var b0 = this.ReadByte();
+    var b1 = this.ReadByte();
+    var rawBe = (ushort) ((b0 << 8) | b1);
+    if (rawBe == bigEndianBom) {
+      return Endianness.BigEndian;
+    }
+
+    var swapped = (ushort) ((b1 << 8) | b0);
+    if (swapped == bigEndianBom) {
+      return Endianness.LittleEndian;
+    }
+
+    throw new System.IO.InvalidDataException(
+        $"Unexpected BOM bytes 0x{rawBe:X4} (expected 0x{bigEndianBom:X4} or byte-swapped).");
+  }
+
+  public void AssertBom(Endianness expectedValue, ushort bigEndianBom = 0xFEFF)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadBom(bigEndianBom));
+
+  public ushort ReadBomUInt16(ushort bigEndianBom = 0xFEFF) {
+    var b0 = this.ReadByte();
+    var b1 = this.ReadByte();
+    var rawBe = (ushort) ((b0 << 8) | b1);
+    var swapped = (ushort) ((b1 << 8) | b0);
+    if (rawBe != bigEndianBom && swapped != bigEndianBom) {
+      throw new System.IO.InvalidDataException(
+          $"Unexpected BOM bytes 0x{rawBe:X4} (expected 0x{bigEndianBom:X4} or byte-swapped).");
+    }
+
+    return rawBe;
+  }
+
+  public void AssertBomUInt16(ushort expectedValue, ushort bigEndianBom = 0xFEFF)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadBomUInt16(bigEndianBom));
 }

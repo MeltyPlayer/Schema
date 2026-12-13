@@ -341,48 +341,64 @@ internal sealed class WriteContext {
   public void AddLabelPointerFixup(
       WriterPatch patch,
       WriterLabel label,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToBase(
         patch,
         label,
         this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddLabelPointerRelativeToSelfFixup(
       WriterPatch patch,
       WriterLabel label,
       long pointerAbsolutePosition,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToBase(
         patch,
         label,
         pointerAbsolutePosition,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddLabelPointerRelativeToMemberFixup(
       WriterPatch patch,
       WriterLabel label,
       string baseMemberPath,
       int baseParentScopeHops,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToMember(
         patch,
         label,
         this.ResolveAndTrackMemberScope_(baseParentScopeHops, baseMemberPath),
         baseMemberPath,
         baseParentScopeHops,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddLabelPointerRelativeToQueueFixup(
       WriterPatch patch,
       WriterLabel label,
       string queueName,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToQueue(
         patch,
         label,
         this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddComputedFixup(
       WriterPatch patch,
@@ -409,28 +425,36 @@ internal sealed class WriteContext {
       WriterPatch patch,
       string memberPath,
       int parentScopeHops,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
         this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
         memberPath,
         parentScopeHops,
         this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddMemberPointerRelativeToSelfFixup(
       WriterPatch patch,
       string memberPath,
       int parentScopeHops,
       long pointerAbsolutePosition,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
         this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
         memberPath,
         parentScopeHops,
         pointerAbsolutePosition,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddMemberPointerRelativeToMemberFixup(
       WriterPatch patch,
@@ -438,7 +462,9 @@ internal sealed class WriteContext {
       int targetParentScopeHops,
       string baseMemberPath,
       int baseParentScopeHops,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToMember(
         patch,
         this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
@@ -447,21 +473,27 @@ internal sealed class WriteContext {
         this.ResolveAndTrackMemberScope_(baseParentScopeHops, baseMemberPath),
         baseMemberPath,
         baseParentScopeHops,
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public void AddMemberPointerRelativeToQueueFixup(
       WriterPatch patch,
       string targetMemberPath,
       int targetParentScopeHops,
       string queueName,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToQueue(
         patch,
         this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
         targetMemberPath,
         targetParentScopeHops,
         this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
-        bytesPerUnit);
+        bytesPerUnit,
+        offsetBias,
+        subtractBase);
 
   public bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle)
     => this.GetOrCreateSharedObjects_().TryBeginWrite(instance, out handle);

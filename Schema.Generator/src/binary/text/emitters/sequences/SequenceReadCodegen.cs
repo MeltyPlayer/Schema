@@ -21,6 +21,19 @@ internal static class SequenceReadCodegen {
       return;
     }
 
+    if (arrayType.PointersToElements is { } ptrsModel &&
+        arrayType.LengthSourceType == SequenceCountType.UntilSentinel &&
+        arrayType.Until is { } ptrUntil) {
+      PointersToElementsCodegen.EmitReadUntilSentinel(
+          sw,
+          arrayType,
+          target.Member,
+          ptrsModel,
+          ptrUntil,
+          target);
+      return;
+    }
+
     if (arrayType.LengthSourceType == SequenceCountType.UntilSentinel &&
         arrayType.Until is { } until) {
       EmitReadUntilSentinel_(sw, target, until);
@@ -327,6 +340,11 @@ internal static class SequenceReadCodegen {
       return;
     }
 
+    if (sequenceMemberType.ScopedToNextOffset is { } sliceModel) {
+      EmitReadScopedToNextOffset_(sw, sequenceMemberType, sliceModel, target);
+      return;
+    }
+
     if ((sequenceType is SequenceType.IMMUTABLE_ARRAY
                       or SequenceType.READ_ONLY_MEMORY) &&
         !target.HasExplicitTarget) {
@@ -572,5 +590,67 @@ internal static class SequenceReadCodegen {
     for (var d = 0; d < rank; ++d) {
       sw.ExitBlock();
     }
+  }
+
+  private static void EmitReadScopedToNextOffset_(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ScopedToNextOffsetModel sliceModel,
+      SequenceTarget target) {
+    string ScaleExpr(string expr)
+      => sliceModel.BytesPerUnit > 1
+          ? CodegenFormatting.FormatScaledBytes(expr, sliceModel.BytesPerUnit)
+          : $"(long) ({expr})";
+
+    var offsetsExpr =
+        $"this.{CodegenFormatting.FormatEscapedMemberPath(sliceModel.OffsetsMemberName)}";
+    var fallbackEndExpr = sliceModel.EndOffsetMemberName is { } endName
+        ? ScaleExpr($"this.{CodegenFormatting.FormatEscapedMemberPath(endName)}")
+        : sliceModel.TotalSizeMemberName is { } totalName
+            ? ScaleExpr($"this.{CodegenFormatting.FormatEscapedMemberPath(totalName)}")
+            : $"{READER_}.Length";
+
+    var lenBias = sliceModel.IncludedHeaderBytes != 0
+        ? $" - ({sliceModel.IncludedHeaderBytes})"
+        : "";
+    var elemType = target.ElementType;
+    var isByteArrayElem =
+        elemType is ISequenceMemberType {
+            SequenceType: SequenceType.MUTABLE_ARRAY,
+            ElementType: IIntegerMemberType {
+                PrimitiveType: SchemaPrimitiveType.Byte
+            }
+        };
+
+    sw.EnterBlock();
+    sw.WriteLine($"var _offsets = {offsetsExpr};");
+    sw.WriteLine($"var _prevPos = {READER_}.Position;");
+    sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+    sw.WriteLine($"var _elemStart = {ScaleExpr("_offsets[i]")};");
+    sw.WriteLine(
+        $"var _elemEnd = i + 1 < _offsets.Length ? {ScaleExpr("_offsets[i + 1]")} : {fallbackEndExpr};");
+    sw.WriteLine($"var _elemLen = _elemEnd - _elemStart{lenBias};");
+    sw.WriteLine("Asserts.True(_elemLen >= 0);");
+    sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _sliceElem = default!;");
+    sw.EnterBlock($"{READER_}.ScopedReadAt(_elemStart, _elemLen, () =>");
+    if (isByteArrayElem) {
+      sw.WriteLine($"_sliceElem = {READER_}.ReadBytes({READER_}.Length);");
+    } else {
+      ElementCodegen.EmitReadPointerElement(
+          sw,
+          elemType,
+          sequenceMemberType.ElementNonNullableQualifiedName,
+          "_sliceElem = ",
+          ";",
+          isShared: false);
+    }
+    sw.ExitBlock(");");
+    var writeTarget = target.NeedsSpanSafeDeferredPointerAssign
+        ? target.WriteIndexExpr("i")
+        : $"{target.Target}[i]";
+    sw.WriteLine($"{writeTarget} = _sliceElem;");
+    sw.ExitBlock();
+    sw.WriteLine($"{READER_}.Position = _prevPos;");
+    sw.ExitBlock();
   }
 }

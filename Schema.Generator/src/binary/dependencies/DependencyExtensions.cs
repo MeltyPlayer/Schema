@@ -77,8 +77,11 @@ public static class DependencyExtensions {
        .Members
        .OfType<ISchemaValueMember>()
        .Any(member => member.MemberType is ISequenceMemberType {
-           IsByteLength: true,
-       });
+                          IsByteLength: true,
+                      } ||
+                      member.MemberType is ISequenceMemberType {
+                          ScopedToNextOffset: not null,
+                      });
 
 
   public static bool DependsOnSchemaUtilAsserts(
@@ -99,6 +102,7 @@ public static class DependencyExtensions {
                 or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
                 or IIntegerMemberType { HasValueMembers.Count: > 1 }
                 or ISequenceMemberType { IsByteLength: true }
+                or ISequenceMemberType { ScopedToNextOffset: not null }
                 or ISequenceMemberType {
                     LengthSourceType: SequenceCountType.UntilSentinel,
                     Until.IncludeTerminator: true,

@@ -1,0 +1,184 @@
+using System.Linq;
+
+using NUnit.Framework;
+
+using schema.binary.validators;
+
+
+namespace schema.binary.attributes;
+
+internal class ExtendedPointersAndSlicingTests {
+  [Test]
+  public void TestExtendedPointerAttributesDiagnostics() {
+    var fromEndWithBase = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadModes : IBinaryDeserializable {
+          public uint BaseOff { get; set; }
+          public uint Ptr { get; set; }
+
+          [RAtPointer(nameof(Ptr), Base = nameof(BaseOff), FromEnd = true)]
+          public uint Value { get; set; }
+        }
+        """);
+    Assert.That(
+        fromEndWithBase.Select(d => d.Id),
+        Does.Contain(PointerBaseAndSharedValidator.CANNOT_COMBINE_POINTER_BASE_MODES_RULE.DiagnosticDescriptor.Id));
+
+    var scopedToNextCombinedWithEndModes = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadSliceEnd : IBinaryDeserializable {
+          public uint EndOff { get; set; }
+          public uint Total { get; set; }
+
+          [ElementCount(1)]
+          public uint[] Offsets { get; set; } = [];
+
+          [RElementCount(nameof(Offsets))]
+          [RScopedToNextOffset(nameof(Offsets), EndOffset = nameof(EndOff), TotalSize = nameof(Total))]
+          public uint[] Bad { get; set; } = [];
+        }
+        """);
+    Assert.That(
+        scopedToNextCombinedWithEndModes.Select(d => d.Id),
+        Does.Contain(ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_CANNOT_COMBINE_END_MODES_RULE.DiagnosticDescriptor.Id));
+
+    var badOffsetsMemberType = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadOffsetsElem : IBinaryDeserializable {
+          public byte Count { get; set; }
+
+          [ElementCount(nameof(Count))]
+          public float[] Offsets { get; set; } = [];
+
+          [RElementCount(nameof(Count))]
+          [RScopedToNextOffset(nameof(Offsets))]
+          public byte[][] Slices { get; set; } = [];
+        }
+        """);
+    Assert.That(
+        badOffsetsMemberType.Select(d => d.Id),
+        Does.Contain(ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_INVALID_OFFSETS_MEMBER_RULE.DiagnosticDescriptor.Id));
+  }
+
+  [Test]
+  public void TestNullTerminatedPointersToElementsCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class NullTerminatedStringTable : IBinaryConvertible {
+          [PointersToElements(IntegerType.UInt32)]
+          [UntilSentinel(0)]
+          [NullTerminated]
+          public string[] Names { get; set; } = [];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: Names (variable, ASCII, null-terminated[], pointers: U32)<br/>
+        /// </remarks>
+        public partial class NullTerminatedStringTable;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class NullTerminatedStringTable {
+          public void Read(IBinaryReader br) {
+            {
+              var temp = new List<string>();
+              while (true) {
+                var ptr = br.ReadUInt32();
+                if (ptr == ((uint)0U)) {
+                  break;
+                }
+                string _ptrElem = default!;
+                var _prevPos = br.Position;
+                br.Position = ptr;
+                _ptrElem = br.ReadNullTerminatedString();
+                br.Position = _prevPos;
+                temp.Add(_ptrElem);
+              }
+              this.Names = temp.ToArray();
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class NullTerminatedStringTable {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Names");
+              {
+                var _ptrsCount_Names = this.Names.Length;
+                var _ptrs_Names = _ptrsCount_Names == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Names);
+                try {
+                  for (var i = 0; i < _ptrsCount_Names; ++i) {
+                    var _label = bw.CreateLabel();
+                    _ptrs_Names[i] = _label;
+                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
+                  }
+                  bw.WriteUInt32(((uint)0U));
+                  for (var i = 0; i < _ptrsCount_Names; ++i) {
+                    var e = this.Names[i];
+                    var _label = _ptrs_Names[i];
+                    bw.MarkLabel(_label);
+                    bw.WriteNullTerminatedString(e);
+                  }
+                }
+                finally {
+                  if (_ptrsCount_Names > 0) {
+                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Names);
+                  }
+                }
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+}
+

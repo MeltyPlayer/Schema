@@ -318,6 +318,17 @@ public static partial class BinaryStepExtensions {
           break;
         }
         case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
+          if (containerEndiannessBinaryStep.Endianness.Kind == EndiannessBindingKind.BOM) {
+            var bomVal = containerEndiannessBinaryStep.Endianness.BigEndianBom;
+            stepOffsets.Add(new LabelledOffset {
+                Text = "[BOM]",
+                Offset = containerSize,
+                SizeText = SchemaRemarksFormatting.FormatByteCount(2),
+                DetailsText = $"0x{bomVal:X4}",
+            });
+            containerSize += 2;
+            minSize += 2;
+          }
           TryToGetStepOffsetsAndContainerSizeImpl_(
               containerEndiannessBinaryStep.Children,
               stepOffsets,
@@ -330,6 +341,10 @@ public static partial class BinaryStepExtensions {
           break;
         }
         case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
+          Endianness? staticEnd =
+              memberEndiannessBinaryStep.Endianness.Kind == EndiannessBindingKind.STATIC
+                  ? memberEndiannessBinaryStep.Endianness.StaticEndianness
+                  : null;
           TryToGetStepOffsetsAndContainerSizeImpl_(
               memberEndiannessBinaryStep.Children,
               stepOffsets,
@@ -337,7 +352,7 @@ public static partial class BinaryStepExtensions {
               ref containerSize,
               ref minSize,
               inBasePosition: inBasePosition,
-              overriddenEndianness: memberEndiannessBinaryStep.Endianness,
+              overriddenEndianness: staticEnd ?? overriddenEndianness,
               activeCondition: activeCondition);
           break;
         }
@@ -558,15 +573,20 @@ public static partial class BinaryStepExtensions {
               overriddenEndianness,
               activeCondition);
           break;
-        case MemberEndiannessBinaryStep innerEnd:
+        case MemberEndiannessBinaryStep innerEnd: {
+          Endianness? staticEnd =
+              innerEnd.Endianness.Kind == EndiannessBindingKind.STATIC
+                  ? innerEnd.Endianness.StaticEndianness
+                  : null;
           CollectOutOfLineMembers_(
               innerEnd.Children,
               outOfLineEntries,
               offset,
               queueName,
-              innerEnd.Endianness,
+              staticEnd ?? overriddenEndianness,
               activeCondition);
           break;
+        }
         case ScopedSizeBinaryStep scopedStep:
           CollectOutOfLineMembers_(
               scopedStep.Children,
@@ -782,6 +802,10 @@ public static partial class BinaryStepExtensions {
       case IFloatMemberType { FixedPoint: { } fp }:
         return $"Q{fp.SignBits}.{fp.IntegerBits}.{fp.FractionBits}";
       case IPrimitiveMemberType prim: {
+        if (prim is IIntegerMemberType { BomBigEndian: { } bomVal }) {
+          return $"BOM (0x{bomVal:X4})";
+        }
+
         if (prim.PrimitiveType == SchemaPrimitiveType.Boolean) {
           var wireTag = prim.UseAltFormat
               ? SchemaRemarksFormatting.FormatNumberType(prim.AltFormat)

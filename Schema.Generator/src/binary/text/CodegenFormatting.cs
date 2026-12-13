@@ -190,5 +190,67 @@ internal static class CodegenFormatting {
 
     return $"(((long) ({rawExpr})) * {bytesPerUnit}L)";
   }
+
+  public static string FormatEndiannessArg(
+      EndiannessModel endianness,
+      string selfAccessor = "this")
+    => endianness.Kind switch {
+        EndiannessBindingKind.STATIC =>
+            SchemaGeneratorUtil.GetEndiannessName(endianness.StaticEndianness),
+        EndiannessBindingKind.DYNAMIC_MEMBER => FormatDynamicEndiannessArg_(
+            endianness,
+            selfAccessor),
+        _ => throw new ArgumentOutOfRangeException(nameof(endianness)),
+    };
+
+  private static string FormatDynamicEndiannessArg_(
+      EndiannessModel endianness,
+      string selfAccessor) {
+    var memberAccess =
+        $"{selfAccessor}.{FormatEscapedMemberPath(endianness.DynamicMemberPath!)}";
+    return endianness.DynamicValueKind switch {
+        DynamicEndiannessValueKind.ENDIANNESS_ENUM => memberAccess,
+        DynamicEndiannessValueKind.BOOL_IS_BIG_ENDIAN =>
+            $"({memberAccess} ? Endianness.BigEndian : Endianness.LittleEndian)",
+        DynamicEndiannessValueKind.BOM_UINT16 =>
+            $"({memberAccess} == 0x{endianness.BigEndianBom:X4} ? Endianness.BigEndian : Endianness.LittleEndian)",
+        _ => memberAccess,
+    };
+  }
+
+  public static string FormatExtendedPointerTargetPositionExpr(
+      string rawOffsetExpr,
+      uint bytesPerUnit,
+      ulong addressMask,
+      long subtractBase,
+      long offsetBias,
+      bool fromEnd,
+      bool selfRelative,
+      string? selfBasePosExpr,
+      string? explicitBaseMemberExpr,
+      string readerName) {
+    var expr = addressMask != 0
+        ? $"((long) (unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL))"
+        : $"(long) ({rawOffsetExpr})";
+    if (bytesPerUnit > 1) {
+      expr = FormatScaledBytes(expr, bytesPerUnit);
+    }
+    if (subtractBase != 0) {
+      expr = $"({expr} - ({subtractBase}L))";
+    }
+    if (offsetBias != 0) {
+      expr = $"({expr} + ({offsetBias}L))";
+    }
+    if (fromEnd) {
+      return $"({readerName}.Length - ({expr}))";
+    }
+    if (selfRelative) {
+      return $"({selfBasePosExpr} + ({expr}))";
+    }
+    if (explicitBaseMemberExpr != null) {
+      return $"({explicitBaseMemberExpr} + ({expr}))";
+    }
+    return expr;
+  }
 }
 

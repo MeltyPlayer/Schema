@@ -19,7 +19,7 @@ internal readonly record struct MemberDecorators(
     string? QueueName,
     bool IsPosition,
     bool IsShared,
-    Endianness? Endianness);
+    EndiannessModel? Endianness);
 
 internal static class MemberDecoratorParser {
   public static MemberDecorators Parse(
@@ -55,7 +55,9 @@ internal static class MemberDecoratorParser {
         memberBetterSymbol.GetAttribute<WDeferToAttribute>()?.Name;
     var isShared = memberBetterSymbol.HasAttribute<SharedReferenceAttribute>();
     var endianness =
-        new EndiannessParser().GetEndianness(memberBetterSymbol);
+        new EndiannessParser().ParseMemberEndianness(
+            containerBetterSymbol,
+            memberBetterSymbol);
 
     return new MemberDecorators(
         AlignStart: alignStart,
@@ -114,7 +116,11 @@ internal static class MemberDecoratorParser {
           baseChain,
           atPositionAttribute.SelfRelative,
           (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType,
-          atPositionAttribute.BytesPerUnit);
+          atPositionAttribute.BytesPerUnit,
+          atPositionAttribute.FromEnd,
+          atPositionAttribute.OffsetBias,
+          atPositionAttribute.SubtractBase,
+          atPositionAttribute.AddressMask);
     }
 
     if (atPositionAttribute.ConstOffset is { } constOffset) {
@@ -124,7 +130,11 @@ internal static class MemberDecoratorParser {
           atPositionAttribute.NullValue,
           baseChain,
           atPositionAttribute.SelfRelative,
-          BytesPerUnit: atPositionAttribute.BytesPerUnit);
+          BytesPerUnit: atPositionAttribute.BytesPerUnit,
+          FromEnd: atPositionAttribute.FromEnd,
+          OffsetBias: atPositionAttribute.OffsetBias,
+          SubtractBase: atPositionAttribute.SubtractBase,
+          AddressMask: atPositionAttribute.AddressMask);
     }
 
     return null;

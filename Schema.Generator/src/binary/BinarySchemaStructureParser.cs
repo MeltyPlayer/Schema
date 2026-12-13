@@ -73,7 +73,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var hasPositionOrigin =
         containerSymbol.HasAttribute<BasePositionScopeAttribute>();
     var containerEndianness =
-        new EndiannessParser().GetEndianness(containerBetterSymbol);
+        new EndiannessParser().ParseContainerEndianness(containerBetterSymbol);
     var alignEndAttribute = containerBetterSymbol.GetAttribute<AlignEndAttribute>();
     AlignEndModel? alignEnd = null;
     if (alignEndAttribute != null) {

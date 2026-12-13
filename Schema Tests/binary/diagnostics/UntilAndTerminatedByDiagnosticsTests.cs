@@ -91,7 +91,7 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
   [Test]
   public void TestUntilWithPointersToElementsDisallowed() {
-    var structure = BinarySchemaTestUtil.ParseFirst("""
+    var predicateStructure = BinarySchemaTestUtil.ParseFirst("""
       using schema.binary;
       using schema.binary.attributes;
 
@@ -99,15 +99,53 @@ internal class UntilAndTerminatedByDiagnosticsTests {
 
       [BinarySchema]
       public partial class Bad : IBinaryDeserializable {
-        [UntilSentinel(0)]
+        [UntilPredicate(nameof(IsEnd))]
+        [RPointersToElements(IntegerType.UInt32)]
+        public uint[] Values { get; set; }
+
+        private static bool IsEnd(uint v) => v == 0;
+      }
+      """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        predicateStructure.Diagnostics,
+        PointersToElementsValidator
+            .POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE.DiagnosticDescriptor);
+
+    var includeTermStructure = BinarySchemaTestUtil.ParseFirst("""
+      using schema.binary;
+      using schema.binary.attributes;
+
+      namespace foo.bar;
+
+      [BinarySchema]
+      public partial class BadInclude : IBinaryDeserializable {
+        [UntilSentinel(0, IncludeTerminator = true)]
         [RPointersToElements(IntegerType.UInt32)]
         public uint[] Values { get; set; }
       }
       """);
     BinarySchemaTestUtil.AssertDiagnostics(
-        structure.Diagnostics,
+        includeTermStructure.Diagnostics,
         PointersToElementsValidator
-            .POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE.DiagnosticDescriptor);
+            .POINTERS_TO_ELEMENTS_UNTIL_INCLUDE_TERMINATOR_NOT_SUPPORTED_RULE.DiagnosticDescriptor);
+
+    var sameNullSentinel = BinarySchemaTestUtil.ParseFirst("""
+      using schema.binary;
+      using schema.binary.attributes;
+
+      namespace foo.bar;
+
+      [BinarySchema]
+      public partial class BadNullEqSentinel : IBinaryConvertible {
+        [UntilSentinel(0)]
+        [PointersToElementsOrNull(IntegerType.UInt32, 0)]
+        public string?[] Values { get; set; } = [];
+      }
+      """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        sameNullSentinel.Diagnostics,
+        PointersToElementsValidator
+            .POINTERS_TO_ELEMENTS_NULL_EQUALS_SENTINEL_RULE.DiagnosticDescriptor);
   }
 
   [Test]

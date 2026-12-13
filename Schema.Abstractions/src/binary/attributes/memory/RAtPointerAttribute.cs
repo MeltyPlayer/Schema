@@ -18,5 +18,9 @@ public class RAtPointerAttribute : Attribute, IAtPointerAttribute {
   public long? NullValue => null;
   public string? Base { get; set; }
   public bool SelfRelative { get; set; }
+  public bool FromEnd { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
+  public long OffsetBias { get; set; }
+  public long SubtractBase { get; set; }
+  public ulong AddressMask { get; set; }
 }

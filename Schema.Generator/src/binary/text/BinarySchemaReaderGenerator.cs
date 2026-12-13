@@ -159,32 +159,58 @@ public class BinarySchemaReaderGenerator {
           conditions.Add($"{offsetExpr} != {nullValueExpr}");
         }
 
-        string scaledOffsetExpr = offset.BytesPerUnit > 1
-            ? CodegenFormatting.FormatScaledBytes(offsetExpr, offset.BytesPerUnit)
-            : offsetExpr;
-        if (offset.OffsetMemberType == IntegerType.UInt64 &&
-            offset.BytesPerUnit <= 1 &&
-            (offset.SelfRelative || offset.BaseChain != null)) {
-          scaledOffsetExpr = $"(long) {scaledOffsetExpr}";
-        }
-
         string targetPositionExpr;
-        if (offset.SelfRelative) {
-          targetPositionExpr = offset.OffsetMemberName is { } selfOffsetName
-              ? $"(_pos_{selfOffsetName.TrimStart('@')} + {scaledOffsetExpr})"
-              : $"(tempLocation + {scaledOffsetExpr})";
-        } else if (offset.BaseChain is { } baseChain) {
-          var escapedBasePath = CodegenFormatting.FormatEscapedMemberPath(baseChain.RawPath);
-          targetPositionExpr = $"(this.{escapedBasePath} + {scaledOffsetExpr})";
+        if (offset.AddressMask != 0 ||
+            offset.SubtractBase != 0 ||
+            offset.OffsetBias != 0 ||
+            offset.FromEnd) {
+          var selfBaseExpr = offset.SelfRelative
+              ? offset.OffsetMemberName is { } selfOffName
+                  ? $"_pos_{selfOffName.TrimStart('@')}"
+                  : "tempLocation"
+              : null;
+          var explicitBaseExpr = offset.BaseChain is { } baseChain
+              ? $"this.{CodegenFormatting.FormatEscapedMemberPath(baseChain.RawPath)}"
+              : null;
+          targetPositionExpr =
+              CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
+                  offsetExpr,
+                  offset.BytesPerUnit,
+                  offset.AddressMask,
+                  offset.SubtractBase,
+                  offset.OffsetBias,
+                  offset.FromEnd,
+                  offset.SelfRelative,
+                  selfBaseExpr,
+                  explicitBaseExpr,
+                  READER);
         } else {
-          targetPositionExpr = scaledOffsetExpr;
-        }
+          string scaledOffsetExpr = offset.BytesPerUnit > 1
+              ? CodegenFormatting.FormatScaledBytes(offsetExpr, offset.BytesPerUnit)
+              : offsetExpr;
+          if (offset.OffsetMemberType == IntegerType.UInt64 &&
+              offset.BytesPerUnit <= 1 &&
+              (offset.SelfRelative || offset.BaseChain != null)) {
+            scaledOffsetExpr = $"(long) {scaledOffsetExpr}";
+          }
 
-        if (offset.OffsetMemberType == IntegerType.UInt64 &&
-            offset.BytesPerUnit <= 1 &&
-            !offset.SelfRelative &&
-            offset.BaseChain == null) {
-          targetPositionExpr = $"(long) {targetPositionExpr}";
+          if (offset.SelfRelative) {
+            targetPositionExpr = offset.OffsetMemberName is { } selfOffsetName
+                ? $"(_pos_{selfOffsetName.TrimStart('@')} + {scaledOffsetExpr})"
+                : $"(tempLocation + {scaledOffsetExpr})";
+          } else if (offset.BaseChain is { } baseChain) {
+            var escapedBasePath = CodegenFormatting.FormatEscapedMemberPath(baseChain.RawPath);
+            targetPositionExpr = $"(this.{escapedBasePath} + {scaledOffsetExpr})";
+          } else {
+            targetPositionExpr = scaledOffsetExpr;
+          }
+
+          if (offset.OffsetMemberType == IntegerType.UInt64 &&
+              offset.BytesPerUnit <= 1 &&
+              !offset.SelfRelative &&
+              offset.BaseChain == null) {
+            targetPositionExpr = $"(long) {targetPositionExpr}";
+          }
         }
 
         HandleMaybeIfBlock_(
@@ -255,8 +281,16 @@ public class BinarySchemaReaderGenerator {
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
         var endianness = containerEndiannessBinaryStep.Endianness;
-        sw.WriteLine(
-            $"{READER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
+        if (endianness.Kind == EndiannessBindingKind.BOM) {
+          var bomArg = endianness.BigEndianBom == 0xFEFF
+              ? ""
+              : $"0x{endianness.BigEndianBom:X4}";
+          sw.WriteLine(
+              $"{READER}.PushContainerEndianness({READER}.ReadBom({bomArg}));");
+        } else {
+          sw.WriteLine(
+              $"{READER}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness)});");
+        }
         HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
@@ -264,7 +298,7 @@ public class BinarySchemaReaderGenerator {
       case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
         var endianness = memberEndiannessBinaryStep.Endianness;
         sw.WriteLine(
-            $"{READER}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
+            $"{READER}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(endianness)});");
         HandleSteps_(sw, memberEndiannessBinaryStep.Children, inBlock);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;

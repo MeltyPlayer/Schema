@@ -55,3 +55,17 @@ internal class DiagnosticReporter : IDiagnosticReporter {
   public IReadOnlyList<Diagnostic> Diagnostics
     => this.diagnosticModels_.Select(d => d.ToDiagnostic()).ToArray();
 }
+
+internal sealed class NullDiagnosticReporter : IDiagnosticReporter {
+  public static readonly NullDiagnosticReporter INSTANCE = new();
+
+  public IDiagnosticReporter GetSubReporter(ISymbol childSymbol) => this;
+  public void ReportDiagnostic(DiagnosticDescriptor diagnosticDescriptor) { }
+  public void ReportDiagnostic(ISymbol symbol, DiagnosticDescriptor diagnosticDescriptor) { }
+  public void Report(Rule rule) { }
+  public void Report(ISymbol symbol, Rule rule) { }
+  public void ReportException(Exception exception) { }
+  public void ReportDiagnosticModel(DiagnosticModel model) { }
+  public IReadOnlyList<DiagnosticModel> DiagnosticModels => [];
+  public IReadOnlyList<Diagnostic> Diagnostics => [];
+}

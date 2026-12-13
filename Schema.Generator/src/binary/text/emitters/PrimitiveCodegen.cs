@@ -195,22 +195,29 @@ internal static class PrimitiveCodegen {
             var accessChain = pointerToAttribute.AccessChainToOtherMember;
             var targetHops = accessChain.ParentScopeHops;
             var hopsArg = targetHops > 0 ? $", {targetHops}" : "";
-            var bpuArg = pointerToAttribute.BytesPerUnit != 1
-                ? $", bytesPerUnit: {pointerToAttribute.BytesPerUnit}"
-                : "";
+            var extraPtrArgs = "";
+            if (pointerToAttribute.BytesPerUnit != 1) {
+              extraPtrArgs += $", bytesPerUnit: {pointerToAttribute.BytesPerUnit}";
+            }
+            if (pointerToAttribute.OffsetBias != 0) {
+              extraPtrArgs += $", offsetBias: {pointerToAttribute.OffsetBias}";
+            }
+            if (pointerToAttribute.SubtractBase != 0) {
+              extraPtrArgs += $", subtractBase: {pointerToAttribute.SubtractBase}";
+            }
             string nonNullCall;
             if (pointerToAttribute.SelfRelative) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToSelf(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToSelf(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{extraPtrArgs});";
             } else if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToMember(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToMember(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraPtrArgs});";
             } else if (pointerToAttribute.BaseQueue is { } baseQueue) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToQueue(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToQueue(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{extraPtrArgs});";
             } else {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{extraPtrArgs});";
             }
 
             if (pointerToAttribute.NullValue is { } nullValue) {
@@ -323,6 +330,13 @@ internal static class PrimitiveCodegen {
       };
     }
 
+    if (memberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {
+      var bomArg = bomVal == 0xFEFF ? "" : $"0x{bomVal:X4}";
+      return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
+          ? $"{READER_}.ReadBomUInt16({bomArg})"
+          : $"{READER_}.ReadBom({bomArg})";
+    }
+
     var readLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
     var readText = $"{READER_}.Read{readLabel}()";
 
@@ -376,6 +390,13 @@ internal static class PrimitiveCodegen {
           ? ""
           : $"({SchemaGeneratorUtil.GetTypeName(fixedPoint.IntegerType.AsNumberType())}) ";
       return $"{assertIntegerText}({castPrefix}{convertedExpr})";
+    }
+
+    if (memberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {
+      var bomArg = bomVal == 0xFEFF ? "" : $", 0x{bomVal:X4}";
+      return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
+          ? $"{READER_}.AssertBomUInt16({accessText}{bomArg})"
+          : $"{READER_}.AssertBom({accessText}{bomArg})";
     }
 
     var assertLabel = SchemaGeneratorUtil.GetLabelForMethod(memberType);
@@ -464,13 +485,21 @@ internal static class PrimitiveCodegen {
   public static string GetWritePrimitiveText(
       IPrimitiveMemberType primitiveMemberType,
       string accessText,
-      string writerName)
-    => GetWritePrimitiveText(
+      string writerName) {
+    if (primitiveMemberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {
+      var bomArg = bomVal == 0xFEFF ? "" : $", 0x{bomVal:X4}";
+      return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
+          ? $"{writerName}.WriteBomUInt16({accessText}{bomArg})"
+          : $"{writerName}.WriteBom({accessText}{bomArg})";
+    }
+
+    return GetWritePrimitiveText(
         primitiveMemberType.UseAltFormat,
         primitiveMemberType.PrimitiveType,
         primitiveMemberType.AltFormat.AsPrimitiveType(),
         accessText,
         writerName);
+  }
 
   public static string GetWritePrimitiveText(
       bool useAltFormat,

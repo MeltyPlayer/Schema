@@ -47,6 +47,17 @@ internal static class PrimitiveMemberParser {
       };
     }
 
+    if (memberBetterSymbol.GetAttribute<BomEndiannessAttribute>() is { } bomAttr &&
+        !memberType.IsNullable &&
+        memberType is IntegerMemberType integerMemberType3 &&
+        ((integerMemberType3.PrimitiveType == SchemaPrimitiveType.Enum &&
+          memberTypeInfo.TypeSymbol.IsType<Endianness>()) ||
+         integerMemberType3.PrimitiveType == SchemaPrimitiveType.UInt16)) {
+      memberType = integerMemberType3 with {
+          BomBigEndian = bomAttr.BigEndianBom,
+      };
+    }
+
     return memberType;
   }
 

@@ -1,5 +1,6 @@
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.binary.text;
 using schema.util.symbols;
 
 namespace schema.binary.validators;
@@ -32,8 +33,26 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
   public static readonly Rule
       POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE
           = new(
-              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(UntilSentinelAttribute)} or {nameof(UntilPredicateAttribute)}",
-              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(UntilSentinelAttribute)} or {nameof(UntilPredicateAttribute)}.");
+              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(UntilPredicateAttribute)}",
+              $"Member '{{0}}' cannot combine {nameof(PointersToElementsAttribute)} or {nameof(RPointersToElementsAttribute)} with {nameof(UntilPredicateAttribute)}.");
+
+  public static readonly Rule
+      POINTERS_TO_ELEMENTS_UNTIL_INCLUDE_TERMINATOR_NOT_SUPPORTED_RULE
+          = new(
+              $"{nameof(PointersToElementsAttribute)} with {nameof(UntilSentinelAttribute)} cannot set IncludeTerminator = true",
+              $"Member '{{0}}' uses {nameof(PointersToElementsAttribute)} with {nameof(UntilSentinelAttribute)}, which does not support IncludeTerminator = true.");
+
+  public static readonly Rule
+      POINTERS_TO_ELEMENTS_NULL_EQUALS_SENTINEL_RULE
+          = new(
+              $"{nameof(PointersToElementsOrNullAttribute)} nullValue cannot equal sentinel",
+              $"Member '{{0}}' uses the same value for pointer nullValue and [{nameof(UntilSentinelAttribute)}], making null elements indistinguishable from the table terminator.");
+
+  public static readonly Rule
+      POINTERS_TO_ELEMENTS_CANNOT_COMBINE_WITH_SCOPED_TO_NEXT_OFFSET_RULE
+          = new(
+              $"{nameof(PointersToElementsAttribute)} cannot be combined with {nameof(RScopedToNextOffsetAttribute)}",
+              $"Member '{{0}}' cannot combine pointers-to-elements attributes with [{nameof(RScopedToNextOffsetAttribute)}].");
 
   public static readonly Rule
       POINTERS_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE
@@ -87,11 +106,39 @@ public sealed class PointersToElementsValidator : IValueMemberValidator {
           POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE);
     }
 
-    if (sequenceMemberType.LengthSourceType ==
-        SequenceCountType.UntilSentinel ||
-        memberSymbol.HasAttribute<UntilSentinelAttribute>() ||
-        memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
+    if (memberSymbol.HasAttribute<RScopedToNextOffsetAttribute>()) {
+      memberSymbol.Report(
+          POINTERS_TO_ELEMENTS_CANNOT_COMBINE_WITH_SCOPED_TO_NEXT_OFFSET_RULE);
+    }
+
+    if (memberSymbol.HasAttribute<UntilPredicateAttribute>()) {
       memberSymbol.Report(POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE);
+    }
+
+    if (memberSymbol.GetAttribute<UntilSentinelAttribute>() is { } untilSentinelAttr) {
+      if (untilSentinelAttr.IncludeTerminator) {
+        memberSymbol.Report(
+            POINTERS_TO_ELEMENTS_UNTIL_INCLUDE_TERMINATOR_NOT_SUPPORTED_RULE);
+      }
+
+      if (sequenceMemberType.PointersToElements?.NullValue is { } nullVal) {
+        var ptrMemberType = new IntegerMemberType(
+            sequenceMemberType.PointersToElements.PointerType.AsPrimitiveType(),
+            false, false, false, default, "", false, default, default, null, null);
+        if (UntilHelper.TryFormatSentinelLiteral(
+                untilSentinelAttr.SentinelValue,
+                ptrMemberType,
+                out var sentLit,
+                out _) &&
+            UntilHelper.TryFormatSentinelLiteral(
+                nullVal,
+                ptrMemberType,
+                out var nullLit,
+                out _) &&
+            sentLit == nullLit) {
+          memberSymbol.Report(POINTERS_TO_ELEMENTS_NULL_EQUALS_SENTINEL_RULE);
+        }
+      }
     }
 
     if (sequenceMemberType.PointersToElements?.NullValue != null &&

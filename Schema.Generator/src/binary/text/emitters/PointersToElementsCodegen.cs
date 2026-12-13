@@ -38,30 +38,50 @@ internal static class PointersToElementsCodegen {
       sw.ExitBlock();
     }
 
-    string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
-        ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
-        : "ptr";
-    if (pointersToElements.PointerType == IntegerType.UInt64 &&
-        pointersToElements.BytesPerUnit <= 1 &&
-        (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
-      scaledPtrExpr = $"(long) {scaledPtrExpr}";
-    }
-
     string targetPosExpr;
-    if (pointersToElements.SelfRelative) {
-      targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
-    } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
-      targetPosExpr =
-          $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + {scaledPtrExpr}";
+    if (pointersToElements.AddressMask != 0 ||
+        pointersToElements.SubtractBase != 0 ||
+        pointersToElements.OffsetBias != 0 ||
+        pointersToElements.FromEnd) {
+      var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
+          ? $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}"
+          : null;
+      targetPosExpr = CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
+          "ptr",
+          pointersToElements.BytesPerUnit,
+          pointersToElements.AddressMask,
+          pointersToElements.SubtractBase,
+          pointersToElements.OffsetBias,
+          pointersToElements.FromEnd,
+          pointersToElements.SelfRelative,
+          "_ptrPos",
+          explicitBaseExpr,
+          READER_);
     } else {
-      targetPosExpr = scaledPtrExpr;
-    }
+      string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
+          ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
+          : "ptr";
+      if (pointersToElements.PointerType == IntegerType.UInt64 &&
+          pointersToElements.BytesPerUnit <= 1 &&
+          (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
+        scaledPtrExpr = $"(long) {scaledPtrExpr}";
+      }
 
-    if (pointersToElements.PointerType == IntegerType.UInt64 &&
-        pointersToElements.BytesPerUnit <= 1 &&
-        !pointersToElements.SelfRelative &&
-        pointersToElements.BaseChain == null) {
-      targetPosExpr = $"(long) ({targetPosExpr})";
+      if (pointersToElements.SelfRelative) {
+        targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
+      } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
+        targetPosExpr =
+            $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + {scaledPtrExpr}";
+      } else {
+        targetPosExpr = scaledPtrExpr;
+      }
+
+      if (pointersToElements.PointerType == IntegerType.UInt64 &&
+          pointersToElements.BytesPerUnit <= 1 &&
+          !pointersToElements.SelfRelative &&
+          pointersToElements.BaseChain == null) {
+        targetPosExpr = $"(long) ({targetPosExpr})";
+      }
     }
 
     if (target.NeedsSpanSafeDeferredPointerAssign) {
@@ -92,6 +112,171 @@ internal static class PointersToElementsCodegen {
     sw.ExitBlock();
   }
 
+  public static void EmitReadUntilSentinel(
+      ISourceWriter sw,
+      ISequenceMemberType sequenceMemberType,
+      ISchemaValueMember member,
+      PointersToElementsModel pointersToElements,
+      UntilModel until,
+      SequenceTarget target) {
+    var ptrReadMethod =
+        SchemaGeneratorUtil.GetIntLabel(pointersToElements.PointerType);
+    var sequenceType = target.Kind;
+    var elementType = target.ElementType;
+    var qualifiedElementName = sequenceMemberType.ElementQualifiedName;
+    var memberAccessor = target.MemberAccessor;
+    var isArray =
+        sequenceType is SequenceType.MUTABLE_ARRAY
+                        or SequenceType.MEMORY
+                        or SequenceType.READ_ONLY_MEMORY
+                        or SequenceType.IMMUTABLE_ARRAY;
+
+    sw.EnterBlock();
+    if (!isArray) {
+      sw.WriteLine($"{memberAccessor}.Clear();");
+    }
+
+    var listTarget = isArray ? "temp" : memberAccessor;
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"var {listTarget} = System.Collections.Immutable.ImmutableArray.CreateBuilder<{qualifiedElementName}>();");
+    } else if (isArray) {
+      sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>();");
+    }
+
+    var isIndexed = elementType is IContainerMemberType { IsIndexed: true };
+    if (isIndexed) {
+      sw.WriteLine("var i = 0;");
+    }
+
+    sw.EnterBlock("while (true)");
+    if (pointersToElements.SelfRelative) {
+      sw.WriteLine($"var _ptrPos = {READER_}.Position;");
+    }
+    sw.WriteLine($"var ptr = {READER_}.Read{ptrReadMethod}();");
+    sw.EnterBlock($"if (ptr == {until.SentinelLiteral})");
+    sw.WriteLine("break;");
+    sw.ExitBlock();
+
+    if (pointersToElements.NullValue is { } nullValue) {
+      var nullValueExpr = CodegenFormatting.FormatNullSentinelLiteral(
+          pointersToElements.PointerType,
+          nullValue);
+      sw.EnterBlock($"if (ptr == {nullValueExpr})");
+      sw.WriteLine($"{listTarget}.Add(null);");
+      if (isIndexed) {
+        sw.WriteLine("++i;");
+      }
+      sw.WriteLine("continue;");
+      sw.ExitBlock();
+    }
+
+    var targetPosExpr = ComputeReadTargetPosExpr_(pointersToElements);
+    sw.WriteLine($"{qualifiedElementName} _ptrElem = default!;");
+    sw.WriteLine($"var _prevPos = {READER_}.Position;");
+    sw.WriteLine($"{READER_}.Position = {targetPosExpr};");
+    EmitReadElementWithIndex_(
+        sw,
+        elementType,
+        sequenceMemberType.ElementNonNullableQualifiedName,
+        "_ptrElem = ",
+        ";",
+        member.IsShared,
+        isIndexed ? "i" : null);
+    sw.WriteLine($"{READER_}.Position = _prevPos;");
+    sw.WriteLine($"{listTarget}.Add(_ptrElem);");
+    if (isIndexed) {
+      sw.WriteLine("++i;");
+    }
+    sw.ExitBlock();
+
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine($"{memberAccessor} = {listTarget}.ToImmutable();");
+    } else {
+      target.EmitCommitFromList(sw, listTarget);
+    }
+    sw.ExitBlock();
+  }
+
+  private static string ComputeReadTargetPosExpr_(
+      PointersToElementsModel pointersToElements) {
+    if (pointersToElements.AddressMask != 0 ||
+        pointersToElements.SubtractBase != 0 ||
+        pointersToElements.OffsetBias != 0 ||
+        pointersToElements.FromEnd) {
+      var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
+          ? $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}"
+          : null;
+      return CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
+          "ptr",
+          pointersToElements.BytesPerUnit,
+          pointersToElements.AddressMask,
+          pointersToElements.SubtractBase,
+          pointersToElements.OffsetBias,
+          pointersToElements.FromEnd,
+          pointersToElements.SelfRelative,
+          "_ptrPos",
+          explicitBaseExpr,
+          READER_);
+    }
+
+    string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
+        ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
+        : "ptr";
+    if (pointersToElements.PointerType == IntegerType.UInt64 &&
+        pointersToElements.BytesPerUnit <= 1 &&
+        (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
+      scaledPtrExpr = $"(long) {scaledPtrExpr}";
+    }
+
+    string targetPosExpr;
+    if (pointersToElements.SelfRelative) {
+      targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
+    } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
+      targetPosExpr =
+          $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)} + {scaledPtrExpr}";
+    } else {
+      targetPosExpr = scaledPtrExpr;
+    }
+
+    if (pointersToElements.PointerType == IntegerType.UInt64 &&
+        pointersToElements.BytesPerUnit <= 1 &&
+        !pointersToElements.SelfRelative &&
+        pointersToElements.BaseChain == null) {
+      targetPosExpr = $"(long) ({targetPosExpr})";
+    }
+
+    return targetPosExpr;
+  }
+
+  private static void EmitReadElementWithIndex_(
+      ISourceWriter sw,
+      IMemberType? elementType,
+      string elemNonNullableQualifiedName,
+      string assignPrefix,
+      string assignSuffix,
+      bool isShared,
+      string? indexExpr) {
+    if (isShared || indexExpr is null or "i") {
+      ElementCodegen.EmitReadPointerElement(
+          sw,
+          elementType,
+          elemNonNullableQualifiedName,
+          assignPrefix,
+          assignSuffix,
+          isShared);
+      return;
+    }
+
+    ElementCodegen.EmitReadAssignedElement(
+        sw,
+        elementType,
+        elemNonNullableQualifiedName,
+        assignPrefix,
+        assignSuffix,
+        indexExpr);
+  }
+
   public static void EmitWriteArray(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
@@ -119,21 +304,28 @@ internal static class PointersToElementsCodegen {
     sw.EnterBlock("try");
 
     void WritePointerForLabel() {
-      var bpuArg = pointersToElements.BytesPerUnit != 1
-          ? $", bytesPerUnit: {pointersToElements.BytesPerUnit}"
-          : "";
+      var extraArgs = "";
+      if (pointersToElements.BytesPerUnit != 1) {
+        extraArgs += $", bytesPerUnit: {pointersToElements.BytesPerUnit}";
+      }
+      if (pointersToElements.OffsetBias != 0) {
+        extraArgs += $", offsetBias: {pointersToElements.OffsetBias}";
+      }
+      if (pointersToElements.SubtractBase != 0) {
+        extraArgs += $", subtractBase: {pointersToElements.SubtractBase}";
+      }
       if (pointersToElements.SelfRelative) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToSelf(IntegerType.{ptrIntType}, _label{bpuArg});");
+            $"{writerName}.WritePointerToLabelRelativeToSelf(IntegerType.{ptrIntType}, _label{extraArgs});");
       } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToMember(IntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops}{bpuArg});");
+            $"{writerName}.WritePointerToLabelRelativeToMember(IntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops}{extraArgs});");
       } else if (pointersToElements.BaseQueue is { } ptrsBaseQueue) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)}{bpuArg});");
+            $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)}{extraArgs});");
       } else {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabel(IntegerType.{ptrIntType}, _label{bpuArg});");
+            $"{writerName}.WritePointerToLabel(IntegerType.{ptrIntType}, _label{extraArgs});");
       }
     }
 
@@ -155,6 +347,11 @@ internal static class PointersToElementsCodegen {
       WritePointerForLabel();
     }
     sw.ExitBlock();
+
+    if (sequenceMemberType.Until is { IncludeTerminator: false } sentinelUntil) {
+      sw.WriteLine(
+          $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(new IntegerMemberType(ptrIntType.AsPrimitiveType(), false, false, false, default, "", false, default, default, null, null), sentinelUntil.SentinelLiteral!, writerName)};");
+    }
 
     sw.EnterBlock($"for (var i = 0; i < {countVar}; ++i)");
     if (isNullableElement && isValueTypeElement) {
@@ -194,7 +391,7 @@ internal static class PointersToElementsCodegen {
           $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(queueName!)}, {elemWriterName} =>");
       if (member.Endianness != null) {
         sw.WriteLine(
-            $"{elemWriterName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(member.Endianness.Value)});");
+            $"{elemWriterName}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(member.Endianness, target.SelfAccessor)});");
       }
     }
 

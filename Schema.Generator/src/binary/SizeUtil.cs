@@ -18,6 +18,11 @@ public static class SizeUtil {
         return true;
       }
       case IPrimitiveMemberType primitiveMemberType: {
+        if (primitiveMemberType is IIntegerMemberType { BomBigEndian: not null }) {
+          size = 2;
+          return true;
+        }
+
         if (primitiveMemberType.UseAltFormat) {
           return TryGetSize(
               primitiveMemberType.AltFormat.AsPrimitiveType(),

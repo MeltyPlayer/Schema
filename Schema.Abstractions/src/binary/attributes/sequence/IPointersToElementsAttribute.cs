@@ -6,6 +6,10 @@ public interface IPointersToElementsAttribute {
   string? Base { get; }
   string? BaseQueue { get; }
   bool SelfRelative { get; }
+  bool FromEnd { get; }
   uint BytesPerUnit { get; }
+  long OffsetBias { get; }
+  long SubtractBase { get; }
+  ulong AddressMask { get; }
 }
 

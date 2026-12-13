@@ -7,6 +7,8 @@ public interface IPointerToAttribute {
   string? BaseQueue { get; }
   bool SelfRelative { get; }
   uint BytesPerUnit { get; }
+  long OffsetBias { get; }
+  long SubtractBase { get; }
 }
 
 /// <summary>
@@ -19,4 +21,6 @@ public sealed record BoundPointerTo(
     IChain<IAccessChainNode>? AccessChainToBaseMember,
     string? BaseQueue,
     bool SelfRelative,
-    uint BytesPerUnit = 1) : IPointerToAttribute;
+    uint BytesPerUnit = 1,
+    long OffsetBias = 0,
+    long SubtractBase = 0) : IPointerToAttribute;

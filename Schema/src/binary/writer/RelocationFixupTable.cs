@@ -29,6 +29,8 @@ internal sealed class RelocationFixupTable {
     public FixupKind Kind { get; init; }
     public uint BytesPerUnit { get; init; }
     public int IncludedHeaderBytes { get; init; }
+    public long OffsetBias { get; init; }
+    public long SubtractBase { get; init; }
     public long BasePosition { get; init; }
     public WriterLabel TargetLabel { get; init; }
     public WriterLabel EndLabel { get; init; }
@@ -85,7 +87,9 @@ internal sealed class RelocationFixupTable {
       WriterPatch patch,
       WriterLabel label,
       long basePosition,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -93,6 +97,8 @@ internal sealed class RelocationFixupTable {
             TargetLabel = label,
             BasePosition = basePosition,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            OffsetBias = offsetBias,
+            SubtractBase = subtractBase,
         });
 
   public void AddLabelPointerRelativeToMember(
@@ -101,7 +107,9 @@ internal sealed class RelocationFixupTable {
       int baseScopeNodeId,
       string baseMemberPath,
       int baseParentScopeHops,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -111,13 +119,17 @@ internal sealed class RelocationFixupTable {
             BaseMemberPath = baseMemberPath,
             BaseParentScopeHops = baseParentScopeHops,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            OffsetBias = offsetBias,
+            SubtractBase = subtractBase,
         });
 
   public void AddLabelPointerRelativeToQueue(
       WriterPatch patch,
       WriterLabel label,
       WriterLabel queueLabel,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -125,6 +137,8 @@ internal sealed class RelocationFixupTable {
             TargetLabel = label,
             BaseQueueLabel = queueLabel,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            OffsetBias = offsetBias,
+            SubtractBase = subtractBase,
         });
 
   public void AddMemberSize(
@@ -151,7 +165,9 @@ internal sealed class RelocationFixupTable {
       string memberPath,
       int parentScopeHops,
       long basePosition,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -161,6 +177,8 @@ internal sealed class RelocationFixupTable {
             TargetParentScopeHops = parentScopeHops,
             BasePosition = basePosition,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            OffsetBias = offsetBias,
+            SubtractBase = subtractBase,
         });
 
   public void AddMemberPointerRelativeToMember(
@@ -171,7 +189,9 @@ internal sealed class RelocationFixupTable {
       int baseScopeNodeId,
       string baseMemberPath,
       int baseParentScopeHops,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -183,6 +203,8 @@ internal sealed class RelocationFixupTable {
             BaseMemberPath = baseMemberPath,
             BaseParentScopeHops = baseParentScopeHops,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            OffsetBias = offsetBias,
+            SubtractBase = subtractBase,
         });
 
   public void AddMemberPointerRelativeToQueue(
@@ -191,7 +213,9 @@ internal sealed class RelocationFixupTable {
       string targetMemberPath,
       int targetParentScopeHops,
       WriterLabel queueLabel,
-      uint bytesPerUnit = 1)
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long subtractBase = 0)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -201,6 +225,8 @@ internal sealed class RelocationFixupTable {
             TargetParentScopeHops = targetParentScopeHops,
             BaseQueueLabel = queueLabel,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            OffsetBias = offsetBias,
+            SubtractBase = subtractBase,
         });
 
   public void AddComputed(
@@ -323,6 +349,10 @@ internal sealed class RelocationFixupTable {
         }
         default:
           throw new ArgumentOutOfRangeException(nameof(fixup.Kind));
+      }
+
+      if (fixup.OffsetBias != 0 || fixup.SubtractBase != 0) {
+        resolvedValue = resolvedValue - fixup.OffsetBias + fixup.SubtractBase;
       }
 
       if (fixup.BytesPerUnit > 1) {

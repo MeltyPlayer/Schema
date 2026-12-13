@@ -18,7 +18,11 @@ public class PointersToElementsAttribute
   public string? Base { get; set; }
   public string? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
+  bool IPointersToElementsAttribute.FromEnd => false;
   public uint BytesPerUnit { get; set; } = 1;
+  public long OffsetBias { get; set; }
+  public long SubtractBase { get; set; }
+  ulong IPointersToElementsAttribute.AddressMask => 0;
 }
 
 #if NET7_0_OR_GREATER

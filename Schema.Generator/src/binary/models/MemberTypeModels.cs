@@ -23,6 +23,7 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   bool SizeOfBasePositionScope { get; }
   uint SizeOfBasePositionScopeBytesPerUnit { get; }
   int SizeOfBasePositionScopeIncludedHeaderBytes { get; }
+  ushort? BomBigEndian { get; }
   EquatableArray<IMemberReference> LengthOfStringMembers { get; }
   EquatableArray<IMemberReference> ByteLengthOfStringMembers { get; }
   EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
@@ -183,6 +184,7 @@ public interface ISequenceMemberType : IMemberType {
   IMemberType ElementType { get; }
   PointersToElementsModel? PointersToElements { get; }
   UntilModel? Until { get; }
+  ScopedToNextOffsetModel? ScopedToNextOffset { get; }
 }
 
 public sealed record IntegerMemberType(
@@ -206,7 +208,8 @@ public sealed record IntegerMemberType(
     EquatableArray<IMemberReference> ByteLengthOfStringMembers = default,
     bool SizeOfBasePositionScope = false,
     uint SizeOfBasePositionScopeBytesPerUnit = 1,
-    int SizeOfBasePositionScopeIncludedHeaderBytes = 0) : IIntegerMemberType;
+    int SizeOfBasePositionScopeIncludedHeaderBytes = 0,
+    ushort? BomBigEndian = null) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -279,7 +282,8 @@ public sealed record SequenceMemberType(
     PointersToElementsModel? PointersToElements,
     UntilModel? Until,
     bool IsByteLength = false,
-    int ArrayRank = 1) : ISequenceMemberType;
+    int ArrayRank = 1,
+    ScopedToNextOffsetModel? ScopedToNextOffset = null) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,

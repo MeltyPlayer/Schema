@@ -24,7 +24,11 @@ public class RPointersToElementsOrNullAttribute
   public string? Base { get; set; }
   string? IPointersToElementsAttribute.BaseQueue => null;
   public bool SelfRelative { get; set; }
+  public bool FromEnd { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
+  public long OffsetBias { get; set; }
+  public long SubtractBase { get; set; }
+  public ulong AddressMask { get; set; }
 }
 
 #if NET7_0_OR_GREATER

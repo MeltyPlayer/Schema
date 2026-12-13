@@ -23,6 +23,11 @@ public interface IBinaryReader
   bool TryGetShared<T>(long absolutePosition, out T? value) where T : class;
   void SetShared<T>(long absolutePosition, T value) where T : class;
 
+  Endianness ReadBom(ushort bigEndianBom = 0xFEFF);
+  void AssertBom(Endianness expectedValue, ushort bigEndianBom = 0xFEFF);
+  ushort ReadBomUInt16(ushort bigEndianBom = 0xFEFF);
+  void AssertBomUInt16(ushort expectedValue, ushort bigEndianBom = 0xFEFF);
+
   SchemaValidationOptions ValidationOptions { get; }
 
   void Align(uint amt);

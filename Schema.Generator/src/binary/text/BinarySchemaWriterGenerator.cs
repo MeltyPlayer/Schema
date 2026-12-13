@@ -366,16 +366,29 @@ public class BinarySchemaWriterGenerator {
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
         var endianness = containerEndiannessBinaryStep.Endianness;
-        sw.WriteLine(
-            $"{writerName}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
-        HandleSteps_(sw, containerEndiannessBinaryStep.Children, writerName, selfAccessor, ctx);
-        sw.WriteLine($"{writerName}.PopEndianness();");
+        if (endianness.Kind == EndiannessBindingKind.BOM) {
+          var bomArg = endianness.BigEndianBom == 0xFEFF
+              ? ""
+              : $", 0x{endianness.BigEndianBom:X4}";
+          sw.EnterBlock();
+          sw.WriteLine($"var _bomEndianness = {writerName}.Endianness;");
+          sw.WriteLine($"{writerName}.WriteBom(_bomEndianness{bomArg});");
+          sw.WriteLine($"{writerName}.PushContainerEndianness(_bomEndianness);");
+          HandleSteps_(sw, containerEndiannessBinaryStep.Children, writerName, selfAccessor, ctx);
+          sw.WriteLine($"{writerName}.PopEndianness();");
+          sw.ExitBlock();
+        } else {
+          sw.WriteLine(
+              $"{writerName}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness, selfAccessor)});");
+          HandleSteps_(sw, containerEndiannessBinaryStep.Children, writerName, selfAccessor, ctx);
+          sw.WriteLine($"{writerName}.PopEndianness();");
+        }
         break;
       }
       case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
         var endianness = memberEndiannessBinaryStep.Endianness;
         sw.WriteLine(
-            $"{writerName}.PushMemberEndianness({SchemaGeneratorUtil.GetEndiannessName(endianness)});");
+            $"{writerName}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(endianness, selfAccessor)});");
         HandleSteps_(sw, memberEndiannessBinaryStep.Children, writerName, selfAccessor, ctx);
         sw.WriteLine($"{writerName}.PopEndianness();");
         break;
