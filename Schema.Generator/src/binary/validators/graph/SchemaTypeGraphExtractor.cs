@@ -17,6 +17,21 @@ using schema.util.symbols;
 namespace schema.binary.validators;
 
 internal static class SchemaTypeGraphExtractor {
+  public static bool HasRelevantDeclarationSyntax(TypeDeclarationSyntax tds)
+    => tds.AttributeLists.Count > 0 ||
+       tds.BaseList != null ||
+       HasMemberAttributes_(tds);
+
+  private static bool HasMemberAttributes_(TypeDeclarationSyntax tds) {
+    foreach (var member in tds.Members) {
+      if (member.AttributeLists.Count > 0) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   public static ImmutableArray<SectionGraphNode> ExtractFromTypeDeclaration(
       TypeDeclarationSyntax typeSyntax,
       INamedTypeSymbol typeSymbol,
@@ -28,7 +43,7 @@ internal static class SchemaTypeGraphExtractor {
 
     var results = ImmutableArray.CreateBuilder<SectionGraphNode>();
     var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-    ExtractRecursive_(typeSymbol, semanticModel.Compilation, visited, results);
+    ExtractClosure_(typeSymbol, semanticModel.Compilation, visited, results);
     return results.ToImmutable();
   }
 
@@ -47,7 +62,7 @@ internal static class SchemaTypeGraphExtractor {
           continue;
         }
 
-        ExtractRecursive_(symbol, compilation, visited, results);
+        ExtractClosure_(symbol, compilation, visited, results);
       }
     }
 
@@ -57,12 +72,19 @@ internal static class SchemaTypeGraphExtractor {
   private static bool IsCanonicalTypeDeclaration_(
       INamedTypeSymbol symbol,
       TypeDeclarationSyntax syntax) {
+    SyntaxReference? fallbackRef = null;
     foreach (var syntaxRef in symbol.DeclaringSyntaxReferences) {
-      return syntaxRef.SyntaxTree == syntax.SyntaxTree &&
-             syntaxRef.Span == syntax.Span;
+      fallbackRef ??= syntaxRef;
+      if (syntaxRef.GetSyntax() is TypeDeclarationSyntax candidate &&
+          HasRelevantDeclarationSyntax(candidate)) {
+        return syntaxRef.SyntaxTree == syntax.SyntaxTree &&
+               syntaxRef.Span == syntax.Span;
+      }
     }
 
-    return false;
+    return fallbackRef != null &&
+           fallbackRef.SyntaxTree == syntax.SyntaxTree &&
+           fallbackRef.Span == syntax.Span;
   }
 
   private static bool IsRelevantType_(INamedTypeSymbol symbol)
@@ -70,14 +92,42 @@ internal static class SchemaTypeGraphExtractor {
        ImplementsBinarySerializable_(symbol) ||
        ImplementsBinaryDeserializable_(symbol);
 
-  private static void ExtractRecursive_(
-      INamedTypeSymbol symbol,
+  private static bool NeedsOutOfBandExtraction_(INamedTypeSymbol symbol)
+    => symbol.DeclaringSyntaxReferences.Length == 0 ||
+       (symbol.IsGenericType &&
+        !SymbolEqualityComparer.Default.Equals(symbol, symbol.ConstructedFrom));
+
+  private static void ExtractClosure_(
+      INamedTypeSymbol rootSymbol,
       Compilation compilation,
       HashSet<INamedTypeSymbol> visited,
       ImmutableArray<SectionGraphNode>.Builder results) {
-    if (!visited.Add(symbol)) {
-      return;
+    var pending = new Queue<(INamedTypeSymbol Symbol, bool IsRoot)>();
+    pending.Enqueue((rootSymbol, true));
+
+    while (pending.Count > 0) {
+      var (symbol, isRoot) = pending.Dequeue();
+      if (!isRoot && !NeedsOutOfBandExtraction_(symbol)) {
+        continue;
+      }
+
+      if (!visited.Add(symbol)) {
+        continue;
+      }
+
+      var extraTypes = ExtractSingleNode_(symbol, compilation, results);
+      foreach (var extra in extraTypes) {
+        if (NeedsOutOfBandExtraction_(extra) && !visited.Contains(extra)) {
+          pending.Enqueue((extra, false));
+        }
+      }
     }
+  }
+
+  private static List<INamedTypeSymbol> ExtractSingleNode_(
+      INamedTypeSymbol symbol,
+      Compilation compilation,
+      ImmutableArray<SectionGraphNode>.Builder results) {
 
     var isGenericDef =
         symbol.IsGenericType &&
@@ -320,9 +370,7 @@ internal static class SchemaTypeGraphExtractor {
         DeferredMembers = deferredMembers.OrderBy(m => m, StringComparer.Ordinal).ToEquatableArray(),
     });
 
-    foreach (var extra in extraTypesToExtract) {
-      ExtractRecursive_(extra, compilation, visited, results);
-    }
+    return extraTypesToExtract;
   }
 
   private static bool IsInjectOptionalNullable_(
@@ -426,9 +474,7 @@ internal static class SchemaTypeGraphExtractor {
         isMultipleOrNullable ||
         isUnionCaseExplicit ||
         namedType.NullableAnnotation == NullableAnnotation.Annotated ||
-        unwrapped.AllInterfaces.Any(
-            i => i.IsGenericType &&
-                 i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
+        IsCollectionLikeNamedType_(unwrapped);
 
     if (IsMarkerInterfaceOrObject_(unwrapped)) {
       if (ImplementsBinarySerializable_(unwrapped)) {
@@ -836,11 +882,12 @@ internal static class SchemaTypeGraphExtractor {
     }
 
     if (unwrapped is INamedTypeSymbol named) {
-      var fullName = named.OriginalDefinition.ToDisplayString();
-      if (fullName is "System.Collections.Immutable.ImmutableArray<T>"
-                   or "System.Collections.Generic.IReadOnlyList<T>"
-                   or "System.Collections.Generic.IReadOnlyCollection<T>"
-                   or "schema.binary.IReadOnlyElements<TSelf, TElement>") {
+      if (named.IsSequence(out _, out var sequenceType)) {
+        return !sequenceType.IsConstLength();
+      }
+
+      if (named.OriginalDefinition.ToDisplayString() ==
+          "System.Collections.Generic.IReadOnlyCollection<T>") {
         return false;
       }
 
@@ -851,6 +898,13 @@ internal static class SchemaTypeGraphExtractor {
 
     return false;
   }
+
+  private static bool IsCollectionLikeNamedType_(INamedTypeSymbol unwrapped)
+    => unwrapped.IsSequence(out _, out _) ||
+       unwrapped.AllInterfaces.Any(
+           i => i.IsGenericType &&
+                i.OriginalDefinition.SpecialType ==
+                SpecialType.System_Collections_Generic_IEnumerable_T);
 
   private static string GetTypeKey_(ITypeSymbol symbol)
     => symbol.WithNullableAnnotation(NullableAnnotation.None)

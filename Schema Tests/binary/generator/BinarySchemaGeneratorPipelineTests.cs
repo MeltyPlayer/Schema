@@ -735,4 +735,159 @@ internal class BinarySchemaGeneratorPipelineTests {
     StringAssert.Contains("public void Write(IBinaryWriter bw)", writeOnly);
     StringAssert.DoesNotContain("public void Read(", writeOnly);
   }
+
+  [Test]
+  public void TestGraphDiagnosticChangeDoesNotInvalidateIndependentContainerCodegen() {
+    var sourceA1 = """
+                   using schema.binary;
+                   using schema.binary.attributes;
+
+                   namespace foo.isolation;
+
+                   [BinarySchema]
+                   public partial class ContainerA : IBinaryConvertible {
+                     [WElementCountOf(nameof(Items))]
+                     private uint count_;
+
+                     [RElementCount(nameof(count_))]
+                     public int[] Items { get; set; } = [];
+                   }
+                   """;
+    var sourceB1 = """
+                   using schema.binary;
+
+                   namespace foo.isolation;
+
+                   [BinarySchema]
+                   public partial class ContainerB : IBinaryConvertible {
+                     public ushort Value { get; set; }
+                   }
+                   """;
+    var treeA1 = CSharpSyntaxTree.ParseText(sourceA1, path: "FileA.cs");
+    var treeB1 = CSharpSyntaxTree.ParseText(sourceB1, path: "FileB.cs");
+    var comp1 = BinarySchemaTestUtil.Compilation.Clone()
+                                    .AddSyntaxTrees(treeA1, treeB1);
+    GeneratorDriver driver = CSharpGeneratorDriver.Create(
+        [new BinarySchemaGenerator().AsSourceGenerator()],
+        driverOptions: new GeneratorDriverOptions(
+            IncrementalGeneratorOutputKind.None,
+            trackIncrementalGeneratorSteps: true));
+    driver = driver.RunGenerators(comp1);
+    var res1 = driver.GetRunResult();
+    Assert.IsEmpty(res1.Diagnostics);
+
+    // Introduce a graph diagnostic in FileA (ContainerA misses [WElementCountOf] counterpart or uses bad inject);
+    // ContainerB's generated source output must stay Cached / Unchanged!
+    var sourceA2 = """
+                   using schema.binary;
+                   using schema.binary.attributes;
+
+                   namespace foo.isolation;
+
+                   [BinarySchema]
+                   public partial class ContainerA : IBinaryConvertible {
+                     public uint Count { get; set; }
+
+                     [RElementCount(nameof(Count))]
+                     public int[] Items { get; set; } = [];
+                   }
+                   """;
+    var treeA2 = CSharpSyntaxTree.ParseText(sourceA2, path: "FileA.cs");
+    var comp2 = comp1.ReplaceSyntaxTree(treeA1, treeA2);
+    driver = driver.RunGenerators(comp2);
+    var res2 = driver.GetRunResult();
+    Assert.IsNotEmpty(res2.Diagnostics);
+
+    // Every generated source for ContainerB remains cached/unchanged across FileA's graph diagnostic change.
+    var trackedSources = res2.Results[0].TrackedOutputSteps;
+    var containerBSourceChanged =
+        res2.Results[0]
+            .GeneratedSources
+            .Single(s => s.HintName == "foo.isolation.ContainerB_0.g.cs");
+    var containerBFirst =
+        res1.Results[0]
+            .GeneratedSources
+            .Single(s => s.HintName == "foo.isolation.ContainerB_0.g.cs");
+    Assert.AreEqual(
+        containerBFirst.SourceText.ToString(),
+        containerBSourceChanged.SourceText.ToString());
+    Assert.IsTrue(
+        trackedSources.Values
+                      .SelectMany(steps => steps)
+                      .SelectMany(step => step.Outputs)
+                      .Any(o => o.Reason is IncrementalStepRunReason.Cached
+                                         or IncrementalStepRunReason.Unchanged));
+  }
+
+  [Test]
+  public void TestSplitPartialWithoutAttributesOnFirstPartAndMemoryCollectionGraphExtraction() {
+    var sourcePart1 = """
+                      using schema.binary;
+                      using schema.binary.attributes;
+
+                      namespace foo.partialsplit;
+
+                      public partial class SplitHost {
+                        public int Header { get; set; }
+                      }
+
+                      [BinarySchema]
+                      public partial class MemoryItem : IBinaryConvertible {
+                        [InjectIntoContext]
+                        public SplitHost Host { get; private set; } = null!;
+
+                        public byte Tag { get; set; }
+                      }
+                      """;
+    var sourcePart2 = """
+                      using System;
+                      using schema.binary;
+                      using schema.binary.attributes;
+                      using schema.util.sequences;
+
+                      namespace foo.partialsplit;
+
+                      [BinarySchema]
+                      [ProvideFromContext]
+                      public partial class SplitHost : IBinaryConvertible {
+                        [ElementCount(2)]
+                        public Memory<MemoryItem> MemItems { get; set; }
+
+                        [WElementCountOf(nameof(ReadOnlySeq))]
+                        private byte roCount_;
+
+                        public CustomReadOnlySeq ReadOnlySeq { get; } = new();
+                      }
+
+                      public sealed class CustomReadOnlySeq
+                          : IReadOnlyElements<CustomReadOnlySeq, byte> {
+                        public int Count => 0;
+                        public byte this[int index] => 0;
+                        public System.Collections.Generic.IEnumerator<byte> GetEnumerator()
+                          => System.Linq.Enumerable.Empty<byte>().GetEnumerator();
+                        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+                          => this.GetEnumerator();
+                      }
+                      """;
+    var tree1 = CSharpSyntaxTree.ParseText(sourcePart1, path: "Part1.cs");
+    var tree2 = CSharpSyntaxTree.ParseText(sourcePart2, path: "Part2.cs");
+    var compilation = BinarySchemaTestUtil.Compilation.Clone()
+                                          .AddSyntaxTrees(tree1, tree2);
+    GeneratorDriver driver = CSharpGeneratorDriver.Create(new BinarySchemaGenerator());
+    var result = driver.RunGenerators(compilation).GetRunResult();
+    Assert.IsEmpty(result.Diagnostics);
+
+    // Non-injectable Memory<MemoryItem> child missing provider should still report diagnostic.
+    var badPart2 = sourcePart2.Replace("[ProvideFromContext]\r\n", "")
+                              .Replace("[ProvideFromContext]\n", "");
+    var badComp = compilation.ReplaceSyntaxTree(
+        tree2,
+        CSharpSyntaxTree.ParseText(badPart2, path: "Part2.cs"));
+    var badResult = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
+                                         .RunGenerators(badComp)
+                                         .GetRunResult();
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badResult.Diagnostics,
+        ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
+  }
 }

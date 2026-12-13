@@ -44,20 +44,14 @@ public class BinarySchemaGenerator
     return mapped;
   }
 
-  public override string GetContainerTypeKey(IBinarySchemaContainer mapped)
-    => mapped.Type.FullTypeKey;
-
-  public override IBinarySchemaContainer ApplyExtraDiagnostics(
-      IBinarySchemaContainer mapped,
-      IReadOnlyCollection<DiagnosticModel> diagnostics)
-    => mapped.WithExtraDiagnostics(diagnostics);
-
-  protected override IncrementalValueProvider<EquatableArray<ExternalTargetDiagnostic>>?
+  protected override IncrementalValueProvider<EquatableArray<DiagnosticModel>>?
       CreateGraphDiagnosticsProvider(
           IncrementalGeneratorInitializationContext context) {
     var nodesPerDecl =
         context.SyntaxProvider.CreateSyntaxProvider(
-                   static (node, _) => node is TypeDeclarationSyntax,
+                   static (node, _) =>
+                       node is TypeDeclarationSyntax tds &&
+                       SchemaTypeGraphExtractor.HasRelevantDeclarationSyntax(tds),
                    static (ctx, _) => {
                      if (ctx.Node is not TypeDeclarationSyntax typeDecl ||
                          ctx.SemanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol symbol) {
@@ -84,39 +78,67 @@ public class BinarySchemaGenerator
         (nodes, _) =>
             SectionGraphAnalyzer
                 .Validate(nodes)
-                .Select(d => new ExternalTargetDiagnostic(
-                            d.TargetTypeKey,
-                            d.Diagnostic,
-                            d.TargetHasBinarySchema))
+                .Select(d => d.Diagnostic)
                 .ToEquatableArray());
   }
 
   protected override void InitializeAdditional(
       IncrementalGeneratorInitializationContext context) {
-    var orphanAttrDiagnostics =
-        context.SyntaxProvider.CreateSyntaxProvider(
+    var binarySchemaBaseKeys =
+        context.SyntaxProvider.ForAttributeWithMetadataName(
+                   typeof(BinarySchemaAttribute).FullName!,
                    static (node, _) => node is TypeDeclarationSyntax,
-                   static (ctx, _) => {
-                     if (ctx.Node is not TypeDeclarationSyntax typeDecl ||
-                         ctx.SemanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol symbol) {
-                       return EquatableArray<DiagnosticModel>.Empty;
+                   static (attrCtx, _) => {
+                     if (attrCtx.TargetSymbol is not INamedTypeSymbol symbol) {
+                       return default(EquatableArray<string>);
                      }
 
                      return OrphanBinaryAttributeValidator
-                         .GetDiagnostics(
-                             typeDecl,
-                             symbol,
-                             ctx.SemanticModel.Compilation)
+                         .CollectBaseTypeKeys(symbol)
                          .ToEquatableArray();
                    })
-               .Where(diags => !diags.IsEmpty);
+               .Where(keys => !keys.IsEmpty)
+               .Collect()
+               .Select(static (batches, _) =>
+                           batches.SelectMany(b => b)
+                                  .Distinct(StringComparer.Ordinal)
+                                  .OrderBy(k => k, StringComparer.Ordinal)
+                                  .ToEquatableArray());
+
+    var orphanCandidates =
+        context.SyntaxProvider.CreateSyntaxProvider(
+                   static (node, _) =>
+                       node is TypeDeclarationSyntax tds &&
+                       OrphanBinaryAttributeValidator.HasCandidateAttributeSyntax(tds),
+                   static (ctx, _) => {
+                     if (ctx.Node is not TypeDeclarationSyntax typeDecl ||
+                         ctx.SemanticModel.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol symbol) {
+                       return default(OrphanAttributeCandidateSet);
+                     }
+
+                     return OrphanBinaryAttributeValidator.ExtractCandidates(
+                         typeDecl,
+                         symbol);
+                   })
+               .Where(static candidate => !candidate.IsEmpty);
+
+    var orphanDiagnostics =
+        orphanCandidates
+            .Combine(binarySchemaBaseKeys)
+            .SelectMany(static (pair, _) => {
+              var (candidate, baseKeys) = pair;
+              if (!candidate.IsBitField &&
+                  baseKeys.Contains(candidate.TypeKey, StringComparer.Ordinal)) {
+                return EquatableArray<DiagnosticModel>.Empty;
+              }
+
+              return candidate.Diagnostics;
+            });
 
     context.RegisterSourceOutput(
-        orphanAttrDiagnostics,
-        static (outputContext, diags) => {
-          foreach (var diag in diags) {
-            outputContext.ReportDiagnostic(diag.ToDiagnostic());
-          }
+        orphanDiagnostics,
+        static (outputContext, diag) => {
+          outputContext.ReportDiagnostic(diag.ToDiagnostic());
         });
   }
 
