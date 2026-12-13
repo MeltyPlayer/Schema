@@ -51,7 +51,7 @@ internal class GenericGeneratorTests {
 
         public partial class GenericWrapper<T> {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Data");
               this.Data.Write(bw);
@@ -118,7 +118,7 @@ internal class GenericGeneratorTests {
 
         public partial class GenericWrapper<T1, T2> {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Data1");
               this.Data1.Write(bw);
@@ -185,7 +185,7 @@ internal class GenericGeneratorTests {
 
         public partial class GenericWrapper<T> {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Data");
               foreach (var e in this.Data) {
@@ -323,7 +323,7 @@ internal class GenericGeneratorTests {
 
         public partial class SwitchMagicStringUInt32SizedSection<T> {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("impl_");
               this.impl_.Write(bw);
@@ -382,7 +382,7 @@ internal class GenericGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("impl_");
               this.impl_.Write(bw);

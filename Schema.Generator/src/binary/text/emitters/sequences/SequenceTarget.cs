@@ -8,12 +8,14 @@ internal sealed class SequenceTarget {
   public SequenceTarget(
       ISchemaValueMember member,
       string? targetAccessor = null,
-      string? arrayLengthExpr = null) {
+      string? arrayLengthExpr = null,
+      string selfAccessor = "this") {
     this.Member = member;
     this.SequenceTypeInfo =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     this.EscapedMemberName = member.Name.EscapeKeyword();
-    this.MemberAccessor = $"this.{this.EscapedMemberName}";
+    this.SelfAccessor = selfAccessor;
+    this.MemberAccessor = $"{selfAccessor}.{this.EscapedMemberName}";
     this.Target = targetAccessor ?? this.MemberAccessor;
     this.HasExplicitTarget = targetAccessor != null;
     this.LengthExpr =
@@ -29,6 +31,7 @@ internal sealed class SequenceTarget {
   public ISequenceMemberType SequenceTypeInfo { get; }
   public SequenceType Kind => this.SequenceTypeInfo.SequenceType;
   public string EscapedMemberName { get; }
+  public string SelfAccessor { get; }
   public string MemberAccessor { get; }
   public string Target { get; }
   public bool HasExplicitTarget { get; }
@@ -87,7 +90,7 @@ internal sealed class SequenceTarget {
   public void EmitCommitFromArray(ISourceWriter sw, string arrayVar) {
     if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
       sw.WriteLine(
-          $"{this.MemberAccessor} = System.Collections.Immutable.ImmutableArray.Create({arrayVar});");
+          $"{this.MemberAccessor} = SequencesUtil.MoveToImmutableArray({arrayVar});");
     } else {
       sw.WriteLine($"{this.MemberAccessor} = {arrayVar};");
     }

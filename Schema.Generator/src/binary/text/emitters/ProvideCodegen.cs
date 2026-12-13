@@ -73,8 +73,9 @@ internal static class ProvideCodegen {
   public static void WriteProvideStep(
       ISourceWriter sw,
       ProvideBinaryStep step,
-      string readerOrWriterName) {
-    var memberAccess = $"this.{step.MemberName.EscapeKeyword()}";
+      string readerOrWriterName,
+      string selfAccessor = "this") {
+    var memberAccess = $"{selfAccessor}.{step.MemberName.EscapeKeyword()}";
     if (step.RequiresNullCheck) {
       sw.EnterBlock($"if ({memberAccess} != null)");
     }

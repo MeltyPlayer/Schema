@@ -33,7 +33,25 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         PadEnd: null,
         EmitQueues: EquatableArray<string>.Empty,
         ContainerProvides: EquatableArray<ProvideModel>.Empty,
-        InjectedMembers: EquatableArray<InjectMemberModel>.Empty);
+        InjectedMembers: EquatableArray<InjectMemberModel>.Empty,
+        IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
+        IsValueType: containerSymbol.IsValueType);
+  }
+
+  private static bool IsPubliclyAccessible_(INamedTypeSymbol symbol) {
+    if (symbol.DeclaredAccessibility != Accessibility.Public) {
+      return false;
+    }
+
+    for (var cur = symbol.ContainingType; cur != null; cur = cur.ContainingType) {
+      if (cur.DeclaredAccessibility is not (Accessibility.Public
+                                        or Accessibility.Protected
+                                        or Accessibility.ProtectedOrInternal)) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   public IBinarySchemaContainer ParseContainer(
@@ -201,7 +219,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ContainerProvides: containerProvides,
         InjectedMembers: injectedMembers.ToEquatableArray(),
         PadEndFillByte: padEndFillByte,
-        ContainerExpectations: containerExpectations);
+        ContainerExpectations: containerExpectations,
+        IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
+        IsValueType: containerSymbol.IsValueType);
   }
 
   private static void MarkSelfRelativeCapturePositions_(

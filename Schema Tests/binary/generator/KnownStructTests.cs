@@ -430,7 +430,7 @@ internal class KnownStructTests {
           public void Read(IBinaryReader br) {
             this.Mat4 = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
             this.Mat3x2 = br.ReadMatrix3x2Transposed();
-            this.Mats = SequencesUtil.CloneAndResizeSequence(this.Mats, 2);
+            this.Mats = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Mats, 2);
             for (var i = 0; i < this.Mats.Length; ++i) {
               this.Mats[i] = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
             }

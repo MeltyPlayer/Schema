@@ -70,7 +70,8 @@ internal static class ContainerCodegen {
       ISourceWriter sw,
       IContainerMemberType containerMemberType,
       ISchemaValueMember member,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     var memberName = member.Name.EscapeKeyword();
     var isChild = containerMemberType.IsChild;
     var isNullable = containerMemberType.IsNullable;
@@ -78,30 +79,30 @@ internal static class ContainerCodegen {
 
     if (isNullable && member.If == null && member.QueueName == null) {
       if (!isChild) {
-        sw.WriteLine($"this.{memberName}?.Write({writerName});");
+        sw.WriteLine($"{selfAccessor}.{memberName}?.Write({writerName});");
         return;
       }
 
-      sw.EnterBlock($"if (this.{memberName} != null)");
+      sw.EnterBlock($"if ({selfAccessor}.{memberName} != null)");
       if (isStruct) {
-        sw.WriteLine($"var value = this.{memberName}.Value;")
-          .WriteLine("value.Parent = this;")
+        sw.WriteLine($"var value = {selfAccessor}.{memberName}.Value;")
+          .WriteLine($"value.Parent = {selfAccessor};")
           .WriteLine($"value.Write({writerName});");
       } else {
-        sw.WriteLine($"this.{memberName}.Parent = this;")
-          .WriteLine($"this.{memberName}.Write({writerName});");
+        sw.WriteLine($"{selfAccessor}.{memberName}.Parent = {selfAccessor};")
+          .WriteLine($"{selfAccessor}.{memberName}.Write({writerName});");
       }
       sw.ExitBlock();
       return;
     }
 
     var memberAccessor = isNullable && isStruct
-        ? $"this.{memberName}.Value"
-        : $"this.{memberName}";
+        ? $"{selfAccessor}.{memberName}.Value"
+        : $"{selfAccessor}.{memberName}";
 
     if (!isStruct) {
       if (isChild && member.Expectations.Count > 0) {
-        sw.WriteLine($"{memberAccessor}.Parent = this;");
+        sw.WriteLine($"{memberAccessor}.Parent = {selfAccessor};");
       }
 
       sw.WriteLine($"{memberAccessor}.Write({writerName});");
@@ -111,7 +112,7 @@ internal static class ContainerCodegen {
     if (isChild) {
       sw.EnterBlock()
         .WriteLine($"var value = {memberAccessor};")
-        .WriteLine("value.Parent = this;")
+        .WriteLine($"value.Parent = {selfAccessor};")
         .WriteLine($"value.Write({writerName});")
         .ExitBlock();
     } else {

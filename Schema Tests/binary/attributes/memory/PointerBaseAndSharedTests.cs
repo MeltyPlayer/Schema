@@ -73,7 +73,7 @@ internal class PointerBaseAndSharedTests {
 
         public partial class BasePacket {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("PayloadOffset");
               bw.WritePointerToMemberRelativeToMember(SchemaIntegerType.UInt32, "Payload", 0, "DataBase", 0);
@@ -161,7 +161,7 @@ internal class PointerBaseAndSharedTests {
 
         public partial class SelfRelPacket {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
               bw.WritePointerToMemberRelativeToSelf(SchemaIntegerType.Int32, "Payload");
@@ -284,7 +284,7 @@ internal class PointerBaseAndSharedTests {
 
          public partial class SharedOwner {
            public void Write(IBinaryWriter bw) {
-             bw.PushContainerScope();
+             bw.PushTrackedContainerScope();
              try {
                bw.PushQueueScope("Pool");
                bw.MarkStartOfMember("NodeOffset");

@@ -46,7 +46,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class SequenceWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadInt32();
-            this.Sequence = SequencesUtil.CloneAndResizeSequence(this.Sequence, this.Length);
+            this.Sequence = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence, this.Length);
             br.ReadBytes(this.Sequence);
           }
         }
@@ -120,7 +120,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class SequenceWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadInt32();
-            this.Sequence = SequencesUtil.CloneAndResizeSequence(this.Sequence, this.Length);
+            this.Sequence = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence, this.Length);
             br.ReadBytes(this.Sequence);
           }
         }
@@ -197,7 +197,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class SequenceWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt16();
-            this.Sequence = SequencesUtil.CloneAndResizeSequence(this.Sequence, this.Length);
+            this.Sequence = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence, this.Length);
             br.ReadBytes(this.Sequence);
           }
         }
@@ -272,7 +272,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class SequenceWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt16();
-            this.Sequence = SequencesUtil.CloneAndResizeSequence(this.Sequence, this.Length);
+            this.Sequence = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence, this.Length);
             br.ReadBytes(this.Sequence);
           }
         }
@@ -354,7 +354,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class SequenceWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadInt32();
-            this.Sequence1 = SequencesUtil.CloneAndResizeSequence(this.Sequence1, this.Length);
+            this.Sequence1 = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence1, this.Length);
             br.ReadBytes(this.Sequence1);
             SequencesUtil.ResizeSequenceInPlace(this.Sequence2, this.Length);
             br.ReadBytes(this.Sequence2.AsSpan());
@@ -441,7 +441,7 @@ internal class WLengthOfSequenceAttributeTests {
         public partial class SequenceWrapper {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadInt32();
-            this.Sequence1 = SequencesUtil.CloneAndResizeSequence(this.Sequence1, this.Length);
+            this.Sequence1 = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence1, this.Length);
             br.ReadBytes(this.Sequence1);
             SequencesUtil.ResizeSequenceInPlace(this.Sequence2, this.Length);
             br.ReadBytes(this.Sequence2.AsSpan());
@@ -543,7 +543,7 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class Outer {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Count");
               bw.WriteInt32(Inner.Items.Length);

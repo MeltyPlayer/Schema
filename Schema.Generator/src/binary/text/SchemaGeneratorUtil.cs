@@ -68,10 +68,11 @@ public static class SchemaGeneratorUtil {
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
       out string text,
-      bool forWrite = false) {
+      bool forWrite = false,
+      string selfAccessor = "this") {
     switch (sequenceMemberType.SequenceType) {
       case SequenceType.MUTABLE_ARRAY: {
-        text = $"this.{member.Name.EscapeKeyword()}";
+        text = $"{selfAccessor}.{member.Name.EscapeKeyword()}";
         return true;
       }
       case SequenceType.IMMUTABLE_ARRAY: {
@@ -79,15 +80,15 @@ public static class SchemaGeneratorUtil {
           text = "";
           return false;
         }
-        text = $"this.{member.Name.EscapeKeyword()}.AsSpan()";
+        text = $"{selfAccessor}.{member.Name.EscapeKeyword()}.AsSpan()";
         return true;
       }
       case SequenceType.MUTABLE_LIST: {
-        text = $"this.{member.Name.EscapeKeyword()}.AsSpan()";
+        text = $"{selfAccessor}.{member.Name.EscapeKeyword()}.AsSpan()";
         return true;
       }
       case SequenceType.MEMORY: {
-        text = $"this.{member.Name.EscapeKeyword()}.Span";
+        text = $"{selfAccessor}.{member.Name.EscapeKeyword()}.Span";
         return true;
       }
       case SequenceType.READ_ONLY_MEMORY: {
@@ -95,7 +96,7 @@ public static class SchemaGeneratorUtil {
           text = "";
           return false;
         }
-        text = $"this.{member.Name.EscapeKeyword()}.Span";
+        text = $"{selfAccessor}.{member.Name.EscapeKeyword()}.Span";
         return true;
       }
       default: {

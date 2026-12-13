@@ -230,7 +230,7 @@ internal class UntilAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Items");
               foreach (var e in this.Items) {
@@ -320,7 +320,7 @@ internal class UntilAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Items");
               {

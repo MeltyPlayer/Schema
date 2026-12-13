@@ -169,7 +169,8 @@ internal static class ElementCodegen {
       string writerName,
       string valueExpr,
       string? indexExpr = null,
-      bool stringDefaultUnspecifiedAsRaw = false) {
+      bool stringDefaultUnspecifiedAsRaw = false,
+      string selfAccessor = "this") {
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
         sw.WriteLine(
@@ -192,7 +193,7 @@ internal static class ElementCodegen {
       }
       case IContainerMemberType containerElementType: {
         if (containerElementType.IsChild) {
-          sw.WriteLine($"{valueExpr}.Parent = this;");
+          sw.WriteLine($"{valueExpr}.Parent = {selfAccessor};");
         }
         if (containerElementType.IsIndexed && indexExpr != null) {
           sw.WriteLine($"{valueExpr}.Index = {indexExpr};");

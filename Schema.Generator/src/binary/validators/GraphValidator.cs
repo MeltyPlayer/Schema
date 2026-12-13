@@ -1,8 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+using schema.util.generators;
 
 
 namespace schema.binary.validators;
@@ -25,6 +29,40 @@ public static class GraphValidator {
   public static ImmutableArray<SchemaTypeGraphNode> ExtractNodesFromCompilation(
       Compilation compilation)
     => SchemaTypeGraphExtractor.ExtractNodesFromCompilation(compilation);
+
+  public static EquatableArray<string> GetScopeTrackedTypeKeys(
+      IReadOnlyList<SchemaTypeGraphNode> rawNodes) {
+    if (rawNodes.Count == 0) {
+      return EquatableArray<string>.Empty;
+    }
+
+    var tracked = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var node in rawNodes) {
+      foreach (var key in node.ScopeTrackedTypeKeys) {
+        tracked.Add(key);
+      }
+    }
+
+    if (tracked.Count == 0) {
+      return EquatableArray<string>.Empty;
+    }
+
+    // Also mark concrete implementations of referenced interfaces / base classes.
+    foreach (var node in rawNodes) {
+      if (tracked.Contains(node.TypeKey)) {
+        continue;
+      }
+
+      foreach (var baseKey in node.DomainBaseAndInterfaceKeys) {
+        if (tracked.Contains(baseKey)) {
+          tracked.Add(node.TypeKey);
+          break;
+        }
+      }
+    }
+
+    return tracked.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray();
+  }
 
   public static ImmutableArray<SchemaGraphDiagnostic> Validate(
       IReadOnlyList<SchemaTypeGraphNode> rawNodes) {

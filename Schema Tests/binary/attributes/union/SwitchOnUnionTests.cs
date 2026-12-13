@@ -95,7 +95,7 @@ internal class SwitchOnUnionTests {
               SoundSection => "SOND",
               _ => throw new InvalidOperationException("Unsupported union value '" + this.Section + "' for member 'Section'."),
             };
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Magic");
               bw.WriteStringWithExactLength(this.Magic, 4);
@@ -334,7 +334,7 @@ internal class SwitchOnUnionTests {
               KnownChunk => (byte) 1,
               _ => throw new InvalidOperationException("Unsupported union value '" + this.Body + "' for member 'Body'."),
             };
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Kind");
               bw.WriteByte(this.Kind);

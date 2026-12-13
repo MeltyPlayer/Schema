@@ -148,10 +148,13 @@ public interface IBinaryWriter
   // Container & Member Scopes
 
   void PushContainerScope();
+  void PushTrackedContainerScope(bool cascadeToChildren = false);
   void PopContainerScope();
 
   void MarkStartOfMember(string memberName);
+  void MarkStartOfTrackedMember(string memberName);
   void MarkEndOfMember();
+  void MarkEndOfTrackedMember();
   void PushMemberScope();
   void PopMemberScope();
 

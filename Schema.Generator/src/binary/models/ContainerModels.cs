@@ -25,6 +25,9 @@ public interface IBinarySchemaContainer {
   TypeDeclarationModel Type { get; }
   bool NeedsRead { get; }
   bool NeedsWrite { get; }
+  bool IsPubliclyAccessible { get; }
+  bool IsValueType { get; }
+  bool HasExternalMemberTrackingReference { get; }
   EquatableArray<ISchemaMember> Members { get; }
   bool HasPositionOrigin { get; }
   Endianness? Endianness { get; }
@@ -40,6 +43,9 @@ public interface IBinarySchemaContainer {
 
   IBinarySchemaContainer WithExtraDiagnostics(
       IEnumerable<DiagnosticModel> diagnostics);
+
+  IBinarySchemaContainer WithExternalMemberTracking(
+      bool hasExternalMemberTrackingReference);
 }
 
 public readonly record struct SectionModel(
@@ -93,7 +99,10 @@ public sealed record BinarySchemaContainer(
     EquatableArray<ProvideModel> ContainerProvides,
     EquatableArray<InjectMemberModel> InjectedMembers,
     byte PadEndFillByte = 0,
-    EquatableArray<FixedExpectationModel> ContainerExpectations = default) : IBinarySchemaContainer {
+    EquatableArray<FixedExpectationModel> ContainerExpectations = default,
+    bool IsPubliclyAccessible = true,
+    bool IsValueType = false,
+    bool HasExternalMemberTrackingReference = false) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(
@@ -114,4 +123,13 @@ public sealed record BinarySchemaContainer(
         this.DiagnosticModels.Concat(extras).ToEquatableArray()
     };
   }
+
+  public IBinarySchemaContainer WithExternalMemberTracking(
+      bool hasExternalMemberTrackingReference)
+    => this.HasExternalMemberTrackingReference == hasExternalMemberTrackingReference
+        ? this
+        : this with {
+            HasExternalMemberTrackingReference =
+                hasExternalMemberTrackingReference
+        };
 }

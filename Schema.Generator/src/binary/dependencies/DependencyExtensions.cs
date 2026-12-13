@@ -11,11 +11,17 @@ public static class DependencyExtensions {
     => container
        .Members
        .OfType<ISchemaValueMember>()
-       .Any(member => member.MemberType is ISequenceMemberType {
-           LengthSourceType: not (SequenceLengthType.UntilEndOfStream
-               or SequenceLengthType.UntilSentinel),
-           IsLengthConst: false,
-       });
+       .Any(member =>
+                member.MemberType is ISequenceMemberType {
+                    LengthSourceType: not (SequenceLengthType.UntilEndOfStream
+                        or SequenceLengthType.UntilSentinel),
+                    IsLengthConst: false,
+                } ||
+                member.MemberType is ISequenceMemberType {
+                    SequenceType: SequenceType.IMMUTABLE_ARRAY,
+                    LengthSourceType: SequenceLengthType.UntilEndOfStream,
+                } immUntilEof &&
+                SizeUtil.TryGetSizeOfType(immUntilEof.ElementType, out _));
 
   public static bool DependsOnSchemaAttributes(
       this IBinarySchemaContainer container)

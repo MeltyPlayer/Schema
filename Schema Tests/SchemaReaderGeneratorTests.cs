@@ -61,7 +61,7 @@ public class SchemaReaderGeneratorTests {
         public partial class ArrayWrapper {
           public void Read(IBinaryReader br) {
             this.length = br.ReadInt32();
-            this.field = SequencesUtil.CloneAndResizeSequence(this.field, this.length);
+            this.field = SequencesUtil.AllocateOrReuseUnmanagedArray(this.field, this.length);
             br.ReadInt32s(this.field);
           }
         }
@@ -341,7 +341,7 @@ public class SchemaReaderGeneratorTests {
             br.ReadInt32s(this.constLengthIntValues);
             {
               var c = br.ReadUInt32();
-              this.intValues = SequencesUtil.CloneAndResizeSequence(this.intValues, (int) c);
+              this.intValues = SequencesUtil.AllocateOrReuseUnmanagedArray(this.intValues, (int) c);
             }
             br.ReadInt32s(this.intValues);
         """ +
@@ -350,9 +350,10 @@ public class SchemaReaderGeneratorTests {
             this.other.Read(br);
             {
               var c = br.ReadInt32();
-              this.others = SequencesUtil.CloneAndResizeSequence(this.others, c);
+              this.others = SequencesUtil.AllocateOrReuseArray(this.others, c);
             }
-            foreach (var e in this.others) {
+            for (var i = 0; i < this.others.Length; ++i) {
+              var e = this.others[i] ??= new Other();
               e.Read(br);
             }
             this.normalized = br.ReadUn16();

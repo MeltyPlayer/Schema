@@ -283,9 +283,14 @@ public class BinarySchemaReaderGenerator {
             var sizeExpr = includedHeaderBytes != 0
                 ? $"({scaledExpr} - ({includedHeaderBytes}))"
                 : scaledExpr;
-            sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
+            sw.WriteLine($"var _scopedEnd = {READER}.BeginScopedRead({sizeExpr});");
+            sw.EnterBlock("try");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
-            sw.ExitBlock(");");
+            sw.ExitBlock();
+            sw.EnterBlock("finally");
+            sw.WriteLine($"{READER}.EndScopedRead();");
+            sw.WriteLine($"{READER}.Position = _scopedEnd;");
+            sw.ExitBlock();
             sw.ExitBlock();
             break;
           }
@@ -301,15 +306,29 @@ public class BinarySchemaReaderGenerator {
             var sizeExpr = includedHeaderBytes != 0
                 ? $"({scaledExpr} - ({includedHeaderBytes}))"
                 : scaledExpr;
-            sw.EnterBlock($"{READER}.ScopedRead({sizeExpr}, () =>");
+            sw.EnterBlock();
+            sw.WriteLine($"var _scopedEnd = {READER}.BeginScopedRead({sizeExpr});");
+            sw.EnterBlock("try");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
-            sw.ExitBlock(");");
+            sw.ExitBlock();
+            sw.EnterBlock("finally");
+            sw.WriteLine($"{READER}.EndScopedRead();");
+            sw.WriteLine($"{READER}.Position = _scopedEnd;");
+            sw.ExitBlock();
+            sw.ExitBlock();
             break;
           }
           case ScopedSizeType.ConstSize: {
-            sw.EnterBlock($"{READER}.ScopedRead({attr.ConstSize}, () =>");
+            sw.EnterBlock();
+            sw.WriteLine($"var _scopedEnd = {READER}.BeginScopedRead({attr.ConstSize});");
+            sw.EnterBlock("try");
             HandleSteps_(sw, scopedSizeBinaryStep.Children, true);
-            sw.ExitBlock(");");
+            sw.ExitBlock();
+            sw.EnterBlock("finally");
+            sw.WriteLine($"{READER}.EndScopedRead();");
+            sw.WriteLine($"{READER}.Position = _scopedEnd;");
+            sw.ExitBlock();
+            sw.ExitBlock();
             break;
           }
           default: throw new ArgumentOutOfRangeException();
@@ -480,9 +499,11 @@ public class BinarySchemaReaderGenerator {
     sw.ExitBlock();
   }
 
-  internal static string FormatAlignMember_(IMemberReference otherMember) {
+  internal static string FormatAlignMember_(
+      IMemberReference otherMember,
+      string selfAccessor = "this") {
     var access =
-        $"this.{CodegenFormatting.FormatEscapedMemberPath(otherMember.Name)}";
+        $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(otherMember.Name)}";
     return otherMember.PrimitiveType is SchemaPrimitiveType.Byte
                                      or SchemaPrimitiveType.UInt16
                                      or SchemaPrimitiveType.UInt32

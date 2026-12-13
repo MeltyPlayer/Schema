@@ -8,8 +8,11 @@ using schema.util.symbols;
 namespace schema.binary.text;
 
 internal static class CodegenFormatting {
-  public static string FormatIfCondition(IIfAttribute ifAttribute) {
-    var target = $"this.{FormatEscapedMemberPath(ifAttribute.OtherMember!.Name)}";
+  public static string FormatIfCondition(
+      IIfAttribute ifAttribute,
+      string selfAccessor = "this") {
+    var target =
+        $"{selfAccessor}.{FormatEscapedMemberPath(ifAttribute.OtherMember!.Name)}";
     return ifAttribute.ConditionKind switch {
         IfConditionKind.BooleanTrue  => target,
         IfConditionKind.BooleanFalse => $"!{target}",
@@ -110,24 +113,30 @@ internal static class CodegenFormatting {
   public static string GetInnerWriterName(string writerName, string rootWriterName)
     => writerName == rootWriterName ? "_bw" : $"_{writerName}";
 
-  public static string GetStringLengthAccessor(IMemberReference member) {
-    var memberName = FormatEscapedMemberPath(member.Name);
+  public static string GetStringLengthAccessor(
+      IMemberReference member,
+      string selfPrefix = "") {
+    var memberName = $"{selfPrefix}{FormatEscapedMemberPath(member.Name)}";
     return member.IsNullable
         ? $"{memberName}?.Length ?? 0"
         : $"{memberName}.Length";
   }
 
-  public static string GetSequenceLengthAccessor(IMemberReference member) {
+  public static string GetSequenceLengthAccessor(
+      IMemberReference member,
+      string selfPrefix = "") {
     var lengthName = member.SequenceLengthName;
-    var memberName = FormatEscapedMemberPath(member.Name);
+    var memberName = $"{selfPrefix}{FormatEscapedMemberPath(member.Name)}";
     return member.IsNullable
         ? $"{memberName}?.{lengthName} ?? 0"
         : $"{memberName}.{lengthName}";
   }
 
-  public static string GetSequenceByteLengthAccessor(IMemberReference member) {
+  public static string GetSequenceByteLengthAccessor(
+      IMemberReference member,
+      string selfPrefix = "") {
     var elemBytes = member.FixedElementByteSize ?? 1;
-    var lengthExpr = GetSequenceLengthAccessor(member);
+    var lengthExpr = GetSequenceLengthAccessor(member, selfPrefix);
     if (elemBytes <= 1) {
       return lengthExpr;
     }

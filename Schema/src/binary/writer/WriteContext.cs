@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 using schema.binary.io;
+using schema.util.asserts;
 
 
 namespace schema.binary;
@@ -12,6 +15,13 @@ internal sealed class WriteContext {
   private DeferredQueueTracker? queues_;
   private RelocationFixupTable? fixups_;
   private ProvidedStack? provided_;
+
+  private int containerDepth_;
+  private ulong trackedScopeBits_ = 1UL; // bit 0 (root) is always tracked
+  private ulong cascadeScopeBits_;
+  private Stack<(bool Tracked, bool Cascaded)>? deepScopeTrackStack_;
+  private int cascadeTrackDepth_;
+  private int memberTrackOverflow_;
 
   public ProvidedStack Provided => this.provided_ ??= new();
 
@@ -44,15 +54,125 @@ internal sealed class WriteContext {
   public void MarkLabel(WriterLabel label, long absolutePosition)
     => this.GetOrCreateLabels_().Mark(label, absolutePosition);
 
-  public void PushContainerScope() => this.GetOrCreateScopes_().PushContainerScope();
+  public bool IsCurrentScopeTracked {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get {
+      if (this.containerDepth_ < 64) {
+        return (this.trackedScopeBits_ & (1UL << this.containerDepth_)) != 0;
+      }
 
-  public void PopContainerScope() => this.GetOrCreateScopes_().PopContainerScope();
+      return this.deepScopeTrackStack_!.Peek().Tracked;
+    }
+  }
 
-  public void MarkStartOfMember(string memberName, long absolutePosition)
-    => this.GetOrCreateScopes_().MarkStartOfMember(memberName, absolutePosition);
+  public void PushContainerScope() {
+    var tracked = this.cascadeTrackDepth_ > 0;
+    this.PushScopeTrackingState_(tracked, cascaded: false);
+    if (tracked) {
+      this.GetOrCreateScopes_().PushContainerScope();
+    }
+  }
 
-  public void MarkEndOfMember(long absolutePosition)
-    => this.GetOrCreateScopes_().MarkEndOfMember(absolutePosition);
+  public void PushTrackedContainerScope(bool cascadeToChildren = false) {
+    this.PushScopeTrackingState_(tracked: true, cascaded: cascadeToChildren);
+    if (cascadeToChildren) {
+      this.cascadeTrackDepth_++;
+    }
+    this.GetOrCreateScopes_().PushContainerScope();
+  }
+
+  public void PopContainerScope() {
+    var (tracked, cascaded) = this.PopScopeTrackingState_();
+    if (cascaded) {
+      this.cascadeTrackDepth_--;
+    }
+    if (tracked) {
+      this.scopes_!.PopContainerScope();
+    }
+  }
+
+  public void MarkStartOfMember(string memberName, long absolutePosition) {
+    if (!this.IsCurrentScopeTracked) {
+      return;
+    }
+
+    this.GetOrCreateScopes_().MarkStartOfMember(memberName, absolutePosition);
+  }
+
+  public void MarkEndOfMember(long absolutePosition) {
+    if (!this.IsCurrentScopeTracked) {
+      return;
+    }
+
+    this.scopes_!.MarkEndOfMember(absolutePosition);
+  }
+
+  public void MarkStartOfTrackedMember(string memberName, long absolutePosition) {
+    this.cascadeTrackDepth_++;
+    if (this.IsCurrentScopeTracked) {
+      this.GetOrCreateScopes_().MarkStartOfMember(memberName, absolutePosition);
+    } else {
+      this.memberTrackOverflow_++;
+    }
+  }
+
+  public void MarkEndOfTrackedMember(long absolutePosition) {
+    this.cascadeTrackDepth_--;
+    if (this.IsCurrentScopeTracked && this.memberTrackOverflow_ == 0) {
+      this.scopes_!.MarkEndOfMember(absolutePosition);
+    } else if (this.memberTrackOverflow_ > 0) {
+      this.memberTrackOverflow_--;
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void PushScopeTrackingState_(bool tracked, bool cascaded) {
+    var depth = ++this.containerDepth_;
+    if (depth < 64) {
+      var bit = 1UL << depth;
+      this.trackedScopeBits_ = tracked
+          ? this.trackedScopeBits_ | bit
+          : this.trackedScopeBits_ & ~bit;
+      this.cascadeScopeBits_ = cascaded
+          ? this.cascadeScopeBits_ | bit
+          : this.cascadeScopeBits_ & ~bit;
+    } else {
+      (this.deepScopeTrackStack_ ??= new()).Push((tracked, cascaded));
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private (bool Tracked, bool Cascaded) PopScopeTrackingState_() {
+    var depth = this.containerDepth_;
+    Asserts.True(depth >= 1);
+    bool tracked;
+    bool cascaded;
+    if (depth < 64) {
+      var bit = 1UL << depth;
+      tracked = (this.trackedScopeBits_ & bit) != 0;
+      cascaded = (this.cascadeScopeBits_ & bit) != 0;
+    } else {
+      (tracked, cascaded) = this.deepScopeTrackStack_!.Pop();
+    }
+
+    this.containerDepth_ = depth - 1;
+    return (tracked, cascaded);
+  }
+
+  internal bool SwapCurrentScopeTracked(bool tracked) {
+    if (this.containerDepth_ < 64) {
+      var bit = 1UL << this.containerDepth_;
+      var prev = (this.trackedScopeBits_ & bit) != 0;
+      this.trackedScopeBits_ = tracked
+          ? this.trackedScopeBits_ | bit
+          : this.trackedScopeBits_ & ~bit;
+      return prev;
+    }
+
+    var top = this.deepScopeTrackStack_!.Pop();
+    this.deepScopeTrackStack_.Push((tracked, top.Cascaded));
+    return top.Tracked;
+  }
 
   public void AddStreamLengthFixup(
       WriterPatch patch,
@@ -212,8 +332,9 @@ internal sealed class WriteContext {
     => this.GetOrCreateQueues_().DeferToQueue(
         queueName,
         write,
-        this.scopes_?.CurrentContainerNodeId ?? 0,
-        this.scopes_?.CurrentNodeId ?? 0,
+        this.IsCurrentScopeTracked ? (this.scopes_?.CurrentContainerNodeId ?? 0) : 0,
+        this.IsCurrentScopeTracked ? (this.scopes_?.CurrentNodeId ?? 0) : 0,
+        this.IsCurrentScopeTracked,
         endiannessFrame,
         this.provided_?.Head);
 
@@ -226,8 +347,9 @@ internal sealed class WriteContext {
         queueName,
         state,
         write,
-        this.scopes_?.CurrentContainerNodeId ?? 0,
-        this.scopes_?.CurrentNodeId ?? 0,
+        this.IsCurrentScopeTracked ? (this.scopes_?.CurrentContainerNodeId ?? 0) : 0,
+        this.IsCurrentScopeTracked ? (this.scopes_?.CurrentNodeId ?? 0) : 0,
+        this.IsCurrentScopeTracked,
         endiannessFrame,
         this.provided_?.Head);
 
@@ -240,9 +362,10 @@ internal sealed class WriteContext {
         queueName,
         writer,
         absolutePosition,
-        this.GetOrCreateScopes_(),
+        this.scopes_,
         this.Provided,
-        outputStream);
+        outputStream,
+        this);
 
   public void ResolveAll(IDelayedContentOutputStream outputStream) {
     this.queues_?.AssertAllQueuesEmitted();

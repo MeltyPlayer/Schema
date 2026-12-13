@@ -129,7 +129,7 @@ internal class ContainerTypeTests {
 
         public partial class NodeA {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Value");
               bw.WriteInt32(this.Value);

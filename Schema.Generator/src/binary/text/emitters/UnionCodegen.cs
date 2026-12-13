@@ -158,12 +158,13 @@ internal static class UnionCodegen {
       ISourceWriter sw,
       IUnionMemberType unionMemberType,
       ISchemaValueMember member,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     var memberName = member.Name.EscapeKeyword();
     var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase) ||
                       unionMemberType.DefaultCase is { IsNullCase: true };
 
-    sw.EnterBlock($"switch (this.{memberName})");
+    sw.EnterBlock($"switch ({selfAccessor}.{memberName})");
     var allWriteCases =
         (unionMemberType.DefaultCase is { IsNullCase: false } defWriteCase
             ? unionMemberType.Cases.Append(defWriteCase)
@@ -176,7 +177,7 @@ internal static class UnionCodegen {
       sw.EnterBlock(
           $"case {unionCase.NonNullableTargetQualifiedName} value:");
       if (unionCase.IsTargetChild) {
-        sw.WriteLine("value.Parent = this;");
+        sw.WriteLine($"value.Parent = {selfAccessor};");
       }
       sw.WriteLine($"value.Write({writerName});");
       sw.WriteLine("break;");

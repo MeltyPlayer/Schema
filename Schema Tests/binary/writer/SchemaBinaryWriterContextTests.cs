@@ -198,7 +198,7 @@ public sealed class SchemaBinaryWriterContextTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     bw.PushQueueScope("Deferred");
 
-    bw.PushContainerScope();
+    bw.PushTrackedContainerScope(cascadeToChildren: true);
     bw.WritePointerToMemberRelativeToScope(
         SchemaIntegerType.UInt32,
         "SecondRef.Inner");
@@ -208,7 +208,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.DeferToQueue("Deferred", _bw => {
       _bw.BeginSharedWrite(handle);
       _bw.MarkStartOfMember("Payload");
-      _bw.PushContainerScope();
+      _bw.PushTrackedContainerScope();
       _bw.WriteByte(0x11);
       _bw.MarkStartOfMember("Inner");
       _bw.WriteByte(0x22);
@@ -360,7 +360,7 @@ public sealed class SchemaBinaryWriterContextTests {
   [Test]
   public async Task TestReDeferWhileEmittingAndNestedScopesAndSharedContainerScope() {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
-    bw.PushContainerScope();
+    bw.PushTrackedContainerScope();
     bw.PushQueueScope("q");
 
     // Nested MarkStartOfMember without an intervening PushContainerScope
@@ -382,7 +382,7 @@ public sealed class SchemaBinaryWriterContextTests {
     var sharedObj = new object();
     if (bw.TryBeginSharedWrite(sharedObj, out var sharedHandle)) {
       bw.BeginSharedWrite(sharedHandle);
-      bw.PushContainerScope();
+      bw.PushTrackedContainerScope();
       bw.MarkStartOfMember("SharedField");
       bw.WriteByte(0x44);
       bw.MarkEndOfMember();
@@ -429,6 +429,73 @@ public sealed class SchemaBinaryWriterContextTests {
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] { 4, 0, 0, 0, 0x12, 0x34 },
+        bytes);
+  }
+
+  [Test]
+  public async Task TestUntrackedScopeIgnoresNestedMembersWhileTrackedMemberResolvesPointers() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushTrackedContainerScope();
+
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UInt32,
+        "TrackedChild.Value");
+
+    // Untracked child container + untracked member should remain a no-op.
+    bw.MarkStartOfMember("UntrackedLeaf");
+    bw.PushContainerScope();
+    bw.MarkStartOfMember("Value");
+    bw.WriteUInt16(0x1122);
+    bw.MarkEndOfMember();
+    bw.PopContainerScope();
+    bw.MarkEndOfMember();
+
+    // Targeted child member tracking cascades one level into TrackedChild.
+    bw.MarkStartOfTrackedMember("TrackedChild");
+    bw.PushContainerScope();
+    bw.MarkStartOfMember("Value");
+    bw.WriteUInt16(0x3344);
+    bw.MarkEndOfMember();
+    bw.PopContainerScope();
+    bw.MarkEndOfTrackedMember();
+
+    bw.PopContainerScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(
+        new byte[] { 6, 0, 0, 0, 0x22, 0x11, 0x44, 0x33 },
+        bytes);
+  }
+
+  [Test]
+  public async Task TestCascadingTrackedScopeAndTypedDeferToQueueResolvesPointers() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushTrackedContainerScope(cascadeToChildren: true);
+    bw.PushQueueScope("Data");
+
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UInt32,
+        "Child.Payload");
+
+    bw.MarkStartOfMember("Child");
+    bw.PushContainerScope();
+    bw.DeferToQueue(
+        "Data",
+        (ushort) 0xABCD,
+        static (_bw, state) => {
+          _bw.MarkStartOfMember("Payload");
+          _bw.WriteUInt16(state);
+          _bw.MarkEndOfMember();
+        });
+    bw.PopContainerScope();
+    bw.MarkEndOfMember();
+
+    bw.PopAndEmitQueueScope("Data");
+    bw.PopContainerScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(
+        new byte[] { 4, 0, 0, 0, 0xCD, 0xAB },
         bytes);
   }
 }

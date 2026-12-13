@@ -231,18 +231,8 @@ public class SchemaWriterGeneratorTests {
           protected partial class Middle {
             private partial class Wrapper {
               public void Write(IBinaryWriter bw) {
-                bw.PushContainerScope();
-                try {
-                  bw.MarkStartOfMember("length");
-                  bw.WriteInt32(this.length);
-                  bw.MarkEndOfMember();
-                  bw.MarkStartOfMember("value");
-                  bw.WriteInt32((int) this.value);
-                  bw.MarkEndOfMember();
-                }
-                finally {
-                  bw.PopContainerScope();
-                }
+                bw.WriteInt32(this.length);
+                bw.WriteInt32((int) this.value);
               }
             }
           }
@@ -494,7 +484,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class EverythingWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("magicText");
               bw.WriteString(this.magicText);

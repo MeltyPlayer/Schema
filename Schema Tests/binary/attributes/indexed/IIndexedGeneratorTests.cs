@@ -103,9 +103,9 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, 10);
+            this.Field = SequencesUtil.AllocateOrReuseArray(this.Field, 10);
             for (var i = 0; i < this.Field.Length; ++i) {
-              var e = this.Field[i];
+              var e = this.Field[i] ??= new Value();
               e.Index = i;
               e.Read(br);
             }
@@ -121,7 +121,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               for (var i = 0; i < this.Field.Length; ++i) {
@@ -198,7 +198,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               for (var i = 0; i < this.Field.Count; ++i) {
@@ -256,7 +256,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, 10);
+            this.Field = SequencesUtil.AllocateOrReuseArray(this.Field, 10);
             for (var i = 0; i < this.Field.Length; ++i) {
               var e = this.Field[i];
               e.Index = i;
@@ -275,7 +275,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               for (var i = 0; i < this.Field.Length; ++i) {
@@ -353,7 +353,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               for (var i = 0; i < this.Field.Count; ++i) {
@@ -455,7 +455,7 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("FixedArray");
               for (var i = 0; i < this.FixedArray.Length; ++i) {

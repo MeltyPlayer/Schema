@@ -204,7 +204,7 @@ internal class AlignStartGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Wrapper");
               this.Wrapper.Write(bw);
@@ -266,7 +266,7 @@ internal class AlignStartGeneratorTests {
             br.Align(2);
             {
               var c = br.ReadUInt32();
-              this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, (int) c);
+              this.Field = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Field, (int) c);
             }
             br.ReadInt32s(this.Field);
           }

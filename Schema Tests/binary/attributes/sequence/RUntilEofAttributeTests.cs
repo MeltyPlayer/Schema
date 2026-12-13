@@ -411,7 +411,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               foreach (var e in this.Field) {
@@ -491,7 +491,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               foreach (var e in this.Field) {
@@ -570,7 +570,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               foreach (var e in this.Field) {
@@ -650,7 +650,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               foreach (var e in this.Field) {
@@ -727,7 +727,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               foreach (var e in this.Field) {

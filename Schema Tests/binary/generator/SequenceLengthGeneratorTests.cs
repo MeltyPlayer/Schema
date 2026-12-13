@@ -60,12 +60,12 @@ internal class SequenceLengthGeneratorTests {
         
         public partial class ConstLengthWrapper {
           public void Read(IBinaryReader br) {
-            this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, 3);
+            this.Field = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Field, 3);
             br.ReadInt32s(this.Field);
-            this.NullableField = SequencesUtil.CloneAndResizeSequence(this.NullableField, 3);
+            this.NullableField = SequencesUtil.AllocateOrReuseUnmanagedArray(this.NullableField, 3);
             br.ReadInt32s(this.NullableField);
             if (this.Toggle) {
-              this.IfArray = SequencesUtil.CloneAndResizeSequence(this.IfArray, 3);
+              this.IfArray = SequencesUtil.AllocateOrReuseUnmanagedArray(this.IfArray, 3);
               br.ReadInt32s(this.IfArray);
             }
             else {
@@ -185,10 +185,10 @@ internal class SequenceLengthGeneratorTests {
 
         public partial class ConstLengthWrapper {
           public void Read(IBinaryReader br) {
-            this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, 0);
-            this.NullableField = SequencesUtil.CloneAndResizeSequence(this.NullableField, 0);
+            this.Field = Array.Empty<int>();
+            this.NullableField = Array.Empty<int>();
             if (this.Toggle) {
-              this.IfArray = SequencesUtil.CloneAndResizeSequence(this.IfArray, 0);
+              this.IfArray = Array.Empty<int>();
             }
             else {
               this.IfArray = null;
@@ -305,7 +305,7 @@ internal class SequenceLengthGeneratorTests {
 
         public partial class ConstLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               this.Field.Write(bw);

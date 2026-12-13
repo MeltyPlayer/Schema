@@ -97,6 +97,10 @@ public sealed partial class SchemaBinaryWriter {
   public void PushContainerScope() => this.context_.PushContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void PushTrackedContainerScope(bool cascadeToChildren = false)
+    => this.context_.PushTrackedContainerScope(cascadeToChildren);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopContainerScope() => this.context_.PopContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -104,11 +108,19 @@ public sealed partial class SchemaBinaryWriter {
     => this.context_.MarkStartOfMember(memberName, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkStartOfTrackedMember(string memberName)
+    => this.context_.MarkStartOfTrackedMember(memberName, this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkEndOfMember()
     => this.context_.MarkEndOfMember(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushMemberScope() => this.context_.PushContainerScope();
+  public void MarkEndOfTrackedMember()
+    => this.context_.MarkEndOfTrackedMember(this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void PushMemberScope() => this.context_.PushTrackedContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopMemberScope() => this.context_.PopContainerScope();

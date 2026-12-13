@@ -130,7 +130,7 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               this.Child.Parent = this;
               bw.MarkStartOfMember("Child");
@@ -258,8 +258,9 @@ internal class IChildOfGeneratorTests {
         public partial class Parent {
           public void Read(IBinaryReader br) {
             this.Length = br.ReadUInt32();
-            this.Child = SequencesUtil.CloneAndResizeSequence(this.Child, (int) this.Length);
-            foreach (var e in this.Child) {
+            this.Child = SequencesUtil.AllocateOrReuseArray(this.Child, (int) this.Length);
+            for (var i = 0; i < this.Child.Length; ++i) {
+              var e = this.Child[i] ??= new ChildOfWrapper();
               e.Parent = this;
               e.Read(br);
             }
@@ -275,7 +276,7 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Length");
               bw.WriteUInt32(this.Length);
@@ -365,7 +366,7 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.WriteByte((byte) (this.Child != null ? 1 : 0));
               if (this.Child != null) {
@@ -447,7 +448,7 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Child");
               {
@@ -512,7 +513,7 @@ internal class IChildOfGeneratorTests {
           public void Read(IBinaryReader br) {
             {
               var c = br.ReadByte();
-              this.Children = SequencesUtil.CloneAndResizeSequence(this.Children, c);
+              this.Children = SequencesUtil.AllocateOrReuseArray(this.Children, c);
             }
             for (var i = 0; i < this.Children.Length; ++i) {
               var e = this.Children[i];
@@ -532,7 +533,7 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.WriteByte((byte) this.Children.Length);
               bw.MarkStartOfMember("Children");

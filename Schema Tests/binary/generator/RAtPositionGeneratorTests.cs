@@ -142,7 +142,7 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
               bw.WriteUInt32(this.Offset);
@@ -225,7 +225,7 @@ internal class RAtPositionGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
               bw.WriteUInt32(this.Offset);
@@ -289,7 +289,7 @@ internal class RAtPositionGeneratorTests {
             {
               var tempLocation = br.Position;
               br.Position = this.Offset;
-              this.Array = SequencesUtil.CloneAndResizeSequence(this.Array, 3);
+              this.Array = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Array, 3);
               br.ReadBytes(this.Array);
               br.Position = tempLocation;
             }
@@ -371,7 +371,7 @@ internal class RAtPositionGeneratorTests {
               br.Position = this.Offset;
               {
                 var c = br.ReadUInt32();
-                this.ImmediateArray = SequencesUtil.CloneAndResizeSequence(this.ImmediateArray, (int) c);
+                this.ImmediateArray = SequencesUtil.AllocateOrReuseUnmanagedArray(this.ImmediateArray, (int) c);
               }
               br.ReadBytes(this.ImmediateArray);
               br.Position = tempLocation;

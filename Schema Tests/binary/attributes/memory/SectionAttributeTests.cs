@@ -83,7 +83,7 @@ internal class SectionAttributeTests {
 
         public partial class SectionedHeader {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.PushQueueScope("Data");
               bw.PushQueueScope("Strings");
@@ -93,14 +93,14 @@ internal class SectionAttributeTests {
               bw.MarkStartOfMember("PayloadPtr");
               bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Payload");
               bw.MarkEndOfMember();
-              bw.DeferToQueue("Strings", _bw => {
+              bw.DeferToQueue("Strings", this, static (_bw, _self) => {
                 _bw.MarkStartOfMember("Label");
-                _bw.WriteNullTerminatedString(this.Label);
+                _bw.WriteNullTerminatedString(_self.Label);
                 _bw.MarkEndOfMember();
               });
-              bw.DeferToQueue("Data", _bw => {
+              bw.DeferToQueue("Data", this, static (_bw, _self) => {
                 _bw.MarkStartOfMember("Payload");
-                _bw.WriteUInt32(this.Payload);
+                _bw.WriteUInt32(_self.Payload);
                 _bw.MarkEndOfMember();
               });
               bw.PopAndEmitQueueScope("Data");
@@ -179,7 +179,7 @@ internal class SectionAttributeTests {
 
         public partial class OptionalSectionContainer {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.PushQueueScope("Strings");
               bw.MarkStartOfMember("NamePtr");
@@ -191,9 +191,9 @@ internal class SectionAttributeTests {
               }
               bw.MarkEndOfMember();
               if (this.Name != null) {
-                bw.DeferToQueue("Strings", _bw => {
+                bw.DeferToQueue("Strings", this, static (_bw, _self) => {
                   _bw.MarkStartOfMember("Name");
-                  _bw.WriteNullTerminatedString(this.Name);
+                  _bw.WriteNullTerminatedString(_self.Name);
                   _bw.MarkEndOfMember();
                 });
               }

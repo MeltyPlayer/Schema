@@ -64,7 +64,7 @@ internal static class SequenceWriteCodegen {
         sw.EnterBlock();
         var termExpr = exclusiveUntil.IsTerminatorStatic
             ? exclusiveUntil.TerminatorName!
-            : $"this.{exclusiveUntil.TerminatorName}";
+            : $"{target.SelfAccessor}.{exclusiveUntil.TerminatorName}";
         if (exclusiveUntil.IsTerminatorMethod) {
           termExpr += "()";
         }
@@ -113,7 +113,8 @@ internal static class SequenceWriteCodegen {
             sw,
             innerSeq.ElementType,
             writerName,
-            $"{rowSpanAccess}[_j]");
+            $"{rowSpanAccess}[_j]",
+            selfAccessor: target.SelfAccessor);
         sw.ExitBlock();
       }
       sw.ExitBlock();
@@ -160,7 +161,7 @@ internal static class SequenceWriteCodegen {
       if (!isIndexed && !(isStruct && isChild) && !isMemory) {
         sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
         if (isChild) {
-          sw.WriteLine("e.Parent = this;");
+          sw.WriteLine($"e.Parent = {target.SelfAccessor};");
         }
         sw.WriteLine($"e.Write({writerName});");
         sw.ExitBlock();
@@ -174,7 +175,8 @@ internal static class SequenceWriteCodegen {
             containerElementType,
             writerName,
             "e",
-            indexExpr: "i");
+            indexExpr: "i",
+            selfAccessor: target.SelfAccessor);
         sw.ExitBlock();
       }
       return;
@@ -200,7 +202,8 @@ internal static class SequenceWriteCodegen {
         target.ElementType,
         writerName,
         elemExpr,
-        stringDefaultUnspecifiedAsRaw: false);
+        stringDefaultUnspecifiedAsRaw: false,
+        selfAccessor: target.SelfAccessor);
 
     for (var d = 0; d < rank; ++d) {
       sw.ExitBlock();
@@ -215,7 +218,8 @@ internal static class SequenceWriteCodegen {
             target.SequenceTypeInfo,
             target.Member,
             out var spanText,
-            forWrite: true)) {
+            forWrite: true,
+            selfAccessor: target.SelfAccessor)) {
       return false;
     }
 

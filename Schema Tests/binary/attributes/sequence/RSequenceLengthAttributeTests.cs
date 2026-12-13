@@ -140,7 +140,7 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("count_");
               bw.WriteUInt32((uint) Values.Count);
@@ -223,7 +223,7 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("count_");
               bw.WriteUInt32((uint) Values.Count);

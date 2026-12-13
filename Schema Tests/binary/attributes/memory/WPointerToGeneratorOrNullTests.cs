@@ -59,7 +59,7 @@ internal class WPointerToGeneratorOrNullTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("FooOffset");
               if (this.Foo == null) {
@@ -144,7 +144,7 @@ internal class WPointerToGeneratorOrNullTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("FooBarOffset");
               if (this.Foo.Bar == null) {
@@ -154,9 +154,9 @@ internal class WPointerToGeneratorOrNullTests {
                 bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo.Bar");
               }
               bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Foo");
+              bw.MarkStartOfTrackedMember("Foo");
               this.Foo.Write(bw);
-              bw.MarkEndOfMember();
+              bw.MarkEndOfTrackedMember();
             }
             finally {
               bw.PopContainerScope();
@@ -214,7 +214,7 @@ internal class WPointerToGeneratorOrNullTests {
 
          public partial class SizeWrapper {
            public void Write(IBinaryWriter bw) {
-             bw.PushContainerScope();
+             bw.PushTrackedContainerScope();
              try {
                bw.MarkStartOfMember("FooOffset");
                if (this.Parent.Foo == null) {
@@ -256,7 +256,7 @@ internal class WPointerToGeneratorOrNullTests {
          
          public partial class ParentImpl {
            public void Write(IBinaryWriter bw) {
-             bw.PushContainerScope();
+             bw.PushTrackedContainerScope();
              try {
                this.Child.Parent = this;
                bw.MarkStartOfMember("Child");

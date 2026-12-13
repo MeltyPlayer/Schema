@@ -37,6 +37,9 @@ public interface IBinaryReader
   T ScopedReadAt<T>(long position, Func<T> scopedRead);
   T ScopedReadAt<T>(long position, long len, Func<T> scopedRead);
 
+  long BeginScopedRead(long len);
+  void EndScopedRead();
+
   void FillBuffer(Span<byte> data, int stride);
 
   new byte ReadByte();

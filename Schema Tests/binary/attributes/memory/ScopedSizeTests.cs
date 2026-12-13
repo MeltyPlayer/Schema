@@ -58,9 +58,14 @@ internal class ScopedSizeTests {
             this.Header = br.ReadUInt32();
             {
               var subSize = br.ReadUInt32();
-              br.ScopedRead(subSize, () => {
+              var _scopedEnd = br.BeginScopedRead(subSize);
+              try {
                 this.Payload.Read(br);
-              });
+              }
+              finally {
+                br.EndScopedRead();
+                br.Position = _scopedEnd;
+              }
             }
             this.Trailer = br.ReadByte();
           }
@@ -75,18 +80,18 @@ internal class ScopedSizeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Header");
               bw.WriteUInt32(this.Header);
               bw.MarkEndOfMember();
               {
                 var _sizePatch_bw = bw.ReservePatch(SchemaIntegerType.UInt32);
-                var _subSize_bw = bw.ScopedWrite(() => {
-                  bw.MarkStartOfMember("Payload");
-                  this.Payload.Write(bw);
-                  bw.MarkEndOfMember();
-                });
+                var _scopedStart_bw = bw.GetAbsolutePosition();
+                bw.MarkStartOfMember("Payload");
+                this.Payload.Write(bw);
+                bw.MarkEndOfMember();
+                var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
                 bw.ResolvePatch(_sizePatch_bw, _subSize_bw);
               }
               bw.MarkStartOfMember("Trailer");
@@ -156,12 +161,26 @@ internal class ScopedSizeTests {
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
             this.PayloadSize = br.ReadUInt32();
-            br.ScopedRead(this.PayloadSize, () => {
-              this.Payload.Read(br);
-            });
-            br.ScopedRead(8, () => {
-              this.Fixed.Read(br);
-            });
+            {
+              var _scopedEnd = br.BeginScopedRead(this.PayloadSize);
+              try {
+                this.Payload.Read(br);
+              }
+              finally {
+                br.EndScopedRead();
+                br.Position = _scopedEnd;
+              }
+            }
+            {
+              var _scopedEnd = br.BeginScopedRead(8);
+              try {
+                this.Fixed.Read(br);
+              }
+              finally {
+                br.EndScopedRead();
+                br.Position = _scopedEnd;
+              }
+            }
             this.Trailer = br.ReadByte();
           }
         }
@@ -176,7 +195,7 @@ internal class ScopedSizeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("PayloadSize");
               bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Payload");
@@ -185,11 +204,11 @@ internal class ScopedSizeTests {
               this.Payload.Write(bw);
               bw.MarkEndOfMember();
               {
-                var _subSize_bw = bw.ScopedWrite(() => {
-                  bw.MarkStartOfMember("Fixed");
-                  this.Fixed.Write(bw);
-                  bw.MarkEndOfMember();
-                });
+                var _scopedStart_bw = bw.GetAbsolutePosition();
+                bw.MarkStartOfMember("Fixed");
+                this.Fixed.Write(bw);
+                bw.MarkEndOfMember();
+                var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
                 Asserts.True(_subSize_bw <= 8);
                 if (_subSize_bw < 8) {
                   bw.WriteZeros((uint) (8 - _subSize_bw));
@@ -255,9 +274,16 @@ internal class ScopedSizeTests {
 
         public partial class FixedEnvelope {
           public void Read(IBinaryReader br) {
-            br.ScopedRead(8, () => {
-              this.Inner.Read(br);
-            });
+            {
+              var _scopedEnd = br.BeginScopedRead(8);
+              try {
+                this.Inner.Read(br);
+              }
+              finally {
+                br.EndScopedRead();
+                br.Position = _scopedEnd;
+              }
+            }
             this.Trailer = br.ReadUInt16();
           }
         }
@@ -272,14 +298,14 @@ internal class ScopedSizeTests {
 
         public partial class FixedEnvelope {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               {
-                var _subSize_bw = bw.ScopedWrite(() => {
-                  bw.MarkStartOfMember("Inner");
-                  this.Inner.Write(bw);
-                  bw.MarkEndOfMember();
-                });
+                var _scopedStart_bw = bw.GetAbsolutePosition();
+                bw.MarkStartOfMember("Inner");
+                this.Inner.Write(bw);
+                bw.MarkEndOfMember();
+                var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
                 Asserts.True(_subSize_bw <= 8);
                 if (_subSize_bw < 8) {
                   bw.WriteZeros((uint) (8 - _subSize_bw));

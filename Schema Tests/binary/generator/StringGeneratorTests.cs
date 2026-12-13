@@ -118,7 +118,7 @@ internal class StringGeneratorTests {
           public void Read(IBinaryReader br) {
             {
               var c = br.ReadUInt32();
-              this.Items = SequencesUtil.CloneAndResizeSequence(this.Items, (int) c);
+              this.Items = SequencesUtil.AllocateOrReuseArray(this.Items, (int) c);
             }
             for (var i = 0; i < this.Items.Length; ++i) {
               this.Items[i] = br.ReadNullTerminatedString();

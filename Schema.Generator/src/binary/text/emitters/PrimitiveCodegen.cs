@@ -30,7 +30,8 @@ internal static class PrimitiveCodegen {
   public static void EmitWriteMember(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     var primitiveMemberType = member.MemberType as IPrimitiveMemberType;
     if (primitiveMemberType == null) {
       Asserts.Fail();
@@ -46,8 +47,8 @@ internal static class PrimitiveCodegen {
             FixedPoint: not null
         }) {
       var valueAccess = member.MemberType.IsNullable
-          ? $"this.{memberName}.Value"
-          : $"this.{memberName}";
+          ? $"{selfAccessor}.{memberName}.Value"
+          : $"{selfAccessor}.{memberName}";
       sw.WriteLine(
           $"{GetWritePrimitiveOrFixedPointText(primitiveMemberType, valueAccess, writerName)};");
       return;
@@ -65,7 +66,8 @@ internal static class PrimitiveCodegen {
             PointerToAttribute: null,
         };
     if (isNotDelayed) {
-      var accessText = $"this.{memberName}";
+      var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
+      var accessText = $"{selfAccessor}.{memberName}";
       if (member.MemberType.IsNullable) {
         accessText = $"{accessText}.Value";
       }
@@ -75,11 +77,12 @@ internal static class PrimitiveCodegen {
       var isLengthOfString = lengthOfStringMembers.Count > 0;
       if (isLengthOfString) {
         accessText = CodegenFormatting.GetStringLengthAccessor(
-            lengthOfStringMembers[0]);
+            lengthOfStringMembers[0],
+            selfPrefix);
 
         if (lengthOfStringMembers.Count > 1) {
           sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(CodegenFormatting.GetStringLengthAccessor))});");
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(m => CodegenFormatting.GetStringLengthAccessor(m, selfPrefix)))});");
               }
             }
 
@@ -88,11 +91,12 @@ internal static class PrimitiveCodegen {
             var isLengthOfSequence = lengthOfSequenceMembers.Count > 0;
             if (isLengthOfSequence) {
               accessText = CodegenFormatting.GetSequenceLengthAccessor(
-                  lengthOfSequenceMembers[0]);
+                  lengthOfSequenceMembers[0],
+                  selfPrefix);
 
               if (lengthOfSequenceMembers.Count > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(CodegenFormatting.GetSequenceLengthAccessor))});");
+                    $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(m => CodegenFormatting.GetSequenceLengthAccessor(m, selfPrefix)))});");
               }
             }
 
@@ -101,11 +105,12 @@ internal static class PrimitiveCodegen {
             var isByteLengthOfSequence = byteLengthOfSequenceMembers.Count > 0;
             if (isByteLengthOfSequence) {
               accessText = CodegenFormatting.GetSequenceByteLengthAccessor(
-                  byteLengthOfSequenceMembers[0]);
+                  byteLengthOfSequenceMembers[0],
+                  selfPrefix);
 
               if (byteLengthOfSequenceMembers.Count > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", byteLengthOfSequenceMembers.Select(CodegenFormatting.GetSequenceByteLengthAccessor))});");
+                    $"Asserts.AllEqual({string.Join(", ", byteLengthOfSequenceMembers.Select(m => CodegenFormatting.GetSequenceByteLengthAccessor(m, selfPrefix)))});");
               }
             }
 
@@ -113,11 +118,11 @@ internal static class PrimitiveCodegen {
                 integerMemberType?.HasValueMembers ?? default;
             var isHasValue = hasValueMembers.Count > 0;
             if (isHasValue) {
-              accessText = $"this.{CodegenFormatting.FormatEscapedMemberPath(hasValueMembers[0].Name)} != null";
+              accessText = $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(hasValueMembers[0].Name)} != null";
 
               if (hasValueMembers.Count > 1) {
                 sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", hasValueMembers.Select(m => $"this.{CodegenFormatting.FormatEscapedMemberPath(m.Name)} != null"))});");
+                    $"Asserts.AllEqual({string.Join(", ", hasValueMembers.Select(m => $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(m.Name)} != null"))});");
               }
             }
 
@@ -192,7 +197,7 @@ internal static class PrimitiveCodegen {
             if (pointerToAttribute.NullValue is { } nullValue) {
               var escapedRawPath =
                   CodegenFormatting.FormatEscapedMemberPath(accessChain.RawPath);
-              sw.EnterBlock($"if (this.{escapedRawPath} == null)");
+              sw.EnterBlock($"if ({selfAccessor}.{escapedRawPath} == null)");
               sw.WriteLine(
                   $"{GetNullWritePrimitiveText(writeIntType, nullValue, writerName)};");
               sw.ExitBlock();

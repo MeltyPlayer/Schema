@@ -103,6 +103,17 @@ internal static class BinarySchemaTestUtil {
                      .ToArray();
 
     var sectionNodes = GraphValidator.ExtractNodesFromCompilation(compilation);
+    var trackedTypeKeys = GraphValidator.GetScopeTrackedTypeKeys(sectionNodes);
+    if (!trackedTypeKeys.IsEmpty) {
+      var trackedSet = new HashSet<string>(trackedTypeKeys, StringComparer.Ordinal);
+      for (var i = 0; i < structures.Length; ++i) {
+        if (!structures[i].IsPubliclyAccessible &&
+            trackedSet.Contains(structures[i].Type.FullTypeKey)) {
+          structures[i] = structures[i].WithExternalMemberTracking(true);
+        }
+      }
+    }
+
     var sectionDiagnostics = GraphValidator.Validate(sectionNodes);
     if (!sectionDiagnostics.IsEmpty) {
       var diagsByKey = new Dictionary<string, List<schema.util.diagnostics.DiagnosticModel>>(

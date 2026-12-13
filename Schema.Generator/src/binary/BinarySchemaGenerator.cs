@@ -44,8 +44,10 @@ public class BinarySchemaGenerator
     return mapped;
   }
 
-  protected override IncrementalValueProvider<EquatableArray<DiagnosticModel>>?
-      CreateGraphDiagnosticsProvider(
+  protected override (
+      IncrementalValueProvider<EquatableArray<DiagnosticModel>>? Diagnostics,
+      IncrementalValueProvider<EquatableArray<string>>? GenerationContext)
+      CreateGraphProviders(
           IncrementalGeneratorInitializationContext context) {
     var nodesPerDecl =
         context.SyntaxProvider.CreateSyntaxProvider(
@@ -74,12 +76,32 @@ public class BinarySchemaGenerator
                         batches.SelectMany(b => b)
                                .ToEquatableArray());
 
-    return allNodes.Select(
+    var diags = allNodes.Select(
         (nodes, _) =>
             GraphValidator
                 .Validate(nodes)
                 .Select(d => d.Diagnostic)
                 .ToEquatableArray());
+
+    var trackedTypeKeys = allNodes.Select(
+        (nodes, _) => GraphValidator.GetScopeTrackedTypeKeys(nodes));
+
+    return (diags, trackedTypeKeys);
+  }
+
+  protected override bool IsGenerationContextIndependent(
+      IBinarySchemaContainer mapped)
+    => mapped.IsPubliclyAccessible;
+
+  protected override IBinarySchemaContainer ApplyGenerationContext(
+      IBinarySchemaContainer mapped,
+      EquatableArray<string> generationContext) {
+    if (mapped.IsPubliclyAccessible || generationContext.IsEmpty) {
+      return mapped;
+    }
+
+    return mapped.WithExternalMemberTracking(
+        generationContext.Contains(mapped.Type.FullTypeKey));
   }
 
   protected override void InitializeAdditional(

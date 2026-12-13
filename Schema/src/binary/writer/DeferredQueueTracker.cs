@@ -37,6 +37,7 @@ internal sealed class DeferredQueueTracker {
       Action<IBinaryWriter, Delegate, object?>? Invoker,
       int CapturedContainerNodeId,
       int CapturedMemberNodeId,
+      bool CapturedIsTracked,
       (EndiannessSource Source, Endianness Endianness)? CapturedEndiannessFrame,
       ProvidedNode? CapturedProvidedHead);
 
@@ -96,6 +97,7 @@ internal sealed class DeferredQueueTracker {
       Action<IBinaryWriter> write,
       int containerNodeId,
       int memberNodeId,
+      bool isTracked,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
       ProvidedNode? providedHead)
     => this.GetOrCreateQueueEntryList_(queueName).Add(
@@ -106,6 +108,7 @@ internal sealed class DeferredQueueTracker {
             null,
             containerNodeId,
             memberNodeId,
+            isTracked,
             endiannessFrame,
             providedHead));
 
@@ -115,6 +118,7 @@ internal sealed class DeferredQueueTracker {
       Action<IBinaryWriter, TState> write,
       int containerNodeId,
       int memberNodeId,
+      bool isTracked,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
       ProvidedNode? providedHead)
     => this.GetOrCreateQueueEntryList_(queueName).Add(
@@ -125,6 +129,7 @@ internal sealed class DeferredQueueTracker {
             QueueInvoker<TState>.Invoke,
             containerNodeId,
             memberNodeId,
+            isTracked,
             endiannessFrame,
             providedHead));
 
@@ -161,9 +166,10 @@ internal sealed class DeferredQueueTracker {
       string queueName,
       IBinaryWriter writer,
       long absolutePosition,
-      MemberScopeTree scopes,
+      MemberScopeTree? scopes,
       ProvidedStack provided,
-      DelayedContentOutputStream outputStream) {
+      DelayedContentOutputStream outputStream,
+      WriteContext writeContext) {
     var frame = this.frames_.Peek();
     Stack<QueueScope>? stack = null;
     Asserts.True(
@@ -179,11 +185,14 @@ internal sealed class DeferredQueueTracker {
     try {
       for (var i = 0; i < scope.Entries.Count; ++i) {
         var entry = scope.Entries[i];
-        var prevNodeId = scopes.CurrentNodeId;
         var prevProvided = provided.SwapHead(entry.CapturedProvidedHead);
-        scopes.PushCapturedScope(
-            entry.CapturedContainerNodeId,
-            entry.CapturedMemberNodeId);
+        var prevTracked = writeContext.SwapCurrentScopeTracked(entry.CapturedIsTracked);
+        var prevNodeId = scopes != null ? scopes.CurrentNodeId : 0;
+        if (scopes != null) {
+          scopes.PushCapturedScope(
+              entry.CapturedContainerNodeId,
+              entry.CapturedMemberNodeId);
+        }
         outputStream.PushEndiannessFrame(entry.CapturedEndiannessFrame);
         try {
           if (entry.Write != null) {
@@ -193,7 +202,10 @@ internal sealed class DeferredQueueTracker {
           }
         } finally {
           outputStream.PopEndianness();
-          scopes.PopCapturedScope(prevNodeId);
+          if (scopes != null) {
+            scopes.PopCapturedScope(prevNodeId);
+          }
+          writeContext.SwapCurrentScopeTracked(prevTracked);
           provided.SwapHead(prevProvided);
         }
       }

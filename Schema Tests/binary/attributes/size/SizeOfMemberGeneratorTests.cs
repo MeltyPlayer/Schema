@@ -59,7 +59,7 @@ internal class SizeOfMemberGeneratorTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("FooSize");
               bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo");
@@ -137,14 +137,14 @@ internal class SizeOfMemberGeneratorTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("FooBarSize");
               bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo.Bar");
               bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Foo");
+              bw.MarkStartOfTrackedMember("Foo");
               this.Foo.Write(bw);
-              bw.MarkEndOfMember();
+              bw.MarkEndOfTrackedMember();
             }
             finally {
               bw.PopContainerScope();
@@ -202,7 +202,7 @@ internal class SizeOfMemberGeneratorTests {
 
          public partial class SizeWrapper {
            public void Write(IBinaryWriter bw) {
-             bw.PushContainerScope();
+             bw.PushTrackedContainerScope();
              try {
                bw.MarkStartOfMember("FooSize");
                bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Foo", 1);
@@ -239,7 +239,7 @@ internal class SizeOfMemberGeneratorTests {
          
          public partial class ParentImpl {
            public void Write(IBinaryWriter bw) {
-             bw.PushContainerScope();
+             bw.PushTrackedContainerScope();
              try {
                this.Child.Parent = this;
                bw.MarkStartOfMember("Child");

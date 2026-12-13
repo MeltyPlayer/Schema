@@ -26,8 +26,9 @@ internal static class KnownStructCodegen {
       ISourceWriter sw,
       IKnownStructMemberType knownStructMemberType,
       ISchemaValueMember member,
-      string writerName) {
-    var accessText = $"this.{member.Name.EscapeKeyword()}";
+      string writerName,
+      string selfAccessor = "this") {
+    var accessText = $"{selfAccessor}.{member.Name.EscapeKeyword()}";
     if (knownStructMemberType.IsNullable) {
       accessText += ".Value";
     }

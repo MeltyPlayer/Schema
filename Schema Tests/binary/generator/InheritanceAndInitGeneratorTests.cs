@@ -122,7 +122,7 @@ internal class InheritanceAndInitGeneratorTests {
           public void Read(IBinaryReader br) {
             this.Header = br.ReadByte();
             this.Count = br.ReadByte();
-            this.Items = SequencesUtil.CloneAndResizeSequence(this.Items, this.Count);
+            this.Items = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Items, this.Count);
             br.ReadBytes(this.Items);
           }
         }
@@ -207,9 +207,9 @@ internal class InheritanceAndInitGeneratorTests {
           public void Read(IBinaryReader br) {
             this.Count1 = br.ReadByte();
             this.Count2 = br.ReadByte();
-            this.First = SequencesUtil.CloneAndResizeSequence(this.First, this.Count1);
+            this.First = SequencesUtil.AllocateOrReuseUnmanagedArray(this.First, this.Count1);
             br.ReadBytes(this.First);
-            this.Second = SequencesUtil.CloneAndResizeSequence(this.Second, this.Count2);
+            this.Second = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Second, this.Count2);
             br.ReadBytes(this.Second);
           }
         }

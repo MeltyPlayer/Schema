@@ -164,6 +164,7 @@ internal static class SchemaTypeGraphExtractor {
     var childSet = new HashSet<SchemaChildRef>();
     var hasOpenBinarySerializableMember = false;
     var extraTypesToExtract = new List<INamedTypeSymbol>();
+    var scopeTrackedTypeKeys = new HashSet<string>(StringComparer.Ordinal);
 
     var isChild = IsChildType_(symbol);
     var memberOrdinal = 0;
@@ -296,7 +297,12 @@ internal static class SchemaTypeGraphExtractor {
         }
 
         if (hasBinarySchemaAttr && !isAbstractOrInterface && !isGenericDef) {
-          CollectRwRoleEntry_(symbol, member, attrData, rwEntries);
+          CollectRwRoleEntry_(
+              symbol,
+              member,
+              attrData,
+              rwEntries,
+              scopeTrackedTypeKeys);
         }
       }
 
@@ -353,6 +359,7 @@ internal static class SchemaTypeGraphExtractor {
             domainBaseKeys.Distinct(StringComparer.Ordinal).ToEquatableArray(),
         RwEntries = rwEntries.ToEquatableArray(),
         DeferredMembers = deferredMembers.OrderBy(m => m, StringComparer.Ordinal).ToEquatableArray(),
+        ScopeTrackedTypeKeys = scopeTrackedTypeKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray(),
     });
 
     return extraTypesToExtract;
@@ -632,7 +639,8 @@ internal static class SchemaTypeGraphExtractor {
       INamedTypeSymbol containerSymbol,
       ISymbol memberSymbol,
       AttributeData attrData,
-      List<RwRoleEntry> target) {
+      List<RwRoleEntry> target,
+      HashSet<string> scopeTrackedTypeKeys) {
     var attrClass = attrData.AttributeClass;
     if (attrClass == null) {
       return;
@@ -724,7 +732,30 @@ internal static class SchemaTypeGraphExtractor {
         out var isViaInject,
         out var isTargetReadOnlyOrIgnored,
         out var targetTypeKey,
-        out var targetMemberName);
+        out var targetMemberName,
+        role is RwRoleKind.W_POINTER_TO
+             or RwRoleKind.W_POINTER_TO_OR_NULL
+             or RwRoleKind.W_SIZE_OF_MEMBER
+            ? scopeTrackedTypeKeys
+            : null);
+
+    if (role is RwRoleKind.W_POINTER_TO or RwRoleKind.W_POINTER_TO_OR_NULL) {
+      var basePath = GetNamedStringMemberPathArg_(
+          containerSymbol,
+          attrData,
+          nameof(IWPointerToAttribute.Base));
+      if (!string.IsNullOrWhiteSpace(basePath)) {
+        ResolveMemberPathForRw_(
+            containerSymbol,
+            basePath!,
+            out _,
+            out _,
+            out _,
+            out _,
+            out _,
+            scopeTrackedTypeKeys);
+      }
+    }
 
     target.Add(new RwRoleEntry {
         MemberName = memberSymbol.Name,
@@ -767,6 +798,40 @@ internal static class SchemaTypeGraphExtractor {
     return rawString;
   }
 
+  private static string? GetNamedStringMemberPathArg_(
+      INamedTypeSymbol containerSymbol,
+      AttributeData attrData,
+      string namedArgName) {
+    string? rawString = null;
+    foreach (var namedArg in attrData.NamedArguments) {
+      if (namedArg.Key == namedArgName &&
+          namedArg.Value.Value is string s) {
+        rawString = s;
+        break;
+      }
+    }
+
+    if (rawString == null) {
+      return null;
+    }
+
+    if (attrData.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax attrSyntax &&
+        attrSyntax.ArgumentList?.Arguments is { Count: > 0 } argList) {
+      foreach (var arg in argList) {
+        if (arg.NameEquals?.Name.Identifier.ValueText == namedArgName &&
+            arg.Expression is InvocationExpressionSyntax {
+                Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
+            } invocation) {
+          return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
+              containerSymbol,
+              invocation.ToString());
+        }
+      }
+    }
+
+    return rawString;
+  }
+
   private static void ResolveMemberPathForRw_(
       INamedTypeSymbol containerSymbol,
       string path,
@@ -774,7 +839,8 @@ internal static class SchemaTypeGraphExtractor {
       out bool isViaInject,
       out bool isTargetReadOnlyOrIgnored,
       out string targetTypeKey,
-      out string targetMemberName) {
+      out string targetMemberName,
+      HashSet<string>? scopeTrackedTypeKeys = null) {
     resolved = false;
     isViaInject = false;
     isTargetReadOnlyOrIgnored = false;
@@ -782,6 +848,7 @@ internal static class SchemaTypeGraphExtractor {
     targetMemberName = "";
 
     var currentType = containerSymbol;
+    scopeTrackedTypeKeys?.Add(currentType.GetFullyQualifiedKey());
     var segments = path.Split('.');
     for (var i = 0; i < segments.Length; ++i) {
       var seg = segments[i];
@@ -825,6 +892,7 @@ internal static class SchemaTypeGraphExtractor {
             (!hasSetter && !isMutableInPlace);
         targetTypeKey = currentType.GetFullyQualifiedKey();
         targetMemberName = foundMember.Name;
+        scopeTrackedTypeKeys?.Add(targetTypeKey);
         return;
       }
 
@@ -833,6 +901,12 @@ internal static class SchemaTypeGraphExtractor {
         return;
       }
 
+      if (scopeTrackedTypeKeys != null) {
+        scopeTrackedTypeKeys.Add(nextNamed.GetFullyQualifiedKey());
+        if (nextNamed.IsGenericType) {
+          scopeTrackedTypeKeys.Add(nextNamed.ConstructedFrom.GetFullyQualifiedKey());
+        }
+      }
       currentType = nextNamed;
     }
   }

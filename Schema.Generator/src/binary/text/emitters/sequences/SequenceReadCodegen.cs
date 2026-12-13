@@ -170,7 +170,7 @@ internal static class SequenceReadCodegen {
         var pluralLabel = SchemaGeneratorUtil.GetPluralLabel(label);
         if (isImmutableArray) {
           sw.WriteLine(
-              $"{memberAccessor} = System.Collections.Immutable.ImmutableArray.Create({READER_}.Read{pluralLabel}({readCountAccessor}));");
+              $"{memberAccessor} = SequencesUtil.MoveToImmutableArray({READER_}.Read{pluralLabel}({readCountAccessor}));");
         } else {
           sw.WriteLine(
               $"{memberAccessor} = {READER_}.Read{pluralLabel}({readCountAccessor});");
@@ -212,7 +212,10 @@ internal static class SequenceReadCodegen {
     }
 
     var listTarget = isArray ? "temp" : memberAccessor;
-    if (isArray) {
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"var {listTarget} = System.Collections.Immutable.ImmutableArray.CreateBuilder<{qualifiedElementName}>();");
+    } else if (isArray) {
       sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>();");
     }
 
@@ -231,7 +234,11 @@ internal static class SequenceReadCodegen {
         indexExpr: isIndexed ? "i++" : null);
     sw.ExitBlock();
 
-    target.EmitCommitFromList(sw, listTarget);
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine($"{memberAccessor} = {listTarget}.ToImmutable();");
+    } else {
+      target.EmitCommitFromList(sw, listTarget);
+    }
     sw.ExitBlock();
   }
 
@@ -255,7 +262,10 @@ internal static class SequenceReadCodegen {
     }
 
     var listTarget = isArray ? "temp" : memberAccessor;
-    if (isArray) {
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"var {listTarget} = System.Collections.Immutable.ImmutableArray.CreateBuilder<{qualifiedElementName}>();");
+    } else if (isArray) {
       sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>();");
     }
 
@@ -286,7 +296,11 @@ internal static class SequenceReadCodegen {
     }
     sw.ExitBlock();
 
-    target.EmitCommitFromList(sw, listTarget);
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine($"{memberAccessor} = {listTarget}.ToImmutable();");
+    } else {
+      target.EmitCommitFromList(sw, listTarget);
+    }
     sw.ExitBlock();
   }
 
@@ -437,8 +451,15 @@ internal static class SequenceReadCodegen {
     if (elementType is IContainerMemberType containerElementType) {
       var isStruct = containerElementType.IsStruct;
       var isIndexed = containerElementType.IsIndexed;
+      var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
+      var needsNullInit =
+          !isStruct &&
+          sequenceMemberType.LengthSourceType != SequenceLengthType.ReadOnly &&
+          (sequenceType is SequenceType.MUTABLE_ARRAY
+                           or SequenceType.MEMORY ||
+           target.HasExplicitTarget);
 
-      if (!isStruct && !isIndexed && sequenceType != SequenceType.MEMORY) {
+      if (!isStruct && !isIndexed && !needsNullInit && sequenceType != SequenceType.MEMORY) {
         sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
         ElementCodegen.EmitReadExistingContainer(
             sw,
@@ -448,14 +469,29 @@ internal static class SequenceReadCodegen {
         sw.ExitBlock();
       } else {
         sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
-        sw.WriteLine($"var e = {targetSpanExpr}[i];");
-        ElementCodegen.EmitReadExistingContainer(
-            sw,
-            containerElementType,
-            "e",
-            isIndexed ? "i" : null);
-        if (isStruct) {
+        if (target.HasExplicitTarget && !isStruct) {
+          ElementCodegen.EmitReadNewContainer(
+              sw,
+              containerElementType,
+              elemTypeName,
+              "e",
+              isIndexed ? "i" : null);
           sw.WriteLine($"{targetSpanExpr}[i] = e;");
+        } else {
+          if (needsNullInit) {
+            sw.WriteLine(
+                $"var e = {targetSpanExpr}[i] ??= new {elemTypeName}();");
+          } else {
+            sw.WriteLine($"var e = {targetSpanExpr}[i];");
+          }
+          ElementCodegen.EmitReadExistingContainer(
+              sw,
+              containerElementType,
+              "e",
+              isIndexed ? "i" : null);
+          if (isStruct) {
+            sw.WriteLine($"{targetSpanExpr}[i] = e;");
+          }
         }
         sw.ExitBlock();
       }

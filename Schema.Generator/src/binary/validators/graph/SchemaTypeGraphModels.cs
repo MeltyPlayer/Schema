@@ -124,6 +124,7 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public EquatableArray<string> DomainBaseAndInterfaceKeys { get; init; }
   public EquatableArray<RwRoleEntry> RwEntries { get; init; }
   public EquatableArray<string> DeferredMembers { get; init; }
+  public EquatableArray<string> ScopeTrackedTypeKeys { get; init; }
 
   public bool TryGetEmitOrdinal(string queueName, out int emitOrdinal) {
     foreach (var entry in this.EmitQueueEntries) {
@@ -194,7 +195,8 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
            this.DirectChildren.Equals(other.DirectChildren) &&
            this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys) &&
            this.RwEntries.Equals(other.RwEntries) &&
-           this.DeferredMembers.Equals(other.DeferredMembers);
+           this.DeferredMembers.Equals(other.DeferredMembers) &&
+           this.ScopeTrackedTypeKeys.Equals(other.ScopeTrackedTypeKeys);
   }
 
   public override bool Equals(object? obj) => this.Equals(obj as SchemaTypeGraphNode);

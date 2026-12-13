@@ -33,6 +33,21 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
       CreateGraphDiagnosticsProvider(
           IncrementalGeneratorInitializationContext context) => null;
 
+  protected virtual (
+      IncrementalValueProvider<EquatableArray<DiagnosticModel>>? Diagnostics,
+      IncrementalValueProvider<EquatableArray<string>>? GenerationContext)
+      CreateGraphProviders(
+          IncrementalGeneratorInitializationContext context)
+    => (this.CreateGraphDiagnosticsProvider(context), null);
+
+  protected virtual bool IsGenerationContextIndependent(TMapped mapped)
+    => true;
+
+  protected virtual TMapped ApplyGenerationContext(
+      TMapped mapped,
+      EquatableArray<string> generationContext)
+    => mapped;
+
   protected virtual void InitializeAdditional(
       IncrementalGeneratorInitializationContext context) { }
 
@@ -73,7 +88,8 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
             })
         .Where(outcome => outcome.HasValue);
 
-    var graphDiagnosticsProvider = this.CreateGraphDiagnosticsProvider(context);
+    var (graphDiagnosticsProvider, genContextProvider) =
+        this.CreateGraphProviders(context);
     if (graphDiagnosticsProvider != null) {
       var graphDiagnostics =
           graphDiagnosticsProvider.Value.SelectMany((diags, _) => diags);
@@ -84,34 +100,63 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
           });
     }
 
-    context.RegisterSourceOutput(
-        mappedProvider,
-        (outputContext, outcome) => {
-          if (outcome.ExceptionDiagnostic is { } exceptionDiagnostic) {
-            outputContext.ReportDiagnostic(exceptionDiagnostic.ToDiagnostic());
-            return;
-          }
+    if (genContextProvider != null) {
+      var independentOutcomes = mappedProvider.Where(
+          outcome => outcome.Model is null ||
+                     this.IsGenerationContextIndependent(outcome.Model));
+      var dependentOutcomes =
+          mappedProvider
+              .Where(
+                  outcome => outcome.Model is not null &&
+                             !this.IsGenerationContextIndependent(outcome.Model))
+              .Combine(genContextProvider.Value)
+              .Select(
+                  (pair, _) => new ParseOutcome(
+                      this.ApplyGenerationContext(
+                          pair.Left.Model!,
+                          pair.Right),
+                      null));
 
-          if (outcome.Model is not { } model) {
-            return;
-          }
-
-          try {
-            foreach (var diagnosticModel in
-                     this.GetDiagnosticsForMappedNamedType(model)) {
-              outputContext.ReportDiagnostic(diagnosticModel.ToDiagnostic());
-            }
-
-            foreach (var (fileName, source) in
-                     this.GenerateSourcesForMappedNamedType(model)) {
-              outputContext.AddSource(fileName, source);
-            }
-          } catch (Exception ex) {
-            outputContext.ReportDiagnostic(
-                Rules.CreateExceptionDiagnostic(ex));
-          }
-        });
+      context.RegisterSourceOutput(
+          independentOutcomes,
+          (outputContext, outcome) => this.EmitOutcome_(outputContext, outcome));
+      context.RegisterSourceOutput(
+          dependentOutcomes,
+          (outputContext, outcome) => this.EmitOutcome_(outputContext, outcome));
+    } else {
+      context.RegisterSourceOutput(
+          mappedProvider,
+          (outputContext, outcome) => this.EmitOutcome_(outputContext, outcome));
+    }
 
     this.InitializeAdditional(context);
+  }
+
+  private void EmitOutcome_(
+      SourceProductionContext outputContext,
+      ParseOutcome outcome) {
+    if (outcome.ExceptionDiagnostic is { } exceptionDiagnostic) {
+      outputContext.ReportDiagnostic(exceptionDiagnostic.ToDiagnostic());
+      return;
+    }
+
+    if (outcome.Model is not { } model) {
+      return;
+    }
+
+    try {
+      foreach (var diagnosticModel in
+               this.GetDiagnosticsForMappedNamedType(model)) {
+        outputContext.ReportDiagnostic(diagnosticModel.ToDiagnostic());
+      }
+
+      foreach (var (fileName, source) in
+               this.GenerateSourcesForMappedNamedType(model)) {
+        outputContext.AddSource(fileName, source);
+      }
+    } catch (Exception ex) {
+      outputContext.ReportDiagnostic(
+          Rules.CreateExceptionDiagnostic(ex));
+    }
   }
 }

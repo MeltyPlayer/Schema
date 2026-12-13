@@ -13,8 +13,36 @@ internal static class SequenceCodegen {
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     var memberName = member.Name.EscapeKeyword();
     if (sequenceType.SequenceType == SequenceType.MEMORY) {
+      if (lengthText == "0") {
+        sw.WriteLine(
+            $"if (!this.{memberName}.IsEmpty) {{ this.{memberName} = Memory<{sequenceType.ElementQualifiedName}>.Empty; }}");
+      } else {
+        sw.WriteLine(
+            $"if (this.{memberName}.Length != {lengthText}) {{ this.{memberName} = new {sequenceType.ElementQualifiedName}[{lengthText}]; }}");
+      }
+      return;
+    }
+
+    if (sequenceType.SequenceType == SequenceType.MUTABLE_ARRAY) {
+      if (lengthText == "0") {
+        sw.WriteLine(
+            $"this.{memberName} = Array.Empty<{sequenceType.ElementQualifiedName}>();");
+        return;
+      }
+
+      var elementType = sequenceType.ElementType;
+      if (elementType is IGenericMemberType genericElementType) {
+        elementType = genericElementType.ConstraintType;
+      }
+
+      var useUnmanaged =
+          sequenceType.PointersToElements == null &&
+          elementType is IPrimitiveMemberType or IKnownStructMemberType;
+      var helperName = useUnmanaged
+          ? "AllocateOrReuseUnmanagedArray"
+          : "AllocateOrReuseArray";
       sw.WriteLine(
-          $"if (this.{memberName}.Length != {lengthText}) {{ this.{memberName} = new {sequenceType.ElementQualifiedName}[{lengthText}]; }}");
+          $"this.{memberName} = SequencesUtil.{helperName}(this.{memberName}, {lengthText});");
       return;
     }
 
@@ -39,7 +67,8 @@ internal static class SequenceCodegen {
       ISourceWriter sw,
       ISchemaValueMember member,
       ISequenceMemberType sequenceMemberType,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     if (sequenceMemberType.LengthSourceType !=
         SequenceLengthType.ImmediateValue) {
       return;
@@ -47,7 +76,7 @@ internal static class SequenceCodegen {
 
     var arrayLengthName = sequenceMemberType.LengthName;
     var arrayLengthAccessor =
-        $"this.{member.Name.EscapeKeyword()}.{arrayLengthName}";
+        $"{selfAccessor}.{member.Name.EscapeKeyword()}.{arrayLengthName}";
     if (sequenceMemberType.IsByteLength &&
         SizeUtil.TryGetSizeOfType(
             sequenceMemberType.ElementType,
@@ -63,10 +92,11 @@ internal static class SequenceCodegen {
   public static void EmitWriteArray(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string writerName)
+      string writerName,
+      string selfAccessor = "this")
     => SequenceWriteCodegen.EmitWriteArray(
         sw,
-        new SequenceTarget(member),
+        new SequenceTarget(member, selfAccessor: selfAccessor),
         writerName);
 }
 

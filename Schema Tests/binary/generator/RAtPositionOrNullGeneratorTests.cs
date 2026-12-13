@@ -148,7 +148,7 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
               bw.WriteUInt32(this.Offset);
@@ -234,7 +234,7 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
               bw.WriteUInt32(this.Offset);
@@ -298,12 +298,12 @@ internal class RAtPositionOrNullGeneratorTests {
             if (this.Offset != 0) {
               var tempLocation = br.Position;
               br.Position = this.Offset;
-              this.Array = SequencesUtil.CloneAndResizeSequence(this.Array, 3);
+              this.Array = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Array, 3);
               br.ReadBytes(this.Array);
               br.Position = tempLocation;
             }
             else {
-              this.Array = SequencesUtil.CloneAndResizeSequence(this.Array, 0);
+              this.Array = Array.Empty<byte>();
             }
           }
         }
@@ -383,13 +383,13 @@ internal class RAtPositionOrNullGeneratorTests {
               br.Position = this.Offset;
               {
                 var c = br.ReadUInt32();
-                this.ImmediateArray = SequencesUtil.CloneAndResizeSequence(this.ImmediateArray, (int) c);
+                this.ImmediateArray = SequencesUtil.AllocateOrReuseUnmanagedArray(this.ImmediateArray, (int) c);
               }
               br.ReadBytes(this.ImmediateArray);
               br.Position = tempLocation;
             }
             else {
-              this.ImmediateArray = SequencesUtil.CloneAndResizeSequence(this.ImmediateArray, 0);
+              this.ImmediateArray = Array.Empty<byte>();
             }
           }
         }
@@ -567,7 +567,7 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Offset");
               if (this.Value == null) {

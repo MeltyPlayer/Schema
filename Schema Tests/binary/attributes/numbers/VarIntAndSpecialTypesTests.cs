@@ -61,7 +61,7 @@ internal class VarIntAndSpecialTypesTests {
             this.MidiVarLen = (uint) br.ReadVlq();
             {
               var c = br.ReadULeb128();
-              this.Payload = SequencesUtil.CloneAndResizeSequence(this.Payload, (int) c);
+              this.Payload = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Payload, (int) c);
             }
             br.ReadBytes(this.Payload);
           }
@@ -192,7 +192,7 @@ internal class VarIntAndSpecialTypesTests {
             this.S128 = br.ReadInt128();
             this.U128 = br.ReadUInt128();
             this.Fixed64 = BitLogic.ConvertFixedPointToDouble(br.ReadUInt64(), 1, 31, 32);
-            this.FixedArray = SequencesUtil.CloneAndResizeSequence(this.FixedArray, 2);
+            this.FixedArray = SequencesUtil.AllocateOrReuseUnmanagedArray(this.FixedArray, 2);
             for (var i = 0; i < this.FixedArray.Length; ++i) {
               this.FixedArray[i] = BitLogic.ConvertFixedPointToSingle(br.ReadUInt16(), 1, 7, 8);
             }

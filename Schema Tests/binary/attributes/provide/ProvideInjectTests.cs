@@ -113,7 +113,7 @@ internal class ProvideInjectTests {
 
         public partial class Root {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             var _providedCount = 0;
             bw.PushProvided(this);
             ++_providedCount;
@@ -277,7 +277,7 @@ internal class ProvideInjectTests {
 
         public partial class Exporter {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             var _providedCount = 0;
             bw.PushProvided(this, typeof(global::foo.bar.IHasVersion));
             ++_providedCount;

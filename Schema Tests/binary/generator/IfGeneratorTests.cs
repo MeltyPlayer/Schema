@@ -71,8 +71,9 @@ internal class IfGeneratorTests {
             {
               var b = br.ReadByte() != 0;
               if (b) {
-                this.NullableArray = SequencesUtil.CloneAndResizeSequence(this.NullableArray, 4);
-                foreach (var e in this.NullableArray) {
+                this.NullableArray = SequencesUtil.AllocateOrReuseArray(this.NullableArray, 4);
+                for (var i = 0; i < this.NullableArray.Length; ++i) {
+                  var e = this.NullableArray[i] ??= new A();
                   e.Read(br);
                 }
               }
@@ -99,7 +100,7 @@ internal class IfGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
               if (this.ImmediateValue != null) {
@@ -292,7 +293,7 @@ internal class IfGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Field");
               this.Field.Write(bw);
@@ -397,7 +398,7 @@ internal class IfGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
+            bw.PushTrackedContainerScope();
             try {
               bw.WriteByte((byte) (this.ImmediateValue != null ? 1 : 0));
               if (this.ImmediateValue != null) {

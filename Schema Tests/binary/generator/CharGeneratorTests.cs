@@ -116,7 +116,7 @@ internal class CharGeneratorTests {
         
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = SequencesUtil.CloneAndResizeSequence(this.Field, 4);
+            this.Field = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Field, 4);
             br.ReadChars(this.Field);
           }
         }

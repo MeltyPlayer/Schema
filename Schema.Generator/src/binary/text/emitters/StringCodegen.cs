@@ -168,11 +168,12 @@ internal static class StringCodegen {
   public static void EmitWriteMember(
       ISourceWriter sw,
       ISchemaValueMember member,
-      string writerName)
+      string writerName,
+      string selfAccessor = "this")
     => EmitWriteStringValue(
         sw,
         Asserts.CastNonnull(member.MemberType as IStringType),
-        $"this.{member.Name.EscapeKeyword()}",
+        $"{selfAccessor}.{member.Name.EscapeKeyword()}",
         writerName,
         defaultUnspecifiedAsRaw: true);
 
