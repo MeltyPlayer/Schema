@@ -47,7 +47,7 @@ internal class PadStartGeneratorTests {
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
             this.Field1 = br.ReadUInt16();
-            br.Position += 4;
+            br.SkipPadding(4);
             this.Field2 = br.ReadUInt32();
           }
         }

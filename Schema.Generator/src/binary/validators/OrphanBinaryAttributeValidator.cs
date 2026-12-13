@@ -196,6 +196,7 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
   private static bool IsAllowedOnBitFieldMember_(INamedTypeSymbol attrClass)
     => IsBitFieldOnlyAttribute_(attrClass) ||
+       attrClass.IsType<FixedPointAttribute>() ||
        attrClass.IsType<IgnoreAttribute>();
 
   private static bool IsBinarySchemaOnlyAttribute_(INamedTypeSymbol? attrClass)

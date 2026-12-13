@@ -206,6 +206,7 @@ public static class BitFieldParser {
         continue;
       }
 
+      var isFloatKind = kind == BitFieldMemberKind.UNORM;
       var count = bitsAttr.Count;
       if (count == 0 || count > backingBitWidth) {
         Report_(
@@ -226,13 +227,64 @@ public static class BitFieldParser {
         continue;
       }
 
-      if (count > underlyingBitWidth) {
+      if (!isFloatKind && count > underlyingBitWidth) {
         Report_(
             containerBetterSymbol,
             propSymbol,
             BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE,
             propSymbol.Name);
         continue;
+      }
+
+      FixedPointModel? fixedPointModel = null;
+      var fixedPointAttr = memberBetter.GetAttribute<FixedPointAttribute>();
+      if (fixedPointAttr != null) {
+        if (!isFloatKind) {
+          Report_(
+              containerBetterSymbol,
+              propSymbol,
+              BitFieldValidator.BITFIELD_FIXED_POINT_REQUIRES_FLOAT_RULE,
+              propSymbol.Name);
+          continue;
+        }
+
+        var totalFpBits = fixedPointAttr.SignBits +
+                          fixedPointAttr.IntegerBits +
+                          fixedPointAttr.FractionBits;
+        if (fixedPointAttr.SignBits < 0 ||
+            fixedPointAttr.IntegerBits < 0 ||
+            fixedPointAttr.FractionBits < 0 ||
+            totalFpBits != count) {
+          Report_(
+              containerBetterSymbol,
+              propSymbol,
+              BitFieldValidator.BITFIELD_FIXED_POINT_BIT_COUNT_MISMATCH_RULE,
+              propSymbol.Name,
+              fixedPointAttr.SignBits,
+              fixedPointAttr.IntegerBits,
+              fixedPointAttr.FractionBits,
+              count);
+          continue;
+        }
+
+        kind = BitFieldMemberKind.FIXED_POINT;
+        fixedPointModel = new FixedPointModel(
+            fixedPointAttr.SignBits,
+            fixedPointAttr.IntegerBits,
+            fixedPointAttr.FractionBits,
+            fixedPointAttr.IntegerType);
+      } else if (isFloatKind && bitsAttr.SignExtend) {
+        if (count < 2) {
+          Report_(
+              containerBetterSymbol,
+              propSymbol,
+              BitFieldValidator.BITFIELD_SNORM_MUST_BE_AT_LEAST_TWO_BITS_RULE,
+              propSymbol.Name,
+              count);
+          continue;
+        }
+
+        kind = BitFieldMemberKind.SNORM;
       }
 
       var shouldSignExtend =
@@ -367,7 +419,8 @@ public static class BitFieldParser {
           GetModifierPrefix: getModifierPrefix,
           HasSetter: propSymbol.SetMethod != null,
           SetModifierPrefix: setModifierPrefix,
-          IsInitOnly: isInitOnly));
+          IsInitOnly: isInitOnly,
+          FixedPoint: fixedPointModel));
       layoutEntries.Add(new BitFieldLayoutEntry(
           IsPadding: false,
           Name: propSymbol.Name,
@@ -567,7 +620,29 @@ public static class BitFieldParser {
         underlyingBitWidth = 64;
         underlyingIsSigned = true;
         return true;
+      case SpecialType.System_Single:
+        kind = BitFieldMemberKind.UNORM;
+        qualifiedName = "float";
+        underlyingTypeName = "float";
+        underlyingBitWidth = 32;
+        underlyingIsSigned = false;
+        return true;
+      case SpecialType.System_Double:
+        kind = BitFieldMemberKind.UNORM;
+        qualifiedName = "double";
+        underlyingTypeName = "double";
+        underlyingBitWidth = 64;
+        underlyingIsSigned = false;
+        return true;
       default:
+        if (IsSystemHalf_(typeSymbol)) {
+          kind = BitFieldMemberKind.UNORM;
+          qualifiedName = "System.Half";
+          underlyingTypeName = "System.Half";
+          underlyingBitWidth = 16;
+          underlyingIsSigned = false;
+          return true;
+        }
         kind = default;
         qualifiedName = "";
         underlyingTypeName = null;
@@ -576,6 +651,15 @@ public static class BitFieldParser {
         return false;
     }
   }
+
+  private static bool IsSystemHalf_(ITypeSymbol typeSymbol)
+    => typeSymbol is INamedTypeSymbol {
+        Name: "Half",
+        ContainingNamespace: {
+            Name: "System",
+            ContainingNamespace.IsGlobalNamespace: true
+        }
+    };
 
   private static bool TryGetIntInfoFromSchemaInt_(
       IntegerType intType,

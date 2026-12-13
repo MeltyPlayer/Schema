@@ -14,6 +14,15 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteSizeOfBasePositionScope(
+      IntegerType integerType,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0) {
+    var patch = this.ReservePatch(integerType);
+    this.context_.AddBasePositionScopeSizeFixup(patch, bytesPerUnit, includedHeaderBytes);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSizeOfMemberRelativeToScope(
       IntegerType integerType,
       string memberPath,
@@ -148,9 +157,10 @@ public sealed partial class SchemaBinaryWriter {
     => this.context_.AliasLabelToSharedStart(label, handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushBasePosition()
-    => this.context_.PushBasePosition(this.impl_.Position);
+  public void PushBasePositionScope()
+    => this.context_.PushBasePositionScope(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopBasePosition() => this.context_.PopBasePosition();
+  public void PopBasePositionScope()
+    => this.context_.PopBasePositionScope(this.impl_.Position);
 }

@@ -12,6 +12,9 @@ public enum BitFieldMemberKind {
   UNSIGNED,
   SIGNED,
   ENUM,
+  UNORM,
+  SNORM,
+  FIXED_POINT,
 }
 
 public sealed record BitFieldLayoutEntry(
@@ -36,7 +39,8 @@ public sealed record BitFieldMemberModel(
     string GetModifierPrefix,
     bool HasSetter,
     string SetModifierPrefix,
-    bool IsInitOnly);
+    bool IsInitOnly,
+    FixedPointModel? FixedPoint = null);
 
 public sealed record BitFieldContainerModel(
     EquatableArray<DiagnosticModel> DiagnosticModels,

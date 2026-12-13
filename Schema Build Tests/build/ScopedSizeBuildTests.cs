@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -181,7 +182,7 @@ internal partial class ScopedSizeBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   [Endianness(Endianness.BigEndian)]
   public sealed partial class NestedLocalBigEndianEnvelope : IBinaryConvertible {
     [WPointerTo(nameof(OuterTrailer))]
@@ -208,7 +209,7 @@ internal partial class ScopedSizeBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [BasePosition]
+    bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [BasePositionScope]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
@@ -270,6 +271,64 @@ internal partial class ScopedSizeBuildTests {
         new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 },
         dst.Data.Bytes);
     Assert.AreEqual(0x1234, dst.Trailer);
+  }
+
+  [BinarySchema]
+  [BasePositionScope]
+  [WEmitDeferredAtEnd("Data")]
+  [AlignEnd(4)]
+  public partial class ScopedChunkContainer : IBinaryConvertible {
+    public uint Magic { get; set; }
+
+    [WSizeOfBasePositionScope(IncludedHeaderBytes = -8)]
+    public uint BodyByteLength { get; private set; }
+
+    public NestedScopedBlock Nested { get; } = new();
+
+    [WDeferTo("Data")]
+    [NullTerminated]
+    public string TrailingLabel { get; set; } = "";
+  }
+
+  [BinarySchema]
+  [BasePositionScope]
+  public partial class NestedScopedBlock : IBinaryConvertible {
+    [WSizeOfBasePositionScope]
+    public uint BlockSize { get; private set; }
+
+    public byte Value { get; set; }
+  }
+
+  [Test]
+  public async Task TestWSizeOfBasePositionScopeNestedAndDeferredQueueRoundTrip() {
+    var src = new ScopedChunkContainer {
+        Magic = 0x4B4E4843,
+        Nested = { Value = 0x7A },
+        TrailingLabel = "hi",
+    };
+
+    var bw = new SchemaBinaryWriter();
+    bw.WriteUInt32(0x11223344); // 4-byte outer prefix
+    src.Write(bw);
+    bw.WriteUInt16(0x9988); // 2-byte suffix outside scope
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Outer chunk starts at byte 4:
+    // Magic (4) + BodyByteLength (4) + Nested (BlockSize=5: 4+1) + "hi\0" (3) = 16 -> AlignEnd(4) keeps 16
+    // BodyByteLength = 16 - 8 = 8
+    // Nested.BlockSize = 5
+    Assert.AreEqual(4 + 16 + 2, bytes.Length);
+    Assert.AreEqual(8u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(8, 4)));
+    Assert.AreEqual(5u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(12, 4)));
+
+    using var br = new SchemaBinaryReader(bytes);
+    Assert.AreEqual(0x11223344u, br.ReadUInt32());
+    var dst = br.ReadNew<ScopedChunkContainer>();
+    Assert.AreEqual(8u, dst.BodyByteLength);
+    Assert.AreEqual(5u, dst.Nested.BlockSize);
+    Assert.AreEqual(0x7A, dst.Nested.Value);
+    Assert.AreEqual("hi", dst.TrailingLabel);
+    Assert.AreEqual(0x9988, br.ReadUInt16());
   }
 }
 

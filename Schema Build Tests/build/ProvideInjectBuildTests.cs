@@ -28,7 +28,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   [WEmitDeferredAtEnd("Payloads")]
   [ProvideToContext]
   public sealed partial class ArchiveRoot
@@ -219,7 +219,7 @@ internal partial class ProvideInjectBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   public sealed partial class LocalSpaceMiddle : IBinaryConvertible {
     [WPointerTo(nameof(Leaf))]
     public uint LeafOffset { get; private set; }

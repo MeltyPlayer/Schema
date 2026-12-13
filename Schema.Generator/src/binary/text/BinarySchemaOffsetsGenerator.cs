@@ -49,8 +49,8 @@ public class BinarySchemaOffsetsGenerator {
       sw.WriteLine($"///   Endianness: {endianness}<br/>");
     }
 
-    if (container.HasBasePosition) {
-      sw.WriteLine("///   BasePosition<br/>");
+    if (container.HasBasePositionScope) {
+      sw.WriteLine("///   BasePositionScope<br/>");
     }
 
     if (!string.IsNullOrEmpty(container.ChildOfParentTypeName)) {

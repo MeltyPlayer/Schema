@@ -8,7 +8,7 @@ using schema.util.streams;
 
 namespace schema.binary;
 
-public interface IPositionManager : IBasePositionStack {
+public interface IPositionManager : IBasePositionScopeStack {
   long Position { get; set; }
   long AbsolutePosition { get; }
   long Length { get; }
@@ -52,7 +52,7 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushBasePosition() {
+  public void PushBasePositionScope() {
     var baseOffset = impl.Position;
     (this.positionStack_ ??= new()).Push(this.currentBaseOffset_);
     this.currentBaseOffset_ = baseOffset;
@@ -60,7 +60,7 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopBasePosition() {
+  public void PopBasePositionScope() {
     Asserts.True(
         this.positionStackCount_ > this.currentScopeMinPositionStackCount_);
     this.currentBaseOffset_ = this.positionStack_!.Pop();

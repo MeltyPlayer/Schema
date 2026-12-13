@@ -385,7 +385,7 @@ internal class SectionAttributeTests {
 
   [Test]
   public void TestLocalSpaceAndManualSerializableAndShadowingValidation() {
-    // [BasePosition] on Child blocks escaping to Parent: Parent gets unused, Child gets missing
+    // [BasePositionScope] on Child blocks escaping to Parent: Parent gets unused, Child gets missing
     var attrLocalBoundary = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -400,7 +400,7 @@ internal class SectionAttributeTests {
         }
 
         [BinarySchema]
-        [BasePosition]
+        [BasePositionScope]
         public sealed partial class LocalChild : IBinaryConvertible {
           [NullTerminated]
           [WDeferTo("Strings")]
@@ -418,7 +418,7 @@ internal class SectionAttributeTests {
         attrMap["LocalChild"].Diagnostics,
         QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
 
-    // Manual IBinarySerializable with PushBasePosition() acts as leaf boundary too!
+    // Manual IBinarySerializable with PushBasePositionScope() acts as leaf boundary too!
     var manualLocalBoundary = BinarySchemaTestUtil.ParseAll(
         """
         using schema.binary;
@@ -436,9 +436,9 @@ internal class SectionAttributeTests {
           public SectionChild Child { get; set; } = new();
 
           public void Write(IBinaryWriter bw) {
-            bw.PushBasePosition();
+            bw.PushBasePositionScope();
             this.Child.Write(bw);
-            bw.PopBasePosition();
+            bw.PopBasePositionScope();
           }
         }
 

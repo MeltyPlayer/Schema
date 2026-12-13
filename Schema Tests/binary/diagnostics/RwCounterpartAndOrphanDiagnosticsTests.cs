@@ -285,7 +285,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         namespace foo.bar;
 
-        [BasePosition]
+        [BasePositionScope]
         public sealed partial class ForgotBinarySchema : IBinaryConvertible {
           [WDeferTo("Data")]
           public int Value { get; set; }
@@ -339,7 +339,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
                 public int Offset { get; set; }
               }
 
-              [BasePosition]
+              [BasePositionScope]
               public sealed partial class SplitPartial {
                 [RAtPointer(nameof(Offset))]
                 public byte Payload { get; set; }
@@ -364,7 +364,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
               namespace foo.e2e;
 
-              [BasePosition]
+              [BasePositionScope]
               public sealed class MissingAttrOnType {
                 [RPosition]
                 public long Pos { get; set; }

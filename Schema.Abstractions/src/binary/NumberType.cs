@@ -19,6 +19,8 @@ public enum NumberType {
   ULeb128,
   SLeb128,
   Vlq,
+  ZigZag32,
+  ZigZag64,
 
   Half,
   Single,
@@ -47,6 +49,8 @@ public static class NumberTypeExtensions {
         NumberType.ULeb128 => IntegerType.ULeb128,
         NumberType.SLeb128 => IntegerType.SLeb128,
         NumberType.Vlq => IntegerType.Vlq,
+        NumberType.ZigZag32 => IntegerType.ZigZag32,
+        NumberType.ZigZag64 => IntegerType.ZigZag64,
         NumberType.Undefined => IntegerType.Undefined,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
@@ -67,6 +71,8 @@ public static class NumberTypeExtensions {
         NumberType.ULeb128 => SchemaPrimitiveType.ULeb128,
         NumberType.SLeb128 => SchemaPrimitiveType.SLeb128,
         NumberType.Vlq => SchemaPrimitiveType.Vlq,
+        NumberType.ZigZag32 => SchemaPrimitiveType.ZigZag32,
+        NumberType.ZigZag64 => SchemaPrimitiveType.ZigZag64,
         NumberType.Half => SchemaPrimitiveType.Half,
         NumberType.Single => SchemaPrimitiveType.Single,
         NumberType.Double => SchemaPrimitiveType.Double,

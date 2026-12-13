@@ -103,6 +103,7 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfMemberAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfStreamAttribute>() ||
+        memberSymbol.HasAttribute<WSizeOfBasePositionScopeAttribute>() ||
         memberSymbol.HasAttribute<WPointerToAttribute>() ||
         memberSymbol.HasAttribute<WPointerToOrNullAttribute>() ||
         memberSymbol.HasAttribute<WHasValueAttribute>();

@@ -451,9 +451,11 @@ public static class UntilHelper {
           NumberType.UInt32 => uVal <= uint.MaxValue,
           NumberType.Int64   => uVal <= long.MaxValue,
           NumberType.UInt64  => true,
-          NumberType.ULeb128 => true,
-          NumberType.SLeb128 => uVal <= long.MaxValue,
-          NumberType.Vlq     => true,
+          NumberType.ULeb128  => true,
+          NumberType.SLeb128  => uVal <= long.MaxValue,
+          NumberType.Vlq      => true,
+          NumberType.ZigZag32 => uVal <= int.MaxValue,
+          NumberType.ZigZag64 => uVal <= long.MaxValue,
           _                        => false,
       };
     }
@@ -469,9 +471,11 @@ public static class UntilHelper {
         NumberType.UInt32  => sVal is >= 0L and <= uint.MaxValue,
         NumberType.Int64   => true,
         NumberType.UInt64  => sVal >= 0,
-        NumberType.ULeb128 => sVal >= 0,
-        NumberType.SLeb128 => true,
-        NumberType.Vlq     => sVal >= 0,
+        NumberType.ULeb128  => sVal >= 0,
+        NumberType.SLeb128  => true,
+        NumberType.Vlq      => sVal >= 0,
+        NumberType.ZigZag32 => sVal is >= int.MinValue and <= int.MaxValue,
+        NumberType.ZigZag64 => true,
         _                        => false,
     };
   }

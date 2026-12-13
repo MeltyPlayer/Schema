@@ -348,6 +348,27 @@ public sealed partial class SchemaBinaryReader {
     return false;
   }
 
+  public bool TryReadZigZag32(out int value) {
+    if (!this.TryReadULeb128(out var raw) || raw > uint.MaxValue) {
+      value = default;
+      return false;
+    }
+
+    var u = (uint) raw;
+    value = unchecked((int) ((u >> 1) ^ (uint) -(int) (u & 1u)));
+    return true;
+  }
+
+  public bool TryReadZigZag64(out long value) {
+    if (!this.TryReadULeb128(out var u)) {
+      value = default;
+      return false;
+    }
+
+    value = unchecked((long) ((u >> 1) ^ (ulong) (-(long) (u & 1UL))));
+    return true;
+  }
+
   public bool TryReadDecimal(out decimal value) {
     if (!this.HasRemainingBytes_(16)) {
       value = default;
@@ -417,6 +438,22 @@ public sealed partial class SchemaBinaryReader {
     try { return this.ReadVlq(); } finally { this.Position = pos; }
   }
 
+  public int PeekZigZag32() {
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(5);
+    }
+    var pos = this.Position;
+    try { return this.ReadZigZag32(); } finally { this.Position = pos; }
+  }
+
+  public long PeekZigZag64() {
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(10);
+    }
+    var pos = this.Position;
+    try { return this.ReadZigZag64(); } finally { this.Position = pos; }
+  }
+
   public decimal PeekDecimal() {
     if (!this.isSeekable_) {
       this.EnsureBufferedForPeek_(16);
@@ -473,6 +510,22 @@ public sealed partial class SchemaBinaryReader {
     }
     var pos = this.Position;
     try { return this.TryReadVlq(out value); } finally { this.Position = pos; }
+  }
+
+  public bool TryPeekZigZag32(out int value) {
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(5);
+    }
+    var pos = this.Position;
+    try { return this.TryReadZigZag32(out value); } finally { this.Position = pos; }
+  }
+
+  public bool TryPeekZigZag64(out long value) {
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(10);
+    }
+    var pos = this.Position;
+    try { return this.TryReadZigZag64(out value); } finally { this.Position = pos; }
   }
 
   public bool TryPeekDecimal(out decimal value) {

@@ -315,7 +315,7 @@ public static partial class BinaryStepExtensions {
       ];
     }
 
-    if (container.HasBasePosition) {
+    if (container.HasBasePositionScope) {
       steps = [new PositionScopeBinaryStep { Children = steps.ToEquatableArray() }];
     }
 

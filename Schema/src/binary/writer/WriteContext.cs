@@ -46,10 +46,11 @@ internal sealed class WriteContext {
         ? this.queues_.GetLocalPosition(absolutePosition)
         : absolutePosition;
 
-  public void PushBasePosition(long absolutePosition)
-    => this.GetOrCreateQueues_().PushBasePosition(absolutePosition);
+  public void PushBasePositionScope(long absolutePosition)
+    => this.GetOrCreateQueues_().PushBasePositionScope(absolutePosition);
 
-  public void PopBasePosition() => this.GetOrCreateQueues_().PopBasePosition();
+  public void PopBasePositionScope(long absolutePosition)
+    => this.GetOrCreateQueues_().PopBasePositionScope(absolutePosition);
 
   public WriterLabel CreateLabel() => this.GetOrCreateLabels_().Create();
 
@@ -322,6 +323,20 @@ internal sealed class WriteContext {
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0)
     => this.GetOrCreateFixups_().AddStreamLength(patch, bytesPerUnit, includedHeaderBytes);
+
+  public void AddBasePositionScopeSizeFixup(
+      WriterPatch patch,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0) {
+    var (localBase, endLabel) =
+        this.GetOrCreateQueues_().GetCurrentPositionScopeBounds();
+    this.GetOrCreateFixups_().AddBasePositionScopeSize(
+        patch,
+        localBase,
+        endLabel,
+        bytesPerUnit,
+        includedHeaderBytes);
+  }
 
   public void AddLabelPointerFixup(
       WriterPatch patch,

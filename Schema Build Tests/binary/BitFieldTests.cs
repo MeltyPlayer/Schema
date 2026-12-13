@@ -224,5 +224,45 @@ public partial class BitFieldTests {
     Assert.AreEqual(Full32SignedEnum.Min, full.Full);
     await BinarySchemaAssert.WritesAndReadsIdentically(full);
   }
+
+  [BitField(IntegerType.UInt64)]
+  [Endianness(Endianness.LittleEndian)]
+  public partial struct PackedFloatChannels64 : IBinaryConvertible {
+    [Bits(10)]
+    public partial float Unorm10 { get; set; }
+
+    [Bits(10, SignExtend = true)]
+    public partial float Snorm10 { get; set; }
+
+    [Bits(12)]
+    [FixedPoint(1, 3, 8)]
+    public partial float FixedQ1_3_8 { get; set; }
+
+    [Bits(16)]
+    [FixedPoint(0, 8, 8)]
+    public partial double DoubleQ8_8 { get; set; }
+
+    [Bits(16)]
+    public partial System.Half NormalizedHalf { get; set; }
+  }
+
+  [Test]
+  public async Task TestFloatAndFixedPointBitFieldRoundTrip() {
+    var bf = new PackedFloatChannels64 {
+        Unorm10 = 1f,
+        Snorm10 = -0.5f,
+        FixedQ1_3_8 = -3.25f,
+        DoubleQ8_8 = 42.5,
+        NormalizedHalf = (System.Half) 0.5f,
+    };
+
+    Assert.That(bf.Unorm10, Is.EqualTo(1f).Within(1e-3f));
+    Assert.That(bf.Snorm10, Is.EqualTo(-0.5f).Within(2e-3f));
+    Assert.That(bf.FixedQ1_3_8, Is.EqualTo(-3.25f).Within(1e-3f));
+    Assert.That(bf.DoubleQ8_8, Is.EqualTo(42.5).Within(1e-3));
+    Assert.That((float) bf.NormalizedHalf, Is.EqualTo(0.5f).Within(1e-4f));
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(bf);
+  }
 }
 

@@ -12,7 +12,7 @@ namespace build;
 
 internal partial class SectionBuildTests {
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   [WEmitDeferredAtEnd("Data")]
   [WEmitDeferredAtEnd("Strings")]
   [AlignEnd(16)]
@@ -86,24 +86,24 @@ internal partial class SectionBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    // Write 4 leading bytes before container to verify [BasePosition] works across sections.
+    // Write 4 leading bytes before container to verify [BasePositionScope] works across sections.
     bw.WriteUInt32(0xDEADBEEF);
-    bw.PushBasePosition();
+    bw.PushBasePositionScope();
     src.Write(bw);
-    bw.PopBasePosition();
+    bw.PopBasePositionScope();
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
-    // Header inside [BasePosition] is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12.
+    // Header inside [BasePositionScope] is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12.
     // "Data" writes 3 ushorts = 6 bytes -> local 18.
     // "Strings" writes "Hi\0" (3 bytes) -> local 21.
-    // [AlignEnd(16)] aligns relative to [BasePosition] (21 -> 32), so 4 + 32 = 36 total bytes.
+    // [AlignEnd(16)] aligns relative to [BasePositionScope] (21 -> 32), so 4 + 32 = 36 total bytes.
     Assert.AreEqual(36, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     Assert.AreEqual(0xDEADBEEFu, br.ReadUInt32());
-    br.PushBasePosition();
+    br.PushBasePositionScope();
     var dst = br.ReadNew<OutOfLineHeaderContainer>();
-    br.PopBasePosition();
+    br.PopBasePositionScope();
 
     Assert.AreEqual(20, br.Position);
     Assert.AreEqual("Hi", dst.Title);
@@ -188,7 +188,7 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   [WEmitDeferredAtEnd("Strings")]
   public sealed partial class PooledStringEntriesContainer : IBinaryConvertible {
     public ushort Header { get; set; }
@@ -208,7 +208,7 @@ internal partial class SectionBuildTests {
     };
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0xCAFEBABE); // outer offset 4 to test [BasePosition]
+    bw.WriteUInt32(0xCAFEBABE); // outer offset 4 to test [BasePositionScope]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 
@@ -284,9 +284,9 @@ internal partial class SectionBuildTests {
     var standalone = new EntryWithSectionedName { Tag = 1, Name = "Orphan" };
     var bw = new SchemaBinaryWriter();
     bw.PushQueueScope("Strings");
-    bw.PushBasePosition();
+    bw.PushBasePositionScope();
     standalone.Write(bw);
-    bw.PopBasePosition();
+    bw.PopBasePositionScope();
     bw.PopAndEmitQueueScope("Strings");
 
     using var ms = new System.IO.MemoryStream();
@@ -296,7 +296,7 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   public sealed partial class MidFlushWithFixupCrcEnvelope : IBinaryConvertible {
     [schema.binary.attributes.Ignore]
     private WriterLabel hashStart_;
@@ -355,7 +355,7 @@ internal partial class SectionBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   public sealed partial class MidFlushEnvelope : IBinaryConvertible {
     [WPointerTo(nameof(BodyText))]
     public uint BodyPtr { get; private set; }

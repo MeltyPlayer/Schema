@@ -174,5 +174,63 @@ namespace schema.util {
                                                     byte integerBits,
                                                     byte fractionBits)
       => ConvertDoubleToFixedPoint64(x, signBits, integerBits, fractionBits);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double ConvertUNormToDouble(ulong x, byte bits) {
+      var max = bits >= 64 ? ulong.MaxValue : (1UL << bits) - 1;
+      return max == 0 ? 0.0 : x / (double) max;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ConvertUNormToSingle(uint x, byte bits)
+      => (float) ConvertUNormToDouble(x, bits);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ConvertUNormToSingle(ulong x, byte bits)
+      => (float) ConvertUNormToDouble(x, bits);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong ConvertDoubleToUNorm64(double x, byte bits) {
+      var clamped = Math.Min(Math.Max(x, 0.0), 1.0);
+      var max = bits >= 64 ? ulong.MaxValue : (1UL << bits) - 1;
+      var scaled = clamped * max;
+      return scaled >= 18446744073709551615.0
+          ? ulong.MaxValue
+          : (ulong) Math.Round(scaled);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint ConvertSingleToUNorm(float x, byte bits)
+      => (uint) ConvertDoubleToUNorm64(x, bits);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double ConvertSNormToDouble(ulong x, byte bits) {
+      var signMask = 1UL << (bits - 1);
+      var signed = (x & signMask) != 0
+          ? unchecked((long) (x | ~(signMask - 1)))
+          : unchecked((long) x);
+      var maxPos = (double) (signMask - 1);
+      return maxPos <= 0.0 ? -1.0 : Math.Max(signed / maxPos, -1.0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ConvertSNormToSingle(uint x, byte bits)
+      => (float) ConvertSNormToDouble(x, bits);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ConvertSNormToSingle(ulong x, byte bits)
+      => (float) ConvertSNormToDouble(x, bits);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong ConvertDoubleToSNorm64(double x, byte bits) {
+      var clamped = Math.Min(Math.Max(x, -1.0), 1.0);
+      var maxPos = (double) ((1UL << (bits - 1)) - 1);
+      var signed = (long) Math.Round(clamped * maxPos);
+      return unchecked((ulong) signed) & CreateMask64(bits);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint ConvertSingleToSNorm(float x, byte bits)
+      => (uint) ConvertDoubleToSNorm64(x, bits);
   }
 }

@@ -108,14 +108,14 @@ public sealed partial class SchemaBinaryReader {
   public long GetAbsolutePosition() => this.AbsolutePositionInternal_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushBasePosition() {
+  public void PushBasePositionScope() {
     (this.positionStack_ ??= new()).Push(this.currentBaseOffset_);
     this.currentBaseOffset_ = this.AbsolutePositionInternal_;
     ++this.positionStackCount_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopBasePosition() {
+  public void PopBasePositionScope() {
     Asserts.True(
         this.positionStackCount_ > this.currentScopeMinPositionStackCount_);
     this.currentBaseOffset_ = this.positionStack_!.Pop();
@@ -195,7 +195,10 @@ public sealed partial class SchemaBinaryReader {
         $"Attempted to read past the end of the stream: position '{position}' of stream length '{length}'");
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void Align(uint amt) {
+  public void Align(uint amt) => this.Align(amt, 0);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void Align(uint amt, byte fillByte) {
     if (amt == 0) {
       throw new ArgumentOutOfRangeException(nameof(amt));
     }
@@ -210,7 +213,32 @@ public sealed partial class SchemaBinaryReader {
     }
 
     if (rem != 0) {
-      this.Position += amt - rem;
+      this.SkipPadding(amt - rem, fillByte);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void SkipPadding(long count, byte fillByte = 0) {
+    if (count < 0) {
+      throw new ArgumentOutOfRangeException(nameof(count));
+    }
+
+    if (count == 0) {
+      return;
+    }
+
+    if (!this.validationOptions_.ValidatePadding) {
+      this.Position += count;
+      return;
+    }
+
+    this.ValidatePaddingSlow_(count, fillByte);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void ValidatePaddingSlow_(long count, byte fillByte) {
+    for (long i = 0; i < count; ++i) {
+      SchemaBinaryReader.Assert_(fillByte, this.ReadByte());
     }
   }
 }

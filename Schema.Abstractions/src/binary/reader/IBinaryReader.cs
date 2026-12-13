@@ -11,7 +11,7 @@ namespace schema.binary;
 public interface IBinaryReader
     : IDataReader,
       IEndiannessStack,
-      IBasePositionStack,
+      IBasePositionScopeStack,
       IProvidedStack,
       IReadableStream {
   void Close();
@@ -23,7 +23,11 @@ public interface IBinaryReader
   bool TryGetShared<T>(long absolutePosition, out T? value) where T : class;
   void SetShared<T>(long absolutePosition, T value) where T : class;
 
+  SchemaValidationOptions ValidationOptions { get; }
+
   void Align(uint amt);
+  void Align(uint amt, byte fillByte);
+  void SkipPadding(long count, byte fillByte = 0);
 
   void ScopedRead(long len, Action scopedRead);
   T ScopedRead<T>(long len, Func<T> scopedRead);
@@ -92,6 +96,16 @@ public interface IBinaryReader
   ulong ReadVlq();
   ulong[] ReadVlqs(long count);
   void ReadVlqs(Span<ulong> dst);
+
+  void AssertZigZag32(int expectedValue);
+  int ReadZigZag32();
+  int[] ReadZigZag32s(long count);
+  void ReadZigZag32s(Span<int> dst);
+
+  void AssertZigZag64(long expectedValue);
+  long ReadZigZag64();
+  long[] ReadZigZag64s(long count);
+  void ReadZigZag64s(Span<long> dst);
 
   void AssertDecimal(decimal expectedValue);
   decimal ReadDecimal();
@@ -265,6 +279,8 @@ public interface IBinaryReader
   bool TryReadULeb128(out ulong value);
   bool TryReadSLeb128(out long value);
   bool TryReadVlq(out ulong value);
+  bool TryReadZigZag32(out int value);
+  bool TryReadZigZag64(out long value);
   bool TryReadDecimal(out decimal value);
   bool TryReadUNorm8(out float value);
   bool TryReadSNorm8(out float value);
@@ -288,6 +304,8 @@ public interface IBinaryReader
   ulong PeekULeb128();
   long PeekSLeb128();
   ulong PeekVlq();
+  int PeekZigZag32();
+  long PeekZigZag64();
   decimal PeekDecimal();
   float PeekUNorm8();
   float PeekSNorm8();
@@ -311,6 +329,8 @@ public interface IBinaryReader
   bool TryPeekULeb128(out ulong value);
   bool TryPeekSLeb128(out long value);
   bool TryPeekVlq(out ulong value);
+  bool TryPeekZigZag32(out int value);
+  bool TryPeekZigZag64(out long value);
   bool TryPeekDecimal(out decimal value);
   bool TryPeekUNorm8(out float value);
   bool TryPeekSNorm8(out float value);

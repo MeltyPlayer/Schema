@@ -9,7 +9,7 @@ namespace schema.binary;
 public delegate long ComputedFixupHandler(ReadOnlySpan<byte> bytes);
 
 public interface IBinaryWriter
-    : IDataWriter, IEndiannessStack, IBasePositionStack, IProvidedStack {
+    : IDataWriter, IEndiannessStack, IBasePositionScopeStack, IProvidedStack {
   void Align(uint amt);
   void Align(uint amt, byte fillByte);
   void WriteZeros(uint count);
@@ -45,6 +45,12 @@ public interface IBinaryWriter
 
   void WriteVlq(ulong value);
   void WriteVlqs(ReadOnlySpan<ulong> values);
+
+  void WriteZigZag32(int value);
+  void WriteZigZag32s(ReadOnlySpan<int> values);
+
+  void WriteZigZag64(long value);
+  void WriteZigZag64s(ReadOnlySpan<long> values);
 
   void WriteDecimal(decimal value);
   void WriteDecimals(ReadOnlySpan<decimal> values);
@@ -233,6 +239,10 @@ public interface IBinaryWriter
   // Member & Stream Size / Pointer Fixups
 
   void WriteSizeOfStream(
+      IntegerType integerType,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0);
+  void WriteSizeOfBasePositionScope(
       IntegerType integerType,
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0);

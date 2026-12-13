@@ -376,6 +376,57 @@ public sealed partial class SchemaBinaryReader {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertZigZag32(int expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadZigZag32());
+
+  public int ReadZigZag32() {
+    var raw = this.ReadULeb128();
+    if (raw > uint.MaxValue) {
+      throw new OverflowException("ZigZag32 value exceeds 32-bit range.");
+    }
+
+    var u = (uint) raw;
+    return unchecked((int) ((u >> 1) ^ (uint) -(int) (u & 1u)));
+  }
+
+  public int[] ReadZigZag32s(long count) {
+    this.AssertCanReadElements_(count, 1);
+    var array = AllocateUninitializedArray_<int>(checked((int) count));
+    this.ReadZigZag32s(array);
+    return array;
+  }
+
+  public void ReadZigZag32s(Span<int> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = this.ReadZigZag32();
+    }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertZigZag64(long expectedValue)
+    => SchemaBinaryReader.Assert_(expectedValue, this.ReadZigZag64());
+
+  public long ReadZigZag64() {
+    var u = this.ReadULeb128();
+    return unchecked((long) ((u >> 1) ^ (ulong) (-(long) (u & 1UL))));
+  }
+
+  public long[] ReadZigZag64s(long count) {
+    this.AssertCanReadElements_(count, 1);
+    var array = AllocateUninitializedArray_<long>(checked((int) count));
+    this.ReadZigZag64s(array);
+    return array;
+  }
+
+  public void ReadZigZag64s(Span<long> dst) {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = this.ReadZigZag64();
+    }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertDecimal(decimal expectedValue)
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadDecimal());
 
@@ -412,10 +463,13 @@ public sealed partial class SchemaBinaryReader {
       byte integerBits,
       byte fractionBits,
       IntegerType integerType) {
-    if (integerType is IntegerType.Int64 or IntegerType.UInt64 or IntegerType.SLeb128) {
-      var raw64 = integerType == IntegerType.UInt64
-          ? this.ReadUInt64()
-          : unchecked((ulong) this.ReadInt64());
+    if (integerType is IntegerType.Int64 or IntegerType.UInt64 or IntegerType.SLeb128 or IntegerType.ZigZag64) {
+      var raw64 = integerType switch {
+          IntegerType.UInt64 => this.ReadUInt64(),
+          IntegerType.SLeb128 => unchecked((ulong) this.ReadSLeb128()),
+          IntegerType.ZigZag64 => unchecked((ulong) this.ReadZigZag64()),
+          _ => unchecked((ulong) this.ReadInt64()),
+      };
       return BitLogic.ConvertFixedPointToSingle(
           raw64, signBits, integerBits, fractionBits);
     }
@@ -437,10 +491,13 @@ public sealed partial class SchemaBinaryReader {
       byte integerBits,
       byte fractionBits,
       IntegerType integerType) {
-    if (integerType is IntegerType.Int64 or IntegerType.UInt64 or IntegerType.SLeb128) {
-      var raw64 = integerType == IntegerType.UInt64
-          ? this.ReadUInt64()
-          : unchecked((ulong) this.ReadInt64());
+    if (integerType is IntegerType.Int64 or IntegerType.UInt64 or IntegerType.SLeb128 or IntegerType.ZigZag64) {
+      var raw64 = integerType switch {
+          IntegerType.UInt64 => this.ReadUInt64(),
+          IntegerType.SLeb128 => unchecked((ulong) this.ReadSLeb128()),
+          IntegerType.ZigZag64 => unchecked((ulong) this.ReadZigZag64()),
+          _ => unchecked((ulong) this.ReadInt64()),
+      };
       return BitLogic.ConvertFixedPointToDouble(
           raw64, signBits, integerBits, fractionBits);
     }
@@ -467,6 +524,7 @@ public sealed partial class SchemaBinaryReader {
         IntegerType.UInt24 => this.ReadUInt24(),
         IntegerType.Int32 => unchecked((uint) this.ReadInt32()),
         IntegerType.UInt32 => this.ReadUInt32(),
+        IntegerType.ZigZag32 => unchecked((uint) this.ReadZigZag32()),
         _ => throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null)
     };
 }

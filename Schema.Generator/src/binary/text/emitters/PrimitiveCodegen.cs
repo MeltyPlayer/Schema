@@ -62,6 +62,7 @@ internal static class PrimitiveCodegen {
     var isNotDelayed = integerMemberType is null
         or {
             SizeOfStream: false,
+            SizeOfBasePositionScope: false,
             AccessChainToSizeOf: null,
             PointerToAttribute: null,
         };
@@ -225,6 +226,18 @@ internal static class PrimitiveCodegen {
             } else {
               sw.WriteLine(nonNullCall);
             }
+          } else if (integerMemberType!.SizeOfBasePositionScope) {
+            var bpu = integerMemberType.SizeOfBasePositionScopeBytesPerUnit;
+            var hdr = integerMemberType.SizeOfBasePositionScopeIncludedHeaderBytes;
+            var extraArgs = "";
+            if (bpu != 1) {
+              extraArgs += $", bytesPerUnit: {bpu}";
+            }
+            if (hdr != 0) {
+              extraArgs += $", includedHeaderBytes: {hdr}";
+            }
+            sw.WriteLine(
+                $"{writerName}.WriteSizeOfBasePositionScope(IntegerType.{writeIntType}{extraArgs});");
           } else {
             var bpu = integerMemberType!.SizeOfStreamBytesPerUnit;
             var hdr = integerMemberType.SizeOfStreamIncludedHeaderBytes;

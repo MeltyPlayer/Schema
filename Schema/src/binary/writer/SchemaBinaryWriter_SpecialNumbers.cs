@@ -274,6 +274,26 @@ public sealed partial class SchemaBinaryWriter {
   }
 
 
+  public void WriteZigZag32(int value)
+    => this.WriteULeb128(unchecked((uint) ((value << 1) ^ (value >> 31))));
+
+  public void WriteZigZag32s(ReadOnlySpan<int> values) {
+    foreach (var value in values) {
+      this.WriteZigZag32(value);
+    }
+  }
+
+
+  public void WriteZigZag64(long value)
+    => this.WriteULeb128(unchecked((ulong) ((value << 1) ^ (value >> 63))));
+
+  public void WriteZigZag64s(ReadOnlySpan<long> values) {
+    foreach (var value in values) {
+      this.WriteZigZag64(value);
+    }
+  }
+
+
   public void WriteDecimal(decimal value) {
 #if NET5_0_OR_GREATER
     Span<int> bits = stackalloc int[4];
@@ -354,6 +374,12 @@ public sealed partial class SchemaBinaryWriter {
         break;
       case IntegerType.Vlq:
         this.WriteVlq(raw64);
+        break;
+      case IntegerType.ZigZag32:
+        this.WriteZigZag32(unchecked((int) raw64));
+        break;
+      case IntegerType.ZigZag64:
+        this.WriteZigZag64(unchecked((long) raw64));
         break;
       default:
         throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null);

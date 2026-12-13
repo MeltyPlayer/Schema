@@ -37,6 +37,16 @@ internal static class PrimitiveMemberParser {
       };
     }
 
+    if (memberBetterSymbol.GetAttribute<WSizeOfBasePositionScopeAttribute>() is { } baseScopeSizeAttr &&
+        memberTypeInfo is IIntegerTypeInfo &&
+        memberType is IntegerMemberType integerMemberType2) {
+      memberType = integerMemberType2 with {
+          SizeOfBasePositionScope = true,
+          SizeOfBasePositionScopeBytesPerUnit = baseScopeSizeAttr.BytesPerUnit,
+          SizeOfBasePositionScopeIncludedHeaderBytes = baseScopeSizeAttr.IncludedHeaderBytes,
+      };
+    }
+
     return memberType;
   }
 

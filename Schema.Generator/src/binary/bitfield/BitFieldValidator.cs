@@ -29,7 +29,7 @@ public sealed class BitFieldValidator : IValueMemberValidator {
   public static readonly Rule BITFIELD_UNSUPPORTED_MEMBER_TYPE_RULE
       = new(
           "Unsupported [BitField] property type",
-          "Property '{0}' has type '{1}', which is not supported in a [BitField] struct (use bool, integer, or enum).");
+          "Property '{0}' has type '{1}', which is not supported in a [BitField] struct (use bool, integer, enum, float, double, or Half).");
 
   public static readonly Rule BITFIELD_BOOL_MUST_BE_ONE_BIT_RULE
       = new(
@@ -40,6 +40,21 @@ public sealed class BitFieldValidator : IValueMemberValidator {
       = new(
           "Signed integer property in [BitField] must have at least 2 bits",
           "Signed property '{0}' specifies {1} bit; signed integers require at least 2 bits in a [BitField].");
+
+  public static readonly Rule BITFIELD_SNORM_MUST_BE_AT_LEAST_TWO_BITS_RULE
+      = new(
+          "Signed normalized float property in [BitField] must have at least 2 bits",
+          "SNorm property '{0}' specifies {1} bit; signed normalized channels require at least 2 bits in a [BitField].");
+
+  public static readonly Rule BITFIELD_FIXED_POINT_REQUIRES_FLOAT_RULE
+      = new(
+          $"{nameof(FixedPointAttribute)} in [BitField] can only be used on float, double, or Half",
+          $"Property '{{0}}' is not a float, double, or Half, so it cannot have {nameof(FixedPointAttribute)}.");
+
+  public static readonly Rule BITFIELD_FIXED_POINT_BIT_COUNT_MISMATCH_RULE
+      = new(
+          "[FixedPoint] bit count does not match [Bits]",
+          "Property '{0}' specifies [FixedPoint({1}, {2}, {3})] whose total bit count does not match [Bits] count ({4}).");
 
   public static readonly Rule BITFIELD_COUNT_OUT_OF_RANGE_RULE
       = new(

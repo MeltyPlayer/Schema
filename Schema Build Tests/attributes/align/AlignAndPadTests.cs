@@ -11,7 +11,7 @@ namespace schema.binary.align;
 
 internal partial class AlignAndPadTests {
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   [PadEnd(2)]
   [AlignEnd(4)]
   public partial class AlignEndAndPadEndModel : IBinaryConvertible {
@@ -144,5 +144,43 @@ internal partial class AlignAndPadTests {
     // Alignment (4) + SelfAlign (2) + align4 (2) = 8 + Tail (1) = 9 -> align16 = 16
     Assert.AreEqual(16, bytes.Length);
     await BinarySchemaAssert.WritesAndReadsIdentically(model);
+  }
+
+  [Test]
+  public async Task TestStrictValidationOptionsOnGeneratedPaddingAndAlign() {
+    var model = new FillByteModel {
+        Header = 0x11,
+        AfterAlign = 0x22,
+        Middle = 0x33,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    model.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using (var strictOk = new SchemaBinaryReader(bytes, SchemaValidationOptions.Strict)) {
+      var read = strictOk.ReadNew<FillByteModel>();
+      Assert.AreEqual(0x11, read.Header);
+      Assert.AreEqual(0x22, read.AfterAlign);
+      Assert.AreEqual(0x33, read.Middle);
+    }
+
+    // Mutate an AlignStart(4, FillByte = 0xAA) byte at index 1.
+    var corruptAlign = (byte[]) bytes.Clone();
+    corruptAlign[1] = 0x00;
+    using (var strictFail = new SchemaBinaryReader(corruptAlign, SchemaValidationOptions.Strict)) {
+      Assert.Throws(
+          Is.InstanceOf<System.Exception>(),
+          () => strictFail.ReadNew<FillByteModel>());
+    }
+
+    // Mutate PadEnd(2, FillByte = 0xEE) byte at index 9.
+    var corruptPad = (byte[]) bytes.Clone();
+    corruptPad[9] = 0x00;
+    using (var strictFailPad = new SchemaBinaryReader(corruptPad, SchemaValidationOptions.Strict)) {
+      Assert.Throws(
+          Is.InstanceOf<System.Exception>(),
+          () => strictFailPad.ReadNew<FillByteModel>());
+    }
   }
 }

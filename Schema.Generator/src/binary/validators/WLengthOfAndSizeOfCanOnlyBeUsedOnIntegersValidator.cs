@@ -30,6 +30,18 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
               $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WSizeOfStreamAttribute)}.");
 
   public static readonly Rule
+      WSIZE_OF_BASE_POSITION_SCOPE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
+          = new(
+              $"{nameof(WSizeOfBasePositionScopeAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WSizeOfBasePositionScopeAttribute)}.");
+
+  public static readonly Rule
+      MISSING_BASE_POSITION_SCOPE_FOR_WSIZE_RULE
+          = new(
+              $"{nameof(WSizeOfBasePositionScopeAttribute)} requires an enclosing [BasePositionScope]",
+              $"Container '{{0}}' reaches [{nameof(WSizeOfBasePositionScopeAttribute)}] member '{{1}}' in '{{2}}' without an enclosing [{nameof(BasePositionScopeAttribute)}].");
+
+  public static readonly Rule
       WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
           = new(
               $"{nameof(WSequenceByteCountOfAttribute)} can only be used on integers",
@@ -45,7 +57,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
       CONFLICTING_WRITE_ATTRIBUTES_RULE
           = new(
               "Member cannot combine incompatible computed write attributes",
-              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WElementCountOf]/[WCharCountOf]/[WSequenceByteCountOf], [WHasValue]).");
+              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WSizeOfBasePositionScope], [WElementCountOf]/[WCharCountOf]/[WSequenceByteCountOf], [WHasValue]).");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -56,6 +68,8 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
         memberSymbol.HasAttribute<WPointerToOrNullAttribute>();
     var hasSizeOfMember = memberSymbol.HasAttribute<WSizeOfMemberAttribute>();
     var hasSizeOfStream = memberSymbol.HasAttribute<WSizeOfStreamAttribute>();
+    var hasSizeOfBasePositionScope =
+        memberSymbol.HasAttribute<WSizeOfBasePositionScopeAttribute>();
     var hasLengthOf =
         memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
@@ -66,6 +80,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
         (hasPointerTo ? 1 : 0) +
         (hasSizeOfMember ? 1 : 0) +
         (hasSizeOfStream ? 1 : 0) +
+        (hasSizeOfBasePositionScope ? 1 : 0) +
         (hasLengthOf ? 1 : 0) +
         (hasHasValue ? 1 : 0);
     if (writeKindCount > 1) {
@@ -90,6 +105,9 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     }
     if (memberSymbol.HasAttribute<WSizeOfStreamAttribute>()) {
       memberSymbol.Report(WSIZE_OF_STREAM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+    }
+    if (memberSymbol.HasAttribute<WSizeOfBasePositionScopeAttribute>()) {
+      memberSymbol.Report(WSIZE_OF_BASE_POSITION_SCOPE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
     if (memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>()) {
       memberSymbol.Report(WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);

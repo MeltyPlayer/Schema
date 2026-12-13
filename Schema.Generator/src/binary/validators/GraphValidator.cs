@@ -74,6 +74,7 @@ public static class GraphValidator {
     var diagnostics = ImmutableArray.CreateBuilder<SchemaGraphDiagnostic>();
 
     QueueGraphValidator.Validate(graph, diagnostics);
+    BasePositionScopeGraphValidator.Validate(graph, diagnostics);
     ProvideGraphValidator.Validate(graph, diagnostics);
     RwCounterpartGraphValidator.Validate(graph, diagnostics);
 

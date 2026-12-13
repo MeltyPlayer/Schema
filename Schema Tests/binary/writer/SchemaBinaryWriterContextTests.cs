@@ -161,10 +161,10 @@ public sealed class SchemaBinaryWriterContextTests {
     var bw = new SchemaBinaryWriter();
     bw.PushQueueScope("Strings");
 
-    bw.PushBasePosition();
+    bw.PushBasePositionScope();
     // Adding inside a new local space cannot escape to outer "Strings"!
     bw.DeferToQueue("Strings", _bw => _bw.WriteByte(0x42));
-    bw.PopBasePosition();
+    bw.PopBasePositionScope();
 
     bw.PopAndEmitQueueScope("Strings");
 

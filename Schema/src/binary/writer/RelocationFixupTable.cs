@@ -13,6 +13,7 @@ internal sealed class RelocationFixupTable {
 
   private enum FixupKind {
     STREAM_LENGTH,
+    BASE_SCOPE_SIZE,
     LABEL_RELATIVE_TO_BASE,
     LABEL_RELATIVE_TO_MEMBER,
     LABEL_RELATIVE_TO_QUEUE,
@@ -60,6 +61,22 @@ internal sealed class RelocationFixupTable {
         new Fixup {
             Patch = patch,
             Kind = FixupKind.STREAM_LENGTH,
+            BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
+            IncludedHeaderBytes = includedHeaderBytes,
+        });
+
+  public void AddBasePositionScopeSize(
+      WriterPatch patch,
+      long basePosition,
+      WriterLabel endLabel,
+      uint bytesPerUnit = 1,
+      int includedHeaderBytes = 0)
+    => this.fixups_.Add(
+        new Fixup {
+            Patch = patch,
+            Kind = FixupKind.BASE_SCOPE_SIZE,
+            BasePosition = basePosition,
+            EndLabel = endLabel,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             IncludedHeaderBytes = includedHeaderBytes,
         });
@@ -211,6 +228,14 @@ internal sealed class RelocationFixupTable {
       switch (fixup.Kind) {
         case FixupKind.STREAM_LENGTH: {
           resolvedValue = totalLength + fixup.IncludedHeaderBytes;
+          break;
+        }
+        case FixupKind.BASE_SCOPE_SIZE: {
+          var endPos = labels.ResolvePosition(
+              fixup.EndLabel,
+              "base position scope end");
+          resolvedValue =
+              (endPos - fixup.BasePosition) + fixup.IncludedHeaderBytes;
           break;
         }
         case FixupKind.LABEL_RELATIVE_TO_BASE: {

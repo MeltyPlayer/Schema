@@ -33,6 +33,8 @@ internal static class SchemaRemarksFormatting {
         IntegerType.ULeb128 => "ULeb128",
         IntegerType.SLeb128 => "SLeb128",
         IntegerType.Vlq     => "Vlq",
+        IntegerType.ZigZag32 => "ZigZag32",
+        IntegerType.ZigZag64 => "ZigZag64",
         _                   => type.ToString(),
     };
 
@@ -67,6 +69,8 @@ internal static class SchemaRemarksFormatting {
         SchemaPrimitiveType.ULeb128 => "ULeb128",
         SchemaPrimitiveType.SLeb128 => "SLeb128",
         SchemaPrimitiveType.Vlq     => "Vlq",
+        SchemaPrimitiveType.ZigZag32 => "ZigZag32",
+        SchemaPrimitiveType.ZigZag64 => "ZigZag64",
         SchemaPrimitiveType.Half    => "F16",
         SchemaPrimitiveType.Single  => "F32",
         SchemaPrimitiveType.Double  => "F64",

@@ -359,9 +359,9 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
-        sw.WriteLine($"{writerName}.PushBasePosition();");
+        sw.WriteLine($"{writerName}.PushBasePositionScope();");
         HandleSteps_(sw, positionScopeBinaryStep.Children, writerName, selfAccessor, ctx);
-        sw.WriteLine($"{writerName}.PopBasePosition();");
+        sw.WriteLine($"{writerName}.PopBasePositionScope();");
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

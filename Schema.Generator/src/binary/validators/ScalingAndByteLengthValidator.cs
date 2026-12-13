@@ -42,7 +42,7 @@ public sealed class ScalingAndByteLengthValidator
   public static readonly Rule VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE
       = new(
           "Variable-length integer cannot be used for delayed fixup, ScopedSize, or element pointers",
-          "Member '{0}' cannot use ULeb128, SLeb128, or Vlq for delayed pointer/size placeholders, [ScopedSize], or [PointersToElements].");
+          "Member '{0}' cannot use ULeb128, SLeb128, Vlq, ZigZag32, or ZigZag64 for delayed pointer/size placeholders, [ScopedSize], or [PointersToElements].");
 
   public void Validate(IBetterSymbol<Microsoft.CodeAnalysis.INamedTypeSymbol> containerSymbol) {
     if (containerSymbol.GetAttribute<AlignEndAttribute>() is {
@@ -106,7 +106,8 @@ public sealed class ScalingAndByteLengthValidator
         (valueMember.MemberType is IIntegerMemberType intMem &&
          (intMem.PointerToAttribute?.BytesPerUnit == 0 ||
           intMem.SizeOfMemberBytesPerUnit == 0 ||
-          intMem.SizeOfStreamBytesPerUnit == 0)) ||
+          intMem.SizeOfStreamBytesPerUnit == 0 ||
+          intMem.SizeOfBasePositionScopeBytesPerUnit == 0)) ||
         (valueMember.MemberType is ISequenceMemberType {
             PointersToElements.BytesPerUnit: 0
         });
@@ -149,7 +150,9 @@ public sealed class ScalingAndByteLengthValidator
     static bool IsVarLen(IntegerType t)
       => t is IntegerType.ULeb128
            or IntegerType.SLeb128
-           or IntegerType.Vlq;
+           or IntegerType.Vlq
+           or IntegerType.ZigZag32
+           or IntegerType.ZigZag64;
 
     var hasVarLenPatch =
         (valueMember.ScopedSize is {
@@ -164,6 +167,7 @@ public sealed class ScalingAndByteLengthValidator
              AltFormat: var altFmt
          } patchedInt &&
          (patchedInt.SizeOfStream ||
+          patchedInt.SizeOfBasePositionScope ||
           patchedInt.AccessChainToSizeOf != null ||
           patchedInt.PointerToAttribute != null) &&
          IsVarLen(altFmt.AsIntegerType()));

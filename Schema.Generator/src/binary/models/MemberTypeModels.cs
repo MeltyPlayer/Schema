@@ -20,6 +20,9 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   bool SizeOfStream { get; }
   uint SizeOfStreamBytesPerUnit { get; }
   int SizeOfStreamIncludedHeaderBytes { get; }
+  bool SizeOfBasePositionScope { get; }
+  uint SizeOfBasePositionScopeBytesPerUnit { get; }
+  int SizeOfBasePositionScopeIncludedHeaderBytes { get; }
   EquatableArray<IMemberReference> LengthOfStringMembers { get; }
   EquatableArray<IMemberReference> ByteLengthOfStringMembers { get; }
   EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
@@ -200,7 +203,10 @@ public sealed record IntegerMemberType(
     int SizeOfStreamIncludedHeaderBytes = 0,
     uint SizeOfMemberBytesPerUnit = 1,
     int SizeOfMemberIncludedHeaderBytes = 0,
-    EquatableArray<IMemberReference> ByteLengthOfStringMembers = default) : IIntegerMemberType;
+    EquatableArray<IMemberReference> ByteLengthOfStringMembers = default,
+    bool SizeOfBasePositionScope = false,
+    uint SizeOfBasePositionScopeBytesPerUnit = 1,
+    int SizeOfBasePositionScopeIncludedHeaderBytes = 0) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,

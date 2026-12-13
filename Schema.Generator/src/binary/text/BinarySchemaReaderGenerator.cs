@@ -114,7 +114,8 @@ public class BinarySchemaReaderGenerator {
             AlignSourceType.Const       => $"{alignStart.ConstAlign}",
             AlignSourceType.OtherMember => FormatAlignMember_(alignStart.OtherMember!),
         };
-        sw.WriteLine($"{READER}.Align({valueName});");
+        var fillArg = alignStart.FillByte != 0 ? $", 0x{alignStart.FillByte:X2}" : "";
+        sw.WriteLine($"{READER}.Align({valueName}{fillArg});");
         break;
       }
       case AlignEndBinaryStep alignEndBinaryStep: {
@@ -123,15 +124,18 @@ public class BinarySchemaReaderGenerator {
             AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
             AlignSourceType.OtherMember => FormatAlignMember_(alignEnd.OtherMember!),
         };
-        sw.WriteLine($"{READER}.Align({valueName});");
+        var fillArg = alignEnd.FillByte != 0 ? $", 0x{alignEnd.FillByte:X2}" : "";
+        sw.WriteLine($"{READER}.Align({valueName}{fillArg});");
         break;
       }
       case PadStartBinaryStep padStartStep: {
-        sw.WriteLine($"{READER}.Position += {padStartStep.Count};");
+        var fillArg = padStartStep.FillByte != 0 ? $", 0x{padStartStep.FillByte:X2}" : "";
+        sw.WriteLine($"{READER}.SkipPadding({padStartStep.Count}{fillArg});");
         break;
       }
       case PadEndBinaryStep padEndStep: {
-        sw.WriteLine($"{READER}.Position += {padEndStep.Count};");
+        var fillArg = padEndStep.FillByte != 0 ? $", 0x{padEndStep.FillByte:X2}" : "";
+        sw.WriteLine($"{READER}.SkipPadding({padEndStep.Count}{fillArg});");
         break;
       }
       case FixedExpectationBinaryStep expStep: {
@@ -244,9 +248,9 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
-        sw.WriteLine($"{READER}.PushBasePosition();");
+        sw.WriteLine($"{READER}.PushBasePositionScope();");
         HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock);
-        sw.WriteLine($"{READER}.PopBasePosition();");
+        sw.WriteLine($"{READER}.PopBasePositionScope();");
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

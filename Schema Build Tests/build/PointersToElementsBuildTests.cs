@@ -37,7 +37,7 @@ internal partial class PointersToElementsBuildTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   [WEmitDeferredAtEnd("Entries")]
   [WEmitDeferredAtEnd("Names")]
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
@@ -107,7 +107,7 @@ internal partial class PointersToElementsBuildTests {
     src.Names[2] = "Two";
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteUInt32(0x11223344); // outer offset 4 to test [BasePosition]
+    bw.WriteUInt32(0x11223344); // outer offset 4 to test [BasePositionScope]
     src.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
 

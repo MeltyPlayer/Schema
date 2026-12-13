@@ -98,6 +98,23 @@ public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
   }
 }
 
+public readonly struct SizeOfBasePositionScopeEntry(
+    string memberName,
+    LocationModel location) : IEquatable<SizeOfBasePositionScopeEntry> {
+  public string MemberName { get; } = memberName;
+  public LocationModel Location { get; } = location;
+
+  // Intentionally excludes Location so unrelated line shifts don't invalidate caches.
+  public bool Equals(SizeOfBasePositionScopeEntry other)
+    => this.MemberName == other.MemberName;
+
+  public override bool Equals(object? obj)
+    => obj is SizeOfBasePositionScopeEntry other && this.Equals(other);
+
+  public override int GetHashCode()
+    => StringComparer.Ordinal.GetHashCode(this.MemberName ?? "");
+}
+
 public readonly record struct SchemaGraphDiagnostic(
     string TargetTypeKey,
     bool TargetHasBinarySchema,
@@ -127,6 +144,7 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public EquatableArray<RwRoleEntry> RwEntries { get; init; }
   public EquatableArray<string> DeferredMembers { get; init; }
   public EquatableArray<string> ScopeTrackedTypeKeys { get; init; }
+  public EquatableArray<SizeOfBasePositionScopeEntry> SizeOfBasePositionScopeEntries { get; init; }
 
   public bool TryGetEmitOrdinal(string queueName, out int emitOrdinal) {
     foreach (var entry in this.EmitQueueEntries) {
@@ -198,7 +216,8 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
            this.DomainBaseAndInterfaceKeys.Equals(other.DomainBaseAndInterfaceKeys) &&
            this.RwEntries.Equals(other.RwEntries) &&
            this.DeferredMembers.Equals(other.DeferredMembers) &&
-           this.ScopeTrackedTypeKeys.Equals(other.ScopeTrackedTypeKeys);
+           this.ScopeTrackedTypeKeys.Equals(other.ScopeTrackedTypeKeys) &&
+           this.SizeOfBasePositionScopeEntries.Equals(other.SizeOfBasePositionScopeEntries);
   }
 
   public override bool Equals(object? obj) => this.Equals(obj as SchemaTypeGraphNode);
@@ -227,6 +246,7 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
       hash = hash * 31 + this.DomainBaseAndInterfaceKeys.GetHashCode();
       hash = hash * 31 + this.RwEntries.GetHashCode();
       hash = hash * 31 + this.DeferredMembers.GetHashCode();
+      hash = hash * 31 + this.SizeOfBasePositionScopeEntries.GetHashCode();
       return hash;
     }
   }

@@ -316,7 +316,7 @@ internal class ProvideInjectTests {
 
   [Test]
   public void TestProvideAndInjectGraphDiagnostics() {
-    // Missing [ProvideToContext] reported on root container (and crosses [BasePosition] cleanly when present).
+    // Missing [ProvideToContext] reported on root container (and crosses [BasePositionScope] cleanly when present).
     var missingProvider = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -328,12 +328,12 @@ internal class ProvideInjectTests {
 
         [BinarySchema]
         public sealed partial class UnprovidedRoot : IBinaryConvertible {
-          [BasePosition]
+          [BasePositionScope]
           public Mid Middle { get; } = new();
         }
 
         [BinarySchema]
-        [BasePosition]
+        [BasePositionScope]
         public sealed partial class Mid : IBinaryConvertible {
           public Consumer Leaf { get; } = new();
         }
@@ -348,7 +348,7 @@ internal class ProvideInjectTests {
         missingProvider[0].Diagnostics,
         ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
 
-    // Crossing [BasePosition] WITH [ProvideToContext] on Root succeeds with 0 diagnostics.
+    // Crossing [BasePositionScope] WITH [ProvideToContext] on Root succeeds with 0 diagnostics.
     var validAcrossPositionScope = BinarySchemaTestUtil.ParseAll(
         """
         #nullable enable
@@ -368,7 +368,7 @@ internal class ProvideInjectTests {
         }
 
         [BinarySchema]
-        [BasePosition]
+        [BasePositionScope]
         public sealed partial class Mid : IBinaryConvertible {
           public Consumer Leaf { get; } = new();
         }

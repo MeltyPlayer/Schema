@@ -62,6 +62,9 @@ public sealed class BitFieldGenerator
 
     sw.WriteLine("using System;");
     sw.WriteLine("using schema.binary;");
+    if (HasFloatChannel_(container)) {
+      sw.WriteLine("using schema.util;");
+    }
     sw.WriteLine("");
 
     var is64 = container.BackingBitWidth > 32;
@@ -129,6 +132,17 @@ public sealed class BitFieldGenerator
     return sb.ToString();
   }
 
+  private static bool HasFloatChannel_(BitFieldContainerModel container) {
+    foreach (var m in container.Members) {
+      if (m.Kind is BitFieldMemberKind.UNORM
+                 or BitFieldMemberKind.SNORM
+                 or BitFieldMemberKind.FIXED_POINT) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private static void EmitBitFieldProperty_(
       ISourceWriter sw,
       BitFieldContainerModel container,
@@ -165,9 +179,17 @@ public sealed class BitFieldGenerator
         setExpr =
             $"this.RawValue = value ? ({container.BackingCSharpTypeName}) (this.RawValue | {shiftedMaskHex}) : unchecked(({container.BackingCSharpTypeName}) (this.RawValue & ~{shiftedMaskHex}))";
       } else {
-        var valExpr = member.Kind == BitFieldMemberKind.ENUM
-            ? $"(({calcType}) ({member.UnderlyingTypeName}) value)"
-            : $"(({calcType}) value)";
+        var valExpr = member.Kind switch {
+            BitFieldMemberKind.ENUM =>
+                $"(({calcType}) ({member.UnderlyingTypeName}) value)",
+            BitFieldMemberKind.UNORM =>
+                FormatEncodeUNormExpr_(member, count, calcType),
+            BitFieldMemberKind.SNORM =>
+                FormatEncodeSNormExpr_(member, count, calcType),
+            BitFieldMemberKind.FIXED_POINT =>
+                FormatEncodeFixedPointExpr_(member, calcType),
+            _ => $"(({calcType}) value)",
+        };
         var maskedValExpr = isFullWidth
             ? valExpr
             : $"({valExpr} & {maskHex})";
@@ -236,7 +258,101 @@ public sealed class BitFieldGenerator
       return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";
     }
 
+    if (member.Kind == BitFieldMemberKind.UNORM) {
+      return FormatDecodeUNormExpr_(member, count, maskedExpr);
+    }
+
+    if (member.Kind == BitFieldMemberKind.SNORM) {
+      return FormatDecodeSNormExpr_(member, count, maskedExpr);
+    }
+
+    if (member.Kind == BitFieldMemberKind.FIXED_POINT) {
+      return FormatDecodeFixedPointExpr_(member, maskedExpr);
+    }
+
     return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";
+  }
+
+  private static string FormatDecodeUNormExpr_(
+      BitFieldMemberModel member,
+      byte count,
+      string maskedExpr)
+    => member.PropertyTypeQualifiedName switch {
+        "double" => $"BitLogic.ConvertUNormToDouble((ulong) {maskedExpr}, {count})",
+        "System.Half" => $"(System.Half) BitLogic.ConvertUNormToSingle({maskedExpr}, {count})",
+        _ => $"BitLogic.ConvertUNormToSingle({maskedExpr}, {count})",
+    };
+
+  private static string FormatEncodeUNormExpr_(
+      BitFieldMemberModel member,
+      byte count,
+      string calcType) {
+    if (member.PropertyTypeQualifiedName == "double" || calcType == "ulong") {
+      var valArg = member.PropertyTypeQualifiedName == "System.Half"
+          ? "(double) value"
+          : "value";
+      return $"(({calcType}) BitLogic.ConvertDoubleToUNorm64({valArg}, {count}))";
+    }
+
+    var floatArg = member.PropertyTypeQualifiedName == "System.Half"
+        ? "(float) value"
+        : "value";
+    return $"BitLogic.ConvertSingleToUNorm({floatArg}, {count})";
+  }
+
+  private static string FormatDecodeSNormExpr_(
+      BitFieldMemberModel member,
+      byte count,
+      string maskedExpr)
+    => member.PropertyTypeQualifiedName switch {
+        "double" => $"BitLogic.ConvertSNormToDouble((ulong) {maskedExpr}, {count})",
+        "System.Half" => $"(System.Half) BitLogic.ConvertSNormToSingle({maskedExpr}, {count})",
+        _ => $"BitLogic.ConvertSNormToSingle({maskedExpr}, {count})",
+    };
+
+  private static string FormatEncodeSNormExpr_(
+      BitFieldMemberModel member,
+      byte count,
+      string calcType) {
+    if (member.PropertyTypeQualifiedName == "double" || calcType == "ulong") {
+      var valArg = member.PropertyTypeQualifiedName == "System.Half"
+          ? "(double) value"
+          : "value";
+      return $"(({calcType}) BitLogic.ConvertDoubleToSNorm64({valArg}, {count}))";
+    }
+
+    var floatArg = member.PropertyTypeQualifiedName == "System.Half"
+        ? "(float) value"
+        : "value";
+    return $"BitLogic.ConvertSingleToSNorm({floatArg}, {count})";
+  }
+
+  private static string FormatDecodeFixedPointExpr_(
+      BitFieldMemberModel member,
+      string maskedExpr) {
+    var fp = member.FixedPoint!.Value;
+    return member.PropertyTypeQualifiedName switch {
+        "double" => $"BitLogic.ConvertFixedPointToDouble({maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
+        "System.Half" => $"(System.Half) BitLogic.ConvertFixedPointToSingle({maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
+        _ => $"BitLogic.ConvertFixedPointToSingle({maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
+    };
+  }
+
+  private static string FormatEncodeFixedPointExpr_(
+      BitFieldMemberModel member,
+      string calcType) {
+    var fp = member.FixedPoint!.Value;
+    if (member.PropertyTypeQualifiedName == "double" || calcType == "ulong") {
+      var valArg = member.PropertyTypeQualifiedName == "System.Half"
+          ? "(double) value"
+          : "value";
+      return $"(({calcType}) BitLogic.ConvertDoubleToFixedPoint64({valArg}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits}))";
+    }
+
+    var floatArg = member.PropertyTypeQualifiedName == "System.Half"
+        ? "(float) value"
+        : "value";
+    return $"BitLogic.ConvertSingleToFixedPoint({floatArg}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})";
   }
 
   private static void WriteStructRemarks_(

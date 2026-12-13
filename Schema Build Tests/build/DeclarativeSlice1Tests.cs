@@ -35,7 +35,7 @@ internal partial class DeclarativeSlice1Tests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   public partial class ConstantOffsetHeader : IBinaryDeserializable {
     public uint Magic { get; set; }
 

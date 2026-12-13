@@ -49,29 +49,61 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   private bool isOppositeEndianness_;
 
   private ReadContext? context_;
+  private SchemaValidationOptions validationOptions_ = SchemaValidationOptions.Default;
   private bool leaveOpen_;
   private bool isSeekable_ = true;
 
+  public SchemaValidationOptions ValidationOptions => this.validationOptions_;
+
   public SchemaBinaryReader(byte[] data)
       : this(data ?? throw new ArgumentNullException(nameof(data)),
-             (Endianness?) null) { }
+             (Endianness?) null,
+             SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(byte[] data, SchemaValidationOptions validationOptions)
+      : this(data ?? throw new ArgumentNullException(nameof(data)),
+             (Endianness?) null,
+             validationOptions) { }
 
   public SchemaBinaryReader(byte[] data, Endianness endianness)
       : this(data ?? throw new ArgumentNullException(nameof(data)),
-             (Endianness?) endianness) { }
+             (Endianness?) endianness,
+             SchemaValidationOptions.Default) { }
 
-  private SchemaBinaryReader(byte[] data, Endianness? endianness) {
+  public SchemaBinaryReader(byte[] data,
+                            Endianness endianness,
+                            SchemaValidationOptions validationOptions)
+      : this(data ?? throw new ArgumentNullException(nameof(data)),
+             (Endianness?) endianness,
+             validationOptions) { }
+
+  private SchemaBinaryReader(byte[] data,
+                             Endianness? endianness,
+                             SchemaValidationOptions validationOptions) {
+    this.validationOptions_ = validationOptions ?? throw new ArgumentNullException(nameof(validationOptions));
     this.InitEndianness_(endianness);
     this.InitArrayWindow_(data, 0, data.Length, 0);
   }
 
   public SchemaBinaryReader(ReadOnlyMemory<byte> data)
-      : this(data, (Endianness?) null) { }
+      : this(data, (Endianness?) null, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(ReadOnlyMemory<byte> data,
+                            SchemaValidationOptions validationOptions)
+      : this(data, (Endianness?) null, validationOptions) { }
 
   public SchemaBinaryReader(ReadOnlyMemory<byte> data, Endianness endianness)
-      : this(data, (Endianness?) endianness) { }
+      : this(data, (Endianness?) endianness, SchemaValidationOptions.Default) { }
 
-  private SchemaBinaryReader(ReadOnlyMemory<byte> data, Endianness? endianness) {
+  public SchemaBinaryReader(ReadOnlyMemory<byte> data,
+                            Endianness endianness,
+                            SchemaValidationOptions validationOptions)
+      : this(data, (Endianness?) endianness, validationOptions) { }
+
+  private SchemaBinaryReader(ReadOnlyMemory<byte> data,
+                             Endianness? endianness,
+                             SchemaValidationOptions validationOptions) {
+    this.validationOptions_ = validationOptions ?? throw new ArgumentNullException(nameof(validationOptions));
     this.InitEndianness_(endianness);
     if (MemoryMarshal.TryGetArray(data, out var segment) &&
         segment.Array != null) {
@@ -86,26 +118,48 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   }
 
   public SchemaBinaryReader(Stream baseStream)
-      : this(baseStream, null, false) { }
+      : this(baseStream, null, false, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(Stream baseStream,
+                            SchemaValidationOptions validationOptions)
+      : this(baseStream, null, false, validationOptions) { }
 
   public SchemaBinaryReader(Stream baseStream, bool leaveOpen)
-      : this(baseStream, null, leaveOpen) { }
+      : this(baseStream, null, leaveOpen, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(Stream baseStream,
+                            bool leaveOpen,
+                            SchemaValidationOptions validationOptions)
+      : this(baseStream, null, leaveOpen, validationOptions) { }
 
   public SchemaBinaryReader(Stream baseStream, Endianness endianness)
-      : this(baseStream, (Endianness?) endianness, false) { }
+      : this(baseStream, (Endianness?) endianness, false, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(Stream baseStream,
+                            Endianness endianness,
+                            SchemaValidationOptions validationOptions)
+      : this(baseStream, (Endianness?) endianness, false, validationOptions) { }
 
   public SchemaBinaryReader(Stream baseStream,
                             Endianness endianness,
                             bool leaveOpen)
-      : this(baseStream, (Endianness?) endianness, leaveOpen) { }
+      : this(baseStream, (Endianness?) endianness, leaveOpen, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(Stream baseStream,
+                            Endianness endianness,
+                            bool leaveOpen,
+                            SchemaValidationOptions validationOptions)
+      : this(baseStream, (Endianness?) endianness, leaveOpen, validationOptions) { }
 
   private SchemaBinaryReader(Stream baseStream,
                              Endianness? endianness,
-                             bool leaveOpen) {
+                             bool leaveOpen,
+                             SchemaValidationOptions validationOptions) {
     if (baseStream == null) {
       throw new ArgumentNullException(nameof(baseStream));
     }
 
+    this.validationOptions_ = validationOptions ?? throw new ArgumentNullException(nameof(validationOptions));
     this.InitEndianness_(endianness);
     this.leaveOpen_ = leaveOpen;
     var readable = new ReadableStream(baseStream, leaveOpen, allowUnseekable: true);
@@ -113,18 +167,29 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   }
 
   public SchemaBinaryReader(ISeekableReadableStream baseStream)
-      : this(baseStream, (Endianness?) null) { }
+      : this(baseStream, (Endianness?) null, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(ISeekableReadableStream baseStream,
+                            SchemaValidationOptions validationOptions)
+      : this(baseStream, (Endianness?) null, validationOptions) { }
 
   public SchemaBinaryReader(ISeekableReadableStream baseStream,
                             Endianness endianness)
-      : this(baseStream, (Endianness?) endianness) { }
+      : this(baseStream, (Endianness?) endianness, SchemaValidationOptions.Default) { }
+
+  public SchemaBinaryReader(ISeekableReadableStream baseStream,
+                            Endianness endianness,
+                            SchemaValidationOptions validationOptions)
+      : this(baseStream, (Endianness?) endianness, validationOptions) { }
 
   private SchemaBinaryReader(ISeekableReadableStream baseStream,
-                             Endianness? endianness) {
+                             Endianness? endianness,
+                             SchemaValidationOptions validationOptions) {
     if (baseStream == null) {
       throw new ArgumentNullException(nameof(baseStream));
     }
 
+    this.validationOptions_ = validationOptions ?? throw new ArgumentNullException(nameof(validationOptions));
     this.InitEndianness_(endianness);
     this.InitFromReadableStream_(
         baseStream,

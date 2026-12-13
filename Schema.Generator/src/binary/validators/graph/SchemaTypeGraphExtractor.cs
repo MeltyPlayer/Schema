@@ -141,8 +141,9 @@ internal static class SchemaTypeGraphExtractor {
     var requiredInjects = new List<RequiredInjectEntry>();
     var rwEntries = new List<RwRoleEntry>();
     var deferredMembers = new HashSet<string>(StringComparer.Ordinal);
+    var sizeOfBasePositionScopeEntries = new List<SizeOfBasePositionScopeEntry>();
     var hasPositionOriginBoundary =
-        symbol.HasAttribute(typeof(BasePositionAttribute));
+        symbol.HasAttribute(typeof(BasePositionScopeAttribute));
 
     foreach (var attrData in symbol.GetAttributes()) {
       if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
@@ -286,6 +287,12 @@ internal static class SchemaTypeGraphExtractor {
               usedQueueEntries.Add(new QueueSectionEntry(baseSecName, currentOrdinal));
             }
           }
+        } else if (attrData.AttributeClass?.IsType<WSizeOfBasePositionScopeAttribute>() == true) {
+          var attrLoc = LocationModel.FromLocation(
+              attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
+              member.Locations.FirstOrDefault());
+          sizeOfBasePositionScopeEntries.Add(
+              new SizeOfBasePositionScopeEntry(member.Name, attrLoc));
         } else if (attrData.AttributeClass?.IsType<SwitchCaseAttribute>() == true &&
                    attrData.ConstructorArguments.Length == 2 &&
                    attrData.ConstructorArguments[1].Value is ITypeSymbol unionTarget) {
@@ -360,6 +367,7 @@ internal static class SchemaTypeGraphExtractor {
         RwEntries = rwEntries.ToEquatableArray(),
         DeferredMembers = deferredMembers.OrderBy(m => m, StringComparer.Ordinal).ToEquatableArray(),
         ScopeTrackedTypeKeys = scopeTrackedTypeKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray(),
+        SizeOfBasePositionScopeEntries = sizeOfBasePositionScopeEntries.ToEquatableArray(),
     });
 
     return extraTypesToExtract;
@@ -531,7 +539,7 @@ internal static class SchemaTypeGraphExtractor {
         }
 
         switch (invokedMethod.Name) {
-          case nameof(IBasePositionStack.PushBasePosition): {
+          case nameof(IBasePositionScopeStack.PushBasePositionScope): {
             hasPositionOriginBoundary = true;
             break;
           }
@@ -617,7 +625,7 @@ internal static class SchemaTypeGraphExtractor {
        (type.IsType<IBinaryReader>() ||
         type.IsType<IBinaryWriter>() ||
         type.IsType<ITopLevelBinaryWriter>() ||
-        type.IsType<IBasePositionStack>() ||
+        type.IsType<IBasePositionScopeStack>() ||
         type.IsType<IProvidedStack>() ||
         type.Name is "SchemaBinaryReader" or "SchemaBinaryWriter");
 

@@ -17,7 +17,7 @@ internal class BinarySchemaOffsetsGeneratorTests {
 
         [BinarySchema]
         [BigEndian]
-        [BasePosition]
+        [BasePositionScope]
         [Magic("SPEC")]
         [WEmitDeferredAtEnd("Strings")]
         public sealed partial class RichHeader : IBinaryConvertible {
@@ -66,7 +66,7 @@ internal class BinarySchemaOffsetsGeneratorTests {
         /// <remarks>
         ///   Size: variable (min 0x10 / 16 bytes)<br/>
         ///   Endianness: BigEndian<br/>
-        ///   BasePosition<br/>
+        ///   BasePositionScope<br/>
         ///   Provides: Context<br/>
         ///   Emits queues: &quot;Strings&quot;<br/>
         ///<br/>

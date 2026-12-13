@@ -142,7 +142,7 @@ internal partial class PointerToTests {
   }
 
   [BinarySchema]
-  [BasePosition]
+  [BasePositionScope]
   public partial class InnerLocalSpace : IBinarySerializable {
     [WPointerTo(nameof(Data))]
     public byte InnerPtr { get; private set; }

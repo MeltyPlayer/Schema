@@ -15,8 +15,9 @@ internal sealed class DeferredQueueTracker {
     public bool IsEmitting { get; set; }
   }
 
-  private sealed class PositionScopeFrame(long localBase) {
+  private sealed class PositionScopeFrame(long localBase, WriterLabel endLabel) {
     public long LocalBase { get; } = localBase;
+    public WriterLabel EndLabel { get; } = endLabel;
 
     public Dictionary<string, Stack<QueueScope>>? QueueScopes { get; set; }
 
@@ -47,20 +48,31 @@ internal sealed class DeferredQueueTracker {
 
   public DeferredQueueTracker(WriterLabelTable labels) {
     this.labels_ = labels;
-    this.frames_.Push(new PositionScopeFrame(0L));
+    this.frames_.Push(new PositionScopeFrame(0L, default));
   }
 
   public long CurrentLocalBase => this.frames_.Peek().LocalBase;
 
+  public (long LocalBase, WriterLabel EndLabel) GetCurrentPositionScopeBounds() {
+    if (this.frames_.Count < 2) {
+      throw new InvalidOperationException(
+          "WriteSizeOfBasePositionScope requires an active base position scope pushed via [BasePositionScope] or PushBasePositionScope().");
+    }
+
+    var frame = this.frames_.Peek();
+    return (frame.LocalBase, frame.EndLabel);
+  }
+
   public long GetLocalPosition(long absolutePosition)
     => absolutePosition - this.frames_.Peek().LocalBase;
 
-  public void PushBasePosition(long absolutePosition)
-    => this.frames_.Push(new PositionScopeFrame(absolutePosition));
+  public void PushBasePositionScope(long absolutePosition)
+    => this.frames_.Push(new PositionScopeFrame(absolutePosition, this.labels_.Create()));
 
-  public void PopBasePosition() {
+  public void PopBasePositionScope(long absolutePosition) {
     Asserts.True(this.frames_.Count >= 2);
     var closing = this.frames_.Pop();
+    this.labels_.Mark(closing.EndLabel, absolutePosition);
 
     if (closing.UnemittedQueues != null) {
       foreach (var pair in closing.UnemittedQueues) {

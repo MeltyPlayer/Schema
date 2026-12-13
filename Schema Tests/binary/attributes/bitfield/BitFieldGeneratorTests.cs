@@ -395,4 +395,138 @@ internal class BitFieldGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestFloatNormalizedAndFixedPointChannelsCodegen() {
+    BinarySchemaTestUtil.AssertBitFieldGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(IntegerType.UInt32)]
+        public partial struct FloatPackedWord : IBinaryConvertible {
+          [Bits(8)]
+          public partial float UnormChannel { get; set; }
+
+          [Bits(8, SignExtend = true)]
+          public partial float SnormChannel { get; set; }
+
+          [Bits(16)]
+          [FixedPoint(1, 7, 8)]
+          public partial float FixedChannel { get; set; }
+        }
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util;
+
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Backing: U32 (0x4 / 4 bytes, LsbFirst)<br/>
+        ///<br/>
+        ///   Bits:<br/>
+        ///     - bits 0..7: UnormChannel (8 bits, float, mask 0x000000FF)<br/>
+        ///     - bits 8..15: SnormChannel (8 bits, float, mask 0x0000FF00)<br/>
+        ///     - bits 16..31: FixedChannel (16 bits, float, mask 0xFFFF0000)<br/>
+        /// </remarks>
+        public partial struct FloatPackedWord {
+          public const int SCHEMA_SIZE = 0x4;
+          
+          public uint RawValue { get; set; }
+          
+          /// <remarks>bits 0..7 (8 bits, mask 0x000000FF)</remarks>
+          public partial float UnormChannel {
+            get => BitLogic.ConvertUNormToSingle((this.RawValue & 0xFFu), 8);
+            set => this.RawValue = unchecked((uint) ((this.RawValue & ~0xFFu) | (BitLogic.ConvertSingleToUNorm(value, 8) & 0xFFu)));
+          }
+          
+          /// <remarks>bits 8..15 (8 bits, mask 0x0000FF00)</remarks>
+          public partial float SnormChannel {
+            get => BitLogic.ConvertSNormToSingle(((this.RawValue >> 8) & 0xFFu), 8);
+            set => this.RawValue = unchecked((uint) ((this.RawValue & ~0xFF00u) | ((BitLogic.ConvertSingleToSNorm(value, 8) & 0xFFu) << 8)));
+          }
+          
+          /// <remarks>bits 16..31 (16 bits, mask 0xFFFF0000)</remarks>
+          public partial float FixedChannel {
+            get => BitLogic.ConvertFixedPointToSingle(((this.RawValue >> 16) & 0xFFFFu), 1, 7, 8);
+            set => this.RawValue = unchecked((uint) ((this.RawValue & ~0xFFFF0000u) | ((BitLogic.ConvertSingleToFixedPoint(value, 1, 7, 8) & 0xFFFFu) << 16)));
+          }
+          
+          public void Read(IBinaryReader br) {
+            this.RawValue = br.ReadUInt32();
+          }
+          
+          public void Write(IBinaryWriter bw) {
+            bw.WriteUInt32(this.RawValue);
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestFloatChannelDiagnostics() {
+    var mismatchDiags = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(IntegerType.UInt16, AllowUnusedBits = true)]
+        public partial struct BadFixedPointWidth {
+          [Bits(12)]
+          [FixedPoint(1, 3, 7)]
+          public partial float Value { get; set; }
+        }
+        """).DiagnosticModels;
+    Assert.That(
+        mismatchDiags.Select(d => d.Descriptor.Id),
+        Does.Contain(
+            BitFieldValidator.BITFIELD_FIXED_POINT_BIT_COUNT_MISMATCH_RULE
+                             .DiagnosticDescriptor.Id));
+
+    var nonFloatFixedDiags = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(IntegerType.UInt16)]
+        public partial struct BadFixedPointOnInt {
+          [Bits(16)]
+          [FixedPoint(1, 7, 8)]
+          public partial int Value { get; set; }
+        }
+        """).DiagnosticModels;
+    Assert.That(
+        nonFloatFixedDiags.Select(d => d.Descriptor.Id),
+        Does.Contain(
+            BitFieldValidator.BITFIELD_FIXED_POINT_REQUIRES_FLOAT_RULE
+                             .DiagnosticDescriptor.Id));
+
+    var oneBitSnormDiags = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(IntegerType.Byte, AllowUnusedBits = true)]
+        public partial struct BadOneBitSnorm {
+          [Bits(1, SignExtend = true)]
+          public partial float Value { get; set; }
+        }
+        """).DiagnosticModels;
+    Assert.That(
+        oneBitSnormDiags.Select(d => d.Descriptor.Id),
+        Does.Contain(
+            BitFieldValidator.BITFIELD_SNORM_MUST_BE_AT_LEAST_TWO_BITS_RULE
+                             .DiagnosticDescriptor.Id));
+  }
 }

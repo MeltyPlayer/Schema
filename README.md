@@ -96,7 +96,7 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 | **Strings** | `[CharCount]`, `[RCharCount]`, `[WCharCountOf]`, `[NullTerminated]`, `[TerminatedBy]`, `[StringEncoding]` | Control string length sources, terminators, and character encodings |
 | **Sequences** | `[ElementCount]`, `[RElementCount]`, `[WElementCountOf]`, `[SequenceByteCount]`, `[RSequenceByteCount]`, `[WSequenceByteCountOf]`, `[RUntilEof]`, `[UntilSentinel]`, `[UntilPredicate]` | Control element/byte counts or sentinel/EOF termination for arrays, `Memory<T>`, lists, and custom sequences |
 | **Pointer Tables** | `[PointersToElements]`, `[PointersToElementsOrNull]`, `[RPointersToElements]`, `[RPointersToElementsOrNull]` | Serialize contiguous offset tables directly into element arrays/lists |
-| **Pointers, Queues, & Scopes** | `[WPointerTo]`, `[WPointerToOrNull]`, `[RAtPointer]`, `[RAtPointerOrNull]`, `[WDeferTo]`, `[WEmitDeferredAtEnd]`, `[WEmitDeferredAt]`, `[BasePosition]`, `[ScopedSize]`, `[RScopedSize]`, `[WSizeOfMember]`, `[WSizeOfStream]`, `[RPosition]`, `[SharedReference]` | Manage offsets, deferred sections, local base positions, scoped sub-reads, delayed sizes, and deduplicated shared objects |
+| **Pointers, Queues, & Scopes** | `[WPointerTo]`, `[WPointerToOrNull]`, `[RAtPointer]`, `[RAtPointerOrNull]`, `[WDeferTo]`, `[WEmitDeferredAtEnd]`, `[WEmitDeferredAt]`, `[BasePositionScope]`, `[WSizeOfBasePositionScope]`, `[ScopedSize]`, `[RScopedSize]`, `[WSizeOfMember]`, `[WSizeOfStream]`, `[RPosition]`, `[SharedReference]` | Manage offsets, deferred sections, local base positions, scoped sub-reads, delayed sizes, and deduplicated shared objects |
 
 ## Supported Attributes
 
@@ -106,7 +106,7 @@ Attributes are used when automatically generating code. Read-only attributes are
 
 #### AlignStart / AlignEnd
 
-`[AlignStart]` aligns a member's offset (relative to the stream start or enclosing `[BasePosition]`) before reading/writing, and `[AlignEnd]` aligns after a member or at the end of a container type. Both accept either a constant alignment or another integer member (`nameof(...)`), plus an optional `FillByte` on write.
+`[AlignStart]` aligns a member's offset (relative to the stream start or enclosing `[BasePositionScope]`) before reading/writing, and `[AlignEnd]` aligns after a member or at the end of a container type. Both accept either a constant alignment or another integer member (`nameof(...)`), plus an optional `FillByte` on write.
 
 ```cs
 [BinarySchema]
@@ -283,7 +283,7 @@ public partial class ChildType : IBinaryConvertible, IChildOf<ParentType> {
 
 #### ProvideToContext / InjectFromContext
 
-Zero-hop ancestor context injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[BasePosition]` boundaries and preserves deferred `[WDeferTo]` writes):
+Zero-hop ancestor context injection across arbitrary nesting depths without chaining `Parent.Parent` properties (crosses `[BasePositionScope]` boundaries and preserves deferred `[WDeferTo]` writes):
 
 - `[ProvideToContext]` (or `[ProvideToContext(typeof(IExported))]`): on a container type, exposes `this` for the duration of `Read`/`Write`; on a member (including `[Ignore]` computed properties), exposes that member's value to subsequent sibling members and their descendants.
 - `[InjectFromContext]`: injects the nearest matching provided instance (or `null` when nullable `T?`, allowing optional or caller-provided values via `br.PushProvided(...)`). Checked at compile time against ancestor providers.
@@ -522,7 +522,7 @@ public partial class StringTable : IBinaryConvertible {
 
 #### WPointerTo / WPointerToOrNull
 
-Marks an integer member as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[BasePosition]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when `Member` is `null`.
+Marks an integer member as a delayed write-time pointer holding the offset of another member (by default relative to stream start or enclosing `[BasePositionScope]`). `[WPointerToOrNull(nameof(Member), nullValue: 0)]` writes `nullValue` when `Member` is `null`.
 
 Optional modes:
 - `Base = nameof(Member)` (or a path like `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
@@ -555,14 +555,14 @@ Deduplicates out-of-line class containers or strings by physical stream address 
 
 #### WDeferTo / WEmitDeferredAtEnd / WEmitDeferredAt
 
-Defers write-time serialization of out-of-line members into named queues, flushed either at the end of `Write` in `[WEmitDeferredAtEnd]` order (inside `[BasePosition]` and container endianness, before `[AlignEnd]`) or mid-container before a specific member/`[WLogic]` method via `[WEmitDeferredAt("queueName")]`.
+Defers write-time serialization of out-of-line members into named queues, flushed either at the end of `Write` in `[WEmitDeferredAtEnd]` order (inside `[BasePositionScope]` and container endianness, before `[AlignEnd]`) or mid-container before a specific member/`[WLogic]` method via `[WEmitDeferredAt("queueName")]`.
 
-- Child/element/`[SwitchCase]` containers can use `[WDeferTo]` to feed an ancestor's `[WEmitDeferredAtEnd]` / `[WEmitDeferredAt]` within the same `[BasePosition]` scope.
+- Child/element/`[SwitchCase]` containers can use `[WDeferTo]` to feed an ancestor's `[WEmitDeferredAtEnd]` / `[WEmitDeferredAt]` within the same `[BasePositionScope]` scope.
 - Enforced both at compile time and at runtime inside `CompleteAndCopyTo`.
 
 ```cs
 [BinarySchema]
-[BasePosition]
+[BasePositionScope]
 [WEmitDeferredAtEnd("Data")]
 [WEmitDeferredAtEnd("Strings")]
 public partial class DeferredQueueArchive : IBinaryConvertible {
@@ -607,26 +607,27 @@ public partial class SizedPacket : IBinaryConvertible {
 
 *Companion types (`SchemaTypes` project in repository):* `SizedChunk32<T>`, `ISizedChunk<T>`, and `IMagicChunk<T>` provide reusable generic chunk wrappers with `includedHeaderBytes` support.
 
-#### BasePosition
+#### BasePositionScope
 
-Applies `[BasePosition]` to a container class or struct so `PushBasePosition()` / `PopBasePosition()` wraps its serialization, making `[WPointerTo*]`, `[RAtPointer*]`, and alignment relative to that container's start rather than the outer stream start.
+Applies `[BasePositionScope]` to a container class or struct so `PushBasePositionScope()` / `PopBasePositionScope()` wraps its serialization, making `[WPointerTo*]`, `[RAtPointer*]`, and alignment relative to that container's start rather than the outer stream start.
 
 #### RPosition
 
 Reads (`long` setter) or asserts (`long` getter-only) `br.Position` without consuming stream bytes.
 
-#### WSizeOfMember / WSizeOfStream
+#### WSizeOfMember / WSizeOfBasePositionScope / WSizeOfStream
 
 Populates an integer member automatically at write time using delayed writes:
 
 - `[WSizeOfMember(nameof(Member))]`: writes the serialized byte size of `Member` (with optional `BytesPerUnit` / `IncludedHeaderBytes`).
+- `[WSizeOfBasePositionScope]`: writes the serialized byte size of the innermost enclosing `[BasePositionScope]` container (with optional `BytesPerUnit` / `IncludedHeaderBytes`).
 - `[WSizeOfStream]`: writes the total serialized byte length of the enclosing stream.
 
 ## Design-Time Documentation (`<remarks>`)
 
 For every `[BinarySchema]` and `[BitField]` type, Schema generates XML `<remarks>` documentation alongside partial `SCHEMA_SIZE` constants (for fixed-size types) so IDE tooltips display the exact binary layout at a glance:
 
-- **Container header:** exact or minimum `Size` (`0x18 (24 bytes)` or `variable (min 0x10 / 16 bytes)`), `Endianness`, `BasePosition`, `Child of`, `Provides`, `Injects`, and `Emits queues`.
-- **Sequential offsets:** hex offset (`0x00`, or `(indeterminate)` after variable fields), member name, byte size (retained even after indeterminate offsets), wire format (`U16 -> int`, `ASCII`, `Q1.7.8`), explicit `[Pad]` intervals (plus fill byte), deterministic `Align(K) (+M B)` inside `[BasePosition]`, `[Magic]`/`[AssertBytes]` byte counts, mid-stream `[EmitQueue]`, and relationship tags (`pointer -> ...`, `size -> ...`, `count -> ...`, `if ...`).
+- **Container header:** exact or minimum `Size` (`0x18 (24 bytes)` or `variable (min 0x10 / 16 bytes)`), `Endianness`, `BasePositionScope`, `Child of`, `Provides`, `Injects`, and `Emits queues`.
+- **Sequential offsets:** hex offset (`0x00`, or `(indeterminate)` after variable fields), member name, byte size (retained even after indeterminate offsets), wire format (`U16 -> int`, `ASCII`, `Q1.7.8`), explicit `[Pad]` intervals (plus fill byte), deterministic `Align(K) (+M B)` inside `[BasePositionScope]`, `[Magic]`/`[AssertBytes]` byte counts, mid-stream `[EmitQueue]`, and relationship tags (`pointer -> ...`, `size -> ...`, `count -> ...`, `if ...`).
 - **`Out-of-line:` section:** lists `[RAtPointer*]` and `[WDeferTo]` members with their pointer target, format, and destination queue.
 - **`[BitField]` documentation:** shows backing format, bit order, endianness, ordered bit ranges (`bit 0`, `bits 1..5`, `[PadBits]`), and zero-padded hex masks on both the struct and each generated partial property.
