@@ -231,6 +231,8 @@ public interface ISequenceMemberType : IMemberType {
   SwitchOnElementsModel? SwitchOnElements { get; }
   IChain<IAccessChainNode>? LengthWidthChain { get; }
   bool HasInvalidLengthWidth { get; }
+  AlignEndModel? ElementAlignStart { get; }
+  AlignEndModel? ElementAlignEnd { get; }
 }
 
 public sealed record IntegerMemberType(
@@ -353,7 +355,9 @@ public sealed record SequenceMemberType(
     ScopedToNextOffsetModel? ScopedToNextOffset = null,
     SwitchOnElementsModel? SwitchOnElements = null,
     IChain<IAccessChainNode>? LengthWidthChain = null,
-    bool HasInvalidLengthWidth = false) : ISequenceMemberType;
+    bool HasInvalidLengthWidth = false,
+    AlignEndModel? ElementAlignStart = null,
+    AlignEndModel? ElementAlignEnd = null) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,

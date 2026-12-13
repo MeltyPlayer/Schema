@@ -60,6 +60,11 @@ internal static class SequenceWriteCodegen {
     WriteAllElements_(sw, target, writerName);
 
     if (sequenceMemberType.Until is { IncludeTerminator: false } exclusiveUntil) {
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
       if (!exclusiveUntil.IsPredicate) {
         if (target.ElementType is IPrimitiveMemberType primitiveElementType) {
           sw.WriteLine(
@@ -89,6 +94,11 @@ internal static class SequenceWriteCodegen {
             $"{target.Target}.{sequenceMemberType.LengthName}");
         sw.ExitBlock();
       }
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignEnd,
+          writerName,
+          target.SelfAccessor);
     }
   }
 
@@ -111,6 +121,11 @@ internal static class SequenceWriteCodegen {
       if (innerSeq.LengthSourceType is not (SequenceCountType.Unspecified
                                          or SequenceCountType.ReadOnly)) {
         sw.EnterBlock($"foreach (var _row in {target.WriteEnumerableExpr})");
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            writerName,
+            target.SelfAccessor);
         var innerMember = new SchemaValueMember(
             Name: $"{target.Member.Name}_Inner",
             MemberType: innerSeq,
@@ -143,11 +158,21 @@ internal static class SequenceWriteCodegen {
                 targetAccessor: "_row",
                 selfAccessor: target.SelfAccessor),
             writerName);
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            writerName,
+            target.SelfAccessor);
         sw.ExitBlock();
         return;
       }
 
       sw.EnterBlock($"foreach (var _row in {target.WriteEnumerableExpr})");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
       if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
                                 or SequenceType.MEMORY
                                 or SequenceType.READ_ONLY_MEMORY &&
@@ -168,6 +193,11 @@ internal static class SequenceWriteCodegen {
             selfAccessor: target.SelfAccessor);
         sw.ExitBlock();
       }
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignEnd,
+          writerName,
+          target.SelfAccessor);
       sw.ExitBlock();
       return;
     }
@@ -176,29 +206,59 @@ internal static class SequenceWriteCodegen {
     if (elementType is IPrimitiveMemberType primitiveElementType) {
       var arrayLengthName = sequenceMemberType.LengthName;
       sw.EnterBlock(
-            $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)")
-        .WriteLine(
-            $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName)};")
-        .ExitBlock();
+          $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
+      sw.WriteLine(
+          $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName)};");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignEnd,
+          writerName,
+          target.SelfAccessor);
+      sw.ExitBlock();
       return;
     }
 
     if (elementType is IKnownStructMemberType knownStructElementType) {
-      sw.EnterBlock($"foreach (var e in {writeTargetExpr})")
-        .WriteLine(
-            $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, "e", writerName)};")
-        .ExitBlock();
+      sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
+      sw.WriteLine(
+          $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, "e", writerName)};");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignEnd,
+          writerName,
+          target.SelfAccessor);
+      sw.ExitBlock();
       return;
     }
 
     if (elementType is IStringType stringElementType) {
       sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
       ElementCodegen.EmitWriteElementValue(
           sw,
           stringElementType,
           writerName,
           "e",
           stringDefaultUnspecifiedAsRaw: false);
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignEnd,
+          writerName,
+          target.SelfAccessor);
       sw.ExitBlock();
       return;
     }
@@ -211,16 +271,31 @@ internal static class SequenceWriteCodegen {
 
       if (!isIndexed && !(isStruct && isChild) && !isMemory) {
         sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            writerName,
+            target.SelfAccessor);
         if (isChild) {
           sw.WriteLine($"e.Parent = {target.SelfAccessor};");
         }
         sw.WriteLine($"e.Write({writerName});");
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            writerName,
+            target.SelfAccessor);
         sw.ExitBlock();
       } else {
         var arrayLengthName = sequenceMemberType.LengthName;
         sw.EnterBlock(
-              $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)")
-          .WriteLine($"var e = {writeTargetExpr}[i];");
+              $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)");
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            writerName,
+            target.SelfAccessor);
+        sw.WriteLine($"var e = {writeTargetExpr}[i];");
         ElementCodegen.EmitWriteElementValue(
             sw,
             containerElementType,
@@ -228,6 +303,11 @@ internal static class SequenceWriteCodegen {
             "e",
             indexExpr: "i",
             selfAccessor: target.SelfAccessor);
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            writerName,
+            target.SelfAccessor);
         sw.ExitBlock();
       }
       return;
@@ -246,6 +326,11 @@ internal static class SequenceWriteCodegen {
       sw.EnterBlock($"for (var _d{d} = 0; _d{d} < {target.Target}.GetLength({d}); ++_d{d})");
     }
 
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignStart,
+        writerName,
+        target.SelfAccessor);
     var indices = string.Join(", ", System.Linq.Enumerable.Range(0, rank).Select(d => $"_d{d}"));
     var elemExpr = $"{target.Target}[{indices}]";
     ElementCodegen.EmitWriteElementValue(
@@ -255,6 +340,11 @@ internal static class SequenceWriteCodegen {
         elemExpr,
         stringDefaultUnspecifiedAsRaw: false,
         selfAccessor: target.SelfAccessor);
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignEnd,
+        writerName,
+        target.SelfAccessor);
 
     for (var d = 0; d < rank; ++d) {
       sw.ExitBlock();
@@ -265,7 +355,9 @@ internal static class SequenceWriteCodegen {
       ISourceWriter sw,
       SequenceTarget target,
       string writerName) {
-    if (target.HasExplicitTarget) {
+    if (target.HasExplicitTarget ||
+        target.SequenceTypeInfo.ElementAlignStart != null ||
+        target.SequenceTypeInfo.ElementAlignEnd != null) {
       return false;
     }
 

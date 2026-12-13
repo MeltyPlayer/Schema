@@ -297,4 +297,94 @@ internal class AlignStartGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestElementAlignStartAndEndOnSequence() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class SeqAlignHost : IBinaryConvertible {
+          public byte Stride { get; set; }
+
+          [ElementCount(3)]
+          [ElementAlignStart(nameof(Stride))]
+          [ElementAlignEnd(4, FillByte = 0xEE)]
+          public uint[] Values { get; set; } = [];
+        }
+        """);
+
+    Assert.That(gen.Offsets, Does.Not.Contain("SCHEMA_SIZE"));
+    Assert.That(gen.Reader, Does.Not.Contain("br.ReadUInt32s"));
+    Assert.That(gen.Reader, Does.Contain("br.Align(this.Stride);"));
+    Assert.That(gen.Reader, Does.Contain("br.Align(4, 0xEE);"));
+    Assert.That(gen.Writer, Does.Not.Contain("bw.WriteUInt32s"));
+    Assert.That(gen.Writer, Does.Contain("bw.Align(this.Stride);"));
+    Assert.That(gen.Writer, Does.Contain("bw.Align(4, 0xEE);"));
+  }
+
+  [Test]
+  public void TestElementAlignOnSwitchOnElements() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum ItemTag : uint { A = 1 }
+        public interface IItem : IBinaryConvertible;
+
+        [BinarySchema]
+        public partial class SwitchAlignHost : IBinaryConvertible {
+          [RUntilEof]
+          [ElementAlignStart(4)]
+          [ElementAlignEnd(8)]
+          [SwitchOnElements<ItemTag>(SizeType = IntegerType.UInt32)]
+          [SwitchCase(ItemTag.A, typeof(ItemA))]
+          [SwitchDefault(null)]
+          public List<IItem> Items { get; } = [];
+        }
+
+        [BinarySchema]
+        public partial class ItemA : IItem { public byte X { get; set; } }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("br.Align(4);"));
+    Assert.That(gen.Reader, Does.Contain("br.Position = _scopedEnd;"));
+    Assert.That(gen.Reader, Does.Contain("br.Align(8);"));
+    Assert.That(gen.Writer, Does.Contain("bw.Align(4);"));
+    Assert.That(gen.Writer, Does.Contain("bw.Align(8);"));
+  }
+
+  [Test]
+  public void TestElementAlignDiagnostics() {
+    var diags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadElementAlignHost : IBinaryConvertible {
+          [ElementAlignStart(4)]
+          public int NotASequence { get; set; }
+
+          [ElementCount(2)]
+          [ElementAlignEnd(0)]
+          public byte[] ZeroAlign { get; set; } = [];
+        }
+        """);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diags,
+        validators.ScalingAndByteLengthValidator.ELEMENT_ALIGN_REQUIRES_SEQUENCE_RULE.DiagnosticDescriptor,
+        validators.ScalingAndByteLengthValidator.ALIGN_MUST_BE_POSITIVE_RULE.DiagnosticDescriptor);
+  }
 }

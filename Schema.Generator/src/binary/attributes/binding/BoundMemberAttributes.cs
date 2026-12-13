@@ -29,6 +29,10 @@ public sealed class BoundMemberAttributes {
   private BoundAlignStart? alignStart_;
   private bool hasAlignEnd_;
   private AlignEndModel? alignEnd_;
+  private bool hasElementAlignStart_;
+  private AlignEndModel? elementAlignStart_;
+  private bool hasElementAlignEnd_;
+  private AlignEndModel? elementAlignEnd_;
 
   private bool hasIf_;
   private IIfAttribute? ifAttribute_;
@@ -99,22 +103,68 @@ public sealed class BoundMemberAttributes {
       return null;
     }
 
+    return this.alignEnd_ = this.BindAlignment_(
+        attr.Method,
+        attr.ConstAlign,
+        attr.OtherMemberName,
+        attr.FillByte,
+        allowSelfMember: true);
+  }
+
+  public AlignEndModel? GetElementAlignStart() {
+    if (this.hasElementAlignStart_) {
+      return this.elementAlignStart_;
+    }
+
+    this.hasElementAlignStart_ = true;
+    var attr = this.memberSymbol_.GetAttribute<ElementAlignStartAttribute>();
+    if (attr == null) {
+      return null;
+    }
+
+    return this.elementAlignStart_ = this.BindAlignment_(
+        attr.Method,
+        attr.ConstAlign,
+        attr.OtherMemberName,
+        attr.FillByte);
+  }
+
+  public AlignEndModel? GetElementAlignEnd() {
+    if (this.hasElementAlignEnd_) {
+      return this.elementAlignEnd_;
+    }
+
+    this.hasElementAlignEnd_ = true;
+    var attr = this.memberSymbol_.GetAttribute<ElementAlignEndAttribute>();
+    if (attr == null) {
+      return null;
+    }
+
+    return this.elementAlignEnd_ = this.BindAlignment_(
+        attr.Method,
+        attr.ConstAlign,
+        attr.OtherMemberName,
+        attr.FillByte);
+  }
+
+  private AlignEndModel? BindAlignment_(
+      AlignSourceType method,
+      uint constAlign,
+      string? otherMemberName,
+      byte fillByte,
+      bool allowSelfMember = false) {
     IMemberReference? otherMember = null;
-    if (attr.OtherMemberName != null) {
-      var assertOrder = attr.OtherMemberName != this.memberSymbol_.Name;
+    if (otherMemberName != null) {
+      var assertOrder = !allowSelfMember || otherMemberName != this.memberSymbol_.Name;
       if (!this.Resolver.TryGetOtherMemberRelativeToContainer(
-              attr.OtherMemberName,
+              otherMemberName,
               out otherMember,
               assertOrder)) {
         return null;
       }
     }
 
-    return this.alignEnd_ = new AlignEndModel(
-        attr.Method,
-        attr.ConstAlign,
-        otherMember,
-        attr.FillByte);
+    return new AlignEndModel(method, constAlign, otherMember, fillByte);
   }
 
   public IIfAttribute? GetIf() {

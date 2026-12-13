@@ -287,8 +287,25 @@ internal static class UnionCodegen {
         sequenceMemberType.LengthSourceType is SequenceCountType.ConstLength
                                             or SequenceCountType.ImmediateValue
                                             or SequenceCountType.OtherMember;
+    var breaksOnEof =
+        sequenceMemberType.IsByteLength ||
+        (!hasFixedCount &&
+         sequenceMemberType.LengthSourceType == SequenceCountType.UntilEndOfStream);
 
     void EmitLoopBody(string assignPrefix, string assignSuffix) {
+      if (sequenceMemberType.ElementAlignStart != null) {
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            READER_,
+            target.SelfAccessor);
+        if (breaksOnEof) {
+          sw.EnterBlock($"if ({READER_}.Eof)");
+          sw.WriteLine("break;");
+          sw.ExitBlock();
+        }
+      }
+
       var readTagExpr = GetReadSwitchTagExpr(
           inlineTag.TagKind,
           inlineTag.TagIntegerType,
@@ -355,7 +372,20 @@ internal static class UnionCodegen {
         sw.EnterBlock("finally");
         sw.WriteLine($"{READER_}.EndScopedRead();");
         sw.WriteLine($"{READER_}.Position = _scopedEnd;");
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            READER_,
+            target.SelfAccessor,
+            guardNotEof: true);
         sw.ExitBlock();
+      } else {
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            READER_,
+            target.SelfAccessor,
+            guardNotEof: true);
       }
 
       sw.WriteLine($"{assignPrefix}_elem{assignSuffix}");
@@ -460,6 +490,12 @@ internal static class UnionCodegen {
       sw.WriteLine($"var _elem = {writeExpr}[_i];");
     }
 
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignStart,
+        writerName,
+        target.SelfAccessor);
+
     sw.EnterBlock("switch (_elem)");
     foreach (var unionCase in allCasesByType) {
       var explicitCaseForType = inlineTag.Cases.FirstOrDefault(
@@ -523,10 +559,20 @@ internal static class UnionCodegen {
         $"throw new InvalidOperationException(\"Unsupported inline switch element '\" + _elem + \"' for member '{member.Name}'.\");");
     sw.ExitBlock();
     sw.ExitBlock();
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignEnd,
+        writerName,
+        target.SelfAccessor);
     sw.ExitBlock();
 
     var endTagLit = inlineTag.EndTagLiteral ?? sequenceMemberType.Until?.SentinelLiteral;
     if (endTagLit != null) {
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
       EmitWriteSwitchTag(
           sw,
           inlineTag.TagKind,

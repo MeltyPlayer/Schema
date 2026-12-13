@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -228,5 +229,129 @@ internal partial class AlignAndPadTests {
     Assert.AreEqual(0x1122, dst.First);
     Assert.AreEqual(0x33, dst.Second);
     Assert.AreEqual(0x77, dst.ExtraTag);
+  }
+
+  [BinarySchema]
+  public partial class ElementAlignedSequencesModel : IBinaryConvertible {
+    public byte Stride { get; set; }
+
+    [AlignStart(nameof(Stride))]
+    public byte StartByte { get; set; }
+
+    [ElementCount(2)]
+    [ElementAlignEnd(4, FillByte = 0xCC)]
+    public byte[] PaddedBytes { get; set; } = [];
+
+    [ElementCount(2)]
+    [ElementAlignStart(nameof(Stride))]
+    public ushort[] AlignedShorts { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class ElementAlignedUntilEofModel : IBinaryConvertible {
+    [RUntilEof]
+    [ElementAlignEnd(4)]
+    public List<byte> Items { get; } = [];
+  }
+
+  public enum PolyTag : uint {
+    ONE = 1,
+    UNKNOWN = 99,
+    TWO = 2,
+  }
+
+  public interface IPolyElem : IBinaryConvertible;
+
+  [BinarySchema]
+  public partial class PolyOne : IPolyElem {
+    public byte Val { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class PolyTwo : IPolyElem {
+    public ushort First { get; set; }
+    public byte Tail { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ElementAlignedSwitchContainer : IBinaryConvertible {
+    [RUntilEof]
+    [ElementAlignEnd(4)]
+    [SwitchOnElements<PolyTag>(SizeType = IntegerType.UInt32)]
+    [SwitchCase(PolyTag.ONE, typeof(PolyOne))]
+    [SwitchCase(PolyTag.TWO, typeof(PolyTwo))]
+    [SwitchDefault(null)]
+    public List<IPolyElem> Elements { get; } = [];
+  }
+
+  [Test]
+  public async Task TestElementAlignStartAndEndRoundTrip() {
+    var src = new ElementAlignedSequencesModel {
+        Stride = 4,
+        StartByte = 0x11,
+        PaddedBytes = [0xAA, 0xBB],
+        AlignedShorts = [0x1234, 0x5678],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // 0: Stride (1B) + pad 3B -> 4: StartByte (1B) -> 5
+    // 5: PaddedBytes[0] (AA, 2*CC to 8), 8: PaddedBytes[1] (BB, 3*CC to 12)
+    // 12: AlignedShorts[0] (2B) -> 14 -> align 4 -> 16: AlignedShorts[1] (2B) -> 18
+    Assert.AreEqual(18, bytes.Length);
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0xCC, 0xCC }, bytes[5..8]);
+    CollectionAssert.AreEqual(new byte[] { 0xBB, 0xCC, 0xCC, 0xCC }, bytes[8..12]);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+    using (var seqBr = new SchemaBinaryReader(bytes)) {
+      var dst = seqBr.ReadNew<ElementAlignedSequencesModel>();
+      CollectionAssert.AreEqual(src.PaddedBytes, dst.PaddedBytes);
+      CollectionAssert.AreEqual(src.AlignedShorts, dst.AlignedShorts);
+    }
+
+    // [RUntilEof] + [ElementAlignEnd(4)] both with trailing pad and without trailing pad at EOF
+    var eofModel = new ElementAlignedUntilEofModel { Items = { 1, 2, 3 } };
+    await BinarySchemaAssert.WritesAndReadsIdentically(eofModel);
+
+    var noTrailingPad = new byte[] { 1, 0, 0, 0, 2, 0, 0, 0, 3 };
+    using var eofBr = new SchemaBinaryReader(noTrailingPad);
+    var parsedNoTrailing = eofBr.ReadNew<ElementAlignedUntilEofModel>();
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, parsedNoTrailing.Items);
+  }
+
+  [Test]
+  public async Task TestElementAlignOnSwitchOnElementsIncludingSkippedUnknown() {
+    var src = new ElementAlignedSwitchContainer();
+    src.Elements.Add(new PolyOne { Val = 0x42 });
+    src.Elements.Add(new PolyTwo { First = 0x1234, Tail = 0x55 });
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+
+    // Insert an unaligned unknown chunk (1B payload + 3B alignment pad) between ONE and TWO
+    using var ms = new MemoryStream();
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteUInt32((uint) PolyTag.ONE);
+    bw.WriteUInt32(1);
+    bw.WriteByte(0x10);
+    bw.Align(4);
+    bw.WriteUInt32((uint) PolyTag.UNKNOWN);
+    bw.WriteUInt32(1);
+    bw.WriteByte(0x99);
+    bw.Align(4);
+    bw.WriteUInt32((uint) PolyTag.TWO);
+    bw.WriteUInt32(3);
+    bw.WriteUInt16(0xABCD);
+    bw.WriteByte(0x7F);
+    // Intentionally omit final padding to test !br.Eof guard
+    await bw.CompleteAndCopyToAsync(ms);
+
+    using var br = new SchemaBinaryReader(ms.ToArray(), Endianness.LittleEndian);
+    var parsed = br.ReadNew<ElementAlignedSwitchContainer>();
+    Assert.AreEqual(2, parsed.Elements.Count);
+    Assert.AreEqual(0x10, ((PolyOne) parsed.Elements[0]).Val);
+    Assert.AreEqual(0xABCD, ((PolyTwo) parsed.Elements[1]).First);
+    Assert.AreEqual(0x7F, ((PolyTwo) parsed.Elements[1]).Tail);
   }
 }

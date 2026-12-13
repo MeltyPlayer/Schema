@@ -709,8 +709,9 @@ public class BinarySchemaReaderGenerator {
   internal static string FormatAlignMember_(
       IMemberReference otherMember,
       string selfAccessor = "this") {
-    var access =
-        $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(otherMember.Name)}";
+    var access = selfAccessor == "_m_"
+        ? CodegenFormatting.FormatMemberAccess(otherMember.Name, "_m_")
+        : $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(otherMember.Name)}";
     return otherMember.PrimitiveType is SchemaPrimitiveType.Byte
                                      or SchemaPrimitiveType.UInt16
                                      or SchemaPrimitiveType.UInt32

@@ -114,5 +114,30 @@ internal static class SequenceCodegen {
         sw,
         new SequenceTarget(member, selfAccessor: selfAccessor),
         writerName);
+
+  public static void EmitElementAlign(
+      ISourceWriter sw,
+      AlignEndModel? align,
+      string streamVar,
+      string selfAccessor = "this",
+      bool guardNotEof = false) {
+    if (align is not { } model) {
+      return;
+    }
+
+    var valueName = model.Method switch {
+        AlignSourceType.Const => $"{model.ConstAlign}",
+        AlignSourceType.OtherMember =>
+            BinarySchemaReaderGenerator.FormatAlignMember_(model.OtherMember!, selfAccessor),
+    };
+    var fillArg = model.FillByte != 0 ? $", 0x{model.FillByte:X2}" : "";
+    if (guardNotEof) {
+      sw.EnterBlock($"if (!{streamVar}.Eof)");
+    }
+    sw.WriteLine($"{streamVar}.Align({valueName}{fillArg});");
+    if (guardNotEof) {
+      sw.ExitBlock();
+    }
+  }
 }
 

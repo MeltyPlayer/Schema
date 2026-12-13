@@ -90,7 +90,7 @@ All wire-type attributes accepting `IntegerType` or `NumberType` also accept `ty
 | Category | Attributes | Purpose |
 | --- | --- | --- |
 | **Core & Performance** | `[BinarySchema]`, `[BitFieldSchema]`, `[Ignore]` | Enable container/bitfield codegen; skip runtime members |
-| **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions or insert/skip fixed padding bytes (optional `FillByte`) |
+| **Alignment & Padding** | `[AlignStart]`, `[AlignEnd]`, `[ElementAlignStart]`, `[ElementAlignEnd]`, `[PadStart]`, `[PadEnd]` | Align stream positions (per member/container or per sequence element) or insert/skip fixed padding bytes (optional `FillByte`) |
 | **Endianness** | `[Endianness]`, `[BomEndianness]`, `[BigEndian]`, `[LittleEndian]` | Override container or member byte order (static, member-bound, or BOM) on the reader/writer stack |
 | **Conditionals** | `[If]`, `[RIf]`, `[RIfNot]`, `[RIfFlag]`, `[RIfNotEof]`, `[WHasValue]` | Read/write nullable members conditionally (immediate flag, member, comparison, bitmask, or `!Eof`) |
 | **Unions & Chunk Loops** | `[SwitchOn]`, `[SwitchCase]`, `[SwitchDefault]`, `[SwitchOnElements]`, `[ChunkLoop]`, `[Chunk]` | Dispatch polymorphic/scalar/string/`KnownStruct` payloads or IFF/RIFF/PNG-style tagged chunk loops |
@@ -109,9 +109,9 @@ Attributes are used when automatically generating code. Read-only attributes are
 
 ### Alignment & Padding
 
-#### AlignStart / AlignEnd
+#### AlignStart / AlignEnd / ElementAlignStart / ElementAlignEnd
 
-`[AlignStart]` aligns a member's offset (relative to the stream start or enclosing `[BasePositionScope]`) before reading/writing, and `[AlignEnd]` aligns after a member or at the end of a container type. Both accept either a constant alignment or another integer member (`nameof(...)`), plus an optional `FillByte` on write.
+`[AlignStart]` aligns a member's offset (relative to the stream start or enclosing `[BasePositionScope]`) before reading/writing, and `[AlignEnd]` aligns after a member or at the end of a container type. `[ElementAlignStart]` and `[ElementAlignEnd]` apply the same pre-/post-alignment around each element of a sequence (including outside each element's `SizeType` scope on `[SwitchOnElements]`, guarding `!br.Eof` on read). All accept either a constant alignment or another integer member (`nameof(...)`), plus an optional `FillByte` on write.
 
 ```cs
 [BinarySchema]

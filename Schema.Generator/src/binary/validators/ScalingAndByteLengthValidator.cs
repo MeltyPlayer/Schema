@@ -19,6 +19,11 @@ public sealed class ScalingAndByteLengthValidator
           "Alignment must be at least 1",
           "Member or container '{0}' specifies alignment 0, which is invalid; alignment must be at least 1.");
 
+  public static readonly Rule ELEMENT_ALIGN_REQUIRES_SEQUENCE_RULE
+      = new(
+          "[ElementAlignStart]/[ElementAlignEnd] requires a sequence member",
+          "Member '{0}' uses [ElementAlignStart] or [ElementAlignEnd], which is only valid on sequence members (use [AlignStart]/[AlignEnd] on non-sequence members).");
+
   public static readonly Rule IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE
       = new(
           "Immediate IntegerType cannot be Undefined",
@@ -57,11 +62,25 @@ public sealed class ScalingAndByteLengthValidator
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    if (memberTypeInfo?.Kind != SchemaTypeKind.SEQUENCE &&
+        (memberSymbol.HasAttribute<ElementAlignStartAttribute>() ||
+         memberSymbol.HasAttribute<ElementAlignEndAttribute>())) {
+      memberSymbol.Report(ELEMENT_ALIGN_REQUIRES_SEQUENCE_RULE);
+    }
+
     if (valueMember.AlignStart is {
             Method: AlignSourceType.Const,
             ConstAlign: 0
         } ||
         valueMember.AlignEnd is {
+            Method: AlignSourceType.Const,
+            ConstAlign: 0
+        } ||
+        (valueMember.MemberType as ISequenceMemberType)?.ElementAlignStart is {
+            Method: AlignSourceType.Const,
+            ConstAlign: 0
+        } ||
+        (valueMember.MemberType as ISequenceMemberType)?.ElementAlignEnd is {
             Method: AlignSourceType.Const,
             ConstAlign: 0
         }) {

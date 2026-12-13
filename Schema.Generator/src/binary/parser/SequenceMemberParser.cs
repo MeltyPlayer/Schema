@@ -196,6 +196,15 @@ internal static class SequenceMemberParser {
       sequenceMemberType = sequenceMemberType with { ElementType = innerSeq };
     }
 
+    var elementAlignStart = boundAttributes.GetElementAlignStart();
+    var elementAlignEnd = boundAttributes.GetElementAlignEnd();
+    if (elementAlignStart != null || elementAlignEnd != null) {
+      sequenceMemberType = sequenceMemberType with {
+          ElementAlignStart = elementAlignStart,
+          ElementAlignEnd = elementAlignEnd,
+      };
+    }
+
     return sequenceMemberType;
   }
 

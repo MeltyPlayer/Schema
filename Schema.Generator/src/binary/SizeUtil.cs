@@ -75,7 +75,9 @@ public static class SizeUtil {
         }
 
         if (sequenceType.ArrayRank > 1 ||
-            sequenceType.ElementType is ISequenceMemberType) {
+            sequenceType.ElementType is ISequenceMemberType ||
+            sequenceType.ElementAlignStart != null ||
+            sequenceType.ElementAlignEnd != null) {
           break;
         }
 
