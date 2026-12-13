@@ -319,4 +319,70 @@ internal class SequenceLengthGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestPreallocatedJaggedMemoryArrayCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class JaggedMemoryContainer : IBinaryConvertible {
+          public Memory<int>[] Rows { get; } = [new int[2], new int[3]];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Rows: 0x0<br/>
+        /// </remarks>
+        public partial class JaggedMemoryContainer;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class JaggedMemoryContainer {
+          public void Read(IBinaryReader br) {
+            foreach (var _row in this.Rows) {
+              br.ReadInt32s(_row.Span);
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class JaggedMemoryContainer {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Rows");
+              foreach (var _row in this.Rows) {
+                bw.WriteInt32s(_row.Span);
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }

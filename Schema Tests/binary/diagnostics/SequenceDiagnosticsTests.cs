@@ -319,7 +319,7 @@ internal class SequenceDiagnosticsTests {
           [ElementCount(2)]
           public IReadOnlyList<int> ReadOnlyListProp { get; set; } = [];
 
-          public Memory<int>[] PreallocatedMemoryJagged { get; } = new Memory<int>[1];
+          public int[][][] TripleJagged { get; } = [];
         }
         """);
     BinarySchemaTestUtil.AssertDiagnostics(

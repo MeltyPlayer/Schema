@@ -1,0 +1,114 @@
+using schema.util.asserts;
+using schema.util.symbols;
+using schema.util.text;
+
+namespace schema.binary.text.emitters;
+
+internal sealed class SequenceTarget {
+  public SequenceTarget(
+      ISchemaValueMember member,
+      string? targetAccessor = null,
+      string? arrayLengthExpr = null) {
+    this.Member = member;
+    this.SequenceTypeInfo =
+        Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
+    this.EscapedMemberName = member.Name.EscapeKeyword();
+    this.MemberAccessor = $"this.{this.EscapedMemberName}";
+    this.Target = targetAccessor ?? this.MemberAccessor;
+    this.HasExplicitTarget = targetAccessor != null;
+    this.LengthExpr =
+        arrayLengthExpr ??
+        $"{this.Target}.{this.SequenceTypeInfo.LengthName}";
+    this.ElementType = this.SequenceTypeInfo.ElementType;
+    if (this.ElementType is IGenericMemberType genericElementType) {
+      this.ElementType = genericElementType.ConstraintType;
+    }
+  }
+
+  public ISchemaValueMember Member { get; }
+  public ISequenceMemberType SequenceTypeInfo { get; }
+  public SequenceType Kind => this.SequenceTypeInfo.SequenceType;
+  public string EscapedMemberName { get; }
+  public string MemberAccessor { get; }
+  public string Target { get; }
+  public bool HasExplicitTarget { get; }
+  public string LengthExpr { get; }
+  public IMemberType? ElementType { get; }
+
+  public bool IsSpanMemory
+    => this.Kind is SequenceType.MEMORY or SequenceType.READ_ONLY_MEMORY;
+
+  public bool NeedsTempArrayOnFixedRead
+    => (this.Kind is SequenceType.IMMUTABLE_ARRAY
+                  or SequenceType.READ_ONLY_MEMORY ||
+        (this.SequenceTypeInfo.PointersToElements != null &&
+         this.Kind == SequenceType.MEMORY &&
+         !this.SequenceTypeInfo.IsLengthConst)) &&
+       this.SequenceTypeInfo.LengthSourceType != SequenceLengthType.ReadOnly;
+
+  public bool NeedsSpanSafeDeferredPointerAssign
+    => !this.HasExplicitTarget &&
+       this.Kind == SequenceType.MEMORY &&
+       this.SequenceTypeInfo.IsLengthConst;
+
+  public string ReadIndexTarget
+    => !this.HasExplicitTarget && this.Kind == SequenceType.MEMORY
+        ? $"{this.Target}.Span"
+        : this.Target;
+
+  public string WriteEnumerableExpr
+    => this.IsSpanMemory ? $"{this.MemberAccessor}.Span" : this.MemberAccessor;
+
+  public string WriteIndexExpr(string indexVar)
+    => $"{this.WriteEnumerableExpr}[{indexVar}]";
+
+  public void EmitInitializeNullableIfNeeded(ISourceWriter sw) {
+    if (this.SequenceTypeInfo is {
+            IsNullable: true,
+            SequenceType: not (SequenceType.MUTABLE_ARRAY or SequenceType.IMMUTABLE_ARRAY)
+        }) {
+      sw.WriteLine(
+          $"{this.MemberAccessor} = new {this.SequenceTypeInfo.NonNullableQualifiedName}();");
+    }
+  }
+
+  public void EmitEmpty(ISourceWriter sw) {
+    if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"{this.MemberAccessor} = System.Collections.Immutable.ImmutableArray<{this.SequenceTypeInfo.ElementQualifiedName}>.Empty;");
+    } else if (this.Kind == SequenceType.READ_ONLY_MEMORY) {
+      sw.WriteLine(
+          $"{this.MemberAccessor} = ReadOnlyMemory<{this.SequenceTypeInfo.ElementQualifiedName}>.Empty;");
+    } else {
+      SequenceCodegen.EmitResizeArray(sw, this.Member, "0");
+    }
+  }
+
+  public void EmitCommitFromArray(ISourceWriter sw, string arrayVar) {
+    if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"{this.MemberAccessor} = System.Collections.Immutable.ImmutableArray.Create({arrayVar});");
+    } else {
+      sw.WriteLine($"{this.MemberAccessor} = {arrayVar};");
+    }
+  }
+
+  public void EmitCommitFromList(ISourceWriter sw, string listVar) {
+    if (this.Kind is SequenceType.MUTABLE_ARRAY
+                     or SequenceType.MEMORY
+                     or SequenceType.READ_ONLY_MEMORY) {
+      sw.WriteLine($"{this.MemberAccessor} = {listVar}.ToArray();");
+    } else if (this.Kind == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"{this.MemberAccessor} = System.Collections.Immutable.ImmutableArray.CreateRange({listVar});");
+    }
+  }
+
+  public static string GetRowSpanAccess(
+      ISequenceMemberType innerSeq,
+      string rowExpr)
+    => innerSeq.SequenceType is SequenceType.MEMORY or SequenceType.READ_ONLY_MEMORY
+        ? $"{rowExpr}.Span"
+        : rowExpr;
+}
+

@@ -13,17 +13,13 @@ internal static class PointersToElementsCodegen {
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
       PointersToElementsModel pointersToElements,
-      string targetAccessor,
-      string arrayLengthExpr) {
+      SequenceTarget target) {
     var ptrReadMethod =
         SchemaGeneratorUtil.GetIntLabel(pointersToElements.PointerType);
 
-    var elementType = sequenceMemberType.ElementType;
-    if (elementType is IGenericMemberType genericElementType) {
-      elementType = genericElementType.ConstraintType;
-    }
+    var elementType = target.ElementType;
 
-    sw.EnterBlock($"for (var i = 0; i < {arrayLengthExpr}; ++i)");
+    sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
     if (pointersToElements.SelfRelative) {
       sw.WriteLine($"var _ptrPos = {READER_}.Position;");
     }
@@ -33,7 +29,11 @@ internal static class PointersToElementsCodegen {
           pointersToElements.PointerType,
           nullValue);
       sw.EnterBlock($"if (ptr == {nullValueExpr})");
-      sw.WriteLine($"{targetAccessor}[i] = null;");
+      if (target.NeedsSpanSafeDeferredPointerAssign) {
+        sw.WriteLine($"{target.WriteIndexExpr("i")} = null;");
+      } else {
+        sw.WriteLine($"{target.Target}[i] = null;");
+      }
       sw.WriteLine("continue;");
       sw.ExitBlock();
     }
@@ -64,14 +64,29 @@ internal static class PointersToElementsCodegen {
       targetPosExpr = $"(long) ({targetPosExpr})";
     }
 
-    sw.EnterBlock($"{READER_}.ScopedReadAt({targetPosExpr}, () =>");
-    ElementCodegen.EmitReadPointerElement(
-        sw,
-        elementType,
-        sequenceMemberType.ElementNonNullableQualifiedName,
-        targetAccessor,
-        member.IsShared);
-    sw.ExitBlock(");");
+    if (target.NeedsSpanSafeDeferredPointerAssign) {
+      sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _ptrElem = default!;");
+      sw.EnterBlock($"{READER_}.ScopedReadAt({targetPosExpr}, () =>");
+      ElementCodegen.EmitReadPointerElement(
+          sw,
+          elementType,
+          sequenceMemberType.ElementNonNullableQualifiedName,
+          "_ptrElem = ",
+          ";",
+          member.IsShared);
+      sw.ExitBlock(");");
+      sw.WriteLine($"{target.WriteIndexExpr("i")} = _ptrElem;");
+    } else {
+      sw.EnterBlock($"{READER_}.ScopedReadAt({targetPosExpr}, () =>");
+      ElementCodegen.EmitReadPointerElement(
+          sw,
+          elementType,
+          sequenceMemberType.ElementNonNullableQualifiedName,
+          $"{target.Target}[i] = ",
+          ";",
+          member.IsShared);
+      sw.ExitBlock(");");
+    }
     sw.ExitBlock();
   }
 
@@ -80,13 +95,10 @@ internal static class PointersToElementsCodegen {
       ISequenceMemberType sequenceMemberType,
       ISchemaValueMember member,
       PointersToElementsModel pointersToElements,
+      SequenceTarget target,
       string writerName) {
-    var elementType = sequenceMemberType.ElementType;
-    if (elementType is IGenericMemberType genericElementType) {
-      elementType = genericElementType.ConstraintType;
-    }
+    var elementType = target.ElementType;
 
-    var memberName = member.Name.EscapeKeyword();
     var arrayLengthName = sequenceMemberType.LengthName;
     var ptrIntType = pointersToElements.PointerType;
     var isNullableElement =
@@ -98,7 +110,7 @@ internal static class PointersToElementsCodegen {
 
     sw.EnterBlock();
     sw.WriteLine(
-        $"var {ptrsVar} = new WriterLabel[this.{memberName}.{arrayLengthName}];");
+        $"var {ptrsVar} = new WriterLabel[{target.MemberAccessor}.{arrayLengthName}];");
 
     void WritePointerForLabel() {
       var bpuArg = pointersToElements.BytesPerUnit != 1
@@ -120,10 +132,10 @@ internal static class PointersToElementsCodegen {
     }
 
     sw.EnterBlock(
-        $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+        $"for (var i = 0; i < {target.MemberAccessor}.{arrayLengthName}; ++i)");
     if (isNullableElement) {
       var nullValue = pointersToElements.NullValue ?? 0L;
-      sw.EnterBlock($"if (this.{memberName}[i] == null)");
+      sw.EnterBlock($"if ({target.WriteIndexExpr("i")} == null)");
       sw.WriteLine(
           $"{PrimitiveCodegen.GetNullWritePrimitiveText(ptrIntType, nullValue, writerName)};");
       sw.ExitBlock();
@@ -140,15 +152,15 @@ internal static class PointersToElementsCodegen {
     sw.ExitBlock();
 
     sw.EnterBlock(
-        $"for (var i = 0; i < this.{memberName}.{arrayLengthName}; ++i)");
+        $"for (var i = 0; i < {target.MemberAccessor}.{arrayLengthName}; ++i)");
     if (isNullableElement && isValueTypeElement) {
-      sw.WriteLine($"var _nullableElem = this.{memberName}[i];");
+      sw.WriteLine($"var _nullableElem = {target.WriteIndexExpr("i")};");
       sw.EnterBlock("if (_nullableElem == null)");
       sw.WriteLine("continue;");
       sw.ExitBlock();
       sw.WriteLine("var e = _nullableElem.Value;");
     } else {
-      sw.WriteLine($"var e = this.{memberName}[i];");
+      sw.WriteLine($"var e = {target.WriteIndexExpr("i")};");
       if (isNullableElement) {
         sw.EnterBlock("if (e == null)");
         sw.WriteLine("continue;");

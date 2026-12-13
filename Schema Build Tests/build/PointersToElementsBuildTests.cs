@@ -191,5 +191,117 @@ internal partial class PointersToElementsBuildTests {
     Assert.That(parsed.Values, Is.EqualTo(value.Values));
     Assert.That(parsed.ListValues, Is.EqualTo(value.ListValues));
   }
+
+  [BinarySchema]
+  public sealed partial class PointerMemoryChunk : IBinaryConvertible {
+    public int Value { get; set; }
+  }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd("Chunks")]
+  public sealed partial class PointerMemorySequencesTable : IBinaryConvertible {
+    [ElementCount(SchemaIntegerType.Byte)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
+    [WDeferWithin("Chunks")]
+    public System.Memory<PointerMemoryChunk> MutableChunks { get; set; }
+
+    [ElementCount(SchemaIntegerType.Byte)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
+    [WDeferWithin("Chunks")]
+    public System.ReadOnlyMemory<PointerMemoryChunk> ReadOnlyChunks {
+      get;
+      set;
+    }
+
+    [ElementCount(SchemaIntegerType.Byte)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
+    [WDeferWithin("Chunks")]
+    public System.Collections.Immutable.ImmutableArray<PointerMemoryChunk>
+        ImmutableChunks { get; set; }
+
+    [PointersToElements(SchemaIntegerType.UInt32)]
+    [WDeferWithin("Chunks")]
+    public System.Memory<PointerMemoryChunk> PreallocatedChunks { get; } =
+      new[] { new PointerMemoryChunk(), new PointerMemoryChunk() };
+  }
+
+  [Test]
+  public async Task TestPointersToMemoryAndImmutableArrayRoundTrip() {
+    var value = new PointerMemorySequencesTable {
+        MutableChunks = new[] {
+            new PointerMemoryChunk { Value = 1 },
+            new PointerMemoryChunk { Value = 2 },
+        },
+        ReadOnlyChunks = new[] {
+            new PointerMemoryChunk { Value = 3 },
+            new PointerMemoryChunk { Value = 4 },
+        },
+        ImmutableChunks = [
+            new PointerMemoryChunk { Value = 5 },
+            new PointerMemoryChunk { Value = 6 },
+        ],
+    };
+    value.PreallocatedChunks.Span[0].Value = 7;
+    value.PreallocatedChunks.Span[1].Value = 8;
+
+    var bw = new SchemaBinaryWriter();
+    value.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var parsed = br.ReadNew<PointerMemorySequencesTable>();
+
+    Assert.AreEqual(2, parsed.MutableChunks.Length);
+    Assert.AreEqual(1, parsed.MutableChunks.Span[0].Value);
+    Assert.AreEqual(2, parsed.MutableChunks.Span[1].Value);
+
+    Assert.AreEqual(2, parsed.ReadOnlyChunks.Length);
+    Assert.AreEqual(3, parsed.ReadOnlyChunks.Span[0].Value);
+    Assert.AreEqual(4, parsed.ReadOnlyChunks.Span[1].Value);
+
+    Assert.AreEqual(2, parsed.ImmutableChunks.Length);
+    Assert.AreEqual(5, parsed.ImmutableChunks[0].Value);
+    Assert.AreEqual(6, parsed.ImmutableChunks[1].Value);
+
+    Assert.AreEqual(2, parsed.PreallocatedChunks.Length);
+    Assert.AreEqual(7, parsed.PreallocatedChunks.Span[0].Value);
+    Assert.AreEqual(8, parsed.PreallocatedChunks.Span[1].Value);
+  }
+
+  [BinarySchema]
+  public sealed partial class ColumnMajorMatrixTable : IBinaryConvertible {
+    [ElementCount(SchemaIntegerType.Byte)]
+    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ColumnMajor]
+    public System.Numerics.Matrix4x4[] Matrices { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestPointersToColumnMajorMatrixArrayRoundTrip() {
+    var m0 = new System.Numerics.Matrix4x4(
+        1, 2, 3, 4,
+        5, 6, 7, 8,
+        9, 10, 11, 12,
+        13, 14, 15, 16);
+    var value = new ColumnMajorMatrixTable {
+        Matrices = [m0],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    value.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // 1 byte count + 4 byte ptr = 5 bytes header; matrix 0 starts at offset 5.
+    // Column-major writes M11, M21, M31, M41, M12... => second float is M21 (= 5).
+    using var rawBr = new SchemaBinaryReader(new MemoryStream(bytes));
+    rawBr.Position = 5;
+    Assert.AreEqual(1f, rawBr.ReadSingle());
+    Assert.AreEqual(5f, rawBr.ReadSingle());
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var parsed = br.ReadNew<ColumnMajorMatrixTable>();
+    Assert.AreEqual(1, parsed.Matrices.Length);
+    Assert.AreEqual(m0, parsed.Matrices[0]);
+  }
 }
 

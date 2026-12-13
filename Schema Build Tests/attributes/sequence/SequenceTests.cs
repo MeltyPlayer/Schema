@@ -174,4 +174,45 @@ public partial class SequenceTests {
     };
     await BinarySchemaAssert.WritesAndReadsIdentically(value);
   }
+
+  [BinarySchema]
+  public partial class JaggedMemoryContainer : IBinaryConvertible {
+    public System.Memory<int>[] Rows { get; } = [new int[2], new int[3]];
+  }
+
+  [Test]
+  public async Task TestJaggedMemoryArrayRoundTrip() {
+    var value = new JaggedMemoryContainer();
+    value.Rows[0].Span[0] = 1;
+    value.Rows[0].Span[1] = 2;
+    value.Rows[1].Span[0] = 3;
+    value.Rows[1].Span[1] = 4;
+    value.Rows[1].Span[2] = 5;
+    await BinarySchemaAssert.WritesAndReadsIdentically(value);
+  }
+
+  [BinarySchema]
+  public partial class MultiDimSlot : IBinaryConvertible {
+    public int Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class MultiDimSequenceContainer : IBinaryConvertible {
+    public int[,] Grid { get; } = new int[2, 3];
+    public MultiDimSlot[,] Slots { get; } = new MultiDimSlot[2, 2];
+  }
+
+  [Test]
+  public async Task TestMultiDimSequencesRoundTrip() {
+    var value = new MultiDimSequenceContainer {
+        Grid = { [0, 0] = 1, [0, 1] = 2, [0, 2] = 3, [1, 0] = 4, [1, 1] = 5, [1, 2] = 6 },
+        Slots = {
+            [0, 0] = new MultiDimSlot { Value = 10 },
+            [0, 1] = new MultiDimSlot { Value = 20 },
+            [1, 0] = new MultiDimSlot { Value = 30 },
+            [1, 1] = new MultiDimSlot { Value = 40 },
+        },
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(value);
+  }
 }

@@ -1,0 +1,539 @@
+using System;
+using System.Linq;
+
+using schema.util.symbols;
+using schema.util.text;
+
+namespace schema.binary.text.emitters;
+
+internal static class SequenceReadCodegen {
+  private const string READER_ = BinarySchemaReaderGenerator.READER;
+
+  public static void EmitReadArray(
+      ISourceWriter sw,
+      SequenceTarget target) {
+    var arrayType = target.SequenceTypeInfo;
+    target.EmitInitializeNullableIfNeeded(sw);
+
+    if (arrayType.LengthSourceType == SequenceLengthType.UntilEndOfStream) {
+      EmitReadUntilEof_(sw, target);
+      return;
+    }
+
+    if (arrayType.LengthSourceType == SequenceLengthType.UntilSentinel &&
+        arrayType.Until is { } until) {
+      EmitReadUntilSentinel_(sw, target, until);
+      return;
+    }
+
+    var elemByteSize = arrayType.IsByteLength &&
+                       SizeUtil.TryGetSizeOfType(
+                           arrayType.ElementType,
+                           out var fixedElemBytes) &&
+                       fixedElemBytes > 0
+        ? fixedElemBytes
+        : 1;
+
+    var hasConstLength =
+        arrayType.LengthSourceType == SequenceLengthType.ConstLength;
+    var effectiveConstLength = arrayType.IsByteLength && hasConstLength
+        ? arrayType.ConstLength / (uint) elemByteSize
+        : arrayType.ConstLength;
+    if (hasConstLength && effectiveConstLength == 0) {
+      target.EmitEmpty(sw);
+      return;
+    }
+
+    var isImmediate =
+        arrayType.LengthSourceType == SequenceLengthType.ImmediateValue;
+    var rawLengthName = arrayType.LengthSourceType switch {
+        SequenceLengthType.ImmediateValue => "c",
+        SequenceLengthType.OtherMember =>
+            $"this.{CodegenFormatting.FormatEscapedMemberPath(arrayType.LengthMember!.Name)}",
+        SequenceLengthType.ConstLength =>
+            $"{effectiveConstLength}",
+        SequenceLengthType.ReadOnly =>
+            $"{target.MemberAccessor}.{arrayType.LengthName}",
+    };
+    var lengthExpr = arrayType.IsByteLength &&
+                     !hasConstLength &&
+                     arrayType.LengthSourceType != SequenceLengthType.ReadOnly &&
+                     elemByteSize > 1
+        ? $"{rawLengthName} / {elemByteSize}"
+        : rawLengthName;
+
+    if (target.NeedsTempArrayOnFixedRead) {
+      var castText = GetSequenceLengthCastText_(arrayType, isImmediate);
+
+      sw.EnterBlock();
+      if (isImmediate) {
+        var readType = SchemaGeneratorUtil.GetIntLabel(
+            arrayType.ImmediateLengthType);
+        sw.WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
+      }
+
+      if (arrayType.IsByteLength &&
+          arrayType.LengthSourceType != SequenceLengthType.ConstLength &&
+          elemByteSize > 1) {
+        sw.WriteLine($"Asserts.True({rawLengthName} % {elemByteSize} == 0);");
+      }
+
+      var formattedLen = lengthExpr != rawLengthName && castText.Length > 0
+          ? $"{castText}({lengthExpr})"
+          : $"{castText}{lengthExpr}";
+      sw.WriteLine(
+          $"var _arr = new {arrayType.ElementQualifiedName}[{formattedLen}];");
+      ReadIntoTarget_(
+          sw,
+          new SequenceTarget(
+              target.Member,
+              targetAccessor: "_arr",
+              arrayLengthExpr: "_arr.Length"));
+      target.EmitCommitFromArray(sw, "_arr");
+      sw.ExitBlock();
+      return;
+    }
+
+    if (arrayType.LengthSourceType != SequenceLengthType.ReadOnly) {
+      var castText = GetSequenceLengthCastText_(arrayType, isImmediate);
+
+      if (isImmediate) {
+        var readType = SchemaGeneratorUtil.GetIntLabel(
+            arrayType.ImmediateLengthType);
+        sw.EnterBlock()
+          .WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
+      }
+
+      if (arrayType.IsByteLength &&
+          arrayType.LengthSourceType != SequenceLengthType.ConstLength &&
+          elemByteSize > 1) {
+        sw.WriteLine($"Asserts.True({rawLengthName} % {elemByteSize} == 0);");
+      }
+
+      var formattedLen = lengthExpr != rawLengthName && castText.Length > 0
+          ? $"{castText}({lengthExpr})"
+          : $"{castText}{lengthExpr}";
+      SequenceCodegen.EmitResizeArray(sw, target.Member, formattedLen);
+
+      if (isImmediate) {
+        sw.ExitBlock();
+      }
+    }
+
+    ReadIntoTarget_(sw, target);
+  }
+
+  private static string GetSequenceLengthCastText_(
+      ISequenceMemberType arrayType,
+      bool isImmediate) {
+    if ((isImmediate &&
+         !arrayType.ImmediateLengthType.CanBeStoredInAnInt32()) ||
+        (arrayType.LengthSourceType == SequenceLengthType.OtherMember &&
+         !arrayType.LengthMember!.PrimitiveType
+          .AsIntegerType()
+          .CanBeStoredInAnInt32())) {
+      return "(int) ";
+    }
+    return "";
+  }
+
+  private static void EmitReadUntilEof_(
+      ISourceWriter sw,
+      SequenceTarget target) {
+    var arrayType = target.SequenceTypeInfo;
+    var sequenceType = target.Kind;
+    var qualifiedElementName = arrayType.ElementQualifiedName;
+    var memberAccessor = target.MemberAccessor;
+
+    var isMutableArray = sequenceType == SequenceType.MUTABLE_ARRAY;
+    var isImmutableArray = sequenceType == SequenceType.IMMUTABLE_ARRAY;
+    var isMemory = target.IsSpanMemory;
+    var isArray = isMutableArray || isImmutableArray || isMemory;
+
+    if (isArray &&
+        SizeUtil.TryGetSizeOfType(arrayType.ElementType, out var size)) {
+      var remainingLengthAccessor = $"{READER_}.Length - {READER_}.Position";
+      var sizeLog2 = Math.Log(size, 2);
+
+      string readCountAccessor;
+      if (size == 1) {
+        readCountAccessor = remainingLengthAccessor;
+      } else if (sizeLog2 % 1 == 0) {
+        readCountAccessor = $"({remainingLengthAccessor}) >> {sizeLog2}";
+      } else {
+        readCountAccessor = $"({remainingLengthAccessor}) / {size}";
+      }
+
+      if (SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+              target.ElementType!,
+              out var label)) {
+        var pluralLabel = SchemaGeneratorUtil.GetPluralLabel(label);
+        if (isImmutableArray) {
+          sw.WriteLine(
+              $"{memberAccessor} = System.Collections.Immutable.ImmutableArray.Create({READER_}.Read{pluralLabel}({readCountAccessor}));");
+        } else {
+          sw.WriteLine(
+              $"{memberAccessor} = {READER_}.Read{pluralLabel}({readCountAccessor});");
+        }
+      } else {
+        var useTempArr = isImmutableArray || isMemory;
+        var tempArrTarget = useTempArr ? "_arr" : memberAccessor;
+        if (useTempArr) {
+          sw.EnterBlock();
+          sw.WriteLine(
+              $"var _arr = new {qualifiedElementName}[{readCountAccessor}];");
+        } else {
+          sw.WriteLine(
+              $"{memberAccessor} = new {qualifiedElementName}[{readCountAccessor}];");
+        }
+
+        sw.EnterBlock($"for (var i = 0; i < {tempArrTarget}.Length; ++i)");
+        ElementCodegen.EmitReadAssignedElement(
+            sw,
+            target.ElementType,
+            arrayType.ElementNonNullableQualifiedName,
+            $"{tempArrTarget}[i] = ",
+            ";",
+            indexExpr: "i");
+        sw.ExitBlock();
+
+        if (useTempArr) {
+          target.EmitCommitFromArray(sw, "_arr");
+          sw.ExitBlock();
+        }
+      }
+
+      return;
+    }
+
+    sw.EnterBlock();
+    if (!isArray) {
+      sw.WriteLine($"{memberAccessor}.Clear();");
+    }
+
+    var listTarget = isArray ? "temp" : memberAccessor;
+    if (isArray) {
+      sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>();");
+    }
+
+    var isIndexed = target.ElementType is IContainerMemberType { IsIndexed: true };
+    if (isIndexed) {
+      sw.WriteLine("var i = 0;");
+    }
+
+    sw.EnterBlock($"while (!{READER_}.Eof)");
+    ElementCodegen.EmitReadAssignedElement(
+        sw,
+        target.ElementType,
+        arrayType.ElementNonNullableQualifiedName,
+        $"{listTarget}.Add(",
+        ");",
+        indexExpr: isIndexed ? "i++" : null);
+    sw.ExitBlock();
+
+    target.EmitCommitFromList(sw, listTarget);
+    sw.ExitBlock();
+  }
+
+  private static void EmitReadUntilSentinel_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      UntilModel until) {
+    var arrayType = target.SequenceTypeInfo;
+    var sequenceType = target.Kind;
+    var qualifiedElementName = arrayType.ElementQualifiedName;
+    var memberAccessor = target.MemberAccessor;
+    var isArray =
+        sequenceType is SequenceType.MUTABLE_ARRAY
+                        or SequenceType.MEMORY
+                        or SequenceType.READ_ONLY_MEMORY
+                        or SequenceType.IMMUTABLE_ARRAY;
+
+    sw.EnterBlock();
+    if (!isArray) {
+      sw.WriteLine($"{memberAccessor}.Clear();");
+    }
+
+    var listTarget = isArray ? "temp" : memberAccessor;
+    if (isArray) {
+      sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>();");
+    }
+
+    var isIndexed = target.ElementType is IContainerMemberType { IsIndexed: true };
+    if (isIndexed) {
+      sw.WriteLine("var i = 0;");
+    }
+
+    sw.EnterBlock("while (true)");
+    ElementCodegen.EmitReadElementToLocal(
+        sw,
+        target.ElementType,
+        arrayType.ElementNonNullableQualifiedName,
+        "e",
+        indexExpr: isIndexed ? "i++" : null);
+
+    var condExpr = CodegenFormatting.FormatUntilCondition(until, "e");
+    if (until.IncludeTerminator) {
+      sw.WriteLine($"{listTarget}.Add(e);");
+      sw.EnterBlock($"if ({condExpr})");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    } else {
+      sw.EnterBlock($"if ({condExpr})");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+      sw.WriteLine($"{listTarget}.Add(e);");
+    }
+    sw.ExitBlock();
+
+    target.EmitCommitFromList(sw, listTarget);
+    sw.ExitBlock();
+  }
+
+  private static void ReadIntoTarget_(
+      ISourceWriter sw,
+      SequenceTarget target) {
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var sequenceType = target.Kind;
+    var elementType = target.ElementType;
+
+    if (sequenceType.IsISequence()) {
+      sw.WriteLine($"{target.Target}.Read({READER_});");
+      return;
+    }
+
+    if (sequenceMemberType.PointersToElements is { } pointersToElements) {
+      PointersToElementsCodegen.EmitReadArray(
+          sw,
+          sequenceMemberType,
+          target.Member,
+          pointersToElements,
+          target);
+      return;
+    }
+
+    if ((sequenceType is SequenceType.IMMUTABLE_ARRAY
+                      or SequenceType.READ_ONLY_MEMORY) &&
+        !target.HasExplicitTarget) {
+      var loopExpr = sequenceType == SequenceType.READ_ONLY_MEMORY
+          ? $"{target.Target}.Span"
+          : target.Target;
+      if (elementType is IPrimitiveMemberType readonlyPrimType) {
+        sw.EnterBlock($"foreach (var e in {loopExpr})")
+          .WriteLine($"{PrimitiveCodegen.GetAssertOneViaMethodText(readonlyPrimType, "e")};")
+          .ExitBlock();
+      } else if (elementType is IKnownStructMemberType readonlyKnownStructType) {
+        if (readonlyKnownStructType.IsColumnMajor) {
+          throw new NotSupportedException(
+              "Read-only [ColumnMajor] known struct sequence assertions are not supported.");
+        }
+        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
+            readonlyKnownStructType.KnownStruct);
+        sw.EnterBlock($"foreach (var e in {loopExpr})")
+          .WriteLine($"{READER_}.Assert{knownStructName}(e);")
+          .ExitBlock();
+      } else if (elementType is IStringType readonlyStringType) {
+        sw.EnterBlock($"foreach (var e in {loopExpr})");
+        StringCodegen.EmitAssertStringValue(sw, readonlyStringType, "e");
+        sw.ExitBlock();
+      } else if (elementType is IContainerMemberType readonlyContainerType) {
+        sw.EnterBlock($"foreach (var e in {loopExpr})");
+        ElementCodegen.EmitReadExistingContainer(
+            sw,
+            readonlyContainerType,
+            "e",
+            indexExpr: null);
+        sw.ExitBlock();
+      } else {
+        throw new NotImplementedException();
+      }
+      return;
+    }
+
+    if (sequenceType == SequenceType.MULTI_DIM_ARRAY) {
+      EmitMultiDimReadLoops_(sw, target);
+      return;
+    }
+
+    if (elementType is ISequenceMemberType innerSeq) {
+      sw.EnterBlock($"foreach (var _row in {target.Target})");
+      if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
+                                or SequenceType.MEMORY &&
+          SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+              innerSeq.ElementType,
+              out var innerLabel)) {
+        var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+        sw.WriteLine(
+            $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(innerLabel)}({rowTarget});");
+      } else {
+        var rowSpanAccess = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+        sw.EnterBlock($"for (var _j = 0; _j < _row.{innerSeq.LengthName}; ++_j)");
+        ElementCodegen.EmitReadAssignedElement(
+            sw,
+            innerSeq.ElementType,
+            innerSeq.ElementNonNullableQualifiedName,
+            $"{rowSpanAccess}[_j] = ",
+            ";");
+        sw.ExitBlock();
+      }
+      sw.ExitBlock();
+      return;
+    }
+
+    if (TryToReadManyIntoArrayViaMethod_(sw, target)) {
+      return;
+    }
+
+    var targetSpanExpr = target.ReadIndexTarget;
+    if (elementType is IPrimitiveMemberType primitiveElementType) {
+      if (!primitiveElementType.IsReadOnly || target.HasExplicitTarget) {
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)")
+          .WriteLine(
+              $"{targetSpanExpr}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(primitiveElementType)};")
+          .ExitBlock();
+      } else {
+        sw.EnterBlock($"foreach (var e in {targetSpanExpr})")
+          .WriteLine(
+              $"{PrimitiveCodegen.GetAssertOneViaMethodText(primitiveElementType, "e")};")
+          .ExitBlock();
+      }
+      return;
+    }
+
+    if (elementType is IKnownStructMemberType knownStructElemType) {
+      if (knownStructElemType.IsReadOnly && !target.HasExplicitTarget) {
+        sw.EnterBlock($"foreach (var e in {targetSpanExpr})")
+          .WriteLine($"Asserts.Equal(e, {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType)});")
+          .ExitBlock();
+      } else {
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)")
+          .WriteLine(
+              $"{targetSpanExpr}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType)};")
+          .ExitBlock();
+      }
+      return;
+    }
+
+    if (elementType is IStringType stringElementType) {
+      if (stringElementType.IsReadOnly &&
+          !target.HasExplicitTarget &&
+          sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly) {
+        sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
+        StringCodegen.EmitAssertStringValue(sw, stringElementType, "e");
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+        ElementCodegen.EmitReadAssignedElement(
+            sw,
+            stringElementType,
+            sequenceMemberType.ElementNonNullableQualifiedName,
+            $"{targetSpanExpr}[i] = ",
+            ";");
+        sw.ExitBlock();
+      }
+      return;
+    }
+
+    if (elementType is IContainerMemberType containerElementType) {
+      var isStruct = containerElementType.IsStruct;
+      var isIndexed = containerElementType.IsIndexed;
+
+      if (!isStruct && !isIndexed && sequenceType != SequenceType.MEMORY) {
+        sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
+        ElementCodegen.EmitReadExistingContainer(
+            sw,
+            containerElementType,
+            "e",
+            indexExpr: null);
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+        sw.WriteLine($"var e = {targetSpanExpr}[i];");
+        ElementCodegen.EmitReadExistingContainer(
+            sw,
+            containerElementType,
+            "e",
+            isIndexed ? "i" : null);
+        if (isStruct) {
+          sw.WriteLine($"{targetSpanExpr}[i] = e;");
+        }
+        sw.ExitBlock();
+      }
+
+      return;
+    }
+
+    throw new NotImplementedException();
+  }
+
+  private static bool TryToReadManyIntoArrayViaMethod_(
+      ISourceWriter sw,
+      SequenceTarget target) {
+    string spanText;
+    if (target.HasExplicitTarget) {
+      spanText = target.Target;
+    } else if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(
+                   target.SequenceTypeInfo,
+                   target.Member,
+                   out spanText)) {
+      return false;
+    }
+
+    var elementType = target.ElementType;
+    if (!target.HasExplicitTarget && elementType!.IsReadOnly) {
+      return false;
+    }
+
+    if (!SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+            elementType!,
+            out var label)) {
+      return false;
+    }
+
+    sw.WriteLine(
+        $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(label)}({spanText});");
+    return true;
+  }
+
+  private static void EmitMultiDimReadLoops_(
+      ISourceWriter sw,
+      SequenceTarget target) {
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var elementType = target.ElementType;
+    var rank = sequenceMemberType.ArrayRank;
+    for (var d = 0; d < rank; ++d) {
+      sw.EnterBlock($"for (var _d{d} = 0; _d{d} < {target.Target}.GetLength({d}); ++_d{d})");
+    }
+
+    var indices = string.Join(", ", System.Linq.Enumerable.Range(0, rank).Select(d => $"_d{d}"));
+    var elemTarget = $"{target.Target}[{indices}]";
+    if (elementType is IContainerMemberType containerElementType) {
+      sw.WriteLine($"var e = {elemTarget};");
+      if (!containerElementType.IsStruct && !containerElementType.IsReadOnly) {
+        sw.EnterBlock("if (e == null)");
+        sw.WriteLine($"e = new {sequenceMemberType.ElementNonNullableQualifiedName}();");
+        sw.WriteLine($"{elemTarget} = e;");
+        sw.ExitBlock();
+      }
+      ElementCodegen.EmitReadExistingContainer(
+          sw,
+          containerElementType,
+          "e",
+          indexExpr: null);
+      if (containerElementType.IsStruct) {
+        sw.WriteLine($"{elemTarget} = e;");
+      }
+    } else {
+      ElementCodegen.EmitReadAssignedElement(
+          sw,
+          elementType,
+          sequenceMemberType.ElementNonNullableQualifiedName,
+          $"{elemTarget} = ",
+          ";");
+    }
+
+    for (var d = 0; d < rank; ++d) {
+      sw.ExitBlock();
+    }
+  }
+}

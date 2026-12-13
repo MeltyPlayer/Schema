@@ -16,39 +16,23 @@ internal static class ElementCodegen {
       string assignPrefix,
       string assignSuffix,
       string? indexExpr = null) {
-    switch (elementType) {
-      case IPrimitiveMemberType primitiveElementType: {
-        sw.WriteLine(
-            $"{assignPrefix}{PrimitiveCodegen.GetReadOneViaMethodText(primitiveElementType)}{assignSuffix}");
-        break;
-      }
-      case IKnownStructMemberType knownStructElementType: {
-        sw.WriteLine(
-            $"{assignPrefix}{PrimitiveCodegen.GetReadOneViaMethodText(knownStructElementType)}{assignSuffix}");
-        break;
-      }
-      case IStringType stringElementType: {
-        var readExpr = StringCodegen.EmitReadElementExpr(
-            sw,
-            stringElementType,
-            includeOtherMemberLength: true);
-        sw.WriteLine($"{assignPrefix}{readExpr}{assignSuffix}");
-        break;
-      }
-      case IContainerMemberType containerElementType: {
-        EmitReadNewContainer(
-            sw,
-            containerElementType,
-            elemNonNullableQualifiedName,
-            "e",
-            indexExpr);
-        sw.WriteLine($"{assignPrefix}e{assignSuffix}");
-        break;
-      }
-      default: {
-        throw new NotImplementedException();
-      }
+    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr)) {
+      sw.WriteLine($"{assignPrefix}{readExpr}{assignSuffix}");
+      return;
     }
+
+    if (elementType is IContainerMemberType containerElementType) {
+      EmitReadNewContainer(
+          sw,
+          containerElementType,
+          elemNonNullableQualifiedName,
+          "e",
+          indexExpr);
+      sw.WriteLine($"{assignPrefix}e{assignSuffix}");
+      return;
+    }
+
+    throw new NotImplementedException();
   }
 
   public static void EmitReadElementToLocal(
@@ -57,111 +41,100 @@ internal static class ElementCodegen {
       string elemNonNullableQualifiedName,
       string varName,
       string? indexExpr = null) {
-    switch (elementType) {
-      case IPrimitiveMemberType primitiveElementType: {
-        sw.WriteLine(
-            $"var {varName} = {PrimitiveCodegen.GetReadOneViaMethodText(primitiveElementType)};");
-        break;
-      }
-      case IKnownStructMemberType knownStructElementType: {
-        sw.WriteLine(
-            $"var {varName} = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElementType)};");
-        break;
-      }
-      case IStringType stringElementType: {
-        var readExpr = StringCodegen.EmitReadElementExpr(
-            sw,
-            stringElementType,
-            includeOtherMemberLength: true);
-        sw.WriteLine($"var {varName} = {readExpr};");
-        break;
-      }
-      case IContainerMemberType containerElementType: {
-        EmitReadNewContainer(
-            sw,
-            containerElementType,
-            elemNonNullableQualifiedName,
-            varName,
-            indexExpr);
-        break;
-      }
-      default: {
-        throw new NotImplementedException();
-      }
+    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr)) {
+      sw.WriteLine($"var {varName} = {readExpr};");
+      return;
     }
+
+    if (elementType is IContainerMemberType containerElementType) {
+      EmitReadNewContainer(
+          sw,
+          containerElementType,
+          elemNonNullableQualifiedName,
+          varName,
+          indexExpr);
+      return;
+    }
+
+    throw new NotImplementedException();
   }
 
   public static void EmitReadPointerElement(
       ISourceWriter sw,
       IMemberType? elementType,
       string elemNonNullableQualifiedName,
-      string targetAccessor,
+      string assignPrefix,
+      string assignSuffix,
       bool isShared) {
+    if (isShared && elementType is IStringType stringElementType) {
+      var readExpr = StringCodegen.EmitReadElementExpr(
+          sw,
+          stringElementType,
+          includeOtherMemberLength: true);
+      sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
+      sw.EnterBlock(
+          $"if ({READER_}.TryGetShared<string>(_absPos, out var _shared))");
+      sw.WriteLine($"{assignPrefix}_shared{assignSuffix}");
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+      sw.WriteLine($"var _str = {readExpr};");
+      sw.WriteLine($"{READER_}.SetShared(_absPos, _str);");
+      sw.WriteLine($"{assignPrefix}_str{assignSuffix}");
+      sw.ExitBlock();
+      return;
+    }
+
+    if (isShared && elementType is IContainerMemberType sharedContainerType) {
+      sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
+      sw.EnterBlock(
+          $"if ({READER_}.TryGetShared<{elemNonNullableQualifiedName}>(_absPos, out var _shared))");
+      sw.WriteLine($"{assignPrefix}_shared{assignSuffix}");
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+      sw.WriteLine($"var e = new {elemNonNullableQualifiedName}();");
+      sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
+      EmitReadExistingContainer(
+          sw,
+          sharedContainerType,
+          "e",
+          sharedContainerType.IsIndexed ? "i" : null);
+      sw.WriteLine($"{assignPrefix}e{assignSuffix}");
+      sw.ExitBlock();
+      return;
+    }
+
+    var indexExpr = elementType is IContainerMemberType { IsIndexed: true }
+        ? "i"
+        : null;
+    EmitReadAssignedElement(
+        sw,
+        elementType,
+        elemNonNullableQualifiedName,
+        assignPrefix,
+        assignSuffix,
+        indexExpr);
+  }
+
+  public static bool TryEmitReadScalarExpr(
+      ISourceWriter sw,
+      IMemberType? elementType,
+      out string expr) {
     switch (elementType) {
-      case IPrimitiveMemberType primitiveElementType: {
-        sw.WriteLine(
-            $"{targetAccessor}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(primitiveElementType)};");
-        break;
-      }
-      case IKnownStructMemberType knownStructElementType: {
-        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
-            knownStructElementType.KnownStruct);
-        sw.WriteLine(
-            $"{targetAccessor}[i] = {READER_}.Read{knownStructName}();");
-        break;
+      case IPrimitiveMemberType:
+      case IKnownStructMemberType: {
+        expr = PrimitiveCodegen.GetReadOneViaMethodText(elementType);
+        return true;
       }
       case IStringType stringElementType: {
-        var readExpr = StringCodegen.EmitReadElementExpr(
+        expr = StringCodegen.EmitReadElementExpr(
             sw,
             stringElementType,
             includeOtherMemberLength: true);
-
-        if (isShared) {
-          sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
-          sw.EnterBlock(
-              $"if ({READER_}.TryGetShared<string>(_absPos, out var _shared))");
-          sw.WriteLine($"{targetAccessor}[i] = _shared;");
-          sw.ExitBlock();
-          sw.EnterBlock("else");
-          sw.WriteLine($"var _str = {readExpr};");
-          sw.WriteLine($"{READER_}.SetShared(_absPos, _str);");
-          sw.WriteLine($"{targetAccessor}[i] = _str;");
-          sw.ExitBlock();
-        } else {
-          sw.WriteLine($"{targetAccessor}[i] = {readExpr};");
-        }
-        break;
-      }
-      case IContainerMemberType containerElementType: {
-        if (isShared) {
-          sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
-          sw.EnterBlock(
-              $"if ({READER_}.TryGetShared<{elemNonNullableQualifiedName}>(_absPos, out var _shared))");
-          sw.WriteLine($"{targetAccessor}[i] = _shared;");
-          sw.ExitBlock();
-          sw.EnterBlock("else");
-          sw.WriteLine($"var e = new {elemNonNullableQualifiedName}();");
-          sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
-          EmitReadExistingContainer(
-              sw,
-              containerElementType,
-              "e",
-              containerElementType.IsIndexed ? "i" : null);
-          sw.WriteLine($"{targetAccessor}[i] = e;");
-          sw.ExitBlock();
-        } else {
-          EmitReadNewContainer(
-              sw,
-              containerElementType,
-              elemNonNullableQualifiedName,
-              "e",
-              containerElementType.IsIndexed ? "i" : null);
-          sw.WriteLine($"{targetAccessor}[i] = e;");
-        }
-        break;
+        return true;
       }
       default: {
-        throw new NotImplementedException();
+        expr = "";
+        return false;
       }
     }
   }

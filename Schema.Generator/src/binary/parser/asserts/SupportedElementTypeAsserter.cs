@@ -43,7 +43,7 @@ internal class SupportedElementTypeAsserter {
             sequenceTypeInfo.SequenceType == SequenceType.MUTABLE_ARRAY &&
             sequenceMemberType.LengthSourceType == SequenceLengthType.ReadOnly &&
             elementTypeInfo is ISequenceTypeInfo {
-                SequenceType: SequenceType.MUTABLE_ARRAY,
+                SequenceType: SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY,
                 ElementTypeInfo: var innerElementTypeInfo
             } &&
             innerElementTypeInfo.Kind != SchemaTypeKind.SEQUENCE;

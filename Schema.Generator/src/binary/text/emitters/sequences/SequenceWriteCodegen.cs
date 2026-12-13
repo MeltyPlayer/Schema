@@ -1,0 +1,233 @@
+using System;
+using System.Linq;
+
+using schema.util.symbols;
+using schema.util.text;
+
+namespace schema.binary.text.emitters;
+
+internal static class SequenceWriteCodegen {
+  public static void EmitWriteArray(
+      ISourceWriter sw,
+      SequenceTarget target,
+      string writerName) {
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var sequenceType = target.Kind;
+
+    if (sequenceType.IsISequence()) {
+      sw.WriteLine($"{target.MemberAccessor}.Write({writerName});");
+      return;
+    }
+
+    if (sequenceMemberType.PointersToElements is {
+            IsReadOnly: false
+        } pointersToElements) {
+      PointersToElementsCodegen.EmitWriteArray(
+          sw,
+          sequenceMemberType,
+          target.Member,
+          pointersToElements,
+          target,
+          writerName);
+      return;
+    }
+
+    if (sequenceMemberType.Until is { IncludeTerminator: true } inclusiveUntil) {
+      var arrayLengthName = sequenceMemberType.LengthName;
+      sw.EnterBlock();
+      sw.WriteLine(
+          $"Asserts.True({target.MemberAccessor}.{arrayLengthName} > 0);");
+      sw.WriteLine(
+          $"var _last = {target.WriteIndexExpr($"{target.MemberAccessor}.{arrayLengthName} - 1")};");
+      var lastCondExpr =
+          CodegenFormatting.FormatUntilCondition(inclusiveUntil, "_last");
+      sw.WriteLine($"Asserts.True({lastCondExpr});");
+      sw.ExitBlock();
+    }
+
+    WriteAllElements_(sw, target, writerName);
+
+    if (sequenceMemberType.Until is { IncludeTerminator: false } exclusiveUntil) {
+      if (!exclusiveUntil.IsPredicate) {
+        if (target.ElementType is IPrimitiveMemberType primitiveElementType) {
+          sw.WriteLine(
+              $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+        } else {
+          ElementCodegen.EmitWriteElementValue(
+              sw,
+              target.ElementType,
+              writerName,
+              exclusiveUntil.SentinelLiteral!,
+              $"{target.MemberAccessor}.{sequenceMemberType.LengthName}");
+        }
+      } else {
+        sw.EnterBlock();
+        var termExpr = exclusiveUntil.IsTerminatorStatic
+            ? exclusiveUntil.TerminatorName!
+            : $"this.{exclusiveUntil.TerminatorName}";
+        if (exclusiveUntil.IsTerminatorMethod) {
+          termExpr += "()";
+        }
+        sw.WriteLine($"var _term = {termExpr};");
+        ElementCodegen.EmitWriteElementValue(
+            sw,
+            target.ElementType,
+            writerName,
+            "_term",
+            $"{target.MemberAccessor}.{sequenceMemberType.LengthName}");
+        sw.ExitBlock();
+      }
+    }
+  }
+
+  private static void WriteAllElements_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      string writerName) {
+    if (TryToWriteManyIntoArrayAtOnce_(sw, target, writerName)) {
+      return;
+    }
+
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var elementType = target.ElementType;
+    if (target.Kind == SequenceType.MULTI_DIM_ARRAY) {
+      EmitMultiDimWriteLoops_(sw, target, writerName);
+      return;
+    }
+
+    if (elementType is ISequenceMemberType innerSeq) {
+      sw.EnterBlock($"foreach (var _row in {target.MemberAccessor})");
+      if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
+                                or SequenceType.MEMORY
+                                or SequenceType.READ_ONLY_MEMORY &&
+          SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+              innerSeq.ElementType,
+              out var innerLabel)) {
+        var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+        sw.WriteLine(
+            $"{writerName}.Write{SchemaGeneratorUtil.GetPluralLabel(innerLabel)}({rowTarget});");
+      } else {
+        var rowSpanAccess = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+        sw.EnterBlock($"for (var _j = 0; _j < _row.{innerSeq.LengthName}; ++_j)");
+        ElementCodegen.EmitWriteElementValue(
+            sw,
+            innerSeq.ElementType,
+            writerName,
+            $"{rowSpanAccess}[_j]");
+        sw.ExitBlock();
+      }
+      sw.ExitBlock();
+      return;
+    }
+
+    var writeTargetExpr = target.WriteEnumerableExpr;
+    if (elementType is IPrimitiveMemberType primitiveElementType) {
+      var arrayLengthName = sequenceMemberType.LengthName;
+      sw.EnterBlock(
+            $"for (var i = 0; i < {target.MemberAccessor}.{arrayLengthName}; ++i)")
+        .WriteLine(
+            $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName)};")
+        .ExitBlock();
+      return;
+    }
+
+    if (elementType is IKnownStructMemberType knownStructElementType) {
+      sw.EnterBlock($"foreach (var e in {writeTargetExpr})")
+        .WriteLine(
+            $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, "e", writerName)};")
+        .ExitBlock();
+      return;
+    }
+
+    if (elementType is IStringType stringElementType) {
+      sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+      ElementCodegen.EmitWriteElementValue(
+          sw,
+          stringElementType,
+          writerName,
+          "e",
+          stringDefaultUnspecifiedAsRaw: false);
+      sw.ExitBlock();
+      return;
+    }
+
+    if (elementType is IContainerMemberType containerElementType) {
+      var isStruct = containerElementType.IsStruct;
+      var isIndexed = containerElementType.IsIndexed;
+      var isChild = containerElementType.IsChild;
+      var isMemory = target.IsSpanMemory;
+
+      if (!isIndexed && !(isStruct && isChild) && !isMemory) {
+        sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+        if (isChild) {
+          sw.WriteLine("e.Parent = this;");
+        }
+        sw.WriteLine($"e.Write({writerName});");
+        sw.ExitBlock();
+      } else {
+        var arrayLengthName = sequenceMemberType.LengthName;
+        sw.EnterBlock(
+              $"for (var i = 0; i < {target.MemberAccessor}.{arrayLengthName}; ++i)")
+          .WriteLine($"var e = {writeTargetExpr}[i];");
+        ElementCodegen.EmitWriteElementValue(
+            sw,
+            containerElementType,
+            writerName,
+            "e",
+            indexExpr: "i");
+        sw.ExitBlock();
+      }
+      return;
+    }
+
+    throw new NotImplementedException();
+  }
+
+  private static void EmitMultiDimWriteLoops_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      string writerName) {
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var rank = sequenceMemberType.ArrayRank;
+    for (var d = 0; d < rank; ++d) {
+      sw.EnterBlock($"for (var _d{d} = 0; _d{d} < {target.MemberAccessor}.GetLength({d}); ++_d{d})");
+    }
+
+    var indices = string.Join(", ", System.Linq.Enumerable.Range(0, rank).Select(d => $"_d{d}"));
+    var elemExpr = $"{target.MemberAccessor}[{indices}]";
+    ElementCodegen.EmitWriteElementValue(
+        sw,
+        target.ElementType,
+        writerName,
+        elemExpr,
+        stringDefaultUnspecifiedAsRaw: false);
+
+    for (var d = 0; d < rank; ++d) {
+      sw.ExitBlock();
+    }
+  }
+
+  private static bool TryToWriteManyIntoArrayAtOnce_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      string writerName) {
+    if (!SchemaGeneratorUtil.TryToGetSequenceAsSpan(
+            target.SequenceTypeInfo,
+            target.Member,
+            out var spanText,
+            forWrite: true)) {
+      return false;
+    }
+
+    if (!SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+            target.ElementType!,
+            out var label)) {
+      return false;
+    }
+
+    sw.WriteLine(
+        $"{writerName}.Write{SchemaGeneratorUtil.GetPluralLabel(label)}({spanText});");
+    return true;
+  }
+}
+

@@ -541,5 +541,180 @@ internal class PointersToElementsTests {
                   .POINTERS_TO_ELEMENTS_NESTED_SEQUENCE_NOT_SUPPORTED_RULE
                   .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestPointersToColumnMajorMatrixArrayCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MatrixTable : IBinaryConvertible {
+          [ElementCount(SchemaIntegerType.Byte)]
+          [PointersToElements(SchemaIntegerType.UInt32)]
+          [ColumnMajor]
+          public Matrix4x4[] Matrices { get; set; } = [];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Matrices.Length: 0x0<br/>
+        ///     - Matrices: 0x1<br/>
+        /// </remarks>
+        public partial class MatrixTable;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class MatrixTable {
+          public void Read(IBinaryReader br) {
+            {
+              var c = br.ReadByte();
+              this.Matrices = SequencesUtil.CloneAndResizeSequence(this.Matrices, c);
+            }
+            for (var i = 0; i < this.Matrices.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              br.ScopedReadAt(ptr, () => {
+                this.Matrices[i] = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
+              });
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class MatrixTable {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.WriteByte((byte) this.Matrices.Length);
+              bw.MarkStartOfMember("Matrices");
+              {
+                var _ptrs_Matrices = new WriterLabel[this.Matrices.Length];
+                for (var i = 0; i < this.Matrices.Length; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Matrices[i] = _label;
+                  bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                }
+                for (var i = 0; i < this.Matrices.Length; ++i) {
+                  var e = this.Matrices[i];
+                  var _label = _ptrs_Matrices[i];
+                  bw.MarkLabel(_label);
+                  bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(e));
+                }
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestPointersToPreallocatedMemoryCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class IntMemoryTable : IBinaryConvertible {
+          [PointersToElements(SchemaIntegerType.UInt32)]
+          public Memory<int> Values { get; } = new int[2];
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Values: 0x0<br/>
+        /// </remarks>
+        public partial class IntMemoryTable;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class IntMemoryTable {
+          public void Read(IBinaryReader br) {
+            for (var i = 0; i < this.Values.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              int _ptrElem = default!;
+              br.ScopedReadAt(ptr, () => {
+                _ptrElem = br.ReadInt32();
+              });
+              this.Values.Span[i] = _ptrElem;
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class IntMemoryTable {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.MarkStartOfMember("Values");
+              {
+                var _ptrs_Values = new WriterLabel[this.Values.Length];
+                for (var i = 0; i < this.Values.Length; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Values[i] = _label;
+                  bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                }
+                for (var i = 0; i < this.Values.Length; ++i) {
+                  var e = this.Values.Span[i];
+                  var _label = _ptrs_Values[i];
+                  bw.MarkLabel(_label);
+                  bw.WriteInt32(e);
+                }
+              }
+              bw.MarkEndOfMember();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
 }
 
