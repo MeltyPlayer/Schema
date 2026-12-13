@@ -16,7 +16,7 @@ public static class AttributeExtensions {
     return symbol
            .GetAttributes()
            .Where(attributeData
-                      => attributeData.AttributeClass?.IsType(
+                      => attributeData.AttributeClass?.IsAttribute(
                              attributeType) ??
                          false);
   }
@@ -32,7 +32,7 @@ public static class AttributeExtensions {
     foreach (var attributeData in symbol.GetAttributes()) {
       var attrClass = attributeData.AttributeClass;
       if (attrClass != null &&
-          (attrClass.IsType(attributeType) ||
+          (attrClass.IsAttribute(attributeType) ||
            attrClass.ToDisplayString() == fullName)) {
         return true;
       }

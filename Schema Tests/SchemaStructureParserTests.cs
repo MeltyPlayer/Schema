@@ -35,7 +35,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -67,7 +67,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.SByte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -99,7 +99,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Int16, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -118,7 +118,7 @@ public partial class SchemaStructureParserTests {
                                                     
                                                       [BinarySchema]
                                                       public partial class EnumWrapper {
-                                                        [IntegerFormat(SchemaIntegerType.UInt16)]
+                                                        [IntegerFormat(IntegerType.UInt16)]
                                                         public ValueType field;
                                                       }
                                                     }
@@ -139,7 +139,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Enum, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(true, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.UInt16, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.UInt16, primitiveType.AltFormat);
   }
 
   [Test]
@@ -170,7 +170,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Int32, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -201,7 +201,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Char, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -233,7 +233,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -265,7 +265,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -297,7 +297,7 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(true, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 
   [Test]
@@ -329,6 +329,6 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
     Assert.AreEqual(true, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(SchemaNumberType.Undefined, primitiveType.AltFormat);
+    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
   }
 }

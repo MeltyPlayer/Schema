@@ -104,7 +104,7 @@ internal class KnownStructTests {
 
           [BinarySchema]
           public partial class Wrapper {
-            [If(SchemaIntegerType.Byte)]
+            [If(IntegerType.Byte)]
             public {{knownStructName}}? Field { get; set; }
           }
           """,

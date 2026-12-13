@@ -36,11 +36,11 @@ public interface IPrimitiveTypeInfo : ITypeInfo {
 public interface IBoolTypeInfo : IPrimitiveTypeInfo { }
 
 public interface INumberTypeInfo : IPrimitiveTypeInfo {
-  SchemaNumberType NumberType { get; }
+  NumberType NumberType { get; }
 }
 
 public interface IIntegerTypeInfo : INumberTypeInfo {
-  SchemaIntegerType IntegerType { get; }
+  IntegerType IntegerType { get; }
 }
 
 public interface IEnumTypeInfo : IPrimitiveTypeInfo { }
@@ -338,7 +338,7 @@ public class TypeInfoParser {
     public ITypeSymbol TypeSymbol { get; } = typeSymbol;
     public SchemaTypeKind Kind { get; } = kind;
     public SchemaPrimitiveType PrimitiveType { get; } = primitiveType;
-    public SchemaNumberType NumberType => this.PrimitiveType.AsNumberType();
+    public NumberType NumberType => this.PrimitiveType.AsNumberType();
 
     public bool IsReadOnly { get; } = isReadonly;
     public bool IsNullable { get; } = isNullable;
@@ -350,21 +350,21 @@ public class TypeInfoParser {
       bool IsReadOnly,
       bool IsNullable) : IIntegerTypeInfo {
     public SchemaTypeKind Kind => SchemaTypeKind.INTEGER;
-    public SchemaIntegerType IntegerType => SchemaIntegerType.Undefined;
-    public SchemaNumberType NumberType => SchemaNumberType.Undefined;
+    public IntegerType IntegerType => IntegerType.Undefined;
+    public NumberType NumberType => NumberType.Undefined;
   }
 
   private record IntegerTypeInfo(
       ITypeSymbol TypeSymbol,
       SchemaTypeKind Kind,
-      SchemaIntegerType IntegerType,
+      IntegerType IntegerType,
       bool IsReadOnly,
       bool IsNullable) : IIntegerTypeInfo {
     public ITypeSymbol TypeSymbol { get; } = TypeSymbol;
     public SchemaTypeKind Kind { get; } = Kind;
-    public SchemaIntegerType IntegerType { get; } = IntegerType;
+    public IntegerType IntegerType { get; } = IntegerType;
 
-    public SchemaNumberType NumberType => this.IntegerType.AsNumberType();
+    public NumberType NumberType => this.IntegerType.AsNumberType();
 
     public SchemaPrimitiveType PrimitiveType
       => this.NumberType.AsPrimitiveType();

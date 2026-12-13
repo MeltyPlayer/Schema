@@ -68,31 +68,31 @@ public interface IBinaryWriter
   void WriteSNorm16(float value);
   void WriteSNorm16s(ReadOnlySpan<float> values);
 
-  void WriteChar(StringEncodingType encodingType, char value);
-  void WriteChars(StringEncodingType encodingType, ReadOnlySpan<char> values);
+  void WriteChar(TextEncoding encodingType, char value);
+  void WriteChars(TextEncoding encodingType, ReadOnlySpan<char> values);
   void WriteChar(Encoding encoding, char value);
   void WriteChars(Encoding encoding, ReadOnlySpan<char> values);
 
   void WriteString(ReadOnlySpan<char> values);
-  void WriteString(StringEncodingType encodingType, string value);
-  void WriteString(StringEncodingType encodingType, ReadOnlySpan<char> values);
+  void WriteString(TextEncoding encodingType, string value);
+  void WriteString(TextEncoding encodingType, ReadOnlySpan<char> values);
   void WriteString(Encoding encoding, string value);
   void WriteString(Encoding encoding, ReadOnlySpan<char> values);
 
   void WriteNullTerminatedString(string value);
   void WriteNullTerminatedString(ReadOnlySpan<char> values);
-  void WriteNullTerminatedString(StringEncodingType encodingType, string value);
-  void WriteNullTerminatedString(StringEncodingType encodingType, ReadOnlySpan<char> values);
+  void WriteNullTerminatedString(TextEncoding encodingType, string value);
+  void WriteNullTerminatedString(TextEncoding encodingType, ReadOnlySpan<char> values);
   void WriteNullTerminatedString(Encoding encoding, string value);
   void WriteNullTerminatedString(Encoding encoding, ReadOnlySpan<char> values);
 
   void WriteStringWithExactCharCount(string value, int charCount);
   void WriteStringWithExactCharCount(ReadOnlySpan<char> values, int charCount);
 
-  void WriteStringWithExactCharCount(StringEncodingType encodingType,
+  void WriteStringWithExactCharCount(TextEncoding encodingType,
                                      string value,
                                      int charCount);
-  void WriteStringWithExactCharCount(StringEncodingType encodingType,
+  void WriteStringWithExactCharCount(TextEncoding encodingType,
                                      ReadOnlySpan<char> values,
                                      int charCount);
   void WriteStringWithExactCharCount(Encoding encoding,
@@ -113,33 +113,33 @@ public interface IBinaryWriter
   long GetLocalPosition(long absolutePosition);
   long GetAbsolutePosition();
 
-  WriterPatch ReservePatch(SchemaIntegerType integerType);
+  WriterPatch ReservePatch(IntegerType integerType);
   void ResolvePatch(WriterPatch patch, long value);
 
   WriterLabel CreateLabel();
   void MarkLabel(WriterLabel label);
   void WritePointerToLabel(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1);
   void WritePointerToLabelRelativeToSelf(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1);
   void WritePointerToLabelRelativeToMember(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       string baseMemberPath,
       int baseParentScopeHops = 0,
       uint bytesPerUnit = 1);
   void WritePointerToLabelRelativeToQueue(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       string queueName,
       uint bytesPerUnit = 1);
 
   void WriteComputedFixup(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel startLabel,
       WriterLabel endLabel,
       ComputedFixupHandler computeValue);
@@ -162,35 +162,35 @@ public interface IBinaryWriter
   // Member & Stream Size / Pointer Fixups
 
   void WriteSizeOfStream(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0);
   void WriteSizeOfMemberRelativeToScope(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0);
 
   void WritePointerToMemberRelativeToScope(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1);
   void WritePointerToMemberRelativeToSelf(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1);
   void WritePointerToMemberRelativeToMember(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
       string baseMemberPath,
       int baseParentScopeHops,
       uint bytesPerUnit = 1);
   void WritePointerToMemberRelativeToQueue(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
       string queueName,

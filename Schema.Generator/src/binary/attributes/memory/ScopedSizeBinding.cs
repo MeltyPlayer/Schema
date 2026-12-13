@@ -2,7 +2,7 @@ namespace schema.binary.attributes;
 
 public interface IScopedSizeAttribute {
   ScopedSizeType Method { get; }
-  SchemaIntegerType SizeType { get; }
+  IntegerType SizeType { get; }
   uint ConstSize { get; }
   IMemberReference? OtherMember { get; }
   int IncludedHeaderBytes { get; }
@@ -15,7 +15,7 @@ public interface IScopedSizeAttribute {
 /// </summary>
 public sealed record BoundScopedSize(
     ScopedSizeType Method,
-    SchemaIntegerType SizeType,
+    IntegerType SizeType,
     uint ConstSize,
     IMemberReference? OtherMember,
     int IncludedHeaderBytes = 0,

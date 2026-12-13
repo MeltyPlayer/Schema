@@ -78,9 +78,18 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
       case IfValidationStatus.INCOMPATIBLE_ENUM_TYPE:
       case IfValidationStatus.INVALID_VALUE:
       case IfValidationStatus.VALUE_OUT_OF_RANGE:
-      case IfValidationStatus.UNDEFINED_IMMEDIATE_TYPE:
-        ReportWithAttr_(memberSymbol, IF_CONDITION_VALUE_INVALID_RULE, attrName ?? nameof(RIfAttribute));
+      case IfValidationStatus.UNDEFINED_IMMEDIATE_TYPE: {
+        var hasTypeSyntaxIf =
+            memberSymbol.Symbol
+                        .GetAttributeData<IfAttribute>()
+                        .Any(a => WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+                                 a,
+                                 out _));
+        if (!hasTypeSyntaxIf) {
+          ReportWithAttr_(memberSymbol, IF_CONDITION_VALUE_INVALID_RULE, attrName ?? nameof(RIfAttribute));
+        }
         break;
+      }
     }
 
     var hasConditional =
@@ -105,7 +114,7 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
       if (memberTypeInfo is not (IIntegerTypeInfo or IBoolTypeInfo) ||
           memberTypeInfo.IsNullable ||
           memberTypeInfo is IIntegerTypeInfo {
-              IntegerType: SchemaIntegerType.Undefined
+              IntegerType: IntegerType.Undefined
           }) {
         memberSymbol.Report(WHASVALUE_REQUIRES_BOOL_OR_INTEGER_RULE);
       }

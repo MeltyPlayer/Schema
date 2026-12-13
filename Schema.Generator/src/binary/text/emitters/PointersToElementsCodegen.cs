@@ -41,7 +41,7 @@ internal static class PointersToElementsCodegen {
     string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
         ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
         : "ptr";
-    if (pointersToElements.PointerType == SchemaIntegerType.UInt64 &&
+    if (pointersToElements.PointerType == IntegerType.UInt64 &&
         pointersToElements.BytesPerUnit <= 1 &&
         (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
       scaledPtrExpr = $"(long) {scaledPtrExpr}";
@@ -57,7 +57,7 @@ internal static class PointersToElementsCodegen {
       targetPosExpr = scaledPtrExpr;
     }
 
-    if (pointersToElements.PointerType == SchemaIntegerType.UInt64 &&
+    if (pointersToElements.PointerType == IntegerType.UInt64 &&
         pointersToElements.BytesPerUnit <= 1 &&
         !pointersToElements.SelfRelative &&
         pointersToElements.BaseChain == null) {
@@ -124,16 +124,16 @@ internal static class PointersToElementsCodegen {
           : "";
       if (pointersToElements.SelfRelative) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToSelf(SchemaIntegerType.{ptrIntType}, _label{bpuArg});");
+            $"{writerName}.WritePointerToLabelRelativeToSelf(IntegerType.{ptrIntType}, _label{bpuArg});");
       } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToMember(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops}{bpuArg});");
+            $"{writerName}.WritePointerToLabelRelativeToMember(IntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseChain.Path)}, {ptrsBaseChain.ParentScopeHops}{bpuArg});");
       } else if (pointersToElements.BaseQueue is { } ptrsBaseQueue) {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabelRelativeToQueue(SchemaIntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)}{bpuArg});");
+            $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{ptrIntType}, _label, {CodegenFormatting.FormatStringLiteral(ptrsBaseQueue)}{bpuArg});");
       } else {
         sw.WriteLine(
-            $"{writerName}.WritePointerToLabel(SchemaIntegerType.{ptrIntType}, _label{bpuArg});");
+            $"{writerName}.WritePointerToLabel(IntegerType.{ptrIntType}, _label{bpuArg});");
       }
     }
 

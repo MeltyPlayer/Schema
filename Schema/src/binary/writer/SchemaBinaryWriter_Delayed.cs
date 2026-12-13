@@ -26,7 +26,7 @@ public sealed partial class SchemaBinaryWriter {
   public long GetAbsolutePosition() => this.impl_.Position;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public WriterPatch ReservePatch(SchemaIntegerType integerType)
+  public WriterPatch ReservePatch(IntegerType integerType)
     => this.impl_.ReserveIntegerSlot(
         integerType,
         this.IsOppositeEndiannessOfSystem);
@@ -44,7 +44,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabel(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1) {
     var patch = this.ReservePatch(integerType);
@@ -53,7 +53,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToSelf(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1) {
     var pointerAbsPos = this.impl_.Position;
@@ -67,7 +67,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToMember(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       string baseMemberPath,
       int baseParentScopeHops = 0,
@@ -83,7 +83,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToQueue(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel label,
       string queueName,
       uint bytesPerUnit = 1) {
@@ -97,7 +97,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteComputedFixup(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       WriterLabel startLabel,
       WriterLabel endLabel,
       ComputedFixupHandler computeValue) {

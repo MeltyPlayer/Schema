@@ -204,7 +204,7 @@ internal class ProvideInjectTests {
           public byte Version { get; set; }
 
           [ProvideToContext]
-          [If(SchemaIntegerType.Byte)]
+          [If(IntegerType.Byte)]
           public SubCfg? Cfg { get; set; }
         }
 

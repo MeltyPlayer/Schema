@@ -154,7 +154,7 @@ internal class RUntilEofAttributeTests {
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
           [RUntilEof]
-          [NumberFormat(SchemaNumberType.Int24)]
+          [NumberFormat(NumberType.Int24)]
           public int[] Field { get; set; }
         }
         """,

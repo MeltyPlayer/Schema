@@ -3,11 +3,18 @@
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class ScopedSizeAttribute : Attribute {
-  public ScopedSizeAttribute(SchemaIntegerType sizeType,
+public class ScopedSizeAttribute : Attribute {
+  public ScopedSizeAttribute(IntegerType sizeType,
                              int includedHeaderBytes = 0) {
     this.Method = ScopedSizeType.ImmediateValue;
     this.SizeType = sizeType;
+    this.IncludedHeaderBytes = includedHeaderBytes;
+  }
+
+  public ScopedSizeAttribute(Type sizeType,
+                             int includedHeaderBytes = 0) {
+    this.Method = ScopedSizeType.ImmediateValue;
+    this.SizeType = WireTypeConverter.ToIntegerTypeOrUndefined(sizeType);
     this.IncludedHeaderBytes = includedHeaderBytes;
   }
 
@@ -17,9 +24,15 @@ public sealed class ScopedSizeAttribute : Attribute {
   }
 
   public ScopedSizeType Method { get; }
-  public SchemaIntegerType SizeType { get; }
+  public IntegerType SizeType { get; }
   public uint ConstSize { get; }
   public int IncludedHeaderBytes { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
 }
+
+#if NET7_0_OR_GREATER
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class ScopedSizeAttribute<T>(int includedHeaderBytes = 0)
+    : ScopedSizeAttribute(typeof(T), includedHeaderBytes);
+#endif
 

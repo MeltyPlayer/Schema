@@ -20,7 +20,7 @@ internal class ScopedSizeTests {
         public sealed partial class Wrapper : IBinaryConvertible {
           public uint Header { get; set; }
 
-          [ScopedSize(SchemaIntegerType.UInt32)]
+          [ScopedSize(IntegerType.UInt32)]
           public Inner Payload { get; } = new();
 
           public byte Trailer { get; set; }
@@ -86,7 +86,7 @@ internal class ScopedSizeTests {
               bw.WriteUInt32(this.Header);
               bw.MarkEndOfMember();
               {
-                var _sizePatch_bw = bw.ReservePatch(SchemaIntegerType.UInt32);
+                var _sizePatch_bw = bw.ReservePatch(IntegerType.UInt32);
                 var _scopedStart_bw = bw.GetAbsolutePosition();
                 bw.MarkStartOfMember("Payload");
                 this.Payload.Write(bw);
@@ -198,7 +198,7 @@ internal class ScopedSizeTests {
             bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("PayloadSize");
-              bw.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.UInt32, "Payload");
+              bw.WriteSizeOfMemberRelativeToScope(IntegerType.UInt32, "Payload");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Payload");
               this.Payload.Write(bw);
@@ -338,7 +338,7 @@ internal class ScopedSizeTests {
         public sealed partial class BothAttrs : IBinaryDeserializable {
           public uint Size { get; set; }
 
-          [ScopedSize(SchemaIntegerType.UInt32)]
+          [ScopedSize(IntegerType.UInt32)]
           [RScopedSize(nameof(Size))]
           public Inner Payload { get; } = new();
         }

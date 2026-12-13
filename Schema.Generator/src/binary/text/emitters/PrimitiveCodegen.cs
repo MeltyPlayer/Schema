@@ -171,7 +171,7 @@ internal static class PrimitiveCodegen {
               extraArgs += $", includedHeaderBytes: {hdr}";
             }
             sw.WriteLine(
-                $"{writerName}.WriteSizeOfMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg}{extraArgs});");
+                $"{writerName}.WriteSizeOfMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg}{extraArgs});");
           } else if (pointerToAttribute != null) {
             var accessChain = pointerToAttribute.AccessChainToOtherMember;
             var targetHops = accessChain.ParentScopeHops;
@@ -182,16 +182,16 @@ internal static class PrimitiveCodegen {
             string nonNullCall;
             if (pointerToAttribute.SelfRelative) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToSelf(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToSelf(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
             } else if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToMember(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToMember(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{bpuArg});";
             } else if (pointerToAttribute.BaseQueue is { } baseQueue) {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToQueue(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToQueue(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{bpuArg});";
             } else {
               nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToScope(SchemaIntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
+                  $"{writerName}.WritePointerToMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{bpuArg});";
             }
 
             if (pointerToAttribute.NullValue is { } nullValue) {
@@ -218,7 +218,7 @@ internal static class PrimitiveCodegen {
               extraArgs += $", includedHeaderBytes: {hdr}";
             }
             sw.WriteLine(
-                $"{writerName}.WriteSizeOfStream(SchemaIntegerType.{writeIntType}{extraArgs});");
+                $"{writerName}.WriteSizeOfStream(IntegerType.{writeIntType}{extraArgs});");
           }
   }
 
@@ -337,11 +337,11 @@ internal static class PrimitiveCodegen {
           SchemaPrimitiveType.Decimal    => $"(double) ({valueExpr})",
           _                              => valueExpr,
       };
-      var suffix = fixedPoint.IntegerType == SchemaIntegerType.UInt64 ? "64" : "";
+      var suffix = fixedPoint.IntegerType == IntegerType.UInt64 ? "64" : "";
       var convertedExpr =
           $"BitLogic.Convert{target}ToFixedPoint{suffix}({argExpr}, {fixedPoint.SignBits}, {fixedPoint.IntegerBits}, {fixedPoint.FractionBits})";
-      var castPrefix = fixedPoint.IntegerType is SchemaIntegerType.UInt32
-                                                or SchemaIntegerType.UInt64
+      var castPrefix = fixedPoint.IntegerType is IntegerType.UInt32
+                                                or IntegerType.UInt64
           ? ""
           : $"({SchemaGeneratorUtil.GetTypeName(fixedPoint.IntegerType.AsNumberType())}) ";
       return $"{assertIntegerText}({castPrefix}{convertedExpr})";
@@ -383,11 +383,11 @@ internal static class PrimitiveCodegen {
   }
 
   public static string GetNullWritePrimitiveText(
-      SchemaIntegerType intType,
+      IntegerType intType,
       long nullValue,
       string writerName) {
     var writeLabel = intType.GetIntLabel();
-    if (intType == SchemaIntegerType.Int64) {
+    if (intType == IntegerType.Int64) {
       return $"{writerName}.WriteInt64({nullValue}L)";
     }
 
@@ -415,7 +415,7 @@ internal static class PrimitiveCodegen {
           SchemaPrimitiveType.Decimal    => $"(double) ({accessText})",
           _                              => accessText,
       };
-      var is64 = fixedPoint.IntegerType == SchemaIntegerType.UInt64;
+      var is64 = fixedPoint.IntegerType == IntegerType.UInt64;
       var suffix = is64 ? "64" : "";
       var srcPrim = is64
           ? SchemaPrimitiveType.UInt64
@@ -477,7 +477,7 @@ internal static class PrimitiveCodegen {
 
   public static string GetWritePrimitiveText(
       SchemaPrimitiveType srcType,
-      SchemaNumberType dstType,
+      NumberType dstType,
       string accessText,
       string writerName) {
     var dstPrimitiveType = dstType.AsPrimitiveType();

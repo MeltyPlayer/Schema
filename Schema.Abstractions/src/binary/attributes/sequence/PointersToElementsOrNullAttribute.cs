@@ -3,15 +3,33 @@ using System;
 namespace schema.binary.attributes;
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-public sealed class PointersToElementsOrNullAttribute(
-    SchemaIntegerType pointerType,
-    long nullValue = 0)
+public class PointersToElementsOrNullAttribute
     : Attribute, IPointersToElementsAttribute {
-  public SchemaIntegerType PointerType { get; } = pointerType;
-  public long? NullValue { get; } = nullValue;
+  public PointersToElementsOrNullAttribute(
+      IntegerType pointerType,
+      long nullValue = 0) {
+    this.PointerType = pointerType;
+    this.NullValue = nullValue;
+  }
+
+  public PointersToElementsOrNullAttribute(
+      Type pointerType,
+      long nullValue = 0) {
+    this.PointerType = WireTypeConverter.ToIntegerTypeOrUndefined(pointerType);
+    this.NullValue = nullValue;
+  }
+
+  public IntegerType PointerType { get; }
+  public long? NullValue { get; }
   public string? Base { get; set; }
   public string? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
 }
+
+#if NET7_0_OR_GREATER
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class PointersToElementsOrNullAttribute<T>(long nullValue = 0)
+    : PointersToElementsOrNullAttribute(typeof(T), nullValue);
+#endif
 

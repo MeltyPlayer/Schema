@@ -7,11 +7,11 @@ namespace schema.binary.text;
 
 internal class StringGeneratorTests {
   [Test]
-  [TestCase(StringEncodingType.Utf8)]
-  [TestCase(StringEncodingType.Utf16)]
-  [TestCase(StringEncodingType.Utf32)]
-  [TestCase(StringEncodingType.ShiftJis)]
-  public void TestStringEncoding(StringEncodingType encodingType) {
+  [TestCase(TextEncoding.Utf8)]
+  [TestCase(TextEncoding.Utf16)]
+  [TestCase(TextEncoding.Utf32)]
+  [TestCase(TextEncoding.ShiftJis)]
+  public void TestStringEncoding(TextEncoding encodingType) {
     BinarySchemaTestUtil.AssertGenerated(
         $$"""
 
@@ -23,7 +23,7 @@ internal class StringGeneratorTests {
           [BinarySchema]
           public partial class Wrapper {
             [CharCount(10)]
-            [StringEncoding(StringEncodingType.{{encodingType}})]
+            [StringEncoding(TextEncoding.{{encodingType}})]
             public string Field { get; set; }
           }
           """,
@@ -48,7 +48,7 @@ internal class StringGeneratorTests {
 
           public partial class Wrapper {
             public void Read(IBinaryReader br) {
-              this.Field = br.ReadString(StringEncodingType.{{encodingType}}, 10);
+              this.Field = br.ReadString(TextEncoding.{{encodingType}}, 10);
             }
           }
 
@@ -65,7 +65,7 @@ internal class StringGeneratorTests {
               bw.PushContainerScope();
               try {
                 bw.MarkStartOfMember("Field");
-                bw.WriteStringWithExactCharCount(StringEncodingType.{{encodingType}}, this.Field, 10);
+                bw.WriteStringWithExactCharCount(TextEncoding.{{encodingType}}, this.Field, 10);
                 bw.MarkEndOfMember();
               }
               finally {
@@ -89,7 +89,7 @@ internal class StringGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.UInt32)]
           [NullTerminated]
           public string[] Items { get; set; }
         }
@@ -263,7 +263,7 @@ internal class StringGeneratorTests {
 
         [BinarySchema]
         public readonly partial struct EncodedHeader : IBinaryConvertible {
-          [StringEncoding(StringEncodingType.Utf8)]
+          [StringEncoding(TextEncoding.Utf8)]
           public readonly string Magic = "HDR1";
 
           [CharCount(4)]
@@ -274,7 +274,7 @@ internal class StringGeneratorTests {
     var readerCode = new BinarySchemaReaderGenerator().Generate(parsed);
     var writerCode = new BinarySchemaWriterGenerator().Generate(parsed);
     StringAssert.Contains("public readonly partial struct EncodedHeader", readerCode);
-    StringAssert.Contains("br.AssertString(StringEncodingType.Utf8, this.Magic);", readerCode);
+    StringAssert.Contains("br.AssertString(TextEncoding.Utf8, this.Magic);", readerCode);
     StringAssert.DoesNotContain("AssertNullTerminatedString", readerCode);
     StringAssert.Contains("public readonly partial struct EncodedHeader", writerCode);
   }

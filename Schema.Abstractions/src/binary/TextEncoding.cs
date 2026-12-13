@@ -1,6 +1,6 @@
-﻿namespace schema.binary.attributes;
+﻿namespace schema.binary;
 
-public enum StringEncodingType {
+public enum TextEncoding {
   Ascii,
   Latin1,
   Windows1252,

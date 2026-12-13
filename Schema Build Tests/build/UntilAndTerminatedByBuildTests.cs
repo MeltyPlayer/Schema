@@ -29,7 +29,7 @@ internal partial class UntilAndTerminatedByBuildTests {
     public string Value { get; set; }
 
     [TerminatedBy(';')]
-    [StringEncoding(StringEncodingType.Utf8)]
+    [StringEncoding(TextEncoding.Utf8)]
     public string Utf8Tail { get; set; }
   }
 
@@ -235,7 +235,7 @@ internal partial class UntilAndTerminatedByBuildTests {
     [CharCount(4)]
     public string[] FixedNames { get; set; } = ["abcd", "efgh"];
 
-    [NumberFormat(SchemaNumberType.ULeb128)]
+    [NumberFormat(NumberType.ULeb128)]
     [UntilSentinel(0UL)]
     public ulong[] VarintCounts { get; set; } = [10UL, 300UL];
 

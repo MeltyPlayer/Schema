@@ -48,6 +48,8 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
       EquatableArray<string> generationContext)
     => mapped;
 
+  protected virtual string[] AdditionalAttributeMetadataNames => [];
+
   protected virtual void InitializeAdditional(
       IncrementalGeneratorInitializationContext context) { }
 
@@ -59,8 +61,38 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
 
   public void Initialize(IncrementalGeneratorInitializationContext context) {
     var attributeFullName = typeof(TAttribute).FullName!;
+    var (graphDiagnosticsProvider, genContextProvider) =
+        this.CreateGraphProviders(context);
+    if (graphDiagnosticsProvider != null) {
+      var graphDiagnostics =
+          graphDiagnosticsProvider.Value.SelectMany((diags, _) => diags);
+      context.RegisterSourceOutput(
+          graphDiagnostics,
+          static (outputContext, diag) => {
+            outputContext.ReportDiagnostic(diag.ToDiagnostic());
+          });
+    }
+
+    this.RegisterAttributeProvider_(
+        context,
+        attributeFullName,
+        genContextProvider);
+    foreach (var extraMetadataName in this.AdditionalAttributeMetadataNames) {
+      this.RegisterAttributeProvider_(
+          context,
+          extraMetadataName,
+          genContextProvider);
+    }
+
+    this.InitializeAdditional(context);
+  }
+
+  private void RegisterAttributeProvider_(
+      IncrementalGeneratorInitializationContext context,
+      string attributeMetadataName,
+      IncrementalValueProvider<EquatableArray<string>>? genContextProvider) {
     var mappedProvider = context.SyntaxProvider.ForAttributeWithMetadataName(
-            attributeFullName,
+            attributeMetadataName,
             static (syntaxNode, _) => syntaxNode is TypeDeclarationSyntax,
             (attrContext, _) => {
               if (attrContext.TargetSymbol is not INamedTypeSymbol symbol ||
@@ -71,7 +103,7 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
               if (!AttributeDeclarationUtil.IsCanonicalAttributeDeclaration(
                       symbol,
                       syntax,
-                      attributeFullName)) {
+                      attributeMetadataName)) {
                 return default;
               }
 
@@ -87,18 +119,6 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
               }
             })
         .Where(outcome => outcome.HasValue);
-
-    var (graphDiagnosticsProvider, genContextProvider) =
-        this.CreateGraphProviders(context);
-    if (graphDiagnosticsProvider != null) {
-      var graphDiagnostics =
-          graphDiagnosticsProvider.Value.SelectMany((diags, _) => diags);
-      context.RegisterSourceOutput(
-          graphDiagnostics,
-          static (outputContext, diag) => {
-            outputContext.ReportDiagnostic(diag.ToDiagnostic());
-          });
-    }
 
     if (genContextProvider != null) {
       var independentOutcomes = mappedProvider.Where(
@@ -128,8 +148,6 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
           mappedProvider,
           (outputContext, outcome) => this.EmitOutcome_(outputContext, outcome));
     }
-
-    this.InitializeAdditional(context);
   }
 
   private void EmitOutcome_(

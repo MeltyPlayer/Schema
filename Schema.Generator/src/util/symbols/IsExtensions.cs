@@ -12,7 +12,7 @@ namespace schema.util.symbols;
 
 public static class IsExtensions {
   public static bool IsEnum(this ISymbol symbol,
-                            out SchemaIntegerType underlyingType) {
+                            out IntegerType underlyingType) {
     var underlyingSymbol = (symbol as INamedTypeSymbol)?.EnumUnderlyingType;
     if (underlyingSymbol == null) {
       underlyingType = default;

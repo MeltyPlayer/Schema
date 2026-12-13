@@ -272,10 +272,10 @@ internal static class SchemaTypeGraphExtractor {
             }
             emitQueueEntries.Add(new QueueSectionEntry(emitName, currentOrdinal));
           }
-        } else if (attrData.AttributeClass?.IsType<WPointerToAttribute>() == true ||
-                   attrData.AttributeClass?.IsType<WPointerToOrNullAttribute>() == true ||
-                   attrData.AttributeClass?.IsType<PointersToElementsAttribute>() == true ||
-                   attrData.AttributeClass?.IsType<PointersToElementsOrNullAttribute>() == true) {
+        } else if (attrData.AttributeClass?.IsAttribute<WPointerToAttribute>() == true ||
+                   attrData.AttributeClass?.IsAttribute<WPointerToOrNullAttribute>() == true ||
+                   attrData.AttributeClass?.IsAttribute<PointersToElementsAttribute>() == true ||
+                   attrData.AttributeClass?.IsAttribute<PointersToElementsOrNullAttribute>() == true) {
           foreach (var namedArg in attrData.NamedArguments) {
             if (namedArg.Key == nameof(IWPointerToAttribute.BaseQueue) &&
                 namedArg.Value.Value is string baseSecName &&
@@ -684,10 +684,10 @@ internal static class SchemaTypeGraphExtractor {
     } else if (attrClass.IsType<WSizeOfMemberAttribute>()) {
       role = RwRoleKind.W_SIZE_OF_MEMBER;
       attrDisplayName = "WSizeOfMember";
-    } else if (attrClass.IsType<RPointersToElementsAttribute>()) {
+    } else if (attrClass.IsAttribute<RPointersToElementsAttribute>()) {
       role = RwRoleKind.R_POINTERS_TO_ELEMENTS;
       attrDisplayName = "RPointersToElements";
-    } else if (attrClass.IsType<RPointersToElementsOrNullAttribute>()) {
+    } else if (attrClass.IsAttribute<RPointersToElementsOrNullAttribute>()) {
       role = RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL;
       attrDisplayName = "RPointersToElementsOrNull";
     } else if (attrClass.IsType<RIfAttribute>()) {

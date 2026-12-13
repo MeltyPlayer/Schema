@@ -34,7 +34,7 @@ internal partial class CrossAssemblyTests {
     [WSizeOfMember("Section.Data")]
     public uint SectionDataSize { get; private set; }
 
-    public PassThruUInt32SizedSection<ExternalParentContainer> Section { get; } =
+    public SizedChunk32<ExternalParentContainer> Section { get; } =
       new(new ExternalParentContainer());
   }
 

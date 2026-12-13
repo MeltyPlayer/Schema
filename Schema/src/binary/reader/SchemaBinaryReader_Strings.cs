@@ -79,19 +79,19 @@ public sealed partial class SchemaBinaryReader {
 
   // Enum encoded Chars
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertChar(StringEncodingType encodingType, char expectedValue)
+  public void AssertChar(TextEncoding encodingType, char expectedValue)
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadChar(encodingType));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public char ReadChar(StringEncodingType encodingType)
+  public char ReadChar(TextEncoding encodingType)
     => this.ReadChar(encodingType.GetEncoding(this.Endianness));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public char[] ReadChars(StringEncodingType encodingType, long count)
+  public char[] ReadChars(TextEncoding encodingType, long count)
     => this.ReadChars(encodingType.GetEncoding(this.Endianness), count);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadChars(StringEncodingType encodingType, Span<char> dst)
+  public void ReadChars(TextEncoding encodingType, Span<char> dst)
     => this.ReadChars(encodingType.GetEncoding(this.Endianness), dst);
 
 
@@ -343,7 +343,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadUpTo(StringEncodingType encodingType, char endToken)
+  public string ReadUpTo(TextEncoding encodingType, char endToken)
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endToken);
 
   public string ReadUpTo(Encoding encoding, char endToken) {
@@ -562,7 +562,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadUpTo(StringEncodingType encodingType,
+  public string ReadUpTo(TextEncoding encodingType,
                          ReadOnlySpan<char> endTokens)
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endTokens);
 
@@ -628,7 +628,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadUpTo(StringEncodingType encodingType,
+  public string ReadUpTo(TextEncoding encodingType,
                          ReadOnlySpan<string> endTokens)
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endTokens);
 
@@ -706,7 +706,7 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadUpTo(TextReaderConstants.NEWLINE_STRINGS);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadLine(StringEncodingType encodingType)
+  public string ReadLine(TextEncoding encodingType)
     => this.ReadLine(encodingType.GetEncoding(this.Endianness));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -740,7 +740,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertString(StringEncodingType encodingType,
+  public void AssertString(TextEncoding encodingType,
                            string expectedValue)
     => this.AssertString(encodingType.GetEncoding(this.Endianness),
                          expectedValue);
@@ -811,7 +811,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadString(StringEncodingType encodingType, long charCount)
+  public string ReadString(TextEncoding encodingType, long charCount)
     => this.ReadString(encodingType.GetEncoding(this.Endianness), charCount);
 
   public string ReadString(Encoding encoding, long charCount) {
@@ -873,14 +873,14 @@ public sealed partial class SchemaBinaryReader {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertNullTerminatedString(StringEncodingType encodingType,
+  public void AssertNullTerminatedString(TextEncoding encodingType,
                                          string expectedValue)
     => this.AssertNullTerminatedString(
         encodingType.GetEncoding(this.Endianness),
         expectedValue);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadNullTerminatedString(StringEncodingType encodingType)
+  public string ReadNullTerminatedString(TextEncoding encodingType)
     => this.ReadNullTerminatedString(encodingType.GetEncoding(this.Endianness));
 
 

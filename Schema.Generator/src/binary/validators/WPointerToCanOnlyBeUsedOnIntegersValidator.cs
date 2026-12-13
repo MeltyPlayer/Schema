@@ -21,7 +21,7 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
     if (typeInfo is IIntegerTypeInfo {
-            IntegerType: not SchemaIntegerType.Undefined,
+            IntegerType: not IntegerType.Undefined,
             IsNullable: false
         }) {
       return;

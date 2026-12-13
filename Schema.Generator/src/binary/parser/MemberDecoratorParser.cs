@@ -40,7 +40,7 @@ internal static class MemberDecoratorParser {
     if (memberBetterSymbol.GetAttribute<RPositionAttribute>() != null) {
       isPosition = true;
       if (memberTypeInfo is not IIntegerTypeInfo {
-              IntegerType: SchemaIntegerType.Int64
+              IntegerType: IntegerType.Int64
           }) {
         memberBetterSymbol.ReportDiagnostic(Rules.NotSupported);
       }

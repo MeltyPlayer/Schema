@@ -82,7 +82,7 @@ internal class PrimitiveGeneratorTests {
                                    string primitiveLabel,
                                    int size,
                                    bool expectCast) {
-    var schemaNumberTypeText = $"SchemaNumberType.{primitiveLabel}";
+    var schemaNumberTypeText = $"NumberType.{primitiveLabel}";
     var castText = expectCast ? $"({primitiveType}) " : "";
 
     BinarySchemaTestUtil.AssertGenerated(
@@ -168,10 +168,10 @@ internal class PrimitiveGeneratorTests {
 
   [Test]
   public void TestInt24AndUInt24Capabilities() {
-    Assert.That(SchemaIntegerType.Int24.CanAcceptAnInt32(), Is.False);
-    Assert.That(SchemaIntegerType.UInt24.CanAcceptAnInt32(), Is.False);
-    Assert.That(SchemaIntegerType.Int24.CanBeStoredInAnInt32(), Is.True);
-    Assert.That(SchemaIntegerType.UInt24.CanBeStoredInAnInt32(), Is.True);
+    Assert.That(IntegerType.Int24.CanAcceptAnInt32(), Is.False);
+    Assert.That(IntegerType.UInt24.CanAcceptAnInt32(), Is.False);
+    Assert.That(IntegerType.Int24.CanBeStoredInAnInt32(), Is.True);
+    Assert.That(IntegerType.UInt24.CanBeStoredInAnInt32(), Is.True);
   }
 
   [Test]
@@ -181,22 +181,22 @@ internal class PrimitiveGeneratorTests {
         Is.EqualTo(SchemaPrimitiveType.Single));
 
     Assert.That(
-        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.Int24),
+        SchemaGeneratorUtil.GetTypeName(NumberType.Int24),
         Is.EqualTo("int"));
     Assert.That(
-        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.UInt24),
+        SchemaGeneratorUtil.GetTypeName(NumberType.UInt24),
         Is.EqualTo("uint"));
     Assert.That(
-        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.SNorm8),
+        SchemaGeneratorUtil.GetTypeName(NumberType.SNorm8),
         Is.EqualTo("float"));
     Assert.That(
-        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.UNorm8),
+        SchemaGeneratorUtil.GetTypeName(NumberType.UNorm8),
         Is.EqualTo("float"));
     Assert.That(
-        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.SNorm16),
+        SchemaGeneratorUtil.GetTypeName(NumberType.SNorm16),
         Is.EqualTo("float"));
     Assert.That(
-        SchemaGeneratorUtil.GetTypeName(SchemaNumberType.UNorm16),
+        SchemaGeneratorUtil.GetTypeName(NumberType.UNorm16),
         Is.EqualTo("float"));
   }
 }

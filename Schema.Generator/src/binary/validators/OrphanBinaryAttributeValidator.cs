@@ -191,8 +191,8 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     => attrClass.IsType<BitsAttribute>() || attrClass.IsType<PadBitsAttribute>();
 
   private static bool IsAllowedOnBitFieldType_(INamedTypeSymbol attrClass)
-    => attrClass.IsType<BitFieldAttribute>() ||
-       attrClass.IsType<EndiannessAttribute>();
+    => attrClass.IsAttribute<BitFieldAttribute>() ||
+       attrClass.IsAttribute<EndiannessAttribute>();
 
   private static bool IsAllowedOnBitFieldMember_(INamedTypeSymbol attrClass)
     => IsBitFieldOnlyAttribute_(attrClass) ||

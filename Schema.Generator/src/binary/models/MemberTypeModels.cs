@@ -12,7 +12,7 @@ public interface IMemberType {
 public interface IPrimitiveMemberType : IMemberType {
   SchemaPrimitiveType PrimitiveType { get; }
   bool UseAltFormat { get; }
-  SchemaNumberType AltFormat { get; }
+  NumberType AltFormat { get; }
   string EnumQualifiedName { get; }
 }
 
@@ -97,9 +97,9 @@ public interface IStringType : IMemberType {
   /// </summary>
   StringCountType LengthSourceType { get; }
 
-  StringEncodingType EncodingType { get; }
+  TextEncoding EncodingType { get; }
   bool IsNullTerminated { get; }
-  SchemaIntegerType ImmediateLengthType { get; }
+  IntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
   char Terminator { get; }
@@ -167,7 +167,7 @@ public interface ISequenceMemberType : IMemberType {
   string ElementNonNullableQualifiedName { get; }
 
   SequenceCountType LengthSourceType { get; }
-  SchemaIntegerType ImmediateLengthType { get; }
+  IntegerType ImmediateLengthType { get; }
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
   bool IsByteLength { get; }
@@ -183,7 +183,7 @@ public sealed record IntegerMemberType(
     bool IsReadOnly,
     bool IsNullable,
     bool UseAltFormat,
-    SchemaNumberType AltFormat,
+    NumberType AltFormat,
     string EnumQualifiedName,
     bool SizeOfStream,
     EquatableArray<IMemberReference> LengthOfStringMembers,
@@ -202,7 +202,7 @@ public sealed record FloatMemberType(
     bool IsReadOnly,
     bool IsNullable,
     bool UseAltFormat,
-    SchemaNumberType AltFormat,
+    NumberType AltFormat,
     string EnumQualifiedName,
     FixedPointModel? FixedPoint) : IFloatMemberType;
 
@@ -240,10 +240,10 @@ public sealed record GenericMemberType(
 public sealed record StringType(
     bool IsReadOnly,
     bool IsNullable,
-    StringEncodingType EncodingType,
+    TextEncoding EncodingType,
     bool IsNullTerminated,
     StringCountType LengthSourceType,
-    SchemaIntegerType ImmediateLengthType,
+    IntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     uint ConstLength,
     char Terminator) : IStringType;
@@ -258,7 +258,7 @@ public sealed record SequenceMemberType(
     string ElementQualifiedName,
     string ElementNonNullableQualifiedName,
     SequenceCountType LengthSourceType,
-    SchemaIntegerType ImmediateLengthType,
+    IntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     uint ConstLength,
     IMemberType ElementType,

@@ -15,16 +15,16 @@ internal class StringWriterTests {
   public async Task TestWriteStringWithExactLengthMultibytePaddingAndTruncation() {
     var bw = new SchemaBinaryWriter();
     // "你好世界" has 4 chars; truncating to 3 chars writes "你好世" (9 UTF-8 bytes).
-    bw.WriteStringWithExactCharCount(StringEncodingType.Utf8, "你好世界", 3);
+    bw.WriteStringWithExactCharCount(TextEncoding.Utf8, "你好世界", 3);
     // "Hi" has 2 chars; padded to 8 UTF-16 LE chars with 6 NUL chars (16 bytes).
-    bw.WriteStringWithExactCharCount(StringEncodingType.Utf16, "Hi", 8);
+    bw.WriteStringWithExactCharCount(TextEncoding.Utf16, "Hi", 8);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(25, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
-    Assert.AreEqual("你好世", br.ReadString(StringEncodingType.Utf8, 3));
-    Assert.AreEqual("Hi", br.ReadString(StringEncodingType.Utf16, 8));
+    Assert.AreEqual("你好世", br.ReadString(TextEncoding.Utf8, 3));
+    Assert.AreEqual("Hi", br.ReadString(TextEncoding.Utf16, 8));
   }
 
   [Test]
@@ -33,29 +33,29 @@ internal class StringWriterTests {
     var largeUtf8 = new string('你', 600); // 1800 UTF-8 bytes
 
     var bw = new SchemaBinaryWriter();
-    bw.WriteString(StringEncodingType.Ascii, largeAscii);
-    bw.WriteStringWithExactCharCount(StringEncodingType.Utf8, largeUtf8, 2048);
+    bw.WriteString(TextEncoding.Ascii, largeAscii);
+    bw.WriteStringWithExactCharCount(TextEncoding.Utf8, largeUtf8, 2048);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(2048 + 600 * 3 + 1448, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     Assert.AreEqual(largeAscii, br.ReadString(2048));
-    Assert.AreEqual(largeUtf8, br.ReadString(StringEncodingType.Utf8, 2048));
+    Assert.AreEqual(largeUtf8, br.ReadString(TextEncoding.Utf8, 2048));
   }
 
   [Test]
   public async Task TestWriteStringWithExactLengthSmallerThanFirstScalarAndUtf32Be() {
     var bw = new SchemaBinaryWriter(Endianness.BigEndian);
-    bw.WriteStringWithExactCharCount(StringEncodingType.Utf8, "😀", 1);
-    bw.WriteNullTerminatedString(StringEncodingType.Utf32, "hi");
+    bw.WriteStringWithExactCharCount(TextEncoding.Utf8, "😀", 1);
+    bw.WriteNullTerminatedString(TextEncoding.Utf32, "hi");
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(0, bytes[0]);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.BigEndian);
     br.AssertByte(0);
-    Assert.AreEqual("hi", br.ReadNullTerminatedString(StringEncodingType.Utf32));
+    Assert.AreEqual("hi", br.ReadNullTerminatedString(TextEncoding.Utf32));
   }
 
   [Test]

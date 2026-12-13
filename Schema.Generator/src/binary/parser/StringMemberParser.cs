@@ -47,7 +47,7 @@ internal static class StringMemberParser {
 
     var updatedStringType = targetStringType with {
         EncodingType =
-        encodingTypeAttribute?.EncodingType ?? StringEncodingType.Ascii,
+        encodingTypeAttribute?.EncodingType ?? TextEncoding.Ascii,
         IsNullTerminated = isNullTerminated,
         LengthSourceType = lengthSourceType,
         ConstLength =

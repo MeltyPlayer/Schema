@@ -351,7 +351,7 @@ internal class GenericGeneratorTests {
         
         [BinarySchema]
         public partial class Parent : IBinaryConvertible {
-          private readonly AutoUInt32SizedSection<A> impl_ = new();
+          private readonly SizedChunk32<A> impl_ = new();
         }
 
         """,

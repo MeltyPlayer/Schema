@@ -71,7 +71,7 @@ public readonly record struct FixedPointModel(
     int SignBits,
     int IntegerBits,
     int FractionBits,
-    SchemaIntegerType IntegerType);
+    IntegerType IntegerType);
 
 public enum FixedExpectationKind {
   MAGIC_STRING,
@@ -81,7 +81,7 @@ public enum FixedExpectationKind {
 public sealed record FixedExpectationModel(
     FixedExpectationKind Kind,
     string? MagicValue = null,
-    StringEncodingType MagicEncoding = StringEncodingType.Ascii,
+    TextEncoding MagicEncoding = TextEncoding.Ascii,
     bool MagicNullTerminated = false,
     EquatableArray<byte> ExpectedBytes = default);
 

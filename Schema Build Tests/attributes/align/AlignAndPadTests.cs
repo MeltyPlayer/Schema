@@ -24,7 +24,7 @@ internal partial class AlignAndPadTests {
     [PadEnd(3)]
     public byte Second { get; set; }
 
-    [If(SchemaIntegerType.Byte)]
+    [If(IntegerType.Byte)]
     [PadEnd(2)]
     public byte? OptionalValue { get; set; }
   }

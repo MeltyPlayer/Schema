@@ -26,8 +26,8 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class InlinePointerChunk : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.UInt32)]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.UInt32)]
+    [PointersToElements(IntegerType.UInt32)]
     public ChunkElement[] Items { get; set; } = [];
   }
 
@@ -43,12 +43,12 @@ internal partial class PointersToElementsBuildTests {
   public sealed partial class OutOfLinePointerContainer : IBinaryConvertible {
     public ushort Magic { get; set; }
 
-    [ElementCount(SchemaIntegerType.UInt16)]
-    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.UInt16)]
+    [PointersToElementsOrNull(IntegerType.UInt32)]
     [WDeferTo("Entries")]
     public List<SlotEntry?> Entries { get; } = [];
 
-    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+    [PointersToElementsOrNull(IntegerType.UInt32)]
     [NullTerminated]
     [WDeferTo("Names")]
     public string?[] Names { get; } = new string?[3];
@@ -58,8 +58,8 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class NullableIntPointerTable : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElementsOrNull(SchemaIntegerType.UInt32, -1)]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElementsOrNull(IntegerType.UInt32, -1)]
     public int?[] Numbers { get; set; } = [];
   }
 
@@ -159,7 +159,7 @@ internal partial class PointersToElementsBuildTests {
     private uint count_;
 
     [RElementCount(nameof(count_))]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [PointersToElements(IntegerType.UInt32)]
     [WDeferTo("strings")]
     [NullTerminated]
     public string[] Values { get; set; } = [];
@@ -168,7 +168,7 @@ internal partial class PointersToElementsBuildTests {
     private uint listCount_;
 
     [RElementCount(nameof(listCount_))]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [PointersToElements(IntegerType.UInt32)]
     [WDeferTo("strings")]
     [NullTerminated]
     public List<string> ListValues { get; set; } = [];
@@ -200,26 +200,26 @@ internal partial class PointersToElementsBuildTests {
   [BinarySchema]
   [WEmitDeferredAtEnd("Chunks")]
   public sealed partial class PointerMemorySequencesTable : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElements(IntegerType.UInt32)]
     [WDeferTo("Chunks")]
     public System.Memory<PointerMemoryChunk> MutableChunks { get; set; }
 
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElements(IntegerType.UInt32)]
     [WDeferTo("Chunks")]
     public System.ReadOnlyMemory<PointerMemoryChunk> ReadOnlyChunks {
       get;
       set;
     }
 
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElements(IntegerType.UInt32)]
     [WDeferTo("Chunks")]
     public System.Collections.Immutable.ImmutableArray<PointerMemoryChunk>
         ImmutableChunks { get; set; }
 
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [PointersToElements(IntegerType.UInt32)]
     [WDeferTo("Chunks")]
     public System.Memory<PointerMemoryChunk> PreallocatedChunks { get; } =
       new[] { new PointerMemoryChunk(), new PointerMemoryChunk() };
@@ -270,8 +270,8 @@ internal partial class PointersToElementsBuildTests {
 
   [BinarySchema]
   public sealed partial class ColumnMajorMatrixTable : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElements(IntegerType.UInt32)]
     [ColumnMajor]
     public System.Numerics.Matrix4x4[] Matrices { get; set; } = [];
   }

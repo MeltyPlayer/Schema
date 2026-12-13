@@ -1,0 +1,485 @@
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+using NUnit.Framework;
+
+using schema.binary.bitfield;
+using schema.binary.validators;
+
+
+namespace schema.binary.attributes;
+
+internal class TypeOfAndGenericAttributeTests {
+  [Test]
+  public void TestTypeOfWireAttributesCodegen() {
+    BinarySchemaTestUtil.AssertReaderGenerated(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class TypeOfWrapper : IBinaryConvertible {
+          [IntegerFormat(typeof(ushort))]
+          public int IntField { get; set; }
+
+          [NumberFormat(typeof(Half))]
+          public float FloatField { get; set; }
+
+          [IntegerFormat(typeof(byte))]
+          public bool BoolField { get; set; }
+
+          [If(typeof(byte))]
+          public int? OptField { get; set; }
+
+          [CharCount(typeof(byte))]
+          public string Text { get; set; } = "";
+
+          [ElementCount(typeof(ushort))]
+          public uint[] Items { get; set; }
+
+          [SequenceByteCount(typeof(byte))]
+          public ushort[] ByteLenItems { get; set; }
+
+          [ScopedSize(typeof(ushort))]
+          public ChildItem ScopedChild { get; set; }
+
+          [ElementCount((uint) 2)]
+          [PointersToElements(typeof(uint))]
+          public ChildItem[] Pointers { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ChildItem : IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - IntField: 0x0<br/>
+        ///     - FloatField: 0x2<br/>
+        ///     - BoolField: 0x4<br/>
+        ///     - If (Immediate): 0x5<br/>
+        ///     - OptField: 0x6<br/>
+        ///     - Text.Length: (indeterminate)<br/>
+        ///     - Text: (indeterminate)<br/>
+        ///     - Items.Length: (indeterminate)<br/>
+        ///     - Items: (indeterminate)<br/>
+        ///     - ByteLenItems.Length: (indeterminate)<br/>
+        ///     - ByteLenItems: (indeterminate)<br/>
+        ///     - ScopedChild.Size: (indeterminate)<br/>
+        ///     - ScopedChild: (indeterminate)<br/>
+        ///     - Pointers: (indeterminate)<br/>
+        /// </remarks>
+        public partial class TypeOfWrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.asserts;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class TypeOfWrapper {
+          public void Read(IBinaryReader br) {
+            this.IntField = (int) br.ReadUInt16();
+            this.FloatField = br.ReadHalf();
+            this.BoolField = br.ReadByte() != 0;
+            {
+              var b = br.ReadByte() != 0;
+              if (b) {
+                this.OptField = br.ReadInt32();
+              }
+              else {
+                this.OptField = null;
+              }
+            }
+            {
+              var l = br.ReadByte();
+              this.Text = br.ReadString(l);
+            }
+            {
+              var c = br.ReadUInt16();
+              this.Items = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Items, c);
+            }
+            br.ReadUInt32s(this.Items);
+            {
+              var c = br.ReadByte();
+              Asserts.True(c % 2 == 0);
+              this.ByteLenItems = SequencesUtil.AllocateOrReuseUnmanagedArray(this.ByteLenItems, c / 2);
+            }
+            br.ReadUInt16s(this.ByteLenItems);
+            {
+              var subSize = br.ReadUInt16();
+              var _scopedEnd = br.BeginScopedRead(subSize);
+              try {
+                this.ScopedChild.Read(br);
+              }
+              finally {
+                br.EndScopedRead();
+                br.Position = _scopedEnd;
+              }
+            }
+            this.Pointers = SequencesUtil.AllocateOrReuseArray(this.Pointers, 2);
+            for (var i = 0; i < this.Pointers.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              var _prevPos = br.Position;
+              br.Position = ptr;
+              var e = new ChildItem();
+              e.Read(br);
+              this.Pointers[i] = e;
+              br.Position = _prevPos;
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestGenericWireAttributesCodegen() {
+    BinarySchemaTestUtil.AssertReaderGenerated(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class GenericWrapper : IBinaryDeserializable {
+          [IntegerFormat<ushort>]
+          public int IntField { get; set; }
+
+          [NumberFormat<Half>]
+          public float FloatField { get; set; }
+
+          [IntegerFormat<byte>]
+          public bool BoolField { get; set; }
+
+          [If<byte>]
+          public int? OptField { get; set; }
+
+          [CharCount<byte>]
+          public string Text { get; set; } = "";
+
+          [ElementCount<ushort>]
+          public uint[] Items { get; set; }
+
+          [SequenceByteCount<byte>]
+          public ushort[] ByteLenItems { get; set; }
+
+          [ScopedSize<ushort>]
+          public ChildItem ScopedChild { get; set; }
+
+          [ElementCount((uint) 2)]
+          [PointersToElements<uint>]
+          public ChildItem[] Pointers { get; set; }
+
+          [ElementCount((uint) 2)]
+          [PointersToElementsOrNull<ushort>(0xFFFF)]
+          public ChildItem?[] OrNullPointers { get; set; }
+
+          [ElementCount((uint) 2)]
+          [RPointersToElements<uint>]
+          public ChildItem[] RPointers { get; set; }
+
+          [ElementCount((uint) 2)]
+          [RPointersToElementsOrNull<ushort>(0)]
+          public ChildItem?[] ROrNullPointers { get; set; }
+
+          public GenericBitField Flags { get; set; }
+        }
+
+        [BitField<ushort>]
+        [BigEndian]
+        public partial struct GenericBitField : IBinaryConvertible {
+          [Bits(4)]
+          public partial byte Low { get; set; }
+
+          [Bits(12)]
+          public partial ushort High { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ChildItem : IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: (indeterminate)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - IntField: 0x0<br/>
+        ///     - FloatField: 0x2<br/>
+        ///     - BoolField: 0x4<br/>
+        ///     - If (Immediate): 0x5<br/>
+        ///     - OptField: 0x6<br/>
+        ///     - Text.Length: (indeterminate)<br/>
+        ///     - Text: (indeterminate)<br/>
+        ///     - Items.Length: (indeterminate)<br/>
+        ///     - Items: (indeterminate)<br/>
+        ///     - ByteLenItems.Length: (indeterminate)<br/>
+        ///     - ByteLenItems: (indeterminate)<br/>
+        ///     - ScopedChild.Size: (indeterminate)<br/>
+        ///     - ScopedChild: (indeterminate)<br/>
+        ///     - Pointers: (indeterminate)<br/>
+        ///     - OrNullPointers: (indeterminate)<br/>
+        ///     - RPointers: (indeterminate)<br/>
+        ///     - ROrNullPointers: (indeterminate)<br/>
+        ///     - Flags: (indeterminate)<br/>
+        /// </remarks>
+        public partial class GenericWrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.util.asserts;
+        using schema.util.sequences;
+
+        namespace foo.bar;
+
+        public partial class GenericWrapper {
+          public void Read(IBinaryReader br) {
+            this.IntField = (int) br.ReadUInt16();
+            this.FloatField = br.ReadHalf();
+            this.BoolField = br.ReadByte() != 0;
+            {
+              var b = br.ReadByte() != 0;
+              if (b) {
+                this.OptField = br.ReadInt32();
+              }
+              else {
+                this.OptField = null;
+              }
+            }
+            {
+              var l = br.ReadByte();
+              this.Text = br.ReadString(l);
+            }
+            {
+              var c = br.ReadUInt16();
+              this.Items = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Items, c);
+            }
+            br.ReadUInt32s(this.Items);
+            {
+              var c = br.ReadByte();
+              Asserts.True(c % 2 == 0);
+              this.ByteLenItems = SequencesUtil.AllocateOrReuseUnmanagedArray(this.ByteLenItems, c / 2);
+            }
+            br.ReadUInt16s(this.ByteLenItems);
+            {
+              var subSize = br.ReadUInt16();
+              var _scopedEnd = br.BeginScopedRead(subSize);
+              try {
+                this.ScopedChild.Read(br);
+              }
+              finally {
+                br.EndScopedRead();
+                br.Position = _scopedEnd;
+              }
+            }
+            this.Pointers = SequencesUtil.AllocateOrReuseArray(this.Pointers, 2);
+            for (var i = 0; i < this.Pointers.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              var _prevPos = br.Position;
+              br.Position = ptr;
+              var e = new ChildItem();
+              e.Read(br);
+              this.Pointers[i] = e;
+              br.Position = _prevPos;
+            }
+            this.OrNullPointers = SequencesUtil.AllocateOrReuseArray(this.OrNullPointers, 2);
+            for (var i = 0; i < this.OrNullPointers.Length; ++i) {
+              var ptr = br.ReadUInt16();
+              if (ptr == 65535) {
+                this.OrNullPointers[i] = null;
+                continue;
+              }
+              var _prevPos = br.Position;
+              br.Position = ptr;
+              var e = new ChildItem();
+              e.Read(br);
+              this.OrNullPointers[i] = e;
+              br.Position = _prevPos;
+            }
+            this.RPointers = SequencesUtil.AllocateOrReuseArray(this.RPointers, 2);
+            for (var i = 0; i < this.RPointers.Length; ++i) {
+              var ptr = br.ReadUInt32();
+              var _prevPos = br.Position;
+              br.Position = ptr;
+              var e = new ChildItem();
+              e.Read(br);
+              this.RPointers[i] = e;
+              br.Position = _prevPos;
+            }
+            this.ROrNullPointers = SequencesUtil.AllocateOrReuseArray(this.ROrNullPointers, 2);
+            for (var i = 0; i < this.ROrNullPointers.Length; ++i) {
+              var ptr = br.ReadUInt16();
+              if (ptr == 0) {
+                this.ROrNullPointers[i] = null;
+                continue;
+              }
+              var _prevPos = br.Position;
+              br.Position = ptr;
+              var e = new ChildItem();
+              e.Read(br);
+              this.ROrNullPointers[i] = e;
+              br.Position = _prevPos;
+            }
+            {
+              var value = this.Flags;
+              value.Read(br);
+              this.Flags = value;
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestUnsupportedWireTypeDiagnostics() {
+    var src = """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadWireTypes : IBinaryConvertible {
+          [IntegerFormat(typeof(string))]
+          public int A { get; set; }
+
+          [NumberFormat<bool>]
+          public float B { get; set; }
+
+          [ElementCount<string>]
+          public byte[] C { get; set; }
+
+          [If<bool>]
+          public int? D { get; set; }
+        }
+        """;
+    var diagnostics = BinarySchemaTestUtil.GetAllDiagnostics(src);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diagnostics,
+        WireTypeValidator.UNSUPPORTED_INTEGER_WIRE_TYPE_RULE.DiagnosticDescriptor,
+        WireTypeValidator.UNSUPPORTED_NUMBER_WIRE_TYPE_RULE.DiagnosticDescriptor,
+        WireTypeValidator.UNSUPPORTED_INTEGER_WIRE_TYPE_RULE.DiagnosticDescriptor,
+        WireTypeValidator.UNSUPPORTED_INTEGER_WIRE_TYPE_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestBitFieldGenericAndUnsupportedBackingType() {
+    var src = """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField<ushort>]
+        [BigEndian]
+        public partial struct ValidGenericBitField : IBinaryConvertible {
+          [Bits(4)]
+          public partial byte Low { get; set; }
+
+          [Bits(12)]
+          public partial ushort High { get; set; }
+        }
+
+        [BitField<float>]
+        public partial struct InvalidGenericBitField : IBinaryConvertible {
+          [Bits(4)]
+          public partial byte Low { get; set; }
+        }
+        """;
+
+    var compilation = BinarySchemaTestUtil.Compilation.Clone()
+        .AddSyntaxTrees(CSharpSyntaxTree.ParseText(src));
+    var driver = CSharpGeneratorDriver.Create(new BitFieldGenerator());
+    driver.RunGeneratorsAndUpdateCompilation(
+        compilation,
+        out _,
+        out ImmutableArray<Diagnostic> genDiagnostics);
+
+    BinarySchemaTestUtil.AssertDiagnostics(
+        genDiagnostics,
+        BitFieldValidator.BITFIELD_BACKING_TYPE_INVALID_RULE.DiagnosticDescriptor);
+
+    Assert.IsTrue(
+        genDiagnostics[0].GetMessage().Contains("float"),
+        $"Expected message to mention 'float' but got: {genDiagnostics[0].GetMessage()}");
+
+    BinarySchemaTestUtil.AssertReaderGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class GenericBitFieldHost : IBinaryConvertible {
+          public ValidGenericBitField Flags { get; set; }
+        }
+
+        [BitField<ushort>]
+        [BigEndian]
+        public partial struct ValidGenericBitField : IBinaryConvertible {
+          [Bits(4)]
+          public partial byte Low { get; set; }
+
+          [Bits(12)]
+          public partial ushort High { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x2<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - Flags: 0x0<br/>
+        /// </remarks>
+        public partial class GenericBitFieldHost {
+          public const int SCHEMA_SIZE = 0x2;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class GenericBitFieldHost {
+          public void Read(IBinaryReader br) {
+            {
+              var value = this.Flags;
+              value.Read(br);
+              this.Flags = value;
+            }
+          }
+        }
+
+        """);
+  }
+}

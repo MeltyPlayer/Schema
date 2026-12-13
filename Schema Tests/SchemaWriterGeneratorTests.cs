@@ -215,7 +215,7 @@ public class SchemaWriterGeneratorTests {
             [BinarySchema]
             private partial class Wrapper {
               public int length;
-              [IntegerFormat(SchemaIntegerType.Int32)]
+              [IntegerFormat(IntegerType.Int32)]
               public ValueEnum value;
             }
           }
@@ -447,22 +447,22 @@ public class SchemaWriterGeneratorTests {
              
               public ShortEnum nakedShortField;
               public readonly ShortEnum constNakedShortField;
-              [IntegerFormat(SchemaIntegerType.Int32)]
+              [IntegerFormat(IntegerType.Int32)]
               public ShortEnum intField;
-              [IntegerFormat(SchemaIntegerType.Int32)]
+              [IntegerFormat(IntegerType.Int32)]
               public readonly ShortEnum constIntField;
         
               public readonly int[] constLengthIntValues;
-              [ElementCount(SchemaIntegerType.UInt32)]
+              [ElementCount(IntegerType.UInt32)]
               public int[] intValues;
         
               public Other other;
-              [ElementCount(SchemaIntegerType.Int32)]
+              [ElementCount(IntegerType.Int32)]
               public Other[] others;
         
-              [NumberFormat(SchemaNumberType.UNorm16)]
+              [NumberFormat(NumberType.UNorm16)]
               public float normalized;
-              [NumberFormat(SchemaNumberType.UNorm16)]
+              [NumberFormat(NumberType.UNorm16)]
               public readonly float constNormalized = 0;
             }
         

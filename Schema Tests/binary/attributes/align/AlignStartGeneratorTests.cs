@@ -236,7 +236,7 @@ internal class AlignStartGeneratorTests {
         [BinarySchema]
         public partial class AlignWrapper : IBinaryConvertible {
           [AlignStart(0x2)]
-          [ElementCount(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.UInt32)]
           public int[] Field { get; set; }
         }
         """,

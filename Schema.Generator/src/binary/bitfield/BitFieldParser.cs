@@ -24,7 +24,9 @@ public static class BitFieldParser {
 
     var containerSymbol = containerBetterSymbol.TypedSymbol;
     var typeDecl = TypeDeclarationModel.FromSymbol(containerSymbol);
-    var bitFieldAttr = containerBetterSymbol.GetAttribute<BitFieldAttribute>()!;
+    if (containerBetterSymbol.GetAttribute<BitFieldAttribute>() is not { } bitFieldAttr) {
+      return Stub(containerBetterSymbol);
+    }
 
     var needsRead = containerSymbol.Implements<IBinaryDeserializable>() &&
                     containerSymbol.MemberNames.All(m => m != "Read");
@@ -76,12 +78,21 @@ public static class BitFieldParser {
             out var backingCSharpTypeName,
             out var backingByteSize,
             out var backingBitWidth)) {
+      var badBackingName = backingType.ToString();
+      var rawBitFieldAttr = containerSymbol.GetAttributeData<BitFieldAttribute>()
+                                           .FirstOrDefault();
+      if (rawBitFieldAttr != null &&
+          WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+              rawBitFieldAttr,
+              out var badTypeSymbol)) {
+        badBackingName = badTypeSymbol?.ToDisplayString() ?? "<null>";
+      }
       Report_(
           containerBetterSymbol,
           containerSymbol,
           BitFieldValidator.BITFIELD_BACKING_TYPE_INVALID_RULE,
           containerSymbol.Name,
-          backingType.ToString());
+          badBackingName);
       return new BitFieldContainerModel(
           containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
           typeDecl,
@@ -93,6 +104,17 @@ public static class BitFieldParser {
           needsWrite,
           null,
           EquatableArray<BitFieldMemberModel>.Empty);
+    }
+
+    var endiannessAttrs =
+        containerBetterSymbol.GetAttributes<EndiannessAttribute>().ToArray();
+    if (endiannessAttrs.Length > 1 &&
+        endiannessAttrs.Select(a => a.Endianness).Distinct().Count() > 1) {
+      Report_(
+          containerBetterSymbol,
+          containerSymbol,
+          EndiannessValidator.CONFLICTING_ENDIANNESS_RULE,
+          containerSymbol.Name);
     }
 
     var endianness = new EndiannessParser().GetEndianness(containerBetterSymbol);
@@ -372,7 +394,7 @@ public static class BitFieldParser {
     return new BitFieldContainerModel(
         containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
         TypeDeclarationModel.FromSymbol(containerSymbol),
-        SchemaIntegerType.UInt32,
+        IntegerType.UInt32,
         "uint",
         4,
         32,
@@ -400,32 +422,32 @@ public static class BitFieldParser {
   }
 
   private static bool TryGetBackingInfo_(
-      SchemaIntegerType backingType,
+      IntegerType backingType,
       out string csharpTypeName,
       out int byteSize,
       out int bitWidth) {
     switch (backingType) {
-      case SchemaIntegerType.Byte:
+      case IntegerType.Byte:
         csharpTypeName = "byte";
         byteSize = 1;
         bitWidth = 8;
         return true;
-      case SchemaIntegerType.UInt16:
+      case IntegerType.UInt16:
         csharpTypeName = "ushort";
         byteSize = 2;
         bitWidth = 16;
         return true;
-      case SchemaIntegerType.UInt24:
+      case IntegerType.UInt24:
         csharpTypeName = "uint";
         byteSize = 3;
         bitWidth = 24;
         return true;
-      case SchemaIntegerType.UInt32:
+      case IntegerType.UInt32:
         csharpTypeName = "uint";
         byteSize = 4;
         bitWidth = 32;
         return true;
-      case SchemaIntegerType.UInt64:
+      case IntegerType.UInt64:
         csharpTypeName = "ulong";
         byteSize = 8;
         bitWidth = 64;
@@ -541,26 +563,26 @@ public static class BitFieldParser {
   }
 
   private static bool TryGetIntInfoFromSchemaInt_(
-      SchemaIntegerType intType,
+      IntegerType intType,
       out string csharpTypeName,
       out int bitWidth,
       out bool isSigned) {
     switch (intType) {
-      case SchemaIntegerType.Byte:
+      case IntegerType.Byte:
         csharpTypeName = "byte"; bitWidth = 8; isSigned = false; return true;
-      case SchemaIntegerType.SByte:
+      case IntegerType.SByte:
         csharpTypeName = "sbyte"; bitWidth = 8; isSigned = true; return true;
-      case SchemaIntegerType.UInt16:
+      case IntegerType.UInt16:
         csharpTypeName = "ushort"; bitWidth = 16; isSigned = false; return true;
-      case SchemaIntegerType.Int16:
+      case IntegerType.Int16:
         csharpTypeName = "short"; bitWidth = 16; isSigned = true; return true;
-      case SchemaIntegerType.UInt32:
+      case IntegerType.UInt32:
         csharpTypeName = "uint"; bitWidth = 32; isSigned = false; return true;
-      case SchemaIntegerType.Int32:
+      case IntegerType.Int32:
         csharpTypeName = "int"; bitWidth = 32; isSigned = true; return true;
-      case SchemaIntegerType.UInt64:
+      case IntegerType.UInt64:
         csharpTypeName = "ulong"; bitWidth = 64; isSigned = false; return true;
-      case SchemaIntegerType.Int64:
+      case IntegerType.Int64:
         csharpTypeName = "long"; bitWidth = 64; isSigned = true; return true;
       default:
         csharpTypeName = ""; bitWidth = 0; isSigned = false; return false;

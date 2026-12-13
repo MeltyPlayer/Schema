@@ -61,15 +61,15 @@ internal static class CodegenFormatting {
         value,
         quote: true);
 
-  public static bool IsUnsignedInteger(SchemaIntegerType intType)
-    => intType is SchemaIntegerType.Byte
-        or SchemaIntegerType.UInt16
-        or SchemaIntegerType.UInt24
-        or SchemaIntegerType.UInt32
-        or SchemaIntegerType.UInt64;
+  public static bool IsUnsignedInteger(IntegerType intType)
+    => intType is IntegerType.Byte
+        or IntegerType.UInt16
+        or IntegerType.UInt24
+        or IntegerType.UInt32
+        or IntegerType.UInt64;
 
   public static string FormatNullSentinelLiteral(
-      SchemaIntegerType intType,
+      IntegerType intType,
       long nullValue) {
     if (nullValue < 0 && IsUnsignedInteger(intType)) {
       var typeName = SchemaGeneratorUtil.GetTypeName(intType.AsNumberType());
@@ -80,9 +80,9 @@ internal static class CodegenFormatting {
   }
 
   public static (string EncodingArg, string EncodingArgWithComma) GetEncodingArgs(
-      StringEncodingType encodingType) {
-    var encodingArg = encodingType != StringEncodingType.Ascii
-        ? $"StringEncodingType.{encodingType}"
+      TextEncoding encodingType) {
+    var encodingArg = encodingType != TextEncoding.Ascii
+        ? $"TextEncoding.{encodingType}"
         : "";
     var withComma = encodingArg.Length > 0 ? $"{encodingArg}, " : "";
     return (encodingArg, withComma);

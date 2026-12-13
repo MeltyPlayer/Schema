@@ -18,11 +18,11 @@ internal partial class IfBuildTests {
 
   [BinarySchema]
   public partial class AlignWithIfWrapper : IBinaryConvertible {
-    [If(SchemaIntegerType.Byte)]
+    [If(IntegerType.Byte)]
     [AlignStart(4)]
     public AlignedContainer? AlignedImmediate { get; set; }
 
-    [IntegerFormat(SchemaIntegerType.Byte)]
+    [IntegerFormat(IntegerType.Byte)]
     public bool Flag { get; private set; }
 
     public AlignWithIfWrapper SetFlag(bool value) {
@@ -99,7 +99,7 @@ internal partial class IfBuildTests {
     [WHasValue(nameof(OptionalName))]
     public byte HasNameFlag { get; private set; }
 
-    [IntegerFormat(SchemaIntegerType.Byte)]
+    [IntegerFormat(IntegerType.Byte)]
     public bool OmitTag { get; private set; }
 
     public PacketMask Mask { get; private set; }

@@ -16,14 +16,14 @@ internal class IfGeneratorTests {
 
         [BinarySchema]
         public partial class ByteWrapper : IBinaryConvertible {
-          [If(SchemaIntegerType.Byte)]
+          [If(IntegerType.Byte)]
           public A? ImmediateValue { get; set; }
         
-          [If(SchemaIntegerType.Byte)]
+          [If(IntegerType.Byte)]
           [ElementCount(4)]
           public A[]? NullableArray { get; set; }
         
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           private bool Field { get; set; }
         
           [RIf(nameof(Field))]
@@ -158,7 +158,7 @@ internal class IfGeneratorTests {
 
         [BinarySchema]
         public partial class ByteWrapper : IBinaryConvertible {
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool Field { get; private set; }
         
           [RIf(nameof(Field))]
@@ -329,11 +329,11 @@ internal class IfGeneratorTests {
 
         [BinarySchema]
         public partial class Wrapper : IBinaryConvertible {
-          [If(SchemaIntegerType.Byte)]
+          [If(IntegerType.Byte)]
           [AlignStart(4)]
           public A? ImmediateValue { get; set; }
 
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           private bool Flag { get; set; }
 
           [RIf(nameof(Flag))]
@@ -454,7 +454,7 @@ internal class IfGeneratorTests {
           [WHasValue(nameof(PairedValue))]
           private byte hasPaired_;
 
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool SkipTag { get; private set; }
 
           public ItemFlags Flags { get; private set; }

@@ -16,7 +16,7 @@ internal class NullableGeneratorTests {
 
         [BinarySchema]
         public partial class NullableWrapper : IBinaryConvertible {
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool? Field1 { get; set; }
           public int? Field2 { get; set; }
         }

@@ -6,7 +6,7 @@ public partial class StringEncodingTests {
   [BinarySchema]
   public partial class Wrapper {
     [CharCount(10)]
-    [StringEncoding(StringEncodingType.ShiftJis)]
+    [StringEncoding(TextEncoding.ShiftJis)]
     public string Field { get; set; }
   }
 }

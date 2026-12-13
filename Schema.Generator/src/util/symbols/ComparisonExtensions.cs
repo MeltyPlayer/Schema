@@ -21,6 +21,19 @@ public static class ComparisonExtensions {
        symbol.Name == typeof(T).Name &&
        symbol.GetArity() == typeof(T).GenericTypeArguments.Length;
 
+  public static bool IsAttribute<TAttribute>(this ISymbol? symbol)
+      where TAttribute : Attribute
+    => symbol != null &&
+       (symbol.IsType<TAttribute>() ||
+        (symbol is INamedTypeSymbol { BaseType: { } baseType } &&
+         baseType.IsType<TAttribute>()));
+
+  public static bool IsAttribute(this ISymbol? symbol, Type attributeType)
+    => symbol != null &&
+       (symbol.IsType(attributeType) ||
+        (symbol is INamedTypeSymbol { BaseType: { } baseType } &&
+         baseType.IsType(attributeType)));
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static bool IsType(this ISymbol symbol, Type expectedType) {
     var expectedName = expectedType.Name;

@@ -8,9 +8,17 @@ public class ElementCountAttribute : Attribute {
   /// <summary>
   ///   Parses an integer length with the given format immediately before the array.
   /// </summary>
-  public ElementCountAttribute(SchemaIntegerType lengthType) {
+  public ElementCountAttribute(IntegerType lengthType) {
     this.Method = SequenceCountType.ImmediateValue;
     this.LengthType = lengthType;
+  }
+
+  /// <summary>
+  ///   Parses an integer length with the given CLR type immediately before the array.
+  /// </summary>
+  public ElementCountAttribute(Type lengthType) {
+    this.Method = SequenceCountType.ImmediateValue;
+    this.LengthType = WireTypeConverter.ToIntegerTypeOrUndefined(lengthType);
   }
 
   /// <summary>
@@ -23,7 +31,13 @@ public class ElementCountAttribute : Attribute {
 
   public SequenceCountType Method { get; }
 
-  public SchemaIntegerType LengthType { get; }
+  public IntegerType LengthType { get; }
   public uint ConstLength { get; }
 }
+
+#if NET7_0_OR_GREATER
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class ElementCountAttribute<T>()
+    : ElementCountAttribute(typeof(T));
+#endif
 

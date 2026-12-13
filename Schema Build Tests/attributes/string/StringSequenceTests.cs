@@ -15,7 +15,7 @@ namespace build;
 public partial class StringSequenceTests {
   [BinarySchema]
   public partial class InlineStringSequences : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     [NullTerminated]
     public string[] NullTermArray { get; set; } = [];
 
@@ -24,8 +24,8 @@ public partial class StringSequenceTests {
     public List<string> FixedList { get; } = [];
 
     [ElementCount(2)]
-    [CharCount(SchemaIntegerType.Byte)]
-    [StringEncoding(StringEncodingType.Utf8)]
+    [CharCount(IntegerType.Byte)]
+    [StringEncoding(TextEncoding.Utf8)]
     public ImmutableArray<string> Utf8Immutable { get; set; } = [];
 
     [UntilSentinel("")]

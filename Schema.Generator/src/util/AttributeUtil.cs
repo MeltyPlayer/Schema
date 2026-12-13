@@ -26,28 +26,89 @@ public static class AttributeUtil {
       return null;
     }
 
+    var isGenericAttr =
+        attributeData.AttributeClass is {
+            IsGenericType: true,
+            TypeArguments.Length: 1
+        };
+    var hasTypeofArg0 =
+        !isGenericAttr &&
+        attributeData.ConstructorArguments.Length > 0 &&
+        attributeData.ConstructorArguments[0].Kind == TypedConstantKind.Type;
+
     var parameters = attributeData.AttributeConstructor.Parameters;
 
-    var constructor =
-        attributeType.GetConstructors()
-                     .FirstOrDefault(c => {
-                                       var cParameters = c.GetParameters();
-                                       if (cParameters.Length !=
-                                           parameters.Length) {
-                                         return false;
-                                       }
+    ConstructorInfo? constructor;
+    object? wireEnumArg0 = null;
+    if (isGenericAttr || hasTypeofArg0) {
+      var targetWireTypeSymbol = isGenericAttr
+          ? attributeData.AttributeClass!.TypeArguments[0]
+          : attributeData.ConstructorArguments[0].Value as ITypeSymbol;
 
-                                       for (var i = 0;
-                                            i < parameters.Length;
-                                            ++i) {
-                                         if (parameters[i].Name !=
-                                             cParameters[i].Name) {
+      var isNumberFormat =
+          attributeType == typeof(schema.binary.attributes.NumberFormatAttribute);
+      var targetEnumType = isNumberFormat
+          ? typeof(schema.binary.NumberType)
+          : typeof(schema.binary.IntegerType);
+      if (isNumberFormat) {
+        schema.binary.WireTypeSymbolConverter.TryToNumberType(
+            targetWireTypeSymbol,
+            out var numberType);
+        wireEnumArg0 = numberType;
+      } else {
+        schema.binary.WireTypeSymbolConverter.TryToIntegerType(
+            targetWireTypeSymbol,
+            out var integerType);
+        wireEnumArg0 = integerType;
+      }
+
+      var expectedTailParamOffset = isGenericAttr ? 0 : 1;
+      var expectedTailCount = parameters.Length - expectedTailParamOffset;
+      constructor =
+          attributeType.GetConstructors()
+                       .FirstOrDefault(c => {
+                                         var cParameters = c.GetParameters();
+                                         if (cParameters.Length !=
+                                             1 + expectedTailCount ||
+                                             cParameters[0].ParameterType !=
+                                             targetEnumType) {
                                            return false;
                                          }
-                                       }
 
-                                       return true;
-                                     });
+                                         for (var i = 0;
+                                              i < expectedTailCount;
+                                              ++i) {
+                                           if (parameters[expectedTailParamOffset + i].Name !=
+                                               cParameters[1 + i].Name) {
+                                             return false;
+                                           }
+                                         }
+
+                                         return true;
+                                       });
+    } else {
+      constructor =
+          attributeType.GetConstructors()
+                       .FirstOrDefault(c => {
+                                         var cParameters = c.GetParameters();
+                                         if (cParameters.Length !=
+                                             parameters.Length) {
+                                           return false;
+                                         }
+
+                                         for (var i = 0;
+                                              i < parameters.Length;
+                                              ++i) {
+                                           if (parameters[i].Name !=
+                                               cParameters[i].Name) {
+                                             return false;
+                                           }
+                                         }
+
+                                         return true;
+                                       });
+    }
+
     if (constructor == null) {
       return null;
     }
@@ -68,22 +129,65 @@ public static class AttributeUtil {
     }
 
     var expectedParameterCount = constructor.GetParameters().Length;
-    var arguments =
-        attributeData
-            .ConstructorArguments
-            .Select((a, i) => GetConstructorArgumentValue_(
-                        a,
-                        i,
-                        parameters[i].Name,
-                        constructorArgSyntaxes,
-                        parentType))
-            .Concat(
-                Enumerable.Repeat(Type.Missing,
-                                  Math.Max(0,
-                                           expectedParameterCount -
-                                           attributeData.ConstructorArguments
-                                               .Length)))
-            .ToArray();
+    object?[] arguments;
+    if (isGenericAttr) {
+      arguments =
+          new[] { wireEnumArg0 }
+              .Concat(
+                  attributeData
+                      .ConstructorArguments
+                      .Select((a, i) => GetConstructorArgumentValue_(
+                                  a,
+                                  i,
+                                  parameters[i].Name,
+                                  constructorArgSyntaxes,
+                                  parentType)))
+              .Concat(
+                  Enumerable.Repeat(Type.Missing,
+                                    Math.Max(0,
+                                             expectedParameterCount -
+                                             (1 +
+                                              attributeData.ConstructorArguments
+                                                  .Length))))
+              .ToArray();
+    } else if (hasTypeofArg0) {
+      arguments =
+          new[] { wireEnumArg0 }
+              .Concat(
+                  attributeData
+                      .ConstructorArguments
+                      .Skip(1)
+                      .Select((a, i) => GetConstructorArgumentValue_(
+                                  a,
+                                  i + 1,
+                                  parameters[i + 1].Name,
+                                  constructorArgSyntaxes,
+                                  parentType)))
+              .Concat(
+                  Enumerable.Repeat(Type.Missing,
+                                    Math.Max(0,
+                                             expectedParameterCount -
+                                             attributeData.ConstructorArguments
+                                                 .Length)))
+              .ToArray();
+    } else {
+      arguments =
+          attributeData
+              .ConstructorArguments
+              .Select((a, i) => GetConstructorArgumentValue_(
+                          a,
+                          i,
+                          parameters[i].Name,
+                          constructorArgSyntaxes,
+                          parentType))
+              .Concat(
+                  Enumerable.Repeat(Type.Missing,
+                                    Math.Max(0,
+                                             expectedParameterCount -
+                                             attributeData.ConstructorArguments
+                                                 .Length)))
+              .ToArray();
+    }
 
    var instance = Asserts.AsA<Attribute>(constructor.Invoke(
         BindingFlags.OptionalParamBinding |

@@ -501,7 +501,7 @@ public class BinarySchemaWriterGenerator {
 
           sw.EnterBlock();
           sw.WriteLine(
-              $"var {sizePatchVar} = {writerName}.ReservePatch(SchemaIntegerType.{sizeType});");
+              $"var {sizePatchVar} = {writerName}.ReservePatch(IntegerType.{sizeType});");
           sw.WriteLine(
               $"var {scopedStartVar} = {writerName}.GetAbsolutePosition();");
           HandleSteps_(sw, scopedSizeBinaryStep.Children, writerName, selfAccessor, ctx);

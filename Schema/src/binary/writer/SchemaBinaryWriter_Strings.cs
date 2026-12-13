@@ -13,14 +13,14 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteChar(char value)
-    => this.WriteChar(StringEncodingType.Ascii, value);
+    => this.WriteChar(TextEncoding.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteChars(ReadOnlySpan<char> values)
-    => this.WriteChars(StringEncodingType.Ascii, values);
+    => this.WriteChars(TextEncoding.Ascii, values);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteChar(StringEncodingType encodingType, char value)
+  public void WriteChar(TextEncoding encodingType, char value)
     => this.WriteChar(encodingType.GetEncoding(this.Endianness), value);
 
   public unsafe void WriteChar(Encoding encoding, char value) {
@@ -30,7 +30,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteChars(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       ReadOnlySpan<char> values)
     => this.WriteChars(encodingType.GetEncoding(this.Endianness), values);
 
@@ -60,19 +60,19 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteString(string value)
-    => this.WriteString(StringEncodingType.Ascii, value);
+    => this.WriteString(TextEncoding.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteString(ReadOnlySpan<char> values)
-    => this.WriteString(StringEncodingType.Ascii, values);
+    => this.WriteString(TextEncoding.Ascii, values);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WriteString(StringEncodingType encodingType, string value)
+  public void WriteString(TextEncoding encodingType, string value)
     => this.WriteChars(encodingType, value.AsSpan());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteString(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       ReadOnlySpan<char> values)
     => this.WriteChars(encodingType, values);
 
@@ -87,21 +87,21 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteNullTerminatedString(string value)
-    => this.WriteNullTerminatedString(StringEncodingType.Ascii, value);
+    => this.WriteNullTerminatedString(TextEncoding.Ascii, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteNullTerminatedString(ReadOnlySpan<char> values)
-    => this.WriteNullTerminatedString(StringEncodingType.Ascii, values);
+    => this.WriteNullTerminatedString(TextEncoding.Ascii, values);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteNullTerminatedString(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       string value)
     => this.WriteNullTerminatedString(encodingType, value.AsSpan());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteNullTerminatedString(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       ReadOnlySpan<char> values)
     => this.WriteNullTerminatedString(
         encodingType.GetEncoding(this.Endianness),
@@ -123,20 +123,20 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringWithExactCharCount(string value, int charCount)
     => this.WriteStringWithExactCharCount(
-        StringEncodingType.Ascii,
+        TextEncoding.Ascii,
         value.AsSpan(),
         charCount);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringWithExactCharCount(ReadOnlySpan<char> values, int charCount)
     => this.WriteStringWithExactCharCount(
-        StringEncodingType.Ascii,
+        TextEncoding.Ascii,
         values,
         charCount);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringWithExactCharCount(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       string value,
       int charCount)
     => this.WriteStringWithExactCharCount(
@@ -146,7 +146,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteStringWithExactCharCount(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       ReadOnlySpan<char> values,
       int charCount)
     => this.WriteStringWithExactCharCount(

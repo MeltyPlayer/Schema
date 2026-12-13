@@ -56,8 +56,8 @@ internal static class PrimitiveMemberParser {
       targetPrimitiveType = primitiveType.PrimitiveType;
     }
 
-    var formatNumberType = SchemaNumberType.Undefined;
-    var formatIntegerType = SchemaIntegerType.Undefined;
+    var formatNumberType = NumberType.Undefined;
+    var formatIntegerType = IntegerType.Undefined;
 
     if (targetTypeInfo.TypeSymbol.IsEnum(out var underlyingType)) {
       formatIntegerType = underlyingType;
@@ -85,12 +85,12 @@ internal static class PrimitiveMemberParser {
       }
     }
 
-    if (formatNumberType == SchemaNumberType.Undefined &&
-        formatIntegerType != SchemaIntegerType.Undefined) {
+    if (formatNumberType == NumberType.Undefined &&
+        formatIntegerType != IntegerType.Undefined) {
       formatNumberType = formatIntegerType.AsNumberType();
     }
 
-    if (formatNumberType == SchemaNumberType.Undefined) {
+    if (formatNumberType == NumberType.Undefined) {
       return targetMemberType;
     }
 

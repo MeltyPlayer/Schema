@@ -33,7 +33,7 @@ public partial class BinarySchemaHotPaths {
 
   [BinarySchema]
   public sealed partial class FloatArrayPacket : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Int32)]
+    [ElementCount(IntegerType.Int32)]
     public float[] Values { get; set; } = [];
   }
 
@@ -45,17 +45,17 @@ public partial class BinarySchemaHotPaths {
 
   [BinarySchema]
   public sealed partial class RefClassArrayPacket : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Int32)]
+    [ElementCount(IntegerType.Int32)]
     public RefElement[] Items { get; set; } = [];
 
-    [ElementCount(SchemaIntegerType.Int32)]
+    [ElementCount(IntegerType.Int32)]
     public List<RefElement> ListItems { get; set; } = [];
   }
 
   [BinarySchema]
   public sealed partial class PointersPacket : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Int32)]
-    [PointersToElements(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.Int32)]
+    [PointersToElements(IntegerType.UInt32)]
     public RefElement[] Items { get; set; } = [];
   }
 
@@ -68,7 +68,7 @@ public partial class BinarySchemaHotPaths {
 
   [BinarySchema]
   public sealed partial class VertexMeshPacket : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Int32)]
+    [ElementCount(IntegerType.Int32)]
     public Vertex3[] Vertices { get; set; } = [];
   }
 

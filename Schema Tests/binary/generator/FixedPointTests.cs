@@ -169,7 +169,7 @@ internal class FixedPointTests {
           public float ReadonlyByteField { get; }
 
           [FixedPoint(1, 7, 8)]
-          [If(SchemaIntegerType.Byte)]
+          [If(IntegerType.Byte)]
           public float? NullableFloat { get; set; }
         }
         """,

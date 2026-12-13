@@ -52,7 +52,7 @@ internal static class IfConditionUtil {
 
     if (ifAttr != null) {
       offendingAttrName = nameof(IfAttribute);
-      if (ifAttr.ImmediateBooleanType == SchemaIntegerType.Undefined) {
+      if (ifAttr.ImmediateBooleanType == IntegerType.Undefined) {
         return IfValidationStatus.UNDEFINED_IMMEDIATE_TYPE;
       }
 

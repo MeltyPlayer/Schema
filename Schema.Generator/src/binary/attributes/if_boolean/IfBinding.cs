@@ -2,7 +2,7 @@ namespace schema.binary.attributes;
 
 public interface IIfAttribute {
   IfSourceType SourceType { get; }
-  SchemaIntegerType ImmediateBooleanType { get; }
+  IntegerType ImmediateBooleanType { get; }
   IMemberReference? OtherMember { get; }
   IfConditionKind ConditionKind { get; }
   IfCompare CompareOp { get; }
@@ -16,7 +16,7 @@ public interface IIfAttribute {
 /// </summary>
 public sealed record BoundIf(
     IfSourceType SourceType,
-    SchemaIntegerType ImmediateBooleanType,
+    IntegerType ImmediateBooleanType,
     IMemberReference? OtherMember,
     IfConditionKind ConditionKind = IfConditionKind.BooleanTrue,
     IfCompare CompareOp = IfCompare.Equal,

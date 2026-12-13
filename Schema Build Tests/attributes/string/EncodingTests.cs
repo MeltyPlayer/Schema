@@ -13,7 +13,7 @@ namespace build;
 internal partial class EncodingTests {
   [BinarySchema]
   public partial class AsciiWrapper : IBinaryConvertible {
-    [StringEncoding(StringEncodingType.Ascii)]
+    [StringEncoding(TextEncoding.Ascii)]
     [NullTerminated]
     public string Text { get; set; }
   }
@@ -31,7 +31,7 @@ internal partial class EncodingTests {
 
   [BinarySchema]
   public partial class Utf8Wrapper : IBinaryConvertible {
-    [StringEncoding(StringEncodingType.Utf8)]
+    [StringEncoding(TextEncoding.Utf8)]
     [NullTerminated]
     public string Text { get; set; }
   }
@@ -50,7 +50,7 @@ internal partial class EncodingTests {
 
   [BinarySchema]
   public partial class Utf16Wrapper : IBinaryConvertible {
-    [StringEncoding(StringEncodingType.Utf16)]
+    [StringEncoding(TextEncoding.Utf16)]
     [NullTerminated]
     public string Text { get; set; }
   }
@@ -76,7 +76,7 @@ internal partial class EncodingTests {
 
   [BinarySchema]
   public partial class Utf32Wrapper : IBinaryConvertible {
-    [StringEncoding(StringEncodingType.Utf32)]
+    [StringEncoding(TextEncoding.Utf32)]
     [NullTerminated]
     public string Text { get; set; }
   }
@@ -94,19 +94,19 @@ internal partial class EncodingTests {
 
   [BinarySchema]
   public partial class MultibyteStringsWrapper : IBinaryConvertible {
-    [CharCount(SchemaIntegerType.Byte)]
-    [StringEncoding(StringEncodingType.Utf8)]
+    [CharCount(IntegerType.Byte)]
+    [StringEncoding(TextEncoding.Utf8)]
     public string Utf8Immediate { get; set; }
 
     [CharCount(12)]
-    [StringEncoding(StringEncodingType.Utf16)]
+    [StringEncoding(TextEncoding.Utf16)]
     public string Utf16Fixed { get; set; }
 
     [WCharCountOf(nameof(DynamicUtf8))]
     private byte len_;
 
     [RCharCount(nameof(len_))]
-    [StringEncoding(StringEncodingType.Utf8)]
+    [StringEncoding(TextEncoding.Utf8)]
     public string DynamicUtf8 { get; set; }
   }
 

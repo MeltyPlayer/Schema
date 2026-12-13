@@ -18,8 +18,8 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class BListChunk : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.UInt32)]
-          [PointersToElements(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.UInt32)]
+          [PointersToElements(IntegerType.UInt32)]
           public Item[] Items { get; set; } = [];
         }
 
@@ -90,7 +90,7 @@ internal class PointersToElementsTests {
                   for (var i = 0; i < _ptrsCount_Items; ++i) {
                     var _label = bw.CreateLabel();
                     _ptrs_Items[i] = _label;
-                    bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
                   }
                   for (var i = 0; i < _ptrsCount_Items; ++i) {
                     var e = this.Items[i];
@@ -132,8 +132,8 @@ internal class PointersToElementsTests {
         [BinarySchema]
         [WEmitDeferredAtEnd("Strings")]
         public sealed partial class StringTable : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.Byte)]
-          [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.Byte)]
+          [PointersToElementsOrNull(IntegerType.UInt32)]
           [NullTerminated]
           [WDeferTo("Strings")]
           public string?[] Names { get; set; } = [];
@@ -204,7 +204,7 @@ internal class PointersToElementsTests {
                     else {
                       var _label = bw.CreateLabel();
                       _ptrs_Names[i] = _label;
-                      bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                      bw.WritePointerToLabel(IntegerType.UInt32, _label);
                     }
                   }
                   for (var i = 0; i < _ptrsCount_Names; ++i) {
@@ -251,7 +251,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class FixedSlotTable : IBinaryConvertible {
           [ElementCount(3)]
-          [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+          [PointersToElementsOrNull(IntegerType.UInt32)]
           public Entry?[] Slots { get; set; } = [];
         }
 
@@ -321,7 +321,7 @@ internal class PointersToElementsTests {
                     else {
                       var _label = bw.CreateLabel();
                       _ptrs_Slots[i] = _label;
-                      bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                      bw.WritePointerToLabel(IntegerType.UInt32, _label);
                     }
                   }
                   for (var i = 0; i < _ptrsCount_Slots; ++i) {
@@ -364,8 +364,8 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class NonNullableNullPtr : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.UInt32)]
-          [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.UInt32)]
+          [PointersToElementsOrNull(IntegerType.UInt32)]
           public Item[] Items { get; set; } = [];
         }
 
@@ -389,9 +389,9 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class BothAttrs : IBinaryDeserializable {
-          [ElementCount(SchemaIntegerType.UInt32)]
-          [PointersToElements(SchemaIntegerType.UInt32)]
-          [RPointersToElements(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.UInt32)]
+          [PointersToElements(IntegerType.UInt32)]
+          [RPointersToElements(IntegerType.UInt32)]
           public int[] Values { get; set; } = [];
         }
         """);
@@ -411,7 +411,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class UntilEof : IBinaryDeserializable {
           [RUntilEof]
-          [RPointersToElements(SchemaIntegerType.UInt32)]
+          [RPointersToElements(IntegerType.UInt32)]
           public int[] Values { get; set; } = [];
         }
         """);
@@ -432,8 +432,8 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class ReadOnlyNullableTable : IBinaryDeserializable {
-          [ElementCount(SchemaIntegerType.Byte)]
-          [RPointersToElementsOrNull(SchemaIntegerType.UInt32, -1)]
+          [ElementCount(IntegerType.Byte)]
+          [RPointersToElementsOrNull(IntegerType.UInt32, -1)]
           [NullTerminated]
           public string?[] Names { get; set; } = [];
         }
@@ -457,8 +457,8 @@ internal class PointersToElementsTests {
         public sealed partial class FixedLenStringPtrTable : IBinaryDeserializable {
           public ulong ElemCharLen { get; private set; }
 
-          [ElementCount(SchemaIntegerType.Byte)]
-          [RPointersToElements(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.Byte)]
+          [RPointersToElements(IntegerType.UInt32)]
           [RCharCount(nameof(ElemCharLen))]
           public string[] Names { get; set; } = [];
         }
@@ -522,7 +522,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class DeferredSlotTable : IBinaryConvertible {
           [ElementCount(3)]
-          [PointersToElements(SchemaIntegerType.UInt32)]
+          [PointersToElements(IntegerType.UInt32)]
           [WDeferTo("data")]
           public Entry[] Slots { get; set; } = [];
         }
@@ -530,7 +530,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class InlineNonNullSlotTable : IBinaryConvertible {
           [ElementCount(3)]
-          [PointersToElements(SchemaIntegerType.UInt32)]
+          [PointersToElements(IntegerType.UInt32)]
           public Entry[] Slots { get; set; } = [];
         }
 
@@ -558,7 +558,7 @@ internal class PointersToElementsTests {
         [BinarySchema]
         public sealed partial class JaggedPtrs : IBinaryDeserializable {
           [ElementCount(2)]
-          [RPointersToElements(SchemaIntegerType.UInt32)]
+          [RPointersToElements(IntegerType.UInt32)]
           public byte[][] Rows { get; set; } = [];
         }
         """);
@@ -582,8 +582,8 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class MatrixTable : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.Byte)]
-          [PointersToElements(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.Byte)]
+          [PointersToElements(IntegerType.UInt32)]
           [ColumnMajor]
           public Matrix4x4[] Matrices { get; set; } = [];
         }
@@ -644,7 +644,7 @@ internal class PointersToElementsTests {
                   for (var i = 0; i < _ptrsCount_Matrices; ++i) {
                     var _label = bw.CreateLabel();
                     _ptrs_Matrices[i] = _label;
-                    bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
                   }
                   for (var i = 0; i < _ptrsCount_Matrices; ++i) {
                     var e = this.Matrices[i];
@@ -682,7 +682,7 @@ internal class PointersToElementsTests {
 
         [BinarySchema]
         public sealed partial class IntMemoryTable : IBinaryConvertible {
-          [PointersToElements(SchemaIntegerType.UInt32)]
+          [PointersToElements(IntegerType.UInt32)]
           public Memory<int> Values { get; } = new int[2];
         }
         """,
@@ -737,7 +737,7 @@ internal class PointersToElementsTests {
                   for (var i = 0; i < _ptrsCount_Values; ++i) {
                     var _label = bw.CreateLabel();
                     _ptrs_Values[i] = _label;
-                    bw.WritePointerToLabel(SchemaIntegerType.UInt32, _label);
+                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
                   }
                   for (var i = 0; i < _ptrsCount_Values; ++i) {
                     var e = this.Values.Span[i];

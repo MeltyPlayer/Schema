@@ -4,6 +4,8 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using schema.util.symbols;
+
 namespace schema.util.generators;
 
 internal static class AttributeDeclarationUtil {
@@ -13,8 +15,10 @@ internal static class AttributeDeclarationUtil {
       string attributeFullName) {
     var firstAttrRef = symbol.GetAttributes()
                              .FirstOrDefault(a =>
-                                 a.AttributeClass?.ToDisplayString() ==
-                                 attributeFullName)
+                                 a.AttributeClass is { } cls &&
+                                 (cls.ToDisplayString() == attributeFullName ||
+                                  $"{cls.GetFullyQualifiedNamespace()}.{cls.MetadataName}" ==
+                                  attributeFullName))
                              ?.ApplicationSyntaxReference;
     if (firstAttrRef == null) {
       return true;

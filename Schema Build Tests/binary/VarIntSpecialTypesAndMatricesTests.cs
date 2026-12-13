@@ -17,26 +17,26 @@ namespace build;
 public partial class VarIntSpecialTypesAndMatricesTests {
   [BinarySchema]
   public partial class VarIntPacket : IBinaryConvertible {
-    [IntegerFormat(SchemaIntegerType.ULeb128)]
+    [IntegerFormat(IntegerType.ULeb128)]
     public ulong UnsignedLeb { get; set; }
 
-    [IntegerFormat(SchemaIntegerType.SLeb128)]
+    [IntegerFormat(IntegerType.SLeb128)]
     public long SignedLeb { get; set; }
 
-    [IntegerFormat(SchemaIntegerType.Vlq)]
+    [IntegerFormat(IntegerType.Vlq)]
     public ulong MidiVlq { get; set; }
 
-    [ElementCount(SchemaIntegerType.ULeb128)]
+    [ElementCount(IntegerType.ULeb128)]
     public byte[] Bytes { get; set; } = [];
   }
 
   [BinarySchema]
   public partial class EncodingsPacket : IBinaryConvertible {
-    [StringEncoding(StringEncodingType.Latin1)]
+    [StringEncoding(TextEncoding.Latin1)]
     [NullTerminated]
     public string Latin1Text { get; set; } = "";
 
-    [StringEncoding(StringEncodingType.Windows1252)]
+    [StringEncoding(TextEncoding.Windows1252)]
     [NullTerminated]
     public string Win1252Text { get; set; } = "";
 

@@ -62,7 +62,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [ElementCount(SchemaIntegerType.UInt32)]
+                                                        [ElementCount(IntegerType.UInt32)]
                                                         public SequenceImpl<int> Field1 { get; set; }
                                                     
                                                         [RElementCount("Count")]
@@ -91,7 +91,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [ElementCount(SchemaIntegerType.UInt32)]
+                                                        [ElementCount(IntegerType.UInt32)]
                                                         public SequenceImpl<int, int> Field1 { get; set; }
                                                     
                                                         [RElementCount("Count")]
@@ -214,7 +214,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class BadByteLengthSeq : IBinaryDeserializable {
-          [SequenceByteCount(SchemaIntegerType.UInt32)]
+          [SequenceByteCount(IntegerType.UInt32)]
           public VariableElem[] Items { get; set; } = [];
         }
 
@@ -257,7 +257,7 @@ internal class SequenceDiagnosticsTests {
           [WSequenceByteCountOf(nameof(Items))]
           public byte ItemsBytes { get; private set; }
 
-          [NumberFormat(SchemaNumberType.ULeb128)]
+          [NumberFormat(NumberType.ULeb128)]
           [RSequenceByteCount(nameof(ItemsBytes))]
           public ulong[] Items { get; set; } = [];
         }
@@ -283,16 +283,16 @@ internal class SequenceDiagnosticsTests {
           [ElementCount(2)]
           public bool[] FlagsWithoutFmt { get; set; } = [];
 
-          [IntegerFormat(SchemaIntegerType.Undefined)]
+          [IntegerFormat(IntegerType.Undefined)]
           public int UndefinedIntFmt { get; set; }
 
-          [NumberFormat(SchemaNumberType.Undefined)]
+          [NumberFormat(NumberType.Undefined)]
           public float UndefinedNumFmt { get; set; }
 
           [AlignStart(0)]
           public int BadMemberAlign { get; set; }
 
-          [ElementCount(SchemaIntegerType.Undefined)]
+          [ElementCount(IntegerType.Undefined)]
           public byte[] UndefinedLenType { get; set; } = [];
         }
         """);

@@ -99,7 +99,7 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         [BinarySchema]
         [Endianness(Endianness.BigEndian)]
-        [Magic("AB", Encoding = StringEncodingType.Utf16)]
+        [Magic("AB", Encoding = TextEncoding.Utf16)]
         public partial class Utf16Magic : IBinaryConvertible {
           public ushort Value { get; set; }
         }
@@ -129,7 +129,7 @@ internal class MagicAndAssertBytesGeneratorTests {
         public partial class Utf16Magic {
           public void Read(IBinaryReader br) {
             br.PushContainerEndianness(Endianness.BigEndian);
-            br.AssertString(StringEncodingType.Utf16, "AB");
+            br.AssertString(TextEncoding.Utf16, "AB");
             this.Value = br.ReadUInt16();
             br.PopEndianness();
           }
@@ -148,7 +148,7 @@ internal class MagicAndAssertBytesGeneratorTests {
             bw.PushContainerScope();
             try {
               bw.PushContainerEndianness(Endianness.BigEndian);
-              bw.WriteString(StringEncodingType.Utf16, "AB");
+              bw.WriteString(TextEncoding.Utf16, "AB");
               bw.MarkStartOfMember("Value");
               bw.WriteUInt16(this.Value);
               bw.MarkEndOfMember();

@@ -9,16 +9,30 @@ namespace schema.binary.attributes;
 ///   <see cref="BitsAttribute"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Struct)]
-public sealed class BitFieldAttribute : Attribute {
+public class BitFieldAttribute : Attribute {
   public BitFieldAttribute(
-      SchemaIntegerType backingType,
+      IntegerType backingType,
       BitOrder bitOrder = BitOrder.LsbFirst) {
     this.BackingType = backingType;
     this.BitOrder = bitOrder;
   }
 
-  public SchemaIntegerType BackingType { get; }
+  public BitFieldAttribute(
+      Type backingType,
+      BitOrder bitOrder = BitOrder.LsbFirst) {
+    this.BackingType =
+        WireTypeConverter.ToIntegerTypeOrUndefined(backingType);
+    this.BitOrder = bitOrder;
+  }
+
+  public IntegerType BackingType { get; }
   public BitOrder BitOrder { get; set; }
   public bool AllowUnusedBits { get; set; }
 }
+
+#if NET7_0_OR_GREATER
+[AttributeUsage(AttributeTargets.Struct)]
+public sealed class BitFieldAttribute<T>(BitOrder bitOrder = BitOrder.LsbFirst)
+    : BitFieldAttribute(typeof(T), bitOrder);
+#endif
 

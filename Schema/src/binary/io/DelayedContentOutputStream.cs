@@ -34,7 +34,7 @@ public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
   void WriteAndFlip<T>(T value) where T : unmanaged;
   void WriteAndFlip<T>(ReadOnlySpan<T> values) where T : unmanaged;
 
-  WriterPatch ReserveIntegerSlot(SchemaIntegerType integerType,
+  WriterPatch ReserveIntegerSlot(IntegerType integerType,
                                  bool isOppositeEndianness);
 
   void PatchIntegerSlot(WriterPatch patch, long value);
@@ -53,11 +53,11 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   private readonly struct ReservedSlot(
       int chunkIndex,
       int offsetInChunk,
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       bool isOppositeEndianness) {
     public int ChunkIndex { get; } = chunkIndex;
     public int OffsetInChunk { get; } = offsetInChunk;
-    public SchemaIntegerType IntegerType { get; } = integerType;
+    public IntegerType IntegerType { get; } = integerType;
     public bool IsOppositeEndianness { get; } = isOppositeEndianness;
   }
 
@@ -403,7 +403,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     => this.WriteBytesAndFlip(values.AsBytes(), sizeof(T));
 
   public WriterPatch ReserveIntegerSlot(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       bool isOppositeEndianness) {
     this.AssertNotCompleted_();
     var byteCount = GetIntegerByteCount_(integerType);
@@ -578,37 +578,37 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     return delta == 0 ? 0 : amt - delta;
   }
 
-  private static int GetIntegerByteCount_(SchemaIntegerType integerType)
+  private static int GetIntegerByteCount_(IntegerType integerType)
     => integerType switch {
-        SchemaIntegerType.Byte or SchemaIntegerType.SByte => 1,
-        SchemaIntegerType.Int16 or SchemaIntegerType.UInt16 => 2,
-        SchemaIntegerType.Int24 or SchemaIntegerType.UInt24 => 3,
-        SchemaIntegerType.Int32 or SchemaIntegerType.UInt32 => 4,
-        SchemaIntegerType.Int64 or SchemaIntegerType.UInt64 => 8,
+        IntegerType.Byte or IntegerType.SByte => 1,
+        IntegerType.Int16 or IntegerType.UInt16 => 2,
+        IntegerType.Int24 or IntegerType.UInt24 => 3,
+        IntegerType.Int32 or IntegerType.UInt32 => 4,
+        IntegerType.Int64 or IntegerType.UInt64 => 8,
         _ => throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null),
     };
 
   private static void WriteIntegerToSpan_(
       Span<byte> dst,
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       bool isOppositeEndianness,
       long value) {
     switch (integerType) {
-      case SchemaIntegerType.Byte: {
+      case IntegerType.Byte: {
         if (value is < 0 or > byte.MaxValue) {
           throw new OverflowException($"Value {value} does not fit in Byte.");
         }
         dst[0] = (byte) value;
         return;
       }
-      case SchemaIntegerType.SByte: {
+      case IntegerType.SByte: {
         if (value is < sbyte.MinValue or > sbyte.MaxValue) {
           throw new OverflowException($"Value {value} does not fit in SByte.");
         }
         dst[0] = unchecked((byte) (sbyte) value);
         return;
       }
-      case SchemaIntegerType.Int16: {
+      case IntegerType.Int16: {
         if (value is < short.MinValue or > short.MaxValue) {
           throw new OverflowException($"Value {value} does not fit in Int16.");
         }
@@ -619,7 +619,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UInt16: {
+      case IntegerType.UInt16: {
         if (value is < 0 or > ushort.MaxValue) {
           throw new OverflowException($"Value {value} does not fit in UInt16.");
         }
@@ -630,7 +630,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.Int24: {
+      case IntegerType.Int24: {
         if (value is < -0x800000 or > 0x7FFFFF) {
           throw new OverflowException($"Value {value} does not fit in Int24.");
         }
@@ -646,7 +646,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UInt24: {
+      case IntegerType.UInt24: {
         if (value is < 0 or > 0xFFFFFF) {
           throw new OverflowException($"Value {value} does not fit in UInt24.");
         }
@@ -662,7 +662,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.Int32: {
+      case IntegerType.Int32: {
         if (value is < int.MinValue or > int.MaxValue) {
           throw new OverflowException($"Value {value} does not fit in Int32.");
         }
@@ -673,7 +673,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UInt32: {
+      case IntegerType.UInt32: {
         if (value is < 0 or > uint.MaxValue) {
           throw new OverflowException($"Value {value} does not fit in UInt32.");
         }
@@ -684,7 +684,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.Int64: {
+      case IntegerType.Int64: {
         if (BitConverter.IsLittleEndian) {
           BinaryPrimitives.WriteInt64LittleEndian(dst, value);
         } else {
@@ -692,7 +692,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
         break;
       }
-      case SchemaIntegerType.UInt64: {
+      case IntegerType.UInt64: {
         if (value < 0) {
           throw new OverflowException($"Value {value} does not fit in UInt64.");
         }

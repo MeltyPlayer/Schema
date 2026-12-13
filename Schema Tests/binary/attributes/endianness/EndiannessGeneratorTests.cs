@@ -232,4 +232,109 @@ internal class EndiannessGeneratorTests {
 
         """);
   }
+
+  [Test]
+  public void TestBigEndianAndLittleEndianShorthands() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [BigEndian]
+        public partial class EndiannessWrapper : IBinaryConvertible {
+          public uint BigField { get; set; }
+
+          [LittleEndian]
+          public uint LittleField { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x8<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - BigField: 0x0<br/>
+        ///     - LittleField: 0x4<br/>
+        /// </remarks>
+        public partial class EndiannessWrapper {
+          public const int SCHEMA_SIZE = 0x8;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class EndiannessWrapper {
+          public void Read(IBinaryReader br) {
+            br.PushContainerEndianness(Endianness.BigEndian);
+            this.BigField = br.ReadUInt32();
+            br.PushMemberEndianness(Endianness.LittleEndian);
+            this.LittleField = br.ReadUInt32();
+            br.PopEndianness();
+            br.PopEndianness();
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class EndiannessWrapper {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerScope();
+            try {
+              bw.PushContainerEndianness(Endianness.BigEndian);
+              bw.MarkStartOfMember("BigField");
+              bw.WriteUInt32(this.BigField);
+              bw.MarkEndOfMember();
+              bw.PushMemberEndianness(Endianness.LittleEndian);
+              bw.MarkStartOfMember("LittleField");
+              bw.WriteUInt32(this.LittleField);
+              bw.MarkEndOfMember();
+              bw.PopEndianness();
+              bw.PopEndianness();
+            }
+            finally {
+              bw.PopContainerScope();
+            }
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestConflictingEndiannessProducesError() {
+    var src = """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [BigEndian]
+        [LittleEndian]
+        public partial class ConflictWrapper : IBinaryConvertible {
+          [BigEndian]
+          [Endianness(Endianness.LittleEndian)]
+          public uint Field { get; set; }
+        }
+        """;
+    var diagnostics = BinarySchemaTestUtil.GetAllDiagnostics(src);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diagnostics,
+        schema.binary.validators.EndiannessValidator.CONFLICTING_ENDIANNESS_RULE.DiagnosticDescriptor,
+        schema.binary.validators.EndiannessValidator.CONFLICTING_ENDIANNESS_RULE.DiagnosticDescriptor);
+  }
 }

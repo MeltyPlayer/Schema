@@ -110,16 +110,16 @@ internal partial class GeneratorBugFixTests {
   [WEmitDeferredAtEnd("data")]
   public partial class Uint64AndKeywordContainer : IBinaryConvertible {
     [WElementCountOf(nameof(@object))]
-    [IntegerFormat(SchemaIntegerType.UInt24)]
+    [IntegerFormat(IntegerType.UInt24)]
     public int @new { get; private set; }
 
     [RElementCount(nameof(@new))]
-    [PointersToElements(SchemaIntegerType.UInt64)]
+    [PointersToElements(IntegerType.UInt64)]
     [WDeferTo("data")]
     public List<string> @object { get; set; } = [];
 
     [WCharCountOf(nameof(NullableText))]
-    [IntegerFormat(SchemaIntegerType.UInt24)]
+    [IntegerFormat(IntegerType.UInt24)]
     private int nullableLen_;
 
     [RCharCount(nameof(nullableLen_))]
@@ -199,14 +199,14 @@ internal partial class GeneratorBugFixTests {
     [WSizeOfMember(nameof(NullableOptional))]
     public uint NullOptionalSize { get; private set; }
 
-    [If(SchemaIntegerType.Byte)]
+    [If(IntegerType.Byte)]
     public KnownPayload? NullableOptional { get; set; }
 
     [Magic("END")]
     [RPosition]
     public long PositionAfterMagic { get; private set; }
 
-    [CharCount(SchemaIntegerType.ULeb128)]
+    [CharCount(IntegerType.ULeb128)]
     public string VarLenStr { get; set; } = "ok";
   }
 
@@ -218,7 +218,7 @@ internal partial class GeneratorBugFixTests {
   [BinarySchema]
   [WEmitDeferredAtEnd("q")]
   public sealed partial class FallbackPayload : IUnionPayload {
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     [WDeferTo("q")]
     public byte[] Extra { get; set; } = [];
   }

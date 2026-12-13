@@ -28,7 +28,7 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    CollectionAssert.AreEqual(str, br.ReadChars(StringEncodingType.ShiftJis, str.Length));
+    CollectionAssert.AreEqual(str, br.ReadChars(TextEncoding.ShiftJis, str.Length));
   }
 
   [Test]
@@ -42,7 +42,7 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual(str, br.ReadString(StringEncodingType.ShiftJis, str.Length));
+    Assert.AreEqual(str, br.ReadString(TextEncoding.ShiftJis, str.Length));
   }
 
   [Test]
@@ -56,16 +56,16 @@ public class StringShiftJisTests {
     ms.Position = 0;
 
     using var br = new SchemaBinaryReader(ms);
-    Assert.AreEqual("string 1", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
-    Assert.AreEqual("string 2", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
-    Assert.AreEqual("string 3", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
+    Assert.AreEqual("string 1", br.ReadNullTerminatedString(TextEncoding.ShiftJis));
+    Assert.AreEqual("string 2", br.ReadNullTerminatedString(TextEncoding.ShiftJis));
+    Assert.AreEqual("string 3", br.ReadNullTerminatedString(TextEncoding.ShiftJis));
     Assert.AreEqual(str.Length, br.Position);
   }
 
   [Test]
   public void TestCodePageEncodingsResolveLazily() {
-    Assert.AreEqual(28591, StringEncodingType.Latin1.GetEncoding(Endianness.LittleEndian).CodePage);
-    Assert.AreEqual(1252, StringEncodingType.Windows1252.GetEncoding(Endianness.LittleEndian).CodePage);
-    Assert.AreEqual(932, StringEncodingType.ShiftJis.GetEncoding(Endianness.LittleEndian).CodePage);
+    Assert.AreEqual(28591, TextEncoding.Latin1.GetEncoding(Endianness.LittleEndian).CodePage);
+    Assert.AreEqual(1252, TextEncoding.Windows1252.GetEncoding(Endianness.LittleEndian).CodePage);
+    Assert.AreEqual(932, TextEncoding.ShiftJis.GetEncoding(Endianness.LittleEndian).CodePage);
   }
 }

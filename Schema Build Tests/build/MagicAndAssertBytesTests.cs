@@ -19,7 +19,7 @@ public partial class MagicAndAssertBytesTests {
     public uint PayloadSize { get; set; }
 
     [AssertBytes(0xDE, 0xAD, 0xBE, 0xEF)]
-    [Magic("FMT", Encoding = StringEncodingType.Utf8, NullTerminated = true)]
+    [Magic("FMT", Encoding = TextEncoding.Utf8, NullTerminated = true)]
     public ushort Kind { get; set; }
   }
 
@@ -28,7 +28,7 @@ public partial class MagicAndAssertBytesTests {
     [WPointerTo(nameof(Target))]
     public uint TargetOffset { get; private set; }
 
-    [If(SchemaIntegerType.Byte)]
+    [If(IntegerType.Byte)]
     [Magic("FOOT")]
     public ushort? Footer { get; set; }
 

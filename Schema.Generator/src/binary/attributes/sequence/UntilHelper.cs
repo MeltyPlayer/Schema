@@ -376,8 +376,8 @@ public static class UntilHelper {
 
   private static bool TryValidateAndFormatInteger_(
       object value,
-      SchemaNumberType csharpNumberType,
-      SchemaNumberType storageNumberType,
+      NumberType csharpNumberType,
+      NumberType storageNumberType,
       out string literal,
       out SentinelParseStatus status) {
     literal = "";
@@ -438,40 +438,40 @@ public static class UntilHelper {
       bool isUnsignedInput,
       long sVal,
       ulong uVal,
-      SchemaNumberType numberType) {
+      NumberType numberType) {
     if (isUnsignedInput) {
       return numberType switch {
-          SchemaNumberType.SByte  => uVal <= (ulong) sbyte.MaxValue,
-          SchemaNumberType.Byte   => uVal <= byte.MaxValue,
-          SchemaNumberType.Int16  => uVal <= (ulong) short.MaxValue,
-          SchemaNumberType.UInt16 => uVal <= ushort.MaxValue,
-          SchemaNumberType.Int24  => uVal <= 8388607UL,
-          SchemaNumberType.UInt24 => uVal <= 16777215UL,
-          SchemaNumberType.Int32  => uVal <= int.MaxValue,
-          SchemaNumberType.UInt32 => uVal <= uint.MaxValue,
-          SchemaNumberType.Int64   => uVal <= long.MaxValue,
-          SchemaNumberType.UInt64  => true,
-          SchemaNumberType.ULeb128 => true,
-          SchemaNumberType.SLeb128 => uVal <= long.MaxValue,
-          SchemaNumberType.Vlq     => true,
+          NumberType.SByte  => uVal <= (ulong) sbyte.MaxValue,
+          NumberType.Byte   => uVal <= byte.MaxValue,
+          NumberType.Int16  => uVal <= (ulong) short.MaxValue,
+          NumberType.UInt16 => uVal <= ushort.MaxValue,
+          NumberType.Int24  => uVal <= 8388607UL,
+          NumberType.UInt24 => uVal <= 16777215UL,
+          NumberType.Int32  => uVal <= int.MaxValue,
+          NumberType.UInt32 => uVal <= uint.MaxValue,
+          NumberType.Int64   => uVal <= long.MaxValue,
+          NumberType.UInt64  => true,
+          NumberType.ULeb128 => true,
+          NumberType.SLeb128 => uVal <= long.MaxValue,
+          NumberType.Vlq     => true,
           _                        => false,
       };
     }
 
     return numberType switch {
-        SchemaNumberType.SByte   => sVal is >= sbyte.MinValue and <= sbyte.MaxValue,
-        SchemaNumberType.Byte    => sVal is >= byte.MinValue and <= byte.MaxValue,
-        SchemaNumberType.Int16   => sVal is >= short.MinValue and <= short.MaxValue,
-        SchemaNumberType.UInt16  => sVal is >= ushort.MinValue and <= ushort.MaxValue,
-        SchemaNumberType.Int24   => sVal is >= -8388608L and <= 8388607L,
-        SchemaNumberType.UInt24  => sVal is >= 0L and <= 16777215L,
-        SchemaNumberType.Int32   => sVal is >= int.MinValue and <= int.MaxValue,
-        SchemaNumberType.UInt32  => sVal is >= 0L and <= uint.MaxValue,
-        SchemaNumberType.Int64   => true,
-        SchemaNumberType.UInt64  => sVal >= 0,
-        SchemaNumberType.ULeb128 => sVal >= 0,
-        SchemaNumberType.SLeb128 => true,
-        SchemaNumberType.Vlq     => sVal >= 0,
+        NumberType.SByte   => sVal is >= sbyte.MinValue and <= sbyte.MaxValue,
+        NumberType.Byte    => sVal is >= byte.MinValue and <= byte.MaxValue,
+        NumberType.Int16   => sVal is >= short.MinValue and <= short.MaxValue,
+        NumberType.UInt16  => sVal is >= ushort.MinValue and <= ushort.MaxValue,
+        NumberType.Int24   => sVal is >= -8388608L and <= 8388607L,
+        NumberType.UInt24  => sVal is >= 0L and <= 16777215L,
+        NumberType.Int32   => sVal is >= int.MinValue and <= int.MaxValue,
+        NumberType.UInt32  => sVal is >= 0L and <= uint.MaxValue,
+        NumberType.Int64   => true,
+        NumberType.UInt64  => sVal >= 0,
+        NumberType.ULeb128 => sVal >= 0,
+        NumberType.SLeb128 => true,
+        NumberType.Vlq     => sVal >= 0,
         _                        => false,
     };
   }
@@ -480,26 +480,26 @@ public static class UntilHelper {
       bool isUnsignedInput,
       long sVal,
       ulong uVal,
-      SchemaNumberType csharpNumberType) {
-    if (csharpNumberType == SchemaNumberType.UInt64) {
+      NumberType csharpNumberType) {
+    if (csharpNumberType == NumberType.UInt64) {
       var v = isUnsignedInput ? uVal : (ulong) sVal;
       return $"{v.ToString(CultureInfo.InvariantCulture)}UL";
     }
 
-    if (csharpNumberType == SchemaNumberType.Int64) {
+    if (csharpNumberType == NumberType.Int64) {
       var v = isUnsignedInput ? (long) uVal : sVal;
       return v == long.MinValue
           ? "unchecked((long)0x8000000000000000UL)"
           : $"{v.ToString(CultureInfo.InvariantCulture)}L";
     }
 
-    if (csharpNumberType is SchemaNumberType.UInt32 or SchemaNumberType.UInt24) {
+    if (csharpNumberType is NumberType.UInt32 or NumberType.UInt24) {
       var v = isUnsignedInput ? (uint) uVal : (uint) sVal;
       return $"{v.ToString(CultureInfo.InvariantCulture)}U";
     }
 
     var signed = isUnsignedInput ? (long) uVal : sVal;
-    if (csharpNumberType == SchemaNumberType.Int32 && signed == int.MinValue) {
+    if (csharpNumberType == NumberType.Int32 && signed == int.MinValue) {
       return "int.MinValue";
     }
 

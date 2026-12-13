@@ -2,7 +2,7 @@ namespace schema.binary.attributes;
 
 public interface IStringLengthAttribute {
   StringCountType Method { get; }
-  SchemaIntegerType ImmediateLengthType { get; }
+  IntegerType ImmediateLengthType { get; }
   IMemberReference? OtherMember { get; }
   uint ConstLength { get; }
 }
@@ -13,7 +13,7 @@ public interface IStringLengthAttribute {
 /// </summary>
 public sealed record BoundStringLength(
     StringCountType Method,
-    SchemaIntegerType ImmediateLengthType,
+    IntegerType ImmediateLengthType,
     IMemberReference? OtherMember,
     uint ConstLength) : IStringLengthAttribute;
 

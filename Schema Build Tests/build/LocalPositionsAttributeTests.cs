@@ -13,7 +13,7 @@ namespace build;
 internal partial class PositionScopeAttributeTests {
   [BinarySchema]
   public partial class ParentImpl : IBinaryConvertible {
-    public AutoUInt32SizedSection<Child> Child { get; } = new();
+    public SizedChunk32<Child> Child { get; } = new();
   }
 
   [BinarySchema]
@@ -42,20 +42,20 @@ internal partial class PositionScopeAttributeTests {
   }
 
   [Test]
-  public async Task TestPassThruUInt32SizedSectionAppliesTweakSizeOnWrite() {
-    var section = new PassThruUInt32SizedSection<TweakPayload>(new TweakPayload(), tweakSize: -4);
+  public async Task TestSizedChunk32AppliesIncludedHeaderBytesOnWrite() {
+    var chunk = new SizedChunk32<TweakPayload>(new TweakPayload(), includedHeaderBytes: 4);
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
-    section.Write(bw);
+    chunk.Write(bw);
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-    // Payload is 6 bytes, tweakSize is -4 => written header size is 6 - (-4) = 10.
-    Assert.AreEqual(10u, section.Size);
+    // Payload is 6 bytes, includedHeaderBytes is 4 => written header size is 6 + 4 = 10.
+    Assert.AreEqual(10u, chunk.Size);
 
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
-    var readSection = new PassThruUInt32SizedSection<TweakPayload>(new TweakPayload(), tweakSize: -4);
-    readSection.Read(br);
-    Assert.AreEqual(10u, readSection.Size);
-    Assert.AreEqual(0x12345678u, readSection.Data.Value);
-    Assert.AreEqual(0xABCD, readSection.Data.Extra);
+    var readChunk = new SizedChunk32<TweakPayload>(new TweakPayload(), includedHeaderBytes: 4);
+    readChunk.Read(br);
+    Assert.AreEqual(10u, readChunk.Size);
+    Assert.AreEqual(0x12345678u, readChunk.Data.Value);
+    Assert.AreEqual(0xABCD, readChunk.Data.Extra);
   }
 }

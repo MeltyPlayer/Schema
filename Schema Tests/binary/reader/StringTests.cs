@@ -92,7 +92,7 @@ public class StringTests {
 
   [Test]
   public void TestMultiChunkEncodedStringsAndAssertsAcrossWindowBoundary() {
-    var shiftJis = StringEncodingType.ShiftJis.GetEncoding(Endianness.LittleEndian);
+    var shiftJis = TextEncoding.ShiftJis.GetEncoding(Endianness.LittleEndian);
     Encoding[] encodings = [
         Encoding.UTF8,
         shiftJis,

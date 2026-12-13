@@ -42,37 +42,37 @@ public enum SchemaPrimitiveType {
 }
 
 public static class SchemaPrimitiveTypeExtensions {
-  public static SchemaNumberType AsNumberType(this SchemaPrimitiveType type)
+  public static NumberType AsNumberType(this SchemaPrimitiveType type)
     => type switch {
-        SchemaPrimitiveType.SByte => SchemaNumberType.SByte,
-        SchemaPrimitiveType.Byte => SchemaNumberType.Byte,
-        SchemaPrimitiveType.Int16 => SchemaNumberType.Int16,
-        SchemaPrimitiveType.UInt16 => SchemaNumberType.UInt16,
-        SchemaPrimitiveType.Int24 => SchemaNumberType.Int24,
-        SchemaPrimitiveType.UInt24 => SchemaNumberType.UInt24,
-        SchemaPrimitiveType.Int32 => SchemaNumberType.Int32,
-        SchemaPrimitiveType.UInt32 => SchemaNumberType.UInt32,
-        SchemaPrimitiveType.Int64 => SchemaNumberType.Int64,
-        SchemaPrimitiveType.UInt64 => SchemaNumberType.UInt64,
-        SchemaPrimitiveType.ULeb128 => SchemaNumberType.ULeb128,
-        SchemaPrimitiveType.SLeb128 => SchemaNumberType.SLeb128,
-        SchemaPrimitiveType.Vlq => SchemaNumberType.Vlq,
-        SchemaPrimitiveType.Half => SchemaNumberType.Half,
-        SchemaPrimitiveType.SystemHalf => SchemaNumberType.Half,
-        SchemaPrimitiveType.Single => SchemaNumberType.Single,
-        SchemaPrimitiveType.Double => SchemaNumberType.Double,
-        SchemaPrimitiveType.SNorm8 => SchemaNumberType.SNorm8,
-        SchemaPrimitiveType.UNorm8 => SchemaNumberType.UNorm8,
-        SchemaPrimitiveType.SNorm16 => SchemaNumberType.SNorm16,
-        SchemaPrimitiveType.UNorm16 => SchemaNumberType.UNorm16,
-        SchemaPrimitiveType.Int128 => SchemaNumberType.Undefined,
-        SchemaPrimitiveType.UInt128 => SchemaNumberType.Undefined,
-        SchemaPrimitiveType.Decimal => SchemaNumberType.Undefined,
-        SchemaPrimitiveType.Undefined => SchemaNumberType.Undefined,
+        SchemaPrimitiveType.SByte => NumberType.SByte,
+        SchemaPrimitiveType.Byte => NumberType.Byte,
+        SchemaPrimitiveType.Int16 => NumberType.Int16,
+        SchemaPrimitiveType.UInt16 => NumberType.UInt16,
+        SchemaPrimitiveType.Int24 => NumberType.Int24,
+        SchemaPrimitiveType.UInt24 => NumberType.UInt24,
+        SchemaPrimitiveType.Int32 => NumberType.Int32,
+        SchemaPrimitiveType.UInt32 => NumberType.UInt32,
+        SchemaPrimitiveType.Int64 => NumberType.Int64,
+        SchemaPrimitiveType.UInt64 => NumberType.UInt64,
+        SchemaPrimitiveType.ULeb128 => NumberType.ULeb128,
+        SchemaPrimitiveType.SLeb128 => NumberType.SLeb128,
+        SchemaPrimitiveType.Vlq => NumberType.Vlq,
+        SchemaPrimitiveType.Half => NumberType.Half,
+        SchemaPrimitiveType.SystemHalf => NumberType.Half,
+        SchemaPrimitiveType.Single => NumberType.Single,
+        SchemaPrimitiveType.Double => NumberType.Double,
+        SchemaPrimitiveType.SNorm8 => NumberType.SNorm8,
+        SchemaPrimitiveType.UNorm8 => NumberType.UNorm8,
+        SchemaPrimitiveType.SNorm16 => NumberType.SNorm16,
+        SchemaPrimitiveType.UNorm16 => NumberType.UNorm16,
+        SchemaPrimitiveType.Int128 => NumberType.Undefined,
+        SchemaPrimitiveType.UInt128 => NumberType.Undefined,
+        SchemaPrimitiveType.Decimal => NumberType.Undefined,
+        SchemaPrimitiveType.Undefined => NumberType.Undefined,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
 
-  public static SchemaIntegerType AsIntegerType(this SchemaPrimitiveType type)
+  public static IntegerType AsIntegerType(this SchemaPrimitiveType type)
     => type.AsNumberType().AsIntegerType();
 
   public static bool CanBeReadAsNumber(this SchemaPrimitiveType type)

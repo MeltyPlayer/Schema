@@ -129,10 +129,10 @@ public interface IBinaryReader
   float[] ReadUNorm16s(long count);
   void ReadUNorm16s(Span<float> dst);
 
-  void AssertChar(StringEncodingType encodingType, char expectedValue);
-  char ReadChar(StringEncodingType encodingType);
-  char[] ReadChars(StringEncodingType encodingType, long count);
-  void ReadChars(StringEncodingType encodingType, Span<char> dst);
+  void AssertChar(TextEncoding encodingType, char expectedValue);
+  char ReadChar(TextEncoding encodingType);
+  char[] ReadChars(TextEncoding encodingType, long count);
+  void ReadChars(TextEncoding encodingType, Span<char> dst);
 
   void AssertChar(Encoding encoding, char expectedValue);
   char ReadChar(Encoding encoding);
@@ -140,21 +140,21 @@ public interface IBinaryReader
   void ReadChars(Encoding encoding, Span<char> dst);
 
   string ReadUpTo(char endToken);
-  string ReadUpTo(StringEncodingType encodingType, char endToken);
+  string ReadUpTo(TextEncoding encodingType, char endToken);
   string ReadUpTo(Encoding encoding, char endToken);
 
   string ReadUpTo(ReadOnlySpan<string> endTokens);
 
-  string ReadUpTo(StringEncodingType encodingType,
+  string ReadUpTo(TextEncoding encodingType,
                   ReadOnlySpan<string> endTokens);
 
   string ReadUpTo(Encoding encoding, ReadOnlySpan<string> endTokens);
 
-  string ReadLine(StringEncodingType encodingType);
+  string ReadLine(TextEncoding encodingType);
   string ReadLine(Encoding encoding);
 
-  void AssertString(StringEncodingType encodingType, string expectedValue);
-  string ReadString(StringEncodingType encodingType, long charCount);
+  void AssertString(TextEncoding encodingType, string expectedValue);
+  string ReadString(TextEncoding encodingType, long charCount);
 
   void AssertString(Encoding encoding, string expectedValue);
   string ReadString(Encoding encoding, long charCount);
@@ -163,9 +163,9 @@ public interface IBinaryReader
   string ReadNullTerminatedString();
 
   void AssertNullTerminatedString(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       string expectedValue);
-  string ReadNullTerminatedString(StringEncodingType encodingType);
+  string ReadNullTerminatedString(TextEncoding encodingType);
 
   void AssertNullTerminatedString(Encoding encoding, string expectedValue);
   string ReadNullTerminatedString(Encoding encoding);

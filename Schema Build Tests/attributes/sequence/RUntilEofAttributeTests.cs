@@ -272,7 +272,7 @@ public partial class RUntilEofAttributeTests {
   [BinarySchema]
   public partial class Int24ArraySequenceWrapper : IBinaryConvertible {
     [RUntilEof]
-    [NumberFormat(SchemaNumberType.Int24)]
+    [NumberFormat(NumberType.Int24)]
     public int[] Values { get; set; }
 
     public override bool Equals(object? other)
@@ -301,10 +301,10 @@ public partial class RUntilEofAttributeTests {
 
   [BinarySchema]
   public partial class UntilEofKnownStructAndStringContainer : IBinaryDeserializable {
-    [ScopedSize(SchemaIntegerType.UInt32)]
+    [ScopedSize(IntegerType.UInt32)]
     public InnerVecs Vecs { get; set; } = new();
 
-    [ScopedSize(SchemaIntegerType.UInt32)]
+    [ScopedSize(IntegerType.UInt32)]
     public InnerStrings Strings { get; set; } = new();
 
     [BinarySchema]

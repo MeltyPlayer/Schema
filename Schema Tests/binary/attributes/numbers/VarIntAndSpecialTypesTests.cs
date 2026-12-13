@@ -18,16 +18,16 @@ internal class VarIntAndSpecialTypesTests {
 
         [BinarySchema]
         public partial class Packet : IBinaryConvertible {
-          [IntegerFormat(SchemaIntegerType.ULeb128)]
+          [IntegerFormat(IntegerType.ULeb128)]
           public ulong UnsignedLeb { get; set; }
 
-          [IntegerFormat(SchemaIntegerType.SLeb128)]
+          [IntegerFormat(IntegerType.SLeb128)]
           public long SignedLeb { get; set; }
 
-          [IntegerFormat(SchemaIntegerType.Vlq)]
+          [IntegerFormat(IntegerType.Vlq)]
           public uint MidiVarLen { get; set; }
 
-          [ElementCount(SchemaIntegerType.ULeb128)]
+          [ElementCount(IntegerType.ULeb128)]
           public byte[] Payload { get; set; }
         }
         """,
@@ -113,10 +113,10 @@ internal class VarIntAndSpecialTypesTests {
         [BinarySchema]
         public sealed partial class BadVarIntUse : IBinaryConvertible {
           [WPointerTo(nameof(Data))]
-          [IntegerFormat(SchemaIntegerType.ULeb128)]
+          [IntegerFormat(IntegerType.ULeb128)]
           public ulong Ptr { get; private set; }
 
-          [ScopedSize(SchemaIntegerType.SLeb128)]
+          [ScopedSize(IntegerType.SLeb128)]
           [ElementCount(4)]
           public byte[] Data { get; set; } = [];
         }

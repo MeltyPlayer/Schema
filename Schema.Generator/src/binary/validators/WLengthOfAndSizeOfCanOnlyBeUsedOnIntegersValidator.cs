@@ -66,7 +66,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     }
 
     if (typeInfo is IIntegerTypeInfo {
-            IntegerType: not SchemaIntegerType.Undefined,
+            IntegerType: not IntegerType.Undefined,
             IsNullable: false
         }) {
       return;

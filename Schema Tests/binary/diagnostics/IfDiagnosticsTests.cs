@@ -16,7 +16,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class BooleanWrapper : IBinaryConvertible {
-                                                        [If(SchemaIntegerType.Byte)]
+                                                        [If(IntegerType.Byte)]
                                                         public int field;
                                                       }
                                                     }
@@ -37,7 +37,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class BooleanWrapper : IBinaryConvertible {
-                                                        [If(SchemaIntegerType.Byte)]
+                                                        [If(IntegerType.Byte)]
                                                         public A field;
                                                       }
 
@@ -65,7 +65,7 @@ internal class IfDiagnosticsTests {
                                                         [RIf(nameof(Field))]
                                                         public int? OtherValue { get; set; }
 
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         private bool Field { get; set; }
                                                       }
 
@@ -87,7 +87,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         public bool Field { get; set; }
 
                                                         [RIf(nameof(Field))]
@@ -111,7 +111,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         protected bool Field { get; set; }
 
                                                         [RIf(nameof(Field))]
@@ -135,7 +135,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         internal bool Field { get; set; }
 
                                                         [RIf(nameof(Field))]
@@ -159,7 +159,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         public bool Field;
 
                                                         [RIf(nameof(Field))]
@@ -183,7 +183,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         protected bool Field;
 
                                                         [RIf(nameof(Field))]
@@ -207,7 +207,7 @@ internal class IfDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [IntegerFormat(SchemaIntegerType.Byte)]
+                                                        [IntegerFormat(IntegerType.Byte)]
                                                         internal bool Field;
 
                                                         [RIf(nameof(Field))]
@@ -235,7 +235,7 @@ internal class IfDiagnosticsTests {
           [RIf(nameof(SourceFlag))]
           public int? DependentMember { get; set; }
 
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           private bool SourceFlag { get; set; }
         }
         """);
@@ -296,7 +296,7 @@ internal class IfDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class BadBoolCompare : IBinaryDeserializable {
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool Flag { get; private set; }
 
           [RIf(nameof(Flag), IfCompare.Greater, true)]
@@ -335,7 +335,7 @@ internal class IfDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class NonNullableTarget : IBinaryDeserializable {
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool Skip { get; private set; }
 
           [RIfNot(nameof(Skip))]
@@ -358,8 +358,8 @@ internal class IfDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class BadIfNullableBool : IBinaryDeserializable {
-          [If(SchemaIntegerType.Byte)]
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [If(IntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           private bool? NullableFlag { get; set; }
 
           [RIf(nameof(NullableFlag))]
@@ -379,7 +379,7 @@ internal class IfDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class BadIfWriteConflict : IBinarySerializable {
-          [If(SchemaIntegerType.Undefined)]
+          [If(IntegerType.Undefined)]
           [WElementCountOf(nameof(Items))]
           public int? Count { get; private set; }
 
@@ -411,7 +411,7 @@ internal class IfDiagnosticsTests {
         [BinarySchema]
         public sealed partial class BadInjectWithBinaryAttr : IBinaryDeserializable {
           [InjectFromContext]
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public int HeaderVal { get; set; }
         }
         """)[1];

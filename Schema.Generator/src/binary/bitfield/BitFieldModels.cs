@@ -34,7 +34,7 @@ public sealed record BitFieldMemberModel(
 public sealed record BitFieldContainerModel(
     EquatableArray<DiagnosticModel> DiagnosticModels,
     TypeDeclarationModel Type,
-    SchemaIntegerType BackingType,
+    IntegerType BackingType,
     string BackingCSharpTypeName,
     int BackingByteSize,
     int BackingBitWidth,

@@ -6,7 +6,7 @@ namespace schema.binary.types;
 public partial class ExternalPayloadContainer : IBinaryConvertible {
   public ushort Header { get; set; }
 
-  [ElementCount(SchemaIntegerType.Byte)]
+  [ElementCount(IntegerType.Byte)]
   public byte[] Payload { get; set; } = [];
 
   public uint Footer { get; set; }
@@ -16,7 +16,7 @@ public partial class ExternalPayloadContainer : IBinaryConvertible {
 public partial class ExternalParentContainer : IBinaryConvertible {
   public uint BaseMarker { get; set; }
 
-  [ElementCount(SchemaIntegerType.Byte)]
+  [ElementCount(IntegerType.Byte)]
   public byte[] SharedData { get; set; } = [];
 }
 

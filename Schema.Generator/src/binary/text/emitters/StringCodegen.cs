@@ -64,9 +64,9 @@ internal static class StringCodegen {
         sw.EnterBlock();
       }
 
-      var lenCast = stringType.ImmediateLengthType is SchemaIntegerType.UInt64
-                                                   or SchemaIntegerType.ULeb128
-                                                   or SchemaIntegerType.Vlq
+      var lenCast = stringType.ImmediateLengthType is IntegerType.UInt64
+                                                   or IntegerType.ULeb128
+                                                   or IntegerType.Vlq
           ? "(long) "
           : "";
       sw.WriteLine($"var l = {READER_}.Read{readType}();");
@@ -108,9 +108,9 @@ internal static class StringCodegen {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
       sw.WriteLine(
-          $"{READER_}.AssertString(StringEncodingType.{stringType.EncodingType}, {expectedExpr});");
+          $"{READER_}.AssertString(TextEncoding.{stringType.EncodingType}, {expectedExpr});");
       sw.WriteLine(
-          $"{READER_}.AssertChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
+          $"{READER_}.AssertChar(TextEncoding.{stringType.EncodingType}, {charLiteral});");
     } else {
       sw.WriteLine(
           $"{READER_}.AssertString({encodingWithComma}{expectedExpr});");
@@ -143,9 +143,9 @@ internal static class StringCodegen {
     if (stringElementType.LengthSourceType == StringCountType.ImmediateValue) {
       var lenReadMethod = SchemaGeneratorUtil.GetIntLabel(
           stringElementType.ImmediateLengthType);
-      var lenCast = stringElementType.ImmediateLengthType is SchemaIntegerType.UInt64
-                                                          or SchemaIntegerType.ULeb128
-                                                          or SchemaIntegerType.Vlq
+      var lenCast = stringElementType.ImmediateLengthType is IntegerType.UInt64
+                                                          or IntegerType.ULeb128
+                                                          or IntegerType.Vlq
           ? "(long) "
           : "";
       sw.WriteLine($"var l = {READER_}.Read{lenReadMethod}();");
@@ -195,9 +195,9 @@ internal static class StringCodegen {
       var charLiteral =
           CodegenFormatting.FormatCharLiteral(stringType.Terminator);
       sw.WriteLine(
-          $"{writerName}.WriteString(StringEncodingType.{stringType.EncodingType}, {valueExpr});");
+          $"{writerName}.WriteString(TextEncoding.{stringType.EncodingType}, {valueExpr});");
       sw.WriteLine(
-          $"{writerName}.WriteChar(StringEncodingType.{stringType.EncodingType}, {charLiteral});");
+          $"{writerName}.WriteChar(TextEncoding.{stringType.EncodingType}, {charLiteral});");
     } else if (stringType.LengthSourceType == StringCountType.Const) {
       sw.WriteLine(
           $"{writerName}.WriteStringWithExactCharCount({encodingWithComma}{valueExpr}, {stringType.ConstLength});");

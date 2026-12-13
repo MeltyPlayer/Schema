@@ -28,7 +28,7 @@ public static class DependencyExtensions {
     => container.ContainerExpectations.Any(
            e => e is {
                Kind: FixedExpectationKind.MAGIC_STRING,
-               MagicEncoding: not StringEncodingType.Ascii,
+               MagicEncoding: not TextEncoding.Ascii,
            }) ||
        container
        .Members
@@ -37,13 +37,13 @@ public static class DependencyExtensions {
                 member.Expectations.Any(
                     e => e is {
                         Kind: FixedExpectationKind.MAGIC_STRING,
-                        MagicEncoding: not StringEncodingType.Ascii,
+                        MagicEncoding: not TextEncoding.Ascii,
                     }) ||
                 member.MemberType is IStringType {
                     LengthSourceType: StringCountType.TerminatedBy,
                 } ||
                 member.MemberType is IStringType {
-                    EncodingType: not StringEncodingType.Ascii,
+                    EncodingType: not TextEncoding.Ascii,
                 } ||
                 member.MemberType is ISequenceMemberType {
                     ElementType: IStringType {
@@ -52,7 +52,7 @@ public static class DependencyExtensions {
                 } ||
                 member.MemberType is ISequenceMemberType {
                     ElementType: IStringType {
-                        EncodingType: not StringEncodingType.Ascii,
+                        EncodingType: not TextEncoding.Ascii,
                     },
                 });
 

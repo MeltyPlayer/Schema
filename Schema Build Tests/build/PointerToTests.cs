@@ -210,7 +210,7 @@ internal partial class PointerToTests {
     [WSizeOfMember(nameof(Items))]
     public byte ItemsSize { get; private set; }
 
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     public ArrayChild[] Items { get; set; } = [];
 
     [WDeferTo("DeferredChildren")]
@@ -289,8 +289,8 @@ internal partial class PointerToTests {
     [RSequenceByteCount(nameof(UIntTableBytes))]
     public uint[] UIntTable { get; set; } = [];
 
-    [ElementCount(SchemaIntegerType.UInt16)]
-    [PointersToElements(SchemaIntegerType.UInt16, BytesPerUnit = 4)]
+    [ElementCount(IntegerType.UInt16)]
+    [PointersToElements(IntegerType.UInt16, BytesPerUnit = 4)]
     [WDeferTo("PtrQueue")]
     public uint[] ScaledArrayItems { get; set; } = [];
 

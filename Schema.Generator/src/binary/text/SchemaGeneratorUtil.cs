@@ -41,7 +41,7 @@ public static class SchemaGeneratorUtil {
   public static string GetPrimitiveLabel(SchemaPrimitiveType type)
     => SchemaTypeSpec.Get(type).MethodLabel;
 
-  public static string GetIntLabel(SchemaIntegerType type)
+  public static string GetIntLabel(IntegerType type)
     => SchemaTypeSpec.Get(type).MethodLabel;
 
   public static string GetPluralLabel(string label)
@@ -51,7 +51,7 @@ public static class SchemaGeneratorUtil {
         _            => $"{label}s",
     };
 
-  public static string GetTypeName(SchemaNumberType type)
+  public static string GetTypeName(NumberType type)
     => SchemaTypeSpec.Get(type).CSharpType!;
 
   public static string GetEndiannessName(Endianness type)

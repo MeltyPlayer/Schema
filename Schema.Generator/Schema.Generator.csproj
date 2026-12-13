@@ -29,7 +29,7 @@
   <Target Name="GetDependencyTargetPaths">
     <MSBuild Projects="..\Schema.Abstractions\Schema.Abstractions.csproj"
              Targets="GetTargetPath"
-             RemoveProperties="TargetFramework">
+             Properties="TargetFramework=netstandard2.0">
       <Output TaskParameter="TargetOutputs" ItemName="_SchemaAbstractionsTargetPath" />
     </MSBuild>
     <ItemGroup>

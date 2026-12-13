@@ -12,7 +12,7 @@ internal class BooleanGeneratorTests {
                            string primitiveLabel,
                            int bytesPerBool,
                            bool expectCast) {
-    var schemaIntegerType = $"SchemaIntegerType.{primitiveLabel}";
+    var schemaIntegerType = $"IntegerType.{primitiveLabel}";
     var castText = expectCast ? $"({primitiveType}) " : "";
 
     BinarySchemaTestUtil.AssertGenerated(
@@ -101,7 +101,7 @@ internal class BooleanGeneratorTests {
         [BinarySchema]
         public partial class ByteWrapper {
           [ElementCount(4)]
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool[] Field { get; set; }
         }
         """,

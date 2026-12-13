@@ -8,9 +8,18 @@ public class CharCountAttribute : Attribute {
   /// <summary>
   ///   Parses a length with the given format immediately before the string.
   /// </summary>
-  public CharCountAttribute(SchemaIntegerType lengthType) {
+  public CharCountAttribute(IntegerType lengthType) {
     this.Method = StringCountType.ImmediateValue;
     this.ImmediateLengthType = lengthType;
+  }
+
+  /// <summary>
+  ///   Parses a length with the given CLR type immediately before the string.
+  /// </summary>
+  public CharCountAttribute(Type lengthType) {
+    this.Method = StringCountType.ImmediateValue;
+    this.ImmediateLengthType =
+        WireTypeConverter.ToIntegerTypeOrUndefined(lengthType);
   }
 
   public CharCountAttribute(uint constLength) {
@@ -20,7 +29,13 @@ public class CharCountAttribute : Attribute {
 
   public StringCountType Method { get; }
 
-  public SchemaIntegerType ImmediateLengthType { get; }
+  public IntegerType ImmediateLengthType { get; }
   public uint ConstLength { get; }
 }
+
+#if NET7_0_OR_GREATER
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class CharCountAttribute<T>()
+    : CharCountAttribute(typeof(T));
+#endif
 

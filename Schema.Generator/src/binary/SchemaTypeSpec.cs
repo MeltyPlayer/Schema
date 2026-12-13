@@ -6,8 +6,8 @@ namespace schema.binary;
 
 internal readonly record struct SchemaTypeSpec(
     SchemaPrimitiveType PrimitiveType,
-    SchemaNumberType NumberType,
-    SchemaIntegerType IntegerType,
+    NumberType NumberType,
+    IntegerType IntegerType,
     string MethodLabel,
     string? CSharpType,
     int? ByteSize,
@@ -19,8 +19,8 @@ internal readonly record struct SchemaTypeSpec(
       BY_PRIMITIVE_ = new Dictionary<SchemaPrimitiveType, SchemaTypeSpec> {
           [SchemaPrimitiveType.Char] = new(
               SchemaPrimitiveType.Char,
-              SchemaNumberType.Undefined,
-              SchemaIntegerType.Undefined,
+              NumberType.Undefined,
+              IntegerType.Undefined,
               "Char",
               "char",
               1,
@@ -30,8 +30,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.SByte] = new(
               SchemaPrimitiveType.SByte,
-              SchemaNumberType.SByte,
-              SchemaIntegerType.SByte,
+              NumberType.SByte,
+              IntegerType.SByte,
               "SByte",
               "sbyte",
               1,
@@ -41,8 +41,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Byte] = new(
               SchemaPrimitiveType.Byte,
-              SchemaNumberType.Byte,
-              SchemaIntegerType.Byte,
+              NumberType.Byte,
+              IntegerType.Byte,
               "Byte",
               "byte",
               1,
@@ -52,8 +52,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Int16] = new(
               SchemaPrimitiveType.Int16,
-              SchemaNumberType.Int16,
-              SchemaIntegerType.Int16,
+              NumberType.Int16,
+              IntegerType.Int16,
               "Int16",
               "short",
               2,
@@ -63,8 +63,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.UInt16] = new(
               SchemaPrimitiveType.UInt16,
-              SchemaNumberType.UInt16,
-              SchemaIntegerType.UInt16,
+              NumberType.UInt16,
+              IntegerType.UInt16,
               "UInt16",
               "ushort",
               2,
@@ -74,8 +74,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Int24] = new(
               SchemaPrimitiveType.Int24,
-              SchemaNumberType.Int24,
-              SchemaIntegerType.Int24,
+              NumberType.Int24,
+              IntegerType.Int24,
               "Int24",
               "int",
               3,
@@ -85,8 +85,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.UInt24] = new(
               SchemaPrimitiveType.UInt24,
-              SchemaNumberType.UInt24,
-              SchemaIntegerType.UInt24,
+              NumberType.UInt24,
+              IntegerType.UInt24,
               "UInt24",
               "uint",
               3,
@@ -96,8 +96,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Int32] = new(
               SchemaPrimitiveType.Int32,
-              SchemaNumberType.Int32,
-              SchemaIntegerType.Int32,
+              NumberType.Int32,
+              IntegerType.Int32,
               "Int32",
               "int",
               4,
@@ -107,8 +107,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.UInt32] = new(
               SchemaPrimitiveType.UInt32,
-              SchemaNumberType.UInt32,
-              SchemaIntegerType.UInt32,
+              NumberType.UInt32,
+              IntegerType.UInt32,
               "UInt32",
               "uint",
               4,
@@ -118,8 +118,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Int64] = new(
               SchemaPrimitiveType.Int64,
-              SchemaNumberType.Int64,
-              SchemaIntegerType.Int64,
+              NumberType.Int64,
+              IntegerType.Int64,
               "Int64",
               "long",
               8,
@@ -129,8 +129,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.UInt64] = new(
               SchemaPrimitiveType.UInt64,
-              SchemaNumberType.UInt64,
-              SchemaIntegerType.UInt64,
+              NumberType.UInt64,
+              IntegerType.UInt64,
               "UInt64",
               "ulong",
               8,
@@ -140,8 +140,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.ULeb128] = new(
               SchemaPrimitiveType.ULeb128,
-              SchemaNumberType.ULeb128,
-              SchemaIntegerType.ULeb128,
+              NumberType.ULeb128,
+              IntegerType.ULeb128,
               "ULeb128",
               "ulong",
               null,
@@ -151,8 +151,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.SLeb128] = new(
               SchemaPrimitiveType.SLeb128,
-              SchemaNumberType.SLeb128,
-              SchemaIntegerType.SLeb128,
+              NumberType.SLeb128,
+              IntegerType.SLeb128,
               "SLeb128",
               "long",
               null,
@@ -162,8 +162,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Vlq] = new(
               SchemaPrimitiveType.Vlq,
-              SchemaNumberType.Vlq,
-              SchemaIntegerType.Vlq,
+              NumberType.Vlq,
+              IntegerType.Vlq,
               "Vlq",
               "ulong",
               null,
@@ -173,8 +173,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Int128] = new(
               SchemaPrimitiveType.Int128,
-              SchemaNumberType.Undefined,
-              SchemaIntegerType.Undefined,
+              NumberType.Undefined,
+              IntegerType.Undefined,
               "Int128",
               "System.Int128",
               16,
@@ -184,8 +184,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.UInt128] = new(
               SchemaPrimitiveType.UInt128,
-              SchemaNumberType.Undefined,
-              SchemaIntegerType.Undefined,
+              NumberType.Undefined,
+              IntegerType.Undefined,
               "UInt128",
               "System.UInt128",
               16,
@@ -195,8 +195,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.SystemHalf] = new(
               SchemaPrimitiveType.SystemHalf,
-              SchemaNumberType.Half,
-              SchemaIntegerType.Undefined,
+              NumberType.Half,
+              IntegerType.Undefined,
               "SystemHalf",
               "System.Half",
               2,
@@ -206,8 +206,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Half] = new(
               SchemaPrimitiveType.Half,
-              SchemaNumberType.Half,
-              SchemaIntegerType.Undefined,
+              NumberType.Half,
+              IntegerType.Undefined,
               "Half",
               "float",
               2,
@@ -217,8 +217,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Single] = new(
               SchemaPrimitiveType.Single,
-              SchemaNumberType.Single,
-              SchemaIntegerType.Undefined,
+              NumberType.Single,
+              IntegerType.Undefined,
               "Single",
               "float",
               4,
@@ -228,8 +228,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Double] = new(
               SchemaPrimitiveType.Double,
-              SchemaNumberType.Double,
-              SchemaIntegerType.Undefined,
+              NumberType.Double,
+              IntegerType.Undefined,
               "Double",
               "double",
               8,
@@ -239,8 +239,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.Decimal] = new(
               SchemaPrimitiveType.Decimal,
-              SchemaNumberType.Undefined,
-              SchemaIntegerType.Undefined,
+              NumberType.Undefined,
+              IntegerType.Undefined,
               "Decimal",
               "decimal",
               16,
@@ -250,8 +250,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: false),
           [SchemaPrimitiveType.SNorm8] = new(
               SchemaPrimitiveType.SNorm8,
-              SchemaNumberType.SNorm8,
-              SchemaIntegerType.Undefined,
+              NumberType.SNorm8,
+              IntegerType.Undefined,
               "SNorm8",
               "float",
               1,
@@ -261,8 +261,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: true),
           [SchemaPrimitiveType.UNorm8] = new(
               SchemaPrimitiveType.UNorm8,
-              SchemaNumberType.UNorm8,
-              SchemaIntegerType.Undefined,
+              NumberType.UNorm8,
+              IntegerType.Undefined,
               "UNorm8",
               "float",
               1,
@@ -272,8 +272,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: true),
           [SchemaPrimitiveType.SNorm16] = new(
               SchemaPrimitiveType.SNorm16,
-              SchemaNumberType.SNorm16,
-              SchemaIntegerType.Undefined,
+              NumberType.SNorm16,
+              IntegerType.Undefined,
               "SNorm16",
               "float",
               2,
@@ -283,8 +283,8 @@ internal readonly record struct SchemaTypeSpec(
               IsNormalized: true),
           [SchemaPrimitiveType.UNorm16] = new(
               SchemaPrimitiveType.UNorm16,
-              SchemaNumberType.UNorm16,
-              SchemaIntegerType.Undefined,
+              NumberType.UNorm16,
+              IntegerType.Undefined,
               "UNorm16",
               "float",
               2,
@@ -307,9 +307,9 @@ internal readonly record struct SchemaTypeSpec(
             primitiveType,
             null);
 
-  public static SchemaTypeSpec Get(SchemaNumberType numberType) {
+  public static SchemaTypeSpec Get(NumberType numberType) {
     var primitiveType = numberType.AsPrimitiveType();
-    return TryGet(primitiveType, out var spec) && spec.NumberType != SchemaNumberType.Undefined
+    return TryGet(primitiveType, out var spec) && spec.NumberType != NumberType.Undefined
         ? spec
         : throw new ArgumentOutOfRangeException(
             nameof(numberType),
@@ -317,7 +317,7 @@ internal readonly record struct SchemaTypeSpec(
             null);
   }
 
-  public static bool TryGetSize(SchemaIntegerType integerType, out int size) {
+  public static bool TryGetSize(IntegerType integerType, out int size) {
     var primitiveType = integerType.AsPrimitiveType();
     if (TryGet(primitiveType, out var spec) && spec.IsInteger && spec.ByteSize is { } byteSize) {
       size = byteSize;
@@ -328,7 +328,7 @@ internal readonly record struct SchemaTypeSpec(
     return false;
   }
 
-  public static SchemaTypeSpec Get(SchemaIntegerType integerType) {
+  public static SchemaTypeSpec Get(IntegerType integerType) {
     var primitiveType = integerType.AsPrimitiveType();
     return TryGet(primitiveType, out var spec) && spec.IsInteger
         ? spec

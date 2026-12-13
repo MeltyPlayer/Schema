@@ -6,7 +6,7 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSizeOfStream(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0) {
     var patch = this.ReservePatch(integerType);
@@ -15,7 +15,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSizeOfMemberRelativeToScope(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
@@ -31,7 +31,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToMemberRelativeToScope(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1) {
@@ -45,7 +45,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToMemberRelativeToSelf(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1) {
@@ -61,7 +61,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToMemberRelativeToMember(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
       string baseMemberPath,
@@ -79,7 +79,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToMemberRelativeToQueue(
-      SchemaIntegerType integerType,
+      IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
       string queueName,

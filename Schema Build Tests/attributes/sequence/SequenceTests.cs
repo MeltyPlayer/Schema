@@ -15,7 +15,7 @@ namespace build;
 public partial class SequenceTests {
   [BinarySchema]
   public partial class SequenceWrapper : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {
@@ -50,7 +50,7 @@ public partial class SequenceTests {
 
   [BinarySchema]
   public partial class Uint32LengthSequenceWrapper : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.UInt32)]
     public int[] Values { get; set; }
 
     public override bool Equals(object other) {

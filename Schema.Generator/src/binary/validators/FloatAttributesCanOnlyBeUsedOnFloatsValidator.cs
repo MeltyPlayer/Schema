@@ -1,3 +1,5 @@
+using System.Linq;
+
 using schema.binary.attributes;
 using schema.binary.parser;
 using schema.util.symbols;
@@ -18,14 +20,21 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
   public static readonly Rule INVALID_NUMBER_FORMAT_RULE
       = new(
           $"Invalid {nameof(NumberFormatAttribute)}",
-          $"Member '{{0}}' specifies SchemaNumberType.Undefined in {nameof(NumberFormatAttribute)}.");
+          $"Member '{{0}}' specifies NumberType.Undefined in {nameof(NumberFormatAttribute)}.");
   
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (memberSymbol.GetAttribute<NumberFormatAttribute>() is {
-            NumberType: SchemaNumberType.Undefined
+    var hasTypeSyntaxNumFormat =
+        memberSymbol.Symbol
+                    .GetAttributeData<NumberFormatAttribute>()
+                    .Any(a => WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+                             a,
+                             out _));
+    if (!hasTypeSyntaxNumFormat &&
+        memberSymbol.GetAttribute<NumberFormatAttribute>() is {
+            NumberType: NumberType.Undefined
         }) {
       memberSymbol.Report(INVALID_NUMBER_FORMAT_RULE);
     }

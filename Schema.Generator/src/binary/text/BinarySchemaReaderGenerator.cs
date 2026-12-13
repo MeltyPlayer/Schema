@@ -158,7 +158,7 @@ public class BinarySchemaReaderGenerator {
         string scaledOffsetExpr = offset.BytesPerUnit > 1
             ? CodegenFormatting.FormatScaledBytes(offsetExpr, offset.BytesPerUnit)
             : offsetExpr;
-        if (offset.OffsetMemberType == SchemaIntegerType.UInt64 &&
+        if (offset.OffsetMemberType == IntegerType.UInt64 &&
             offset.BytesPerUnit <= 1 &&
             (offset.SelfRelative || offset.BaseChain != null)) {
           scaledOffsetExpr = $"(long) {scaledOffsetExpr}";
@@ -176,7 +176,7 @@ public class BinarySchemaReaderGenerator {
           targetPositionExpr = scaledOffsetExpr;
         }
 
-        if (offset.OffsetMemberType == SchemaIntegerType.UInt64 &&
+        if (offset.OffsetMemberType == IntegerType.UInt64 &&
             offset.BytesPerUnit <= 1 &&
             !offset.SelfRelative &&
             offset.BaseChain == null) {
@@ -279,7 +279,7 @@ public class BinarySchemaReaderGenerator {
                 "subSize",
                 bytesPerUnit,
                 needsLongCast: includedHeaderBytes != 0 ||
-                               attr.SizeType == SchemaIntegerType.UInt64);
+                               attr.SizeType == IntegerType.UInt64);
             var sizeExpr = includedHeaderBytes != 0
                 ? $"({scaledExpr} - ({includedHeaderBytes}))"
                 : scaledExpr;

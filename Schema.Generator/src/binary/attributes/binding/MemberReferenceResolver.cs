@@ -162,7 +162,7 @@ internal sealed class MemberReferenceResolver {
       out bool isSequence,
       out bool isString,
       out SchemaPrimitiveType primitiveType,
-      out StringEncodingType stringEncoding,
+      out TextEncoding stringEncoding,
       out string sequenceLengthName,
       out int? fixedElementByteSize,
       out bool hasPointersToElements) {
@@ -206,13 +206,13 @@ internal sealed class MemberReferenceResolver {
 
     if (elementTypeInfo is IPrimitiveTypeInfo elemPrimInfo) {
       if (memberSymbol.GetAttribute<NumberFormatAttribute>() is { } numFmt &&
-          numFmt.NumberType != SchemaNumberType.Undefined) {
+          numFmt.NumberType != NumberType.Undefined) {
         return SchemaTypeSpec.TryGet(numFmt.NumberType.AsPrimitiveType(), out var numSpec)
             ? numSpec.ByteSize
             : null;
       }
       if (memberSymbol.GetAttribute<IntegerFormatAttribute>() is { } intFmt &&
-          intFmt.IntegerType != SchemaIntegerType.Undefined) {
+          intFmt.IntegerType != IntegerType.Undefined) {
         return SizeUtil.TryGetSize(intFmt.IntegerType, out var intSize)
             ? intSize
             : null;
@@ -253,15 +253,15 @@ internal sealed class MemberReferenceResolver {
     return null;
   }
 
-  private static StringEncodingType GetStringEncoding_(ISymbol symbol) {
+  private static TextEncoding GetStringEncoding_(ISymbol symbol) {
     foreach (var attr in symbol.GetAttributeData<StringEncodingAttribute>()) {
       if (attr.ConstructorArguments.Length > 0 &&
           attr.ConstructorArguments[0].Value is int rawValue) {
-        return (StringEncodingType) rawValue;
+        return (TextEncoding) rawValue;
       }
     }
 
-    return StringEncodingType.Ascii;
+    return TextEncoding.Ascii;
   }
 
   private static bool IsMemberWritePrivateOrSkipped_(ISymbol symbol)

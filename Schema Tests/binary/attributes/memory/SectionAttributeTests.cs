@@ -88,10 +88,10 @@ internal class SectionAttributeTests {
               bw.PushQueueScope("Data");
               bw.PushQueueScope("Strings");
               bw.MarkStartOfMember("LabelPtr");
-              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Label");
+              bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, "Label");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("PayloadPtr");
-              bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Payload");
+              bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, "Payload");
               bw.MarkEndOfMember();
               bw.DeferToQueue("Strings", this, static (_bw, _self) => {
                 _bw.MarkStartOfMember("Label");
@@ -187,7 +187,7 @@ internal class SectionAttributeTests {
                 bw.WriteUInt32((uint) (0L));
               }
               else {
-                bw.WritePointerToMemberRelativeToScope(SchemaIntegerType.UInt32, "Name");
+                bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, "Name");
               }
               bw.MarkEndOfMember();
               if (this.Name != null) {
@@ -282,7 +282,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         [WEmitDeferredAtEnd("Strings")]
         public sealed partial class Archive : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.UInt32)]
           public Entry[] Entries { get; set; } = [];
 
           public GenericBox<UnionChild> Boxed { get; set; } = new();

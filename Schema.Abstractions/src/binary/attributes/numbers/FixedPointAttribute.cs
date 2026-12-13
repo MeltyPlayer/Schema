@@ -12,12 +12,12 @@ public class FixedPointAttribute(
   public int IntegerBits { get; set; } = integerBits;
   public int FractionBits { get; set; } = fractionBits;
 
-  public SchemaIntegerType IntegerType
+  public IntegerType IntegerType
     => (this.SignBits + this.IntegerBits + this.FractionBits) switch {
-        <= 8  => SchemaIntegerType.Byte,
-        <= 16 => SchemaIntegerType.UInt16,
-        <= 24 => SchemaIntegerType.UInt24,
-        <= 32 => SchemaIntegerType.UInt32,
-        <= 64 => SchemaIntegerType.UInt64,
+        <= 8  => IntegerType.Byte,
+        <= 16 => IntegerType.UInt16,
+        <= 24 => IntegerType.UInt24,
+        <= 32 => IntegerType.UInt32,
+        <= 64 => IntegerType.UInt64,
     };
 }

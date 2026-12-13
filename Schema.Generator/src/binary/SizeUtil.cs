@@ -82,13 +82,13 @@ public static class SizeUtil {
     return false;
   }
 
-  public static int GetSize(SchemaIntegerType type)
+  public static int GetSize(IntegerType type)
     => SchemaTypeSpec.Get(type).ByteSize!.Value;
 
-  public static int GetSize(SchemaNumberType type)
+  public static int GetSize(NumberType type)
     => SchemaTypeSpec.Get(type).ByteSize!.Value;
 
-  public static bool TryGetSize(SchemaIntegerType type, out int size)
+  public static bool TryGetSize(IntegerType type, out int size)
     => SchemaTypeSpec.TryGetSize(type, out size);
 
   public static int GetSize(KnownStruct type)
@@ -97,7 +97,7 @@ public static class SizeUtil {
   public static bool TryGetSize(SchemaPrimitiveType primitiveType,
                                 out int size) {
     if (primitiveType is SchemaPrimitiveType.Char) {
-      return TryGetEncodingCharLength(StringEncodingType.Ascii, out size);
+      return TryGetEncodingCharLength(TextEncoding.Ascii, out size);
     }
 
     if (SchemaTypeSpec.TryGet(primitiveType, out var spec) &&
@@ -121,20 +121,20 @@ public static class SizeUtil {
     var text = expectation.MagicValue ?? "";
     var nullTerm = expectation.MagicNullTerminated;
     switch (expectation.MagicEncoding) {
-      case StringEncodingType.Ascii:
-      case StringEncodingType.Latin1:
-      case StringEncodingType.Windows1252:
+      case TextEncoding.Ascii:
+      case TextEncoding.Latin1:
+      case TextEncoding.Windows1252:
         byteCount = text.Length + (nullTerm ? 1 : 0);
         return true;
-      case StringEncodingType.Utf8:
+      case TextEncoding.Utf8:
         byteCount = System.Text.Encoding.UTF8.GetByteCount(text) +
                     (nullTerm ? 1 : 0);
         return true;
-      case StringEncodingType.Utf16:
+      case TextEncoding.Utf16:
         byteCount = System.Text.Encoding.Unicode.GetByteCount(text) +
                     (nullTerm ? 2 : 0);
         return true;
-      case StringEncodingType.Utf32:
+      case TextEncoding.Utf32:
         byteCount = System.Text.Encoding.UTF32.GetByteCount(text) +
                     (nullTerm ? 4 : 0);
         return true;
@@ -145,11 +145,11 @@ public static class SizeUtil {
   }
 
   public static bool TryGetEncodingCharLength(
-      StringEncodingType encodingType,
+      TextEncoding encodingType,
       out int charSize) {
-    if (encodingType is StringEncodingType.Ascii
-                     or StringEncodingType.Latin1
-                     or StringEncodingType.Windows1252) {
+    if (encodingType is TextEncoding.Ascii
+                     or TextEncoding.Latin1
+                     or TextEncoding.Windows1252) {
       charSize = 1;
       return true;
     }
@@ -175,10 +175,22 @@ public static class SizeUtil {
 
     if (typeSymbol.HasAttribute<BitFieldAttribute>()) {
       var bitFieldAttr = typeSymbol.GetAttributeData<BitFieldAttribute>().FirstOrDefault();
-      if (bitFieldAttr?.ConstructorArguments.Length > 0 &&
-          bitFieldAttr.ConstructorArguments[0].Value is int rawBackingType &&
-          TryGetSize((SchemaIntegerType) rawBackingType, out size)) {
-        return true;
+      if (bitFieldAttr != null) {
+        if (WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
+                bitFieldAttr,
+                out var typeSym) &&
+            WireTypeSymbolConverter.TryToIntegerType(
+                typeSym,
+                out var wireBackingType) &&
+            TryGetSize(wireBackingType, out size)) {
+          return true;
+        }
+
+        if (bitFieldAttr.ConstructorArguments.Length > 0 &&
+            bitFieldAttr.ConstructorArguments[0].Value is int rawBackingType &&
+            TryGetSize((IntegerType) rawBackingType, out size)) {
+          return true;
+        }
       }
     }
 

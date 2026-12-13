@@ -21,8 +21,8 @@ public sealed class ScalingAndByteLengthValidator
 
   public static readonly Rule IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE
       = new(
-          "Immediate SchemaIntegerType cannot be Undefined",
-          "Member '{0}' specifies SchemaIntegerType.Undefined on a length, size, or pointer attribute.");
+          "Immediate IntegerType cannot be Undefined",
+          "Member '{0}' specifies IntegerType.Undefined on a length, size, or pointer attribute.");
 
   public static readonly Rule SCOPED_SIZE_CONST_CANNOT_SCALE_OR_BIAS_RULE
       = new(
@@ -71,19 +71,29 @@ public sealed class ScalingAndByteLengthValidator
     var hasUndefinedImmediateType =
         (boundAttributes.GetSequenceLength() is {
              Method: SequenceCountType.ImmediateValue,
-             LengthType: SchemaIntegerType.Undefined
-         }) ||
+             LengthType: IntegerType.Undefined
+         } &&
+         !HasTypeSyntax_(memberSymbol,
+                         typeof(ElementCountAttribute),
+                         typeof(SequenceByteCountAttribute))) ||
         (boundAttributes.GetStringLength() is {
              Method: StringCountType.ImmediateValue,
-             ImmediateLengthType: SchemaIntegerType.Undefined
-         }) ||
+             ImmediateLengthType: IntegerType.Undefined
+         } &&
+         !HasTypeSyntax_(memberSymbol, typeof(CharCountAttribute))) ||
         (valueMember.ScopedSize is {
              Method: ScopedSizeType.ImmediateValue,
-             SizeType: SchemaIntegerType.Undefined
-         }) ||
+             SizeType: IntegerType.Undefined
+         } &&
+         !HasTypeSyntax_(memberSymbol, typeof(ScopedSizeAttribute))) ||
         (valueMember.MemberType is ISequenceMemberType {
-            PointersToElements.PointerType: SchemaIntegerType.Undefined
-        });
+            PointersToElements.PointerType: IntegerType.Undefined
+        } &&
+         !HasTypeSyntax_(memberSymbol,
+                         typeof(PointersToElementsAttribute),
+                         typeof(PointersToElementsOrNullAttribute),
+                         typeof(RPointersToElementsAttribute),
+                         typeof(RPointersToElementsOrNullAttribute)));
     if (hasUndefinedImmediateType) {
       memberSymbol.Report(IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE);
     }
@@ -134,10 +144,10 @@ public sealed class ScalingAndByteLengthValidator
       memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
     }
 
-    static bool IsVarLen(SchemaIntegerType t)
-      => t is SchemaIntegerType.ULeb128
-           or SchemaIntegerType.SLeb128
-           or SchemaIntegerType.Vlq;
+    static bool IsVarLen(IntegerType t)
+      => t is IntegerType.ULeb128
+           or IntegerType.SLeb128
+           or IntegerType.Vlq;
 
     var hasVarLenPatch =
         (valueMember.ScopedSize is {
@@ -160,5 +170,13 @@ public sealed class ScalingAndByteLengthValidator
           VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE);
     }
   }
+
+  private static bool HasTypeSyntax_(
+      IBetterSymbol memberSymbol,
+      params System.Type[] attributeTypes)
+    => memberSymbol.Symbol.GetAttributes().Any(a =>
+           a.AttributeClass is { } cls &&
+           attributeTypes.Any(t => cls.IsAttribute(t)) &&
+           WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(a, out _));
 }
 

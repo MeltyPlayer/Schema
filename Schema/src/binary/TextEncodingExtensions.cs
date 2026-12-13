@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using System.Text;
 
 
-namespace schema.binary.attributes;
+namespace schema.binary;
 
-public static class StringEncodingTypeExtensions {
+public static class TextEncodingExtensions {
   private static readonly Encoding BIG_ENDIAN_UTF32_ =
       new UTF32Encoding(bigEndian: true, byteOrderMark: false);
 
@@ -31,31 +31,32 @@ public static class StringEncodingTypeExtensions {
   }
 
   public static Encoding GetEncoding(
-      this StringEncodingType stringEncodingType,
+      this TextEncoding encodingType,
       Endianness endianness)
-    => stringEncodingType switch {
-        StringEncodingType.Ascii       => Encoding.ASCII,
+    => encodingType switch {
+        TextEncoding.Ascii       => Encoding.ASCII,
 #if NET5_0_OR_GREATER
-        StringEncodingType.Latin1      => LATIN1_,
+        TextEncoding.Latin1      => LATIN1_,
 #else
-        StringEncodingType.Latin1      => LATIN1_.Value,
+        TextEncoding.Latin1      => LATIN1_.Value,
 #endif
-        StringEncodingType.Windows1252 => WINDOWS_1252_.Value,
-        StringEncodingType.Utf8        => Encoding.UTF8,
-        StringEncodingType.Utf16 => endianness switch {
+        TextEncoding.Windows1252 => WINDOWS_1252_.Value,
+        TextEncoding.Utf8        => Encoding.UTF8,
+        TextEncoding.Utf16 => endianness switch {
             Endianness.BigEndian    => Encoding.BigEndianUnicode,
             Endianness.LittleEndian => Encoding.Unicode,
         },
-        StringEncodingType.Utf32 => endianness switch {
+        TextEncoding.Utf32 => endianness switch {
             Endianness.BigEndian    => BIG_ENDIAN_UTF32_,
             Endianness.LittleEndian => Encoding.UTF32,
         },
-        StringEncodingType.ShiftJis => SHIFT_JIS_.Value,
+        TextEncoding.ShiftJis => SHIFT_JIS_.Value,
     };
 
   public static int GetByteCount(
-      this StringEncodingType stringEncodingType,
+      this TextEncoding encodingType,
       string value,
       Endianness endianness)
-    => stringEncodingType.GetEncoding(endianness).GetByteCount(value);
+    => encodingType.GetEncoding(endianness).GetByteCount(value);
 }
+

@@ -219,8 +219,8 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
         [BinarySchema]
         public sealed partial class ReadPtrsOnConvertible : IBinaryConvertible {
-          [ElementCount(SchemaIntegerType.Byte)]
-          [RPointersToElements(SchemaIntegerType.UInt32)]
+          [ElementCount(IntegerType.Byte)]
+          [RPointersToElements(IntegerType.UInt32)]
           public byte[] Items { get; set; } = [];
         }
         """);
@@ -398,7 +398,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         namespace foo.bar;
 
         public class BaseEntity {
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool Flag { get; set; }
         }
 
@@ -553,10 +553,10 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         [BinarySchema]
         public sealed partial class PairedAndOneSidedConditionals : IBinaryConvertible {
           [WHasValue(nameof(Paired))]
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool HasPaired { get; private set; }
 
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool SkipFlag { get; private set; }
           public uint ModeFlags { get; private set; }
           public ushort Version { get; private set; }
@@ -587,7 +587,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         namespace foo.bar;
 
         public abstract class AbstractSchemaHelper {
-          [IntegerFormat(SchemaIntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
           public bool Flag { get; set; }
         }
         """);
@@ -605,7 +605,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           public byte Field { get; set; }
         }
 
-        [BitField(SchemaIntegerType.Byte)]
+        [BitField(IntegerType.Byte)]
         public partial struct BitFieldWithBinaryAttr {
           [Bits(4)]
           public byte A { get; set; }

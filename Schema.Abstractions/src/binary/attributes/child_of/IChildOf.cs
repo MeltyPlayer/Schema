@@ -14,7 +14,7 @@ namespace schema.binary.attributes;
 ///   <code>
 ///     [BinarySchema]
 ///     public partial class ParentType : IBinaryConvertible {
-///       [IntegerFormat(SchemaIntegerType.Byte)]
+///       [IntegerFormat(IntegerType.Byte)]
 ///       public bool ChildHasSomeField { get; set; }
 /// 
 ///       public ChildType Child1 { get; } = new();

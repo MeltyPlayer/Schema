@@ -2,7 +2,7 @@ namespace schema.binary.attributes;
 
 public interface ISequenceLengthAttribute {
   SequenceCountType Method { get; }
-  SchemaIntegerType LengthType { get; }
+  IntegerType LengthType { get; }
   IMemberReference? OtherMember { get; }
   uint ConstLength { get; }
   bool IsByteLength { get; }
@@ -15,7 +15,7 @@ public interface ISequenceLengthAttribute {
 /// </summary>
 public sealed record BoundSequenceLength(
     SequenceCountType Method,
-    SchemaIntegerType LengthType,
+    IntegerType LengthType,
     IMemberReference? OtherMember,
     uint ConstLength,
     bool IsByteLength = false) : ISequenceLengthAttribute;

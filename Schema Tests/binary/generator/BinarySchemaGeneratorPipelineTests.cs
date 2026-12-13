@@ -402,7 +402,7 @@ internal class BinarySchemaGeneratorPipelineTests {
 
                    [BinarySchema]
                    public partial class ChildContainer : IBinarySerializable {
-                     [ElementCount(SchemaIntegerType.Byte)]
+                     [ElementCount(IntegerType.Byte)]
                      public byte[] Data { get; set; } = [];
                    }
 
@@ -441,7 +441,7 @@ internal class BinarySchemaGeneratorPipelineTests {
 
                    [BinarySchema]
                    public partial class ChildContainer : IBinarySerializable {
-                     [ElementCount(SchemaIntegerType.Byte)]
+                     [ElementCount(IntegerType.Byte)]
                      public byte[] Data { get; set; } = [];
                    }
 

@@ -15,7 +15,7 @@ namespace schema.binary.attributes;
 public sealed class MagicAttribute : Attribute {
   public MagicAttribute(
       string value,
-      StringEncodingType encoding = StringEncodingType.Ascii,
+      TextEncoding encoding = TextEncoding.Ascii,
       bool nullTerminated = false) {
     this.Value = value;
     this.Encoding = encoding;
@@ -23,7 +23,7 @@ public sealed class MagicAttribute : Attribute {
   }
 
   public string Value { get; }
-  public StringEncodingType Encoding { get; set; }
+  public TextEncoding Encoding { get; set; }
   public bool NullTerminated { get; set; }
 }
 

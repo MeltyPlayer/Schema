@@ -35,9 +35,9 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WDeferTo("Data")]
     public ChunkByte FirstChunk { get; set; } = new();
 
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     [PointersToElementsOrNull(
-        SchemaIntegerType.UInt32,
+        IntegerType.UInt32,
         nullValue: 0,
         Base = nameof(MainDataStart))]
     [WDeferTo("Data")]
@@ -68,9 +68,9 @@ internal partial class PointerBaseAndSharedBuildTests {
     [InjectFromContext]
     private IWorldOffsets offsets_ = null!;
 
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     [RPointersToElementsOrNull(
-        SchemaIntegerType.UInt32,
+        IntegerType.UInt32,
         nullValue: 0,
         Base = nameof(offsets_) + "." + nameof(IWorldOffsets.MainDataStart))]
     public ChunkByte?[] Chunks { get; set; } = [];
@@ -132,8 +132,8 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WPointerTo(nameof(SecondBody), BaseQueue = "Bodies")]
     public uint SecondBodyInSectionOffset { get; private set; }
 
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElements(SchemaIntegerType.UInt32, BaseQueue = "Bodies")]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElements(IntegerType.UInt32, BaseQueue = "Bodies")]
     [WDeferTo("Bodies")]
     public byte[] ExtraValues { get; set; } = [];
 
@@ -198,9 +198,9 @@ internal partial class PointerBaseAndSharedBuildTests {
     [WPointerToOrNull(nameof(Missing), nullValue: 0, SelfRelative = true)]
     public int MissingOffset { get; private set; }
 
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     [PointersToElementsOrNull(
-        SchemaIntegerType.Int32,
+        IntegerType.Int32,
         nullValue: -1,
         SelfRelative = true)]
     public ChunkByte?[] Items { get; set; } = [];
@@ -247,13 +247,13 @@ internal partial class PointerBaseAndSharedBuildTests {
     public SharedHolder HolderA { get; } = new();
     public SharedHolder HolderB { get; } = new();
 
-    [ElementCount(SchemaIntegerType.Byte)]
-    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+    [ElementCount(IntegerType.Byte)]
+    [PointersToElementsOrNull(IntegerType.UInt32)]
     [SharedReference]
     [WDeferTo("Pool")]
     public SharedNode?[] NodeTable { get; set; } = [];
 
-    [PointersToElementsOrNull(SchemaIntegerType.UInt32)]
+    [PointersToElementsOrNull(IntegerType.UInt32)]
     [SharedReference]
     [NullTerminated]
     [WDeferTo("Pool")]

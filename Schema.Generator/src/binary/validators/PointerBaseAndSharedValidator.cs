@@ -212,7 +212,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
   private static bool IsSupportedNonNullableInteger_(ITypeInfo? typeInfo)
     => typeInfo is IIntegerTypeInfo {
-           IntegerType: not SchemaIntegerType.Undefined,
+           IntegerType: not IntegerType.Undefined,
            IsNullable: false
        };
 

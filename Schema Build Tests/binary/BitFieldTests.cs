@@ -24,7 +24,7 @@ public partial class BitFieldTests {
     POS = 1,
   }
 
-  [BitField(SchemaIntegerType.UInt16)]
+  [BitField(IntegerType.UInt16)]
   public partial struct PacketControl : IBinaryConvertible {
     [Bits(1)]
     public partial bool Enabled { get; set; }
@@ -43,7 +43,7 @@ public partial class BitFieldTests {
     public bool IsDma => this.Mode == RegisterMode.DMA;
   }
 
-  [BitField(SchemaIntegerType.Byte, BitOrder.MsbFirst)]
+  [BitField(IntegerType.Byte, BitOrder.MsbFirst)]
   public partial struct MsbPackedByte : IBinaryConvertible {
     [Bits(3)]
     public partial byte Top { get; set; }
@@ -55,7 +55,7 @@ public partial class BitFieldTests {
     public partial byte Bottom { get; set; }
   }
 
-  [BitField(SchemaIntegerType.UInt32, AllowUnusedBits = true)]
+  [BitField(IntegerType.UInt32, AllowUnusedBits = true)]
   public partial struct HardwareStatusReg : IBinaryConvertible {
     [Bits(0, 1)]
     public partial bool Ready { get; set; }
@@ -70,7 +70,7 @@ public partial class BitFieldTests {
     public partial bool ErrorFlag { get; set; }
   }
 
-  [BitField(SchemaIntegerType.UInt64, AllowUnusedBits = true)]
+  [BitField(IntegerType.UInt64, AllowUnusedBits = true)]
   public partial struct WideBitField64 : IBinaryConvertible {
     [Bits(0, 40)]
     public partial ulong Address40 { get; set; }
@@ -181,7 +181,7 @@ public partial class BitFieldTests {
   public enum DefaultIntEnum1Bit { Off = 0, On = 1 }
   public enum Full32SignedEnum : int { Min = int.MinValue, Max = int.MaxValue }
 
-  [BitField(SchemaIntegerType.UInt32)]
+  [BitField(IntegerType.UInt32)]
   [Endianness(Endianness.BigEndian)]
   public partial struct ModernEnumBitField : IBinaryConvertible {
     [Bits(1)]
@@ -202,7 +202,7 @@ public partial class BitFieldTests {
     }
   }
 
-  [BitField(SchemaIntegerType.UInt32)]
+  [BitField(IntegerType.UInt32)]
   public partial struct Full32EnumBitField : IBinaryConvertible {
     [Bits(32)]
     public partial Full32SignedEnum Full { get; set; }

@@ -19,7 +19,7 @@ internal partial class IIndexedBuildTests {
 
   [BinarySchema]
   public partial class IndexedWrapper : IBinaryConvertible {
-    [ElementCount(SchemaIntegerType.Byte)]
+    [ElementCount(IntegerType.Byte)]
     public IndexedImpl[] Field { get; set; }
   }
 
