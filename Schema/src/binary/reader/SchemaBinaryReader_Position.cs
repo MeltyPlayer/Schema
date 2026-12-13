@@ -1,16 +1,57 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
+
+using schema.util.asserts;
 
 
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryReader {
+  private long AbsolutePositionInternal_ {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => this.windowStartAbsPos_ + this.windowPos_;
+  }
+
   public long Position {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.positionManagerImpl_.Position;
+    get => this.AbsolutePositionInternal_ - this.currentBaseOffset_;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    set => this.positionManagerImpl_.Position = value;
+    set {
+      var targetAbsolute = this.currentBaseOffset_ + value;
+      if (targetAbsolute < this.currentScopeOffset_) {
+        ThrowSeekBeforeScope_();
+      }
+
+      var localInWindow = targetAbsolute - this.windowStartAbsPos_;
+      if ((ulong) localInWindow <= (ulong) (uint) this.windowValidLen_) {
+        this.windowPos_ = (int) localInWindow;
+        return;
+      }
+
+      this.SeekOutOfWindow_(targetAbsolute);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowSeekBeforeScope_()
+    => throw new ArgumentOutOfRangeException(
+        "value",
+        "Cannot seek before the current scoped read bounds.");
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void SeekOutOfWindow_(long targetAbsolute) {
+    if (this.isArrayBacked_ || this.hasDirectMemory_) {
+      this.windowPos_ = checked((int) targetAbsolute);
+      return;
+    }
+
+    this.baseStream_!.Position = targetAbsolute;
+    this.windowStartAbsPos_ = targetAbsolute;
+    this.windowPos_ = 0;
+    this.windowValidLen_ = 0;
+    this.windowAvailableEnd_ = 0;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -20,30 +61,82 @@ public sealed partial class SchemaBinaryReader {
 
   public long Length {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.positionManagerImpl_.Length;
+    get => this.currentScopeEnd_ - this.currentBaseOffset_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public long GetAbsolutePosition() => this.positionManagerImpl_.AbsolutePosition;
+  public long GetAbsolutePosition() => this.AbsolutePositionInternal_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushPositionScope() => this.positionManagerImpl_.PushPositionScope();
+  public void PushPositionScope() {
+    (this.positionStack_ ??= new()).Push(this.currentBaseOffset_);
+    this.currentBaseOffset_ = this.AbsolutePositionInternal_;
+    ++this.positionStackCount_;
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopPositionScope() => this.positionManagerImpl_.PopPositionScope();
+  public void PopPositionScope() {
+    Asserts.True(
+        this.positionStackCount_ > this.currentScopeMinPositionStackCount_);
+    this.currentBaseOffset_ = this.positionStack_!.Pop();
+    --this.positionStackCount_;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void PushScopedReadAbsolute_(long offset, long length) {
+    if (offset < 0) {
+      throw new ArgumentOutOfRangeException(nameof(offset),
+                                            "Offset cannot be less than zero.");
+    }
+
+    if (length < 0) {
+      throw new ArgumentOutOfRangeException(nameof(length),
+                                            "Length cannot be less than zero.");
+    }
+
+    var parentOffset = this.currentScopeOffset_;
+    var parentEnd = this.currentScopeEnd_;
+    var clampedOffset = Math.Min(Math.Max(offset, parentOffset), parentEnd);
+    var remainingInParent = Math.Max(0L, parentEnd - clampedOffset);
+    var clampedLength = Math.Min(length, remainingInParent);
+
+    (this.scopedReadStack_ ??= new()).Push(
+        (this.currentScopeMinPositionStackCount_,
+         parentOffset,
+         parentEnd - parentOffset));
+    this.currentScopeMinPositionStackCount_ = this.positionStackCount_;
+    this.currentScopeOffset_ = clampedOffset;
+    this.currentScopeEnd_ = clampedOffset + clampedLength;
+    this.RecomputeWindowAvailableEnd_();
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void PopScopedRead_() {
+    Asserts.True(
+        this.scopedReadStack_ != null && this.scopedReadStack_.Count > 0);
+    var (minPosCount, prevOffset, prevLength) = this.scopedReadStack_!.Pop();
+    this.currentScopeMinPositionStackCount_ = minPosCount;
+    this.currentScopeOffset_ = prevOffset;
+    this.currentScopeEnd_ = prevOffset + prevLength;
+    this.RecomputeWindowAvailableEnd_();
+  }
 
   public bool Eof {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.Position >= this.Length;
+    get => this.AbsolutePositionInternal_ >= this.currentScopeEnd_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertNotEof() {
     if (this.Eof) {
-      throw new EndOfStreamException(
-          $"Attempted to read past the end of the stream: position '{this.Position}' of stream length '{this.Length}'");
+      ThrowEof_(this.Position, this.Length);
     }
   }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowEof_(long position, long length)
+    => throw new EndOfStreamException(
+        $"Attempted to read past the end of the stream: position '{position}' of stream length '{length}'");
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt) {

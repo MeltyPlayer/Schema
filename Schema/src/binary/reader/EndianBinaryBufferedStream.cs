@@ -20,7 +20,10 @@ public interface ISpanElementReverser {
 public class SpanElementReverser : ISpanElementReverser {
   public void Reverse(Span<byte> span) => span.Reverse();
 
-  public void ReverseElements(Span<byte> bytes, int stride) {
+  public void ReverseElements(Span<byte> bytes, int stride)
+    => ReverseElementsStatic(bytes, stride);
+
+  internal static void ReverseElementsStatic(Span<byte> bytes, int stride) {
 #if NET8_0_OR_GREATER
     if (stride == 2) {
       var shorts = bytes.Cast<byte, short>();

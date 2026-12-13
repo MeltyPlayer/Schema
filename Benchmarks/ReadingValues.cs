@@ -31,7 +31,7 @@ public class ReadingValues {
   [Benchmark]
   public void ReadBytesSeparately() {
     for (var iteration = 0; iteration < w; iteration++) {
-      this.stream_.Position = 0;
+      this.BinaryReader.Position = 0;
       for (var i = 0; i < n; ++i) {
         this.BinaryReader.ReadByte();
       }
@@ -42,7 +42,7 @@ public class ReadingValues {
   public void ReadBytesTogether() {
     Span<byte> bytes = stackalloc byte[n];
     for (var iteration = 0; iteration < w; iteration++) {
-      this.stream_.Position = 0;
+      this.BinaryReader.Position = 0;
       this.BinaryReader.ReadBytes(bytes);
     }
   }
@@ -50,7 +50,7 @@ public class ReadingValues {
   [Benchmark]
   public void ReadFloatsSeparately() {
     for (var iteration = 0; iteration < w; iteration++) {
-      this.stream_.Position = 0;
+      this.BinaryReader.Position = 0;
       for (var i = 0; i < n; ++i) {
         this.BinaryReader.ReadSingle();
       }
@@ -61,7 +61,7 @@ public class ReadingValues {
   public void ReadFloatsTogether() {
     Span<float> floats = stackalloc float[n];
     for (var iteration = 0; iteration < w; iteration++) {
-      this.stream_.Position = 0;
+      this.BinaryReader.Position = 0;
       this.BinaryReader.ReadSingles(floats);
     }
   }

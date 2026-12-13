@@ -15,19 +15,23 @@ public interface IPositionManager : IPositionScopeStack {
 }
 
 public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
-  private readonly Stack<long> positionStack_ = new([0]);
+  private Stack<long>? positionStack_;
+  private Stack<(int positionStackLength, long offset, long length)>?
+      scopedReadStack_;
 
-  private readonly Stack<(int positionStackLength, long offset, long length)>
-      scopedReadStack_ = new([(1, 0, impl.Length)]);
+  private long currentBaseOffset_;
+  private int positionStackCount_ = 1;
+  private long currentScopeOffset_;
+  private long currentScopeEnd_ = impl.Length;
+  private int currentScopeMinPositionStackCount_ = 1;
 
   public long Position {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => impl.Position - this.BaseOffset;
+    get => impl.Position - this.currentBaseOffset_;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set {
-      var targetAbsolute = this.BaseOffset + value;
-      var (_, scopeOffset, _) = this.scopedReadStack_.Peek();
-      if (targetAbsolute < scopeOffset) {
+      var targetAbsolute = this.currentBaseOffset_ + value;
+      if (targetAbsolute < this.currentScopeOffset_) {
         throw new ArgumentOutOfRangeException(
             nameof(value),
             "Cannot seek before the current scoped read bounds.");
@@ -44,22 +48,23 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
 
   public long Length {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get {
-      var (_, offset, length) = this.scopedReadStack_.Peek();
-      return offset + length - this.BaseOffset;
-    }
+    get => this.currentScopeEnd_ - this.currentBaseOffset_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushPositionScope() {
-    this.positionStack_.Push(impl.Position);
+    var baseOffset = impl.Position;
+    (this.positionStack_ ??= new()).Push(this.currentBaseOffset_);
+    this.currentBaseOffset_ = baseOffset;
+    ++this.positionStackCount_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopPositionScope() {
-    Asserts.True(this.positionStack_.Count >
-                 this.scopedReadStack_.Peek().positionStackLength);
-    this.positionStack_.Pop();
+    Asserts.True(
+        this.positionStackCount_ > this.currentScopeMinPositionStackCount_);
+    this.currentBaseOffset_ = this.positionStack_!.Pop();
+    --this.positionStackCount_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -74,24 +79,33 @@ public class StreamPositionManager(ISeekableStream impl) : IPositionManager {
                                             "Length cannot be less than zero.");
     }
 
-    var (_, parentOffset, parentLength) = this.scopedReadStack_.Peek();
-    var parentEnd = parentOffset + parentLength;
+    var parentOffset = this.currentScopeOffset_;
+    var parentEnd = this.currentScopeEnd_;
     var clampedOffset = Math.Min(Math.Max(offset, parentOffset), parentEnd);
     var remainingInParent = Math.Max(0L, parentEnd - clampedOffset);
     var clampedLength = Math.Min(length, remainingInParent);
 
-    this.scopedReadStack_.Push(
-        (this.positionStack_.Count, clampedOffset, clampedLength));
+    (this.scopedReadStack_ ??= new()).Push(
+        (this.currentScopeMinPositionStackCount_,
+         parentOffset,
+         parentEnd - parentOffset));
+    this.currentScopeMinPositionStackCount_ = this.positionStackCount_;
+    this.currentScopeOffset_ = clampedOffset;
+    this.currentScopeEnd_ = clampedOffset + clampedLength;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopScopedRead() {
-    Asserts.True(this.scopedReadStack_.Count > 1);
-    this.scopedReadStack_.Pop();
+    Asserts.True(
+        this.scopedReadStack_ != null && this.scopedReadStack_.Count > 0);
+    var (minPosCount, prevOffset, prevLength) = this.scopedReadStack_!.Pop();
+    this.currentScopeMinPositionStackCount_ = minPosCount;
+    this.currentScopeOffset_ = prevOffset;
+    this.currentScopeEnd_ = prevOffset + prevLength;
   }
 
   public long BaseOffset {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.positionStack_.Peek();
+    get => this.currentBaseOffset_;
   }
 }

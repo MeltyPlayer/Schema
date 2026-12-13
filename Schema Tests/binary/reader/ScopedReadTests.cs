@@ -276,8 +276,9 @@ internal class ScopedReadTests {
       Assert.IsFalse(br.TryReadByte(out _));
     }
 
-    // Stream remains open because leaveOpen: true
+    // Stream remains open and synced to reader cursor because leaveOpen: true
     Assert.IsTrue(ms.CanRead);
+    Assert.AreEqual(5, ms.Position);
     ms.Dispose();
   }
 
@@ -318,5 +319,63 @@ internal class ScopedReadTests {
     br.Position = 1;
     Assert.Throws<Asserts.AssertionException>(() => br.ScopedReadInt32At(5));
     Assert.AreEqual(1, br.Position);
+  }
+
+  private sealed class NativeArrayMemoryManager(byte[] data)
+      : System.Buffers.MemoryManager<byte> {
+    public override Span<byte> GetSpan() => data;
+    public override System.Buffers.MemoryHandle Pin(int elementIndex = 0)
+      => throw new NotSupportedException();
+    public override void Unpin() { }
+    protected override void Dispose(bool disposing) { }
+  }
+
+  private sealed class NonMemorySeekableStream(byte[] data)
+      : schema.util.streams.ReadableStream(new MemoryStream(data), false);
+
+  [Test]
+  public void TestReadAheadWindowBoundariesMemoryManagerAndEnterScopedRead() {
+    var payload = new byte[20_000];
+    for (var i = 0; i < payload.Length; i += 4) {
+      BitConverter.TryWriteBytes(payload.AsSpan(i, 4), i);
+    }
+
+    // Stream read-ahead path across 8 KB boundaries + in-window/out-of-window seeks.
+    using (var br = new SchemaBinaryReader(
+        (schema.util.streams.ISeekableReadableStream) new NonMemorySeekableStream(payload),
+        Endianness.LittleEndian)) {
+      Assert.AreEqual(0, br.ReadInt32());
+      br.Position = 8190; // straddles 8192 boundary
+      Assert.AreEqual(BitConverter.ToInt32(payload, 8190), br.ReadInt32());
+      br.Position = 8192; // backward seek inside current window
+      Assert.AreEqual(8192, br.ReadInt32());
+      br.Position = 19_000; // forward out-of-window seek
+      Assert.AreEqual(19_000, br.ReadInt32());
+      br.Position = 4; // backward out-of-window seek
+      Assert.AreEqual(4, br.ReadInt32());
+
+      using (br.EnterScopedRead(12)) {
+        Assert.AreEqual(8, br.Position);
+        Assert.AreEqual(20, br.Length);
+        Assert.AreEqual(8, br.ReadInt32());
+      }
+      Assert.AreEqual(20, br.Position);
+      Assert.AreEqual(payload.Length, br.Length);
+    }
+
+    // MemoryManager (non-array ReadOnlyMemory<byte>) path + EnterScopedRead.
+    using (var memMgr = new NativeArrayMemoryManager([10, 0, 0, 0, 20, 0, 0, 0])) {
+      using var br = new SchemaBinaryReader(memMgr.Memory, Endianness.LittleEndian);
+      Assert.AreEqual(10, br.ReadInt32());
+      Assert.AreEqual(20, br.ReadInt32());
+    }
+
+    // Non-zero MemoryStream initial position + ArraySegment non-zero offset.
+    using (var ms = new MemoryStream(payload, 12, 32)) {
+      ms.Position = 8;
+      using var br = new SchemaBinaryReader(ms, Endianness.LittleEndian);
+      Assert.AreEqual(8, br.Position);
+      Assert.AreEqual(20, br.ReadInt32());
+    }
   }
 }

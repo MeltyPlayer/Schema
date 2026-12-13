@@ -6,25 +6,38 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushProvided(object value, Type? exportedType = null)
-    => this.context_.Provided.Push(value, exportedType);
+    => (this.context_ ??= new()).Provided.Push(value, exportedType);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopProvided() => this.context_.Provided.Pop();
+  public void PopProvided()
+    => (this.context_ ??= new()).Provided.Pop();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public T GetProvided<T>() => this.context_.Provided.Get<T>();
+  public T GetProvided<T>()
+    => (this.context_ ??= new()).Provided.Get<T>();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool TryGetProvided<T>(out T? value)
-    => this.context_.Provided.TryGet(out value);
+  public bool TryGetProvided<T>(out T? value) {
+    if (this.context_ == null || !this.context_.HasProvided) {
+      value = default;
+      return false;
+    }
+
+    return this.context_.Provided.TryGet(out value);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryGetShared<T>(long absolutePosition, out T? value)
-      where T : class
-    => this.context_.TryGetShared(absolutePosition, out value);
+      where T : class {
+    if (this.context_ == null) {
+      value = null;
+      return false;
+    }
+
+    return this.context_.TryGetShared(absolutePosition, out value);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void SetShared<T>(long absolutePosition, T value) where T : class
-    => this.context_.SetShared(absolutePosition, value);
+    => (this.context_ ??= new()).SetShared(absolutePosition, value);
 }
-

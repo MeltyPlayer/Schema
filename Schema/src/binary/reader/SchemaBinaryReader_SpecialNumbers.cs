@@ -15,7 +15,7 @@ public sealed partial class SchemaBinaryReader {
   public int ReadInt24() {
     this.AssertCanReadBytes_(3);
     Span<byte> buffer = stackalloc byte[3];
-    this.bufferedStream_.FillBuffer(buffer, 3);
+    this.FillBuffer(buffer, 3);
     return SchemaBinaryReader.ConvertInt24_(buffer, 0);
   }
 
@@ -33,7 +33,7 @@ public sealed partial class SchemaBinaryReader {
     this.FillBuffer_(checked((long) size * dst.Length), size);
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] =
-          SchemaBinaryReader.ConvertInt24_(this.bufferedStream_.Buffer, i);
+          SchemaBinaryReader.ConvertInt24_(this.specialScratchBuffer_!, i);
     }
   }
 
@@ -46,7 +46,7 @@ public sealed partial class SchemaBinaryReader {
   public uint ReadUInt24() {
     this.AssertCanReadBytes_(3);
     Span<byte> buffer = stackalloc byte[3];
-    this.bufferedStream_.FillBuffer(buffer, 3);
+    this.FillBuffer(buffer, 3);
     return SchemaBinaryReader.ConvertUInt24_(buffer, 0);
   }
 
@@ -64,7 +64,7 @@ public sealed partial class SchemaBinaryReader {
     this.FillBuffer_(checked((long) size * dst.Length), size);
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] =
-          SchemaBinaryReader.ConvertUInt24_(this.bufferedStream_.Buffer, i);
+          SchemaBinaryReader.ConvertUInt24_(this.specialScratchBuffer_!, i);
     }
   }
 
@@ -107,7 +107,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float ReadSn8() {
     this.FillBuffer_(sizeof(byte));
-    return SchemaBinaryReader.ConvertSn8_(this.bufferedStream_.Buffer, 0);
+    return SchemaBinaryReader.ConvertSn8_(this.specialScratchBuffer_!, 0);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -124,7 +124,7 @@ public sealed partial class SchemaBinaryReader {
     this.FillBuffer_(size * dst.Length, size);
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] =
-          SchemaBinaryReader.ConvertSn8_(this.bufferedStream_.Buffer, i);
+          SchemaBinaryReader.ConvertSn8_(this.specialScratchBuffer_!, i);
     }
   }
 
@@ -136,7 +136,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float ReadUn8() {
     this.FillBuffer_(sizeof(byte));
-    return SchemaBinaryReader.ConvertUn8_(this.bufferedStream_.Buffer, 0);
+    return SchemaBinaryReader.ConvertUn8_(this.specialScratchBuffer_!, 0);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -153,7 +153,7 @@ public sealed partial class SchemaBinaryReader {
     this.FillBuffer_(size * dst.Length, size);
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] =
-          SchemaBinaryReader.ConvertUn8_(this.bufferedStream_.Buffer, i);
+          SchemaBinaryReader.ConvertUn8_(this.specialScratchBuffer_!, i);
     }
   }
 

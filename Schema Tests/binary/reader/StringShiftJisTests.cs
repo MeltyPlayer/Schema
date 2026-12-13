@@ -59,7 +59,7 @@ public class StringShiftJisTests {
     Assert.AreEqual("string 1", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
     Assert.AreEqual("string 2", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
     Assert.AreEqual("string 3", br.ReadNullTerminatedString(StringEncodingType.ShiftJis));
-    Assert.AreEqual(str.Length, ms.Position);
+    Assert.AreEqual(str.Length, br.Position);
   }
 
   [Test]

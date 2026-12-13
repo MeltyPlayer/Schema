@@ -18,7 +18,7 @@ public class StringAsciiTests {
 
     using var br = new SchemaBinaryReader(ms);
     CollectionAssert.AreEqual(str, br.ReadChars(str.Length));
-    Assert.AreEqual(str.Length, ms.Position);
+    Assert.AreEqual(str.Length, br.Position);
   }
 
   [Test]
@@ -32,7 +32,7 @@ public class StringAsciiTests {
 
     using var br = new SchemaBinaryReader(ms);
     Assert.AreEqual(str, br.ReadString(str.Length));
-    Assert.AreEqual(str.Length, ms.Position);
+    Assert.AreEqual(str.Length, br.Position);
   }
 
   [Test]
@@ -62,7 +62,7 @@ public class StringAsciiTests {
     Assert.AreEqual("string 1", br.ReadNullTerminatedString());
     Assert.AreEqual("string 2", br.ReadNullTerminatedString());
     Assert.AreEqual("string 3", br.ReadNullTerminatedString());
-    Assert.AreEqual(str.Length, ms.Position);
+    Assert.AreEqual(str.Length, br.Position);
   }
 
   [Test]
@@ -84,6 +84,6 @@ public class StringAsciiTests {
     Assert.AreEqual("line 1", br.ReadLine());
     Assert.AreEqual("line 2", br.ReadLine());
     Assert.AreEqual("line 3", br.ReadLine());
-    Assert.AreEqual(str.Length, ms.Position);
+    Assert.AreEqual(str.Length, br.Position);
   }
 }
