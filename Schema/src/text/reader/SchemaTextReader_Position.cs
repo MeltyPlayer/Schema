@@ -1,5 +1,4 @@
 ﻿using System;
-using System.IO;
 using System.Runtime.CompilerServices;
 
 
@@ -12,29 +11,41 @@ public partial class SchemaTextReader {
 
   public long Position {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.PositionInternal_;
+    get => this.impl_.Position;
     set {
-      if (value == this.PositionInternal_) {
+      var target = Math.Max(0L, Math.Min(value, this.Length));
+      var current = this.impl_.Position;
+      if (target == current) {
         return;
       }
 
-      this.hasPeekedChar_ = false;
-
-      long bytesToRead;
-      if (value > this.PositionInternal_) {
-        bytesToRead = value - this.PositionInternal_;
-      } else {
+      if (target < current) {
         this.IndexInLine = 0;
         this.LineNumber = 0;
-        this.PositionInternal_ = 0;
-
-        bytesToRead = value;
+        this.impl_.SeekBytePosition(0);
       }
 
-      var charsToRead = this.impl_.Encoding.GetMaxCharCount((int) bytesToRead);
-      for (var i = 0; i < charsToRead; i++) {
-        if (this.PositionInternal_ >= value) {
+      while (this.impl_.Position < target) {
+        var window = this.impl_.EnsureWindow();
+        if (window.IsEmpty) {
           break;
+        }
+
+        // Advance one char at a time only near target; otherwise track in bulk.
+        var posBefore = this.impl_.Position;
+        var windowSpan = window;
+        var charsToStep = 0;
+        if (this.EncodingFixedByteStrideOrZero_() is var stride and > 0) {
+          var remainingBytes = target - posBefore;
+          charsToStep = (int) Math.Min(
+              (remainingBytes + stride - 1) / stride,
+              windowSpan.Length);
+          if (charsToStep > 0) {
+            var slice = windowSpan.Slice(0, charsToStep);
+            this.impl_.AdvanceChars(charsToStep);
+            this.IncrementLineIndicesForSpan_(slice);
+            continue;
+          }
         }
 
         this.ReadChar();
@@ -42,11 +53,19 @@ public partial class SchemaTextReader {
     }
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private int EncodingFixedByteStrideOrZero_() {
+    var enc = this.impl_.Encoding;
+    if (enc.IsSingleByte) {
+      return 1;
+    }
+
+    return enc.CodePage is 1200 or 1201 ? 2 : 0;
+  }
+
   private long PositionInternal_ {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get => this.impl_.Position;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    set => this.impl_.Position = value;
   }
 
   public long Length {
@@ -72,6 +91,46 @@ public partial class SchemaTextReader {
     }
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void IncrementLineIndicesForSpan_(ReadOnlySpan<char> span) {
+    if (span.IsEmpty) {
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    var firstCtrl = span.IndexOfAny(TextReaderConstants.CONTROL_SEARCH_VALUES);
+    if (firstCtrl < 0) {
+      this.IndexInLine += span.Length;
+      return;
+    }
+
+    var idx = 0;
+    while (idx < span.Length) {
+      var relCtrl = span.Slice(idx)
+                        .IndexOfAny(TextReaderConstants.CONTROL_SEARCH_VALUES);
+      if (relCtrl < 0) {
+        this.IndexInLine += span.Length - idx;
+        return;
+      }
+
+      this.IndexInLine += relCtrl;
+      var c = span[idx + relCtrl];
+      if (c == '\n') {
+        this.IndexInLine = 0;
+        ++this.LineNumber;
+      } else if (c == '\t') {
+        var rem = this.IndexInLine % this.TabWidth;
+        this.IndexInLine += this.TabWidth - rem;
+      }
+      idx += relCtrl + 1;
+    }
+#else
+    for (var i = 0; i < span.Length; ++i) {
+      this.IncrementLineIndicesForChar_(span[i]);
+    }
+#endif
+  }
+
   public void AdvanceIfTrue(Func<ITextReader, bool> handler) {
     var originalLineNumber = this.LineNumber;
     var originalIndexInLine = this.IndexInLine;
@@ -94,7 +153,6 @@ public partial class SchemaTextReader {
       long position) {
     this.LineNumber = lineNumber;
     this.IndexInLine = indexInLine;
-    this.PositionInternal_ = position;
-    this.hasPeekedChar_ = false;
+    this.impl_.SeekBytePosition(position);
   }
 }

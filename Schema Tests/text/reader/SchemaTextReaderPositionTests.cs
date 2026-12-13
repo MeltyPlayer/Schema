@@ -1,4 +1,7 @@
-﻿using NUnit.Framework;
+﻿using System.IO;
+using System.Text;
+
+using NUnit.Framework;
 
 
 namespace schema.text.reader;
@@ -148,5 +151,41 @@ internal class SchemaTextReaderPositionTests {
     Assert.AreEqual(')', tr.ReadChar());
     Assert.AreEqual("bar", tr.ReadRemainder());
     Assert.IsFalse(tr.Matches('x'));
+  }
+
+  [Test]
+  public void TestUtf8StreamChunkBoundariesMultiBytePositionAndBackwardSeek() {
+    // Place multi-byte UTF-8 chars, CRLF, and a multi-char token across the 8192 boundary.
+    var prefix = new string('a', 8190);
+    var text = $"{prefix}\r\n\u4f60\u597d\tX-->tail\n123";
+    var bytes = Encoding.UTF8.GetBytes(text);
+
+    using var ms = new MemoryStream(bytes, writable: false);
+    using var tr = new SchemaTextReader(ms);
+
+    Assert.AreEqual(prefix, tr.ReadUpToAndPastTerminator("\r\n"));
+    Assert.AreEqual(1, tr.LineNumber);
+    Assert.AreEqual(0, tr.IndexInLine);
+    Assert.AreEqual(8192, tr.Position); // "\r\n" consumed across 8190..8192
+
+    var cjkStartPos = tr.Position;
+    Assert.AreEqual('\u4f60', tr.ReadChar()); // 3 UTF-8 bytes -> 8195
+    Assert.AreEqual(cjkStartPos + 3, tr.Position);
+    Assert.AreEqual('\u597d', tr.ReadChar()); // 3 UTF-8 bytes -> 8198
+    Assert.AreEqual(cjkStartPos + 6, tr.Position);
+    Assert.AreEqual('\t', tr.ReadChar());
+    Assert.AreEqual(4, tr.IndexInLine);
+
+    Assert.AreEqual("X", tr.ReadUpToAndPastTerminator("-->"));
+    Assert.AreEqual("tail", tr.ReadLine());
+    Assert.AreEqual(2, tr.LineNumber);
+    Assert.AreEqual(0, tr.IndexInLine);
+    Assert.AreEqual(123, tr.ReadInt32());
+
+    // Backward seek to start of multi-byte scalar must recompute LineNumber & IndexInLine.
+    tr.Position = cjkStartPos;
+    Assert.AreEqual(1, tr.LineNumber);
+    Assert.AreEqual(0, tr.IndexInLine);
+    Assert.AreEqual('\u4f60', tr.ReadChar());
   }
 }

@@ -133,24 +133,19 @@ public sealed partial class SchemaTextReader {
                                                 this.ConvertDouble_);
 
 
-  private IEnumerable<string> ReadSplitUpToAndPastTerminators_(
-      ReadOnlySpan<string> separators,
-      ReadOnlySpan<string> terminators) {
-    var match = this.ReadUpToAndPastTerminator(terminators);
-    if (match.Length == 0) {
-      return [];
-    }
-
-    return match.SplitViaString(separators, false);
-  }
-
   private T[] ConvertSplitUpToAndPastTerminators_<T>(
       ReadOnlySpan<string> separators,
       ReadOnlySpan<string> terminators,
       ConvertSpanToValue<T> converter,
-      bool isHex = false)
-    => ConvertSplitValues_(
-        this.ReadSplitUpToAndPastTerminators_(separators, terminators),
-        converter,
-        isHex);
+      bool isHex = false) {
+    var sb = new ValueStringBuilder(stackalloc char[256]);
+    try {
+      var section = this.ReadUpToAnyStringSpan_(terminators, true, ref sb, out var direct)
+          ? direct
+          : sb.AsSpan();
+      return ParseSplitSpanByStrings_(section, separators, converter, isHex);
+    } finally {
+      sb.Dispose();
+    }
+  }
 }

@@ -2,16 +2,14 @@
 using System.IO;
 using System.Text;
 
-using schema.util.streams;
-
 
 namespace schema.text.reader;
 
 public sealed partial class SchemaTextReader : ITextReader {
-  private readonly UnbufferedStreamReader impl_;
+  private readonly BufferedTextSource impl_;
 
   public SchemaTextReader(string text, int tabWidth = 4)
-      : this(StreamReaderUtil.FromString(text), tabWidth) { }
+      : this(new BufferedTextSource(text), tabWidth) { }
 
   public SchemaTextReader(Stream baseStream, int tabWidth = 4)
       : this(baseStream, null, tabWidth) { }
@@ -19,10 +17,10 @@ public sealed partial class SchemaTextReader : ITextReader {
   public SchemaTextReader(Stream baseStream,
                           Encoding? fallbackEncoding,
                           int tabWidth = 4)
-      : this(new UnbufferedStreamReader(baseStream, fallbackEncoding),
+      : this(new BufferedTextSource(baseStream, fallbackEncoding),
              tabWidth) { }
 
-  private SchemaTextReader(UnbufferedStreamReader impl, int tabWidth = 4) {
+  private SchemaTextReader(BufferedTextSource impl, int tabWidth = 4) {
     this.impl_ = impl;
     this.TabWidth = tabWidth;
   }

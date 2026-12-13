@@ -1,5 +1,8 @@
 ﻿using System;
-using System.Linq;
+#if NET8_0_OR_GREATER
+using System.Buffers;
+#endif
+using System.Runtime.CompilerServices;
 
 using schema.util.asserts;
 using schema.util.strings;
@@ -93,12 +96,43 @@ public sealed partial class SchemaTextReader {
   public double ReadDouble()
     => this.ReadNumberWithMatches_(FLOAT_MATCHES_, this.ConvertDouble_);
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private T ReadNumberWithMatches_<T>(
       ReadOnlySpan<char> matches,
       ConvertSpanToValue<T> converter) {
+    this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
+
+    var window = this.impl_.EnsureWindow();
+    if (!window.IsEmpty) {
+#if NET8_0_OR_GREATER
+      int len;
+      if (matches == FLOAT_MATCHES_.AsSpan()) {
+        var idx = window.IndexOfAnyExcept(FLOAT_SEARCH_VALUES_);
+        len = idx < 0 ? window.Length : idx;
+      } else if (matches == NEGATIVE_INTEGER_MATCHES_.AsSpan()) {
+        var idx = window.IndexOfAnyExcept(NEGATIVE_INTEGER_SEARCH_VALUES_);
+        len = idx < 0 ? window.Length : idx;
+      } else if (matches == POSITIVE_INTEGER_MATCHES_.AsSpan()) {
+        var idx = window.IndexOfAnyExcept(POSITIVE_INTEGER_SEARCH_VALUES_);
+        len = idx < 0 ? window.Length : idx;
+      } else {
+        len = CountMatchingAnyCharPrefix_(window, matches);
+      }
+#else
+      var len = CountMatchingAnyCharPrefix_(window, matches);
+#endif
+      if (len > 0 && len < window.Length) {
+        var token = window.Slice(0, len);
+        this.ConsumeWindowChars_(token);
+        this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
+        return converter(token);
+      }
+    }
+
     var sb = new ValueStringBuilder(stackalloc char[64]);
     try {
-      this.ReadMatchingNonWhitespaceChars_(ref sb, matches);
+      this.ReadWhileImpl_(ref sb, matches);
+      this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
       return converter(sb.AsSpan());
     } finally {
       sb.Dispose();
@@ -109,15 +143,26 @@ public sealed partial class SchemaTextReader {
       '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'
   ];
 
-  private static readonly char[] POSITIVE_INTEGER_MATCHES_ =
-      DIGIT_MATCHES_;
+  private static readonly char[] POSITIVE_INTEGER_MATCHES_ = DIGIT_MATCHES_;
 
-  private static readonly char[] NEGATIVE_INTEGER_MATCHES_ =
-      POSITIVE_INTEGER_MATCHES_.Concat(['-']).ToArray();
+  private static readonly char[] NEGATIVE_INTEGER_MATCHES_ = [
+      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'
+  ];
 
+  private static readonly char[] FLOAT_MATCHES_ = [
+      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '.', 'e', 'E', '+'
+  ];
 
-  private static readonly char[] FLOAT_MATCHES_ =
-      NEGATIVE_INTEGER_MATCHES_.Concat(['.', 'e', 'E', '+']).ToArray();
+#if NET8_0_OR_GREATER
+  private static readonly SearchValues<char> POSITIVE_INTEGER_SEARCH_VALUES_ =
+      SearchValues.Create(POSITIVE_INTEGER_MATCHES_);
+
+  private static readonly SearchValues<char> NEGATIVE_INTEGER_SEARCH_VALUES_ =
+      SearchValues.Create(NEGATIVE_INTEGER_MATCHES_);
+
+  private static readonly SearchValues<char> FLOAT_SEARCH_VALUES_ =
+      SearchValues.Create(FLOAT_MATCHES_);
+#endif
 
   private void ReadPositiveIntegerChars_(ref ValueStringBuilder sb)
     => this.ReadMatchingNonWhitespaceChars_(

@@ -1,4 +1,7 @@
-﻿using NUnit.Framework;
+﻿using System.IO;
+using System.Text;
+
+using NUnit.Framework;
 
 using schema.util.asserts;
 
@@ -72,5 +75,30 @@ internal class SchemaTextReaderNumbersTests {
     CollectionAssert.AreEqual(
         new int?[] { 10, null, 20 },
         emptyTr.ReadInt32sIncludingEmpty("->", "\n"));
+  }
+
+  [Test]
+  public void TestReadLargeMultiChunkSinglesArrayFromStream() {
+    var sb = new StringBuilder();
+    var expected = new float[2000];
+    for (var i = 0; i < expected.Length; ++i) {
+      expected[i] = i * 0.25f - 100.5f;
+      if (i > 0) {
+        sb.Append(", ");
+      }
+      sb.Append(expected[i].ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+    sb.Append('\n');
+    sb.Append("after");
+
+    var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+    using var ms = new MemoryStream(bytes, writable: false);
+    using var tr = new SchemaTextReader(ms);
+
+    var actual = tr.ReadSingles(
+        TextReaderConstants.COMMA_CHARS,
+        TextReaderConstants.NEWLINE_CHARS);
+    CollectionAssert.AreEqual(expected, actual);
+    Assert.AreEqual("after", tr.ReadLine());
   }
 }

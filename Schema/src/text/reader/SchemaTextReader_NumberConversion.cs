@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.Buffers;
 using System.Runtime.CompilerServices;
 
 using csFastFloat;
@@ -117,8 +117,9 @@ public sealed partial class SchemaTextReader {
     return accumulator;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static ReadOnlySpan<char> TrimNumberToken_(
-      string token,
+      ReadOnlySpan<char> token,
       bool isHex = false) {
     var start = 0;
     while (start < token.Length &&
@@ -142,34 +143,359 @@ public sealed partial class SchemaTextReader {
       start += 2;
     }
 
-    return token.AsSpan(start, end - start);
+    return token.Slice(start, end - start);
   }
 
-  private static T[] ConvertSplitValues_<T>(
-      IEnumerable<string> tokens,
+  private static void AppendSplitValue_<T>(
+      ref T[]? buffer,
+      ref int count,
+      ReadOnlySpan<char> token,
       ConvertSpanToValue<T> converter,
-      bool isHex = false) {
-    var result = new List<T>();
-    foreach (var token in tokens) {
-      var trimmed = TrimNumberToken_(token, isHex);
-      if (!trimmed.IsEmpty) {
-        result.Add(converter(trimmed));
+      bool isHex) {
+    var trimmed = TrimNumberToken_(token, isHex);
+    if (trimmed.IsEmpty) {
+      return;
+    }
+
+    EnsureArrayPoolCapacity_(ref buffer, count);
+    buffer![count++] = converter(trimmed);
+  }
+
+  private static void AppendSplitValueIncludingEmpty_<T>(
+      ref T?[]? buffer,
+      ref int count,
+      ReadOnlySpan<char> token,
+      ConvertSpanToValue<T> converter,
+      bool isHex) where T : struct {
+    var trimmed = TrimNumberToken_(token, isHex);
+    EnsureArrayPoolCapacity_(ref buffer, count);
+    buffer![count++] = trimmed.IsEmpty ? null : converter(trimmed);
+  }
+
+  private static void EnsureArrayPoolCapacity_<T>(ref T[]? buffer, int count) {
+    if (buffer == null) {
+      buffer = ArrayPool<T>.Shared.Rent(32);
+      return;
+    }
+
+    if (count >= buffer.Length) {
+      var next = ArrayPool<T>.Shared.Rent(buffer.Length * 2);
+      buffer.AsSpan(0, count).CopyTo(next);
+      ArrayPool<T>.Shared.Return(buffer);
+      buffer = next;
+    }
+  }
+
+  private static T[] FinalizePooledArray_<T>(T[]? buffer, int count) {
+    if (buffer == null || count == 0) {
+      return Array.Empty<T>();
+    }
+
+    var result = new T[count];
+    buffer.AsSpan(0, count).CopyTo(result);
+    return result;
+  }
+
+  private static T[] ParseSplitSpanByChar_<T>(
+      ReadOnlySpan<char> section,
+      char separator,
+      ConvertSpanToValue<T> converter,
+      bool isHex) {
+    if (section.IsEmpty) {
+      return Array.Empty<T>();
+    }
+
+    T[]? buffer = null;
+    var count = 0;
+    try {
+      var start = 0;
+      while (start <= section.Length) {
+        var rel = section.Slice(start).IndexOf(separator);
+        var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
+        if (!slice.IsEmpty) {
+          AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+        }
+
+        if (rel < 0) {
+          break;
+        }
+        start += rel + 1;
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T>.Shared.Return(buffer);
       }
     }
-
-    return result.ToArray();
   }
 
-  private static T?[] ConvertSplitValuesIncludingEmpty_<T>(
-      IEnumerable<string> tokens,
+  private static T?[] ParseSplitSpanByCharIncludingEmpty_<T>(
+      ReadOnlySpan<char> section,
+      char separator,
       ConvertSpanToValue<T> converter,
-      bool isHex = false) where T : struct {
-    var result = new List<T?>();
-    foreach (var token in tokens) {
-      var trimmed = TrimNumberToken_(token, isHex);
-      result.Add(trimmed.IsEmpty ? null : converter(trimmed));
+      bool isHex) where T : struct {
+    if (section.IsEmpty) {
+      return Array.Empty<T?>();
     }
 
-    return result.ToArray();
+    T?[]? buffer = null;
+    var count = 0;
+    try {
+      var start = 0;
+      while (start <= section.Length) {
+        var rel = section.Slice(start).IndexOf(separator);
+        var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
+        AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+        if (rel < 0) {
+          break;
+        }
+        start += rel + 1;
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T?>.Shared.Return(buffer);
+      }
+    }
+  }
+
+  private static T[] ParseSplitSpanByChars_<T>(
+      ReadOnlySpan<char> section,
+      ReadOnlySpan<char> separators,
+      ConvertSpanToValue<T> converter,
+      bool isHex) {
+    if (section.IsEmpty) {
+      return Array.Empty<T>();
+    }
+
+    T[]? buffer = null;
+    var count = 0;
+    try {
+      var start = 0;
+      while (start <= section.Length) {
+        var rel = separators.IsEmpty ? -1 : section.Slice(start).IndexOfAny(separators);
+        var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
+        if (!slice.IsEmpty) {
+          AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+        }
+
+        if (rel < 0) {
+          break;
+        }
+        start += rel + 1;
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T>.Shared.Return(buffer);
+      }
+    }
+  }
+
+  private static T?[] ParseSplitSpanByCharsIncludingEmpty_<T>(
+      ReadOnlySpan<char> section,
+      ReadOnlySpan<char> separators,
+      ConvertSpanToValue<T> converter,
+      bool isHex) where T : struct {
+    if (section.IsEmpty) {
+      return Array.Empty<T?>();
+    }
+
+    T?[]? buffer = null;
+    var count = 0;
+    try {
+      var start = 0;
+      while (start <= section.Length) {
+        var rel = separators.IsEmpty ? -1 : section.Slice(start).IndexOfAny(separators);
+        var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
+        AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+        if (rel < 0) {
+          break;
+        }
+        start += rel + 1;
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T?>.Shared.Return(buffer);
+      }
+    }
+  }
+
+  private static T[] ParseSplitSpanByString_<T>(
+      ReadOnlySpan<char> section,
+      string separator,
+      ConvertSpanToValue<T> converter,
+      bool isHex) {
+    if (section.IsEmpty) {
+      return Array.Empty<T>();
+    }
+
+    if (separator.Length == 0) {
+      var single = TrimNumberToken_(section, isHex);
+      return single.IsEmpty ? Array.Empty<T>() : [converter(single)];
+    }
+
+    T[]? buffer = null;
+    var count = 0;
+    var sepSpan = separator.AsSpan();
+    try {
+      var start = 0;
+      while (start <= section.Length) {
+        var rel = section.Slice(start).IndexOf(sepSpan, StringComparison.Ordinal);
+        var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
+        if (!slice.IsEmpty) {
+          AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+        }
+
+        if (rel < 0) {
+          break;
+        }
+        start += rel + sepSpan.Length;
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T>.Shared.Return(buffer);
+      }
+    }
+  }
+
+  private static T?[] ParseSplitSpanByStringIncludingEmpty_<T>(
+      ReadOnlySpan<char> section,
+      string separator,
+      ConvertSpanToValue<T> converter,
+      bool isHex) where T : struct {
+    if (section.IsEmpty) {
+      return Array.Empty<T?>();
+    }
+
+    if (separator.Length == 0) {
+      var single = TrimNumberToken_(section, isHex);
+      return [single.IsEmpty ? null : converter(single)];
+    }
+
+    T?[]? buffer = null;
+    var count = 0;
+    var sepSpan = separator.AsSpan();
+    try {
+      var start = 0;
+      while (start <= section.Length) {
+        var rel = section.Slice(start).IndexOf(sepSpan, StringComparison.Ordinal);
+        var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
+        AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+        if (rel < 0) {
+          break;
+        }
+        start += rel + sepSpan.Length;
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T?>.Shared.Return(buffer);
+      }
+    }
+  }
+
+  private static T[] ParseSplitSpanByStrings_<T>(
+      ReadOnlySpan<char> section,
+      ReadOnlySpan<string> separators,
+      ConvertSpanToValue<T> converter,
+      bool isHex) {
+    if (section.IsEmpty) {
+      return Array.Empty<T>();
+    }
+
+    T[]? buffer = null;
+    var count = 0;
+    try {
+      var start = 0;
+      for (var i = 0; i < section.Length; ++i) {
+        var longestMatch = 0;
+        var tail = section.Slice(i);
+        for (var s = 0; s < separators.Length; ++s) {
+          var sep = separators[s];
+          if (sep.Length > longestMatch &&
+              sep.Length <= tail.Length &&
+              tail.Slice(0, sep.Length).SequenceEqual(sep.AsSpan())) {
+            longestMatch = sep.Length;
+          }
+        }
+
+        if (longestMatch > 0) {
+          var slice = section.Slice(start, i - start);
+          if (!slice.IsEmpty) {
+            AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+          }
+
+          i += longestMatch - 1;
+          start = i + 1;
+        }
+      }
+
+      var lastSlice = section.Slice(start);
+      if (!lastSlice.IsEmpty) {
+        AppendSplitValue_(ref buffer, ref count, lastSlice, converter, isHex);
+      }
+
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T>.Shared.Return(buffer);
+      }
+    }
+  }
+
+  private static T?[] ParseSplitSpanByStringsIncludingEmpty_<T>(
+      ReadOnlySpan<char> section,
+      ReadOnlySpan<string> separators,
+      ConvertSpanToValue<T> converter,
+      bool isHex) where T : struct {
+    if (section.IsEmpty) {
+      return Array.Empty<T?>();
+    }
+
+    T?[]? buffer = null;
+    var count = 0;
+    try {
+      var start = 0;
+      for (var i = 0; i < section.Length; ++i) {
+        var longestMatch = 0;
+        var tail = section.Slice(i);
+        for (var s = 0; s < separators.Length; ++s) {
+          var sep = separators[s];
+          if (sep.Length > longestMatch &&
+              sep.Length <= tail.Length &&
+              tail.Slice(0, sep.Length).SequenceEqual(sep.AsSpan())) {
+            longestMatch = sep.Length;
+          }
+        }
+
+        if (longestMatch > 0) {
+          var slice = section.Slice(start, i - start);
+          AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+          i += longestMatch - 1;
+          start = i + 1;
+        }
+      }
+
+      AppendSplitValueIncludingEmpty_(
+          ref buffer,
+          ref count,
+          section.Slice(start),
+          converter,
+          isHex);
+      return FinalizePooledArray_(buffer, count);
+    } finally {
+      if (buffer != null) {
+        ArrayPool<T?>.Shared.Return(buffer);
+      }
+    }
   }
 }

@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Text;
+using System.Runtime.CompilerServices;
 
 using schema.util.strings;
 
@@ -7,122 +7,141 @@ using schema.util.strings;
 namespace schema.text.reader;
 
 public sealed partial class SchemaTextReader {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool Matches(string match) {
-    if (this.Eof) {
-      return false;
+    if (match.Length == 0) {
+      return !this.Eof;
     }
 
-    var originalLineNumber = this.LineNumber;
-    var originalIndexInLine = this.IndexInLine;
-    var originalPosition = this.PositionInternal_;
-
-    var maxLength = match.Length;
-
-    var readLength = Math.Min(maxLength, this.impl_.MaxRemainingChars);
-    if (readLength < match.Length) {
-      return false;
+    var window = this.impl_.EnsureContiguousWindow(match.Length);
+    if (window.Length >= match.Length &&
+        window.Slice(0, match.Length).SequenceEqual(match.AsSpan())) {
+      this.ConsumeWindowChars_(window.Slice(0, match.Length));
+      return true;
     }
 
-    Span<char> peeked = stackalloc char[readLength];
-    var charCount = this.impl_.ReadChars(peeked);
-    peeked = peeked[..charCount];
-
-    this.RestorePositionState_(
-        originalLineNumber,
-        originalIndexInLine,
-        originalPosition);
-
-    if (match.Length > peeked.Length) {
-      return false;
-    }
-
-    for (var j = 0; j < match.Length; ++j) {
-      if (match[j] != peeked[j]) {
-        return false;
-      }
-    }
-
-    this.Position = Math.Min(this.Length, this.Position + this.impl_.Encoding.GetByteCount(match));
-    return true;
+    return false;
   }
 
   public string ReadUpToStartOfTerminator(string terminator) {
-    using var sb = new ValueStringBuilder(stackalloc char[256]);
-
-    while (!this.Eof) {
-      var originalLineNumber = this.LineNumber;
-      var originalIndexInLine = this.IndexInLine;
-      var originalPosition = this.PositionInternal_;
-
-      if (this.Matches(terminator)) {
-        this.RestorePositionState_(
-            originalLineNumber,
-            originalIndexInLine,
-            originalPosition);
-        break;
-      }
-
-      sb.Append(this.ReadChar());
-    }
-
-    return sb.ToString();
-  }
-
-  public string ReadUpToAndPastTerminator(string terminator) {
     var sb = new ValueStringBuilder(stackalloc char[256]);
     try {
-      this.ReadUpToAndPastTerminatorImpl_(ref sb, terminator);
-      return sb.ToString();
+      return this.ReadUpToStringSpan_(terminator, false, ref sb, out var direct)
+          ? direct.ToString()
+          : sb.ToString();
     } finally {
       sb.Dispose();
     }
   }
 
-  private void ReadUpToAndPastTerminatorImpl_(
+  public string ReadUpToAndPastTerminator(string terminator) {
+    var sb = new ValueStringBuilder(stackalloc char[256]);
+    try {
+      return this.ReadUpToStringSpan_(terminator, true, ref sb, out var direct)
+          ? direct.ToString()
+          : sb.ToString();
+    } finally {
+      sb.Dispose();
+    }
+  }
+
+  internal bool ReadUpToStringSpan_(
+      string terminator,
+      bool consumeTerminator,
       ref ValueStringBuilder sb,
-      string terminator) {
-    while (!this.Eof) {
-      if (this.Matches(terminator)) {
+      out ReadOnlySpan<char> directSpan) {
+    if (terminator.Length == 0) {
+      directSpan = ReadOnlySpan<char>.Empty;
+      return true;
+    }
+
+    var window = this.impl_.EnsureContiguousWindow(terminator.Length);
+    if (window.IsEmpty) {
+      directSpan = ReadOnlySpan<char>.Empty;
+      return true;
+    }
+
+    var termSpan = terminator.AsSpan();
+    var idx = window.IndexOf(termSpan, StringComparison.Ordinal);
+    if (idx >= 0) {
+      directSpan = window.Slice(0, idx);
+      this.ConsumeWindowChars_(
+          window.Slice(0, idx + (consumeTerminator ? terminator.Length : 0)));
+      return true;
+    }
+
+    while (!window.IsEmpty) {
+      var found = window.IndexOf(termSpan, StringComparison.Ordinal);
+      if (found >= 0) {
+        sb.Append(window.Slice(0, found));
+        this.ConsumeWindowChars_(
+            window.Slice(
+                0,
+                found + (consumeTerminator ? terminator.Length : 0)));
         break;
       }
 
-      sb.Append(this.ReadChar());
+      if (window.Length >= terminator.Length) {
+        var safeLen = window.Length - (terminator.Length - 1);
+        sb.Append(window.Slice(0, safeLen));
+        this.ConsumeWindowChars_(window.Slice(0, safeLen));
+        window = this.impl_.EnsureContiguousWindow(terminator.Length);
+        if (window.Length < terminator.Length) {
+          // Near EOF and not enough chars left to match terminator
+          sb.Append(window);
+          this.ConsumeWindowChars_(window);
+          break;
+        }
+      } else {
+        sb.Append(window);
+        this.ConsumeWindowChars_(window);
+        break;
+      }
     }
+
+    directSpan = default;
+    return false;
   }
 
-  public void SkipUpToStartOfTerminator(string terminator) {
-    while (!this.Eof) {
-      var originalLineNumber = this.LineNumber;
-      var originalIndexInLine = this.IndexInLine;
-      var originalPosition = this.PositionInternal_;
+  public void SkipUpToStartOfTerminator(string terminator)
+    => this.SkipUpToStringImpl_(terminator, false);
 
-      if (this.Matches(terminator)) {
-        this.RestorePositionState_(
-            originalLineNumber,
-            originalIndexInLine,
-            originalPosition);
-        break;
-      }
+  public void SkipUpToAndPastTerminator(string terminator)
+    => this.SkipUpToStringImpl_(terminator, true);
 
-      if (this.Eof) {
-        break;
-      }
-
-      this.ReadChar();
+  private void SkipUpToStringImpl_(string terminator, bool consumeTerminator) {
+    if (terminator.Length == 0) {
+      return;
     }
-  }
 
-  public void SkipUpToAndPastTerminator(string terminator) {
-    while (!this.Eof) {
-      if (this.Matches(terminator)) {
-        break;
+    var termSpan = terminator.AsSpan();
+    while (true) {
+      var window = this.impl_.EnsureContiguousWindow(terminator.Length);
+      if (window.IsEmpty) {
+        return;
       }
 
-      if (this.Eof) {
-        break;
+      var found = window.IndexOf(termSpan, StringComparison.Ordinal);
+      if (found >= 0) {
+        this.ConsumeWindowChars_(
+            window.Slice(
+                0,
+                found + (consumeTerminator ? terminator.Length : 0)));
+        return;
       }
 
-      this.ReadChar();
+      if (window.Length >= terminator.Length) {
+        var safeLen = window.Length - (terminator.Length - 1);
+        this.ConsumeWindowChars_(window.Slice(0, safeLen));
+        window = this.impl_.EnsureContiguousWindow(terminator.Length);
+        if (window.Length < terminator.Length) {
+          this.ConsumeWindowChars_(window);
+          return;
+        }
+      } else {
+        this.ConsumeWindowChars_(window);
+        return;
+      }
     }
   }
 
@@ -137,6 +156,10 @@ public sealed partial class SchemaTextReader {
   }
 
   public void SkipManyIfPresent(string match) {
+    if (match.Length == 0) {
+      return;
+    }
+
     while (!this.Eof && this.Matches(match)) { }
   }
 
