@@ -87,7 +87,7 @@ public partial class UnionAndChunkLoopBuildTests {
   }
 
   [BinarySchema]
-  [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, PaddingAlign = 2, EndTag = (byte) 0)]
+  [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
   public partial class AlignedByteTagChunks : IBinaryConvertible {
     [Chunk((byte) 1)]
     public byte? Flags { get; set; }

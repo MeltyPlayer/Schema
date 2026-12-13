@@ -141,7 +141,7 @@ public sealed record ChunkLoopModel(
     int IncludedHeaderBytes,
     string? EndTagLiteral,
     bool EndTagIncludesSize,
-    uint PaddingAlign,
+    uint Align,
     bool HasInvalidTagType = false,
     bool HasInvalidEndTag = false,
     bool HasNonContiguousChunkMembers = false,

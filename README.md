@@ -220,7 +220,7 @@ Reads and writes polymorphic interfaces/base classes, scalar/string/`KnownStruct
 
 ```cs
 [BinarySchema]
-[ChunkLoop(typeof(string), SizeType = IntegerType.UInt32, CharCount = 4, EndTag = "IEND")]
+[ChunkLoop(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4, EndTag = "IEND")]
 public partial class ChunkedDocument : IBinaryConvertible {
   [Chunk("HEAD")]
   public HeaderChunk? Header { get; set; }

@@ -668,15 +668,15 @@ internal static class UnionCodegen {
       sw.EnterBlock("finally");
       sw.WriteLine($"{READER_}.EndScopedRead();");
       sw.WriteLine($"{READER_}.Position = _scopedEnd;");
-      if (chunkLoop.PaddingAlign > 1) {
+      if (chunkLoop.Align > 1) {
         sw.EnterBlock($"if (!{READER_}.Eof)");
-        sw.WriteLine($"{READER_}.Align({chunkLoop.PaddingAlign});");
+        sw.WriteLine($"{READER_}.Align({chunkLoop.Align});");
         sw.ExitBlock();
       }
       sw.ExitBlock();
-    } else if (chunkLoop.PaddingAlign > 1) {
+    } else if (chunkLoop.Align > 1) {
       sw.EnterBlock($"if (!{READER_}.Eof)");
-      sw.WriteLine($"{READER_}.Align({chunkLoop.PaddingAlign});");
+      sw.WriteLine($"{READER_}.Align({chunkLoop.Align});");
       sw.ExitBlock();
     }
     sw.ExitBlock();
@@ -717,8 +717,8 @@ internal static class UnionCodegen {
         EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
       }
 
-      if (chunkLoop.PaddingAlign > 1) {
-        sw.WriteLine($"{writerName}.Align({chunkLoop.PaddingAlign});");
+      if (chunkLoop.Align > 1) {
+        sw.WriteLine($"{writerName}.Align({chunkLoop.Align});");
       }
     }
 

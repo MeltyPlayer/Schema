@@ -235,7 +235,7 @@ internal class UnionAndChunkLoopTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, PaddingAlign = 2, EndTag = (byte) 0)]
+        [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
         public partial class ByteChunkDoc : IBinaryConvertible {
           [Chunk((byte) 1)]
           public byte? Flags { get; set; }
@@ -266,7 +266,7 @@ internal class UnionAndChunkLoopTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop(PaddingAlign = 4, EndTag = "END ", EndTagIncludesSize = true)]
+        [ChunkLoop(Align = 4, EndTag = "END ", EndTagIncludesSize = true)]
         public partial class StringChunkDoc : IBinaryConvertible {
           [Chunk("HEAD")]
           public Entry? Header { get; set; }

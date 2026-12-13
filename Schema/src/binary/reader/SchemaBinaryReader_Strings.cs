@@ -921,12 +921,12 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertByteLengthString(
+  public void AssertStringWithExactByteCount(
       long byteCount,
       string expectedValue,
       char padChar = '\0',
       bool trimPadding = true)
-    => this.AssertByteLengthString(
+    => this.AssertStringWithExactByteCount(
         TextEncoding.Ascii,
         byteCount,
         expectedValue,
@@ -934,26 +934,26 @@ public sealed partial class SchemaBinaryReader {
         trimPadding);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void AssertByteLengthString(
+  public void AssertStringWithExactByteCount(
       TextEncoding encodingType,
       long byteCount,
       string expectedValue,
       char padChar = '\0',
       bool trimPadding = true)
-    => this.AssertByteLengthString(
+    => this.AssertStringWithExactByteCount(
         encodingType.GetEncoding(this.Endianness),
         byteCount,
         expectedValue,
         padChar,
         trimPadding);
 
-  public void AssertByteLengthString(
+  public void AssertStringWithExactByteCount(
       Encoding encoding,
       long byteCount,
       string expectedValue,
       char padChar = '\0',
       bool trimPadding = true) {
-    var actual = this.ReadByteLengthString(
+    var actual = this.ReadStringWithExactByteCount(
         encoding,
         byteCount,
         padChar,
@@ -962,29 +962,29 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadByteLengthString(
+  public string ReadStringWithExactByteCount(
       long byteCount,
       char padChar = '\0',
       bool trimPadding = true)
-    => this.ReadByteLengthString(
+    => this.ReadStringWithExactByteCount(
         TextEncoding.Ascii,
         byteCount,
         padChar,
         trimPadding);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadByteLengthString(
+  public string ReadStringWithExactByteCount(
       TextEncoding encodingType,
       long byteCount,
       char padChar = '\0',
       bool trimPadding = true)
-    => this.ReadByteLengthString(
+    => this.ReadStringWithExactByteCount(
         encodingType.GetEncoding(this.Endianness),
         byteCount,
         padChar,
         trimPadding);
 
-  public string ReadByteLengthString(
+  public string ReadStringWithExactByteCount(
       Encoding encoding,
       long byteCount,
       char padChar = '\0',
@@ -1031,29 +1031,6 @@ public sealed partial class SchemaBinaryReader {
       }
     }
   }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadStringWithExactByteCount(
-      long byteCount,
-      char padChar = '\0',
-      bool trimPadding = true)
-    => this.ReadByteLengthString(byteCount, padChar, trimPadding);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadStringWithExactByteCount(
-      TextEncoding encodingType,
-      long byteCount,
-      char padChar = '\0',
-      bool trimPadding = true)
-    => this.ReadByteLengthString(encodingType, byteCount, padChar, trimPadding);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadStringWithExactByteCount(
-      Encoding encoding,
-      long byteCount,
-      char padChar = '\0',
-      bool trimPadding = true)
-    => this.ReadByteLengthString(encoding, byteCount, padChar, trimPadding);
 
 
   public void AssertNullTerminatedString(string expectedValue) {

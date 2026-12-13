@@ -51,7 +51,7 @@ public class ChunkLoopAttribute : Attribute {
   public object? EndTag { get; set; }
   public bool EndTagIncludesSize { get; set; } = false;
   public uint TagCharCount { get; set; } = 0;
-  public uint PaddingAlign { get; set; } = 1;
+  public uint Align { get; set; } = 1;
 }
 
 #if NET7_0_OR_GREATER

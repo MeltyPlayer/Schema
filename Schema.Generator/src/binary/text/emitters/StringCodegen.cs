@@ -242,7 +242,7 @@ internal static class StringCodegen {
           : stringType.PadChar != '\0'
               ? $", {CodegenFormatting.FormatCharLiteral(stringType.PadChar)}"
               : "";
-      return $"{READER_}.ReadByteLengthString({encodingWithComma}{countExpr}{padSuffix})";
+      return $"{READER_}.ReadStringWithExactByteCount({encodingWithComma}{countExpr}{padSuffix})";
     }
 
     if (stringType.PadChar != '\0' || !stringType.TrimPadding) {

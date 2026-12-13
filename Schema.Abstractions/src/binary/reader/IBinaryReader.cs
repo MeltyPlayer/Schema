@@ -207,36 +207,21 @@ public interface IBinaryReader
       char padChar,
       bool trimPadding = true);
 
-  void AssertByteLengthString(
+  void AssertStringWithExactByteCount(
       long byteCount,
       string expectedValue,
       char padChar = '\0',
       bool trimPadding = true);
-  void AssertByteLengthString(
+  void AssertStringWithExactByteCount(
       TextEncoding encodingType,
       long byteCount,
       string expectedValue,
       char padChar = '\0',
       bool trimPadding = true);
-  void AssertByteLengthString(
+  void AssertStringWithExactByteCount(
       Encoding encoding,
       long byteCount,
       string expectedValue,
-      char padChar = '\0',
-      bool trimPadding = true);
-
-  string ReadByteLengthString(
-      long byteCount,
-      char padChar = '\0',
-      bool trimPadding = true);
-  string ReadByteLengthString(
-      TextEncoding encodingType,
-      long byteCount,
-      char padChar = '\0',
-      bool trimPadding = true);
-  string ReadByteLengthString(
-      Encoding encoding,
-      long byteCount,
       char padChar = '\0',
       bool trimPadding = true);
 

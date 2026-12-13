@@ -62,13 +62,13 @@ internal class StringByteCountAttributeTests {
 
         public partial class StringByteCountPacket {
           public void Read(IBinaryReader br) {
-            this.PaddedUtf8 = br.ReadByteLengthString(TextEncoding.Utf8, 8, ' ');
+            this.PaddedUtf8 = br.ReadStringWithExactByteCount(TextEncoding.Utf8, 8, ' ');
             {
               var l = br.ReadUInt16();
-              this.PrefixedUtf8 = br.ReadByteLengthString(TextEncoding.Utf8, l);
+              this.PrefixedUtf8 = br.ReadStringWithExactByteCount(TextEncoding.Utf8, l);
             }
             this.DynamicByteLength = br.ReadByte();
-            this.DynamicUtf8 = br.ReadByteLengthString(TextEncoding.Utf8, this.DynamicByteLength);
+            this.DynamicUtf8 = br.ReadStringWithExactByteCount(TextEncoding.Utf8, this.DynamicByteLength);
             this.RawSpaceChars = br.ReadStringWithExactCharCount(6, ' ', false);
           }
         }

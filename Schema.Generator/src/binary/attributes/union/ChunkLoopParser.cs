@@ -152,7 +152,7 @@ internal static class ChunkLoopParser {
         IncludedHeaderBytes: chunkLoopAttr.IncludedHeaderBytes,
         EndTagLiteral: endTagLiteral,
         EndTagIncludesSize: chunkLoopAttr.EndTagIncludesSize,
-        PaddingAlign: chunkLoopAttr.PaddingAlign,
+        Align: chunkLoopAttr.Align,
         HasInvalidTagType: hasInvalidTagType,
         HasInvalidEndTag: hasInvalidEndTag,
         HasNonContiguousChunkMembers: hasNonContiguousChunkMembers,

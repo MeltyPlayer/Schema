@@ -33,9 +33,9 @@ internal class ReaderWriterParityTests {
     Assert.AreEqual((byte) ' ', bytes[7]);
 
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
-    Assert.AreEqual("café", br.ReadByteLengthString(TextEncoding.Utf8, 8, ' '));
+    Assert.AreEqual("café", br.ReadStringWithExactByteCount(TextEncoding.Utf8, 8, ' '));
     Assert.AreEqual("Hi", br.ReadStringWithExactByteCount(TextEncoding.Utf16, 8, ' '));
-    Assert.AreEqual("raw\0\0 ", br.ReadByteLengthString(TextEncoding.Utf8, 6, ' ', trimPadding: false));
+    Assert.AreEqual("raw\0\0 ", br.ReadStringWithExactByteCount(TextEncoding.Utf8, 6, ' ', trimPadding: false));
     Assert.True(br.Eof);
   }
 
@@ -185,7 +185,7 @@ internal class ReaderWriterParityTests {
 
     br.ScopedRead(10, () => {
       Assert.AreEqual(10, br.Length - br.Position);
-      Assert.AreEqual("gzip!", br.ReadByteLengthString(TextEncoding.Utf8, 10, ' '));
+      Assert.AreEqual("gzip!", br.ReadStringWithExactByteCount(TextEncoding.Utf8, 10, ' '));
     });
 
     Assert.AreEqual("line2", br.ReadLine());
