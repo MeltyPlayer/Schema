@@ -1,11 +1,19 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
 
+using CommunityToolkit.HighPerformance;
+
 
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryReader {
-  private const int MAX_SPECIAL_CHUNK_COUNT_ = 128;
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static T[] AllocateUninitializedArray_<T>(int count)
+#if NET5_0_OR_GREATER
+    => count == 0 ? Array.Empty<T>() : GC.AllocateUninitializedArray<T>(count);
+#else
+    => count == 0 ? Array.Empty<T>() : new T[count];
+#endif
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertInt24(int expectedValue)
@@ -13,27 +21,43 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int ReadInt24() {
-    this.AssertCanReadBytes_(3);
+    var pos = this.windowPos_;
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= 3) {
+      this.windowPos_ = pos + 3;
+      var span = new ReadOnlySpan<byte>(
+          this.windowArray_,
+          this.windowStartIndex_ + pos,
+          3);
+      return SchemaBinaryReader.ConvertInt24_(span, 0, isBigEndian);
+    }
+
     Span<byte> buffer = stackalloc byte[3];
-    this.FillBuffer(buffer, 3);
-    return SchemaBinaryReader.ConvertInt24_(buffer, 0);
+    this.ReadBytes(buffer);
+    return SchemaBinaryReader.ConvertInt24_(buffer, 0, isBigEndian);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int[] ReadInt24s(long count) {
     this.AssertCanReadElements_(count, 3);
-    var newArray = new int[count];
+    var newArray = AllocateUninitializedArray_<int>(checked((int) count));
     this.ReadInt24s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadInt24s(Span<int> dst) {
-    const int size = 3;
-    this.FillBuffer_(checked((long) size * dst.Length), size);
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    // Store raw 3-byte records at the tail [dst.Length .. 4*dst.Length) and decode
+    // forward; write offset (4*i) always trails read offset (dst.Length + 3*i).
+    var rawBytes = dst.AsBytes().Slice(dst.Length);
+    this.ReadBytes(rawBytes);
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
     for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertInt24_(this.specialScratchBuffer_!, i);
+      dst[i] = SchemaBinaryReader.ConvertInt24_(rawBytes, i, isBigEndian);
     }
   }
 
@@ -44,27 +68,41 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public uint ReadUInt24() {
-    this.AssertCanReadBytes_(3);
+    var pos = this.windowPos_;
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= 3) {
+      this.windowPos_ = pos + 3;
+      var span = new ReadOnlySpan<byte>(
+          this.windowArray_,
+          this.windowStartIndex_ + pos,
+          3);
+      return SchemaBinaryReader.ConvertUInt24_(span, 0, isBigEndian);
+    }
+
     Span<byte> buffer = stackalloc byte[3];
-    this.FillBuffer(buffer, 3);
-    return SchemaBinaryReader.ConvertUInt24_(buffer, 0);
+    this.ReadBytes(buffer);
+    return SchemaBinaryReader.ConvertUInt24_(buffer, 0, isBigEndian);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public uint[] ReadUInt24s(long count) {
     this.AssertCanReadElements_(count, 3);
-    var newArray = new uint[count];
+    var newArray = AllocateUninitializedArray_<uint>(checked((int) count));
     this.ReadUInt24s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadUInt24s(Span<uint> dst) {
-    const int size = 3;
-    this.FillBuffer_(checked((long) size * dst.Length), size);
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var rawBytes = dst.AsBytes().Slice(dst.Length);
+    this.ReadBytes(rawBytes);
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
     for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertUInt24_(this.specialScratchBuffer_!, i);
+      dst[i] = SchemaBinaryReader.ConvertUInt24_(rawBytes, i, isBigEndian);
     }
   }
 
@@ -80,22 +118,21 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadHalves(long count) {
     this.AssertCanReadElements_(count, sizeof(ushort));
-    var newArray = new float[count];
+    var newArray = AllocateUninitializedArray_<float>(checked((int) count));
     this.ReadHalves(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadHalves(Span<float> dst) {
-    Span<ushort> values =
-        stackalloc ushort[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
-    for (var offset = 0; offset < dst.Length; offset += values.Length) {
-      var chunkLen = Math.Min(values.Length, dst.Length - offset);
-      var chunk = values.Slice(0, chunkLen);
-      this.ReadUInt16s(chunk);
-      for (var i = 0; i < chunkLen; ++i) {
-        dst[offset + i] = SchemaBinaryReader.ConvertHalf_(chunk[i]);
-      }
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var shorts = dst.Cast<float, ushort>().Slice(dst.Length);
+    this.ReadUInt16s(shorts);
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = SchemaBinaryReader.ConvertHalf_(shorts[i]);
     }
   }
 
@@ -105,26 +142,27 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadSn8());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadSn8() {
-    this.FillBuffer_(sizeof(byte));
-    return SchemaBinaryReader.ConvertSn8_(this.specialScratchBuffer_!, 0);
-  }
+  public float ReadSn8() => SchemaBinaryReader.ConvertSn8_(this.ReadByte());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadSn8s(long count) {
     this.AssertCanReadElements_(count, sizeof(byte));
-    var newArray = new float[count];
+    var newArray = AllocateUninitializedArray_<float>(checked((int) count));
     this.ReadSn8s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadSn8s(Span<float> dst) {
-    const int size = sizeof(byte);
-    this.FillBuffer_(size * dst.Length, size);
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var bytes = dst.AsBytes().Slice(dst.Length * 3);
+    this.ReadBytes(bytes);
+    var lut = SN8_LUT_;
     for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertSn8_(this.specialScratchBuffer_!, i);
+      dst[i] = lut[bytes[i]];
     }
   }
 
@@ -134,26 +172,27 @@ public sealed partial class SchemaBinaryReader {
     => SchemaBinaryReader.AssertAlmost_(expectedValue, this.ReadUn8());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ReadUn8() {
-    this.FillBuffer_(sizeof(byte));
-    return SchemaBinaryReader.ConvertUn8_(this.specialScratchBuffer_!, 0);
-  }
+  public float ReadUn8() => SchemaBinaryReader.ConvertUn8_(this.ReadByte());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadUn8s(long count) {
     this.AssertCanReadElements_(count, sizeof(byte));
-    var newArray = new float[count];
+    var newArray = AllocateUninitializedArray_<float>(checked((int) count));
     this.ReadUn8s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadUn8s(Span<float> dst) {
-    const int size = sizeof(byte);
-    this.FillBuffer_(size * dst.Length, size);
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var bytes = dst.AsBytes().Slice(dst.Length * 3);
+    this.ReadBytes(bytes);
+    var lut = UN8_LUT_;
     for (var i = 0; i < dst.Length; ++i) {
-      dst[i] =
-          SchemaBinaryReader.ConvertUn8_(this.specialScratchBuffer_!, i);
+      dst[i] = lut[bytes[i]];
     }
   }
 
@@ -169,22 +208,21 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadSn16s(long count) {
     this.AssertCanReadElements_(count, sizeof(short));
-    var newArray = new float[count];
+    var newArray = AllocateUninitializedArray_<float>(checked((int) count));
     this.ReadSn16s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadSn16s(Span<float> dst) {
-    Span<short> values =
-        stackalloc short[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
-    for (var offset = 0; offset < dst.Length; offset += values.Length) {
-      var chunkLen = Math.Min(values.Length, dst.Length - offset);
-      var chunk = values.Slice(0, chunkLen);
-      this.ReadInt16s(chunk);
-      for (var i = 0; i < chunkLen; ++i) {
-        dst[offset + i] = SchemaBinaryReader.ConvertSn16_(chunk[i]);
-      }
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var shorts = dst.Cast<float, short>().Slice(dst.Length);
+    this.ReadInt16s(shorts);
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = SchemaBinaryReader.ConvertSn16_(shorts[i]);
     }
   }
 
@@ -200,22 +238,21 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadUn16s(long count) {
     this.AssertCanReadElements_(count, sizeof(ushort));
-    var newArray = new float[count];
+    var newArray = AllocateUninitializedArray_<float>(checked((int) count));
     this.ReadUn16s(newArray);
     return newArray;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadUn16s(Span<float> dst) {
-    Span<ushort> values =
-        stackalloc ushort[Math.Min(dst.Length, MAX_SPECIAL_CHUNK_COUNT_)];
-    for (var offset = 0; offset < dst.Length; offset += values.Length) {
-      var chunkLen = Math.Min(values.Length, dst.Length - offset);
-      var chunk = values.Slice(0, chunkLen);
-      this.ReadUInt16s(chunk);
-      for (var i = 0; i < chunkLen; ++i) {
-        dst[offset + i] = SchemaBinaryReader.ConvertUn16_(chunk[i]);
-      }
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var shorts = dst.Cast<float, ushort>().Slice(dst.Length);
+    this.ReadUInt16s(shorts);
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = SchemaBinaryReader.ConvertUn16_(shorts[i]);
     }
   }
 
@@ -244,7 +281,7 @@ public sealed partial class SchemaBinaryReader {
 
   public ulong[] ReadULeb128s(long count) {
     this.AssertCanReadElements_(count, 1);
-    var array = new ulong[count];
+    var array = AllocateUninitializedArray_<ulong>(checked((int) count));
     this.ReadULeb128s(array);
     return array;
   }
@@ -286,7 +323,7 @@ public sealed partial class SchemaBinaryReader {
 
   public long[] ReadSLeb128s(long count) {
     this.AssertCanReadElements_(count, 1);
-    var array = new long[count];
+    var array = AllocateUninitializedArray_<long>(checked((int) count));
     this.ReadSLeb128s(array);
     return array;
   }
@@ -324,7 +361,7 @@ public sealed partial class SchemaBinaryReader {
 
   public ulong[] ReadVlqs(long count) {
     this.AssertCanReadElements_(count, 1);
-    var array = new ulong[count];
+    var array = AllocateUninitializedArray_<ulong>(checked((int) count));
     this.ReadVlqs(array);
     return array;
   }
@@ -343,12 +380,21 @@ public sealed partial class SchemaBinaryReader {
   public decimal ReadDecimal() {
     Span<int> bits = stackalloc int[4];
     this.ReadInt32s(bits);
-    return new decimal([bits[0], bits[1], bits[2], bits[3]]);
+#if NET5_0_OR_GREATER
+    return new decimal(bits);
+#else
+    return new decimal(
+        bits[0],
+        bits[1],
+        bits[2],
+        (bits[3] & int.MinValue) != 0,
+        (byte) ((bits[3] >> 16) & 0x7F));
+#endif
   }
 
   public decimal[] ReadDecimals(long count) {
     this.AssertCanReadElements_(count, 16);
-    var array = new decimal[count];
+    var array = AllocateUninitializedArray_<decimal>(checked((int) count));
     this.ReadDecimals(array);
     return array;
   }

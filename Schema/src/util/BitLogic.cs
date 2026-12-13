@@ -3,6 +3,39 @@ using System.Runtime.CompilerServices;
 
 namespace schema.util {
   public static class BitLogic {
+    private static readonly double[] NEG_POW2_ = CreateNegPow2_();
+    private static readonly double[] POS_POW2_ = CreatePosPow2_();
+
+    private static double[] CreateNegPow2_() {
+      var arr = new double[65];
+      arr[0] = 1.0;
+      for (var i = 1; i < arr.Length; ++i) {
+        arr[i] = arr[i - 1] * 0.5;
+      }
+      return arr;
+    }
+
+    private static double[] CreatePosPow2_() {
+      var arr = new double[65];
+      arr[0] = 1.0;
+      for (var i = 1; i < arr.Length; ++i) {
+        arr[i] = arr[i - 1] * 2.0;
+      }
+      return arr;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetNegPow2_(byte exponent)
+      => exponent < NEG_POW2_.Length
+          ? NEG_POW2_[exponent]
+          : Math.Pow(0.5, exponent);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetPosPow2_(byte exponent)
+      => exponent < POS_POW2_.Length
+          ? POS_POW2_[exponent]
+          : Math.Pow(2.0, exponent);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint BytesNeededToContainBits(uint bits) {
       var floorBytes = bits >> 3;
@@ -30,7 +63,7 @@ namespace schema.util {
         }
       }
 
-      return floatValue * (float) Math.Pow(.5f, fractionBits);
+      return floatValue * (float) GetNegPow2_(fractionBits);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -50,7 +83,7 @@ namespace schema.util {
         }
       }
 
-      return doubleValue * Math.Pow(.5, fractionBits);
+      return doubleValue * GetNegPow2_(fractionBits);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -82,7 +115,7 @@ namespace schema.util {
                                                     byte signBits,
                                                     byte integerBits,
                                                     byte fractionBits) {
-      var scaled = x * Math.Pow(2, fractionBits);
+      var scaled = x * GetPosPow2_(fractionBits);
       var raw = signBits == 0 && scaled >= 0
           ? (scaled >= 18446744073709551616.0 ? ulong.MaxValue : (ulong) scaled)
           : unchecked((ulong) (long) scaled);
@@ -111,7 +144,7 @@ namespace schema.util {
         }
       }
 
-      return (float) (floatValue * Math.Pow(.5, fractionBits));
+      return (float) (floatValue * GetNegPow2_(fractionBits));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -132,7 +165,7 @@ namespace schema.util {
         }
       }
 
-      return doubleValue * Math.Pow(.5, fractionBits);
+      return doubleValue * GetNegPow2_(fractionBits);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

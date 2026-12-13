@@ -12,21 +12,26 @@ public sealed partial class SchemaBinaryWriter {
     => this.context_.PushQueueScope(queueName);
 
   public void DeferToQueue(string queueName, Action<IBinaryWriter> write) {
-    var frame = ((DelayedContentOutputStream) this.impl_).PeekEndiannessFrame();
+    var frame = this.impl_.PeekEndiannessFrame();
     this.context_.DeferToQueue(queueName, write, frame);
+  }
+
+  public void DeferToQueue<TState>(
+      string queueName,
+      TState state,
+      Action<IBinaryWriter, TState> write) {
+    var frame = this.impl_.PeekEndiannessFrame();
+    this.context_.DeferToQueue(queueName, state, write, frame);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void DeferToQueue(string queueName, Action write)
     => this.DeferToQueue(queueName, _ => write());
 
-  public void PopAndEmitQueueScope(string queueName) {
-    var delayedStream = (DelayedContentOutputStream) this.impl_;
-    this.context_.PopAndEmitQueueScope(
+  public void PopAndEmitQueueScope(string queueName)
+    => this.context_.PopAndEmitQueueScope(
         queueName,
         this,
         this.impl_.Position,
-        delayedStream.PushEndiannessFrame,
-        delayedStream.PopEndianness);
-  }
+        this.impl_);
 }

@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -67,38 +68,52 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   private readonly EndiannessStackImpl endiannessImpl_;
   private readonly List<ByteChunk> chunks_ = [];
-  private readonly List<ReservedSlot> reservedSlots_ = [];
+  private List<ReservedSlot>? reservedSlots_;
+
+  private byte[]? tailBytes_;
+  private int tailCount_;
+  private int tailLength_;
 
   private int nextChunkSize_ = INITIAL_CHUNK_SIZE_;
   private long totalBytesWritten_ = 0;
+  private bool isOppositeEndianness_;
   private bool isCompleted_ = false;
   private bool isDisposed_ = false;
 
   public DelayedContentOutputStream(Endianness? endianness) {
     this.endiannessImpl_ = new EndiannessStackImpl(endianness);
+    this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
   }
 
   public long Position => this.totalBytesWritten_;
 
   public Endianness Endianness => this.endiannessImpl_.Endianness;
 
-  public bool IsOppositeEndiannessOfSystem
-    => this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+  public bool IsOppositeEndiannessOfSystem => this.isOppositeEndianness_;
 
-  public void PushContainerEndianness(Endianness endianness)
-    => this.endiannessImpl_.PushContainerEndianness(endianness);
+  public void PushContainerEndianness(Endianness endianness) {
+    this.endiannessImpl_.PushContainerEndianness(endianness);
+    this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+  }
 
-  public void PushMemberEndianness(Endianness endianness)
-    => this.endiannessImpl_.PushMemberEndianness(endianness);
+  public void PushMemberEndianness(Endianness endianness) {
+    this.endiannessImpl_.PushMemberEndianness(endianness);
+    this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+  }
 
-  public void PopEndianness() => this.endiannessImpl_.PopEndianness();
+  public void PopEndianness() {
+    this.endiannessImpl_.PopEndianness();
+    this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+  }
 
   internal (EndiannessSource Source, Endianness Endianness)?
       PeekEndiannessFrame() => this.endiannessImpl_.PeekFrame();
 
   internal void PushEndiannessFrame(
-      (EndiannessSource Source, Endianness Endianness)? frame)
-    => this.endiannessImpl_.PushFrame(frame);
+      (EndiannessSource Source, Endianness Endianness)? frame) {
+    this.endiannessImpl_.PushFrame(frame);
+    this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+  }
 
   public long ScopedWrite(Action scopedWrite) {
     this.AssertNotCompleted_();
@@ -133,43 +148,146 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
     var remaining = count;
     while (remaining > 0) {
-      var chunkIndex = this.EnsureWriteChunk_((int) Math.Min(remaining, this.nextChunkSize_));
-      var chunk = this.chunks_[chunkIndex];
-      var available = chunk.Bytes.Length - chunk.Count;
+      var available = this.tailLength_ - this.tailCount_;
+      if (available <= 0) {
+        this.AllocateChunk_((int) Math.Min(remaining, this.nextChunkSize_));
+        available = this.tailLength_ - this.tailCount_;
+      }
+
       var toFill = (int) Math.Min(remaining, available);
-      chunk.Bytes.AsSpan(chunk.Count, toFill).Fill(fillByte);
-      chunk.Count += toFill;
-      this.chunks_[chunkIndex] = chunk;
+      this.tailBytes_!.AsSpan(this.tailCount_, toFill).Fill(fillByte);
+      this.tailCount_ += toFill;
       this.totalBytesWritten_ += toFill;
       remaining -= toFill;
     }
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteByte(byte value) {
     this.AssertNotCompleted_();
-    var chunkIndex = this.EnsureWriteChunk_(1);
-    var chunk = this.chunks_[chunkIndex];
-    chunk.Bytes[chunk.Count++] = value;
-    this.chunks_[chunkIndex] = chunk;
+    var count = this.tailCount_;
+    if (count < this.tailLength_) {
+      this.tailBytes_![count] = value;
+      this.tailCount_ = count + 1;
+      this.totalBytesWritten_++;
+      return;
+    }
+
+    this.WriteByteSlow_(value);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void WriteByteSlow_(byte value) {
+    this.AllocateChunk_(1);
+    this.tailBytes_![this.tailCount_++] = value;
     this.totalBytesWritten_++;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void WriteScalar2(ushort raw) {
+    this.AssertNotCompleted_();
+    if (this.isOppositeEndianness_) {
+      raw = BinaryPrimitives.ReverseEndianness(raw);
+    }
+
+    var count = this.tailCount_;
+    if (count + 2 <= this.tailLength_) {
+      Unsafe.WriteUnaligned(ref this.tailBytes_![count], raw);
+      this.tailCount_ = count + 2;
+      this.totalBytesWritten_ += 2;
+      return;
+    }
+
+    this.WriteScalar2Slow_(raw);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private unsafe void WriteScalar2Slow_(ushort raw) {
+    var ptr = &raw;
+    this.WriteBytes(new ReadOnlySpan<byte>(ptr, sizeof(ushort)));
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void WriteScalar4(uint raw) {
+    this.AssertNotCompleted_();
+    if (this.isOppositeEndianness_) {
+      raw = BinaryPrimitives.ReverseEndianness(raw);
+    }
+
+    var count = this.tailCount_;
+    if (count + 4 <= this.tailLength_) {
+      Unsafe.WriteUnaligned(ref this.tailBytes_![count], raw);
+      this.tailCount_ = count + 4;
+      this.totalBytesWritten_ += 4;
+      return;
+    }
+
+    this.WriteScalar4Slow_(raw);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private unsafe void WriteScalar4Slow_(uint raw) {
+    var ptr = &raw;
+    this.WriteBytes(new ReadOnlySpan<byte>(ptr, sizeof(uint)));
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void WriteScalar8(ulong raw) {
+    this.AssertNotCompleted_();
+    if (this.isOppositeEndianness_) {
+      raw = BinaryPrimitives.ReverseEndianness(raw);
+    }
+
+    var count = this.tailCount_;
+    if (count + 8 <= this.tailLength_) {
+      Unsafe.WriteUnaligned(ref this.tailBytes_![count], raw);
+      this.tailCount_ = count + 8;
+      this.totalBytesWritten_ += 8;
+      return;
+    }
+
+    this.WriteScalar8Slow_(raw);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private unsafe void WriteScalar8Slow_(ulong raw) {
+    var ptr = &raw;
+    this.WriteBytes(new ReadOnlySpan<byte>(ptr, sizeof(ulong)));
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteBytes(ReadOnlySpan<byte> bytes) {
     this.AssertNotCompleted_();
     if (bytes.IsEmpty) {
       return;
     }
 
+    var count = this.tailCount_;
+    if (bytes.Length <= this.tailLength_ - count) {
+      bytes.CopyTo(this.tailBytes_!.AsSpan(count, bytes.Length));
+      this.tailCount_ = count + bytes.Length;
+      this.totalBytesWritten_ += bytes.Length;
+      return;
+    }
+
+    this.WriteBytesSlow_(bytes);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void WriteBytesSlow_(ReadOnlySpan<byte> bytes) {
     var offset = 0;
     while (offset < bytes.Length) {
       var remaining = bytes.Length - offset;
-      var chunkIndex = this.EnsureWriteChunk_(remaining);
-      var chunk = this.chunks_[chunkIndex];
-      var available = chunk.Bytes.Length - chunk.Count;
+      var available = this.tailLength_ - this.tailCount_;
+      if (available <= 0) {
+        this.AllocateChunk_(remaining);
+        available = this.tailLength_ - this.tailCount_;
+      }
+
       var toCopy = Math.Min(remaining, available);
-      bytes.Slice(offset, toCopy).CopyTo(chunk.Bytes.AsSpan(chunk.Count, toCopy));
-      chunk.Count += toCopy;
-      this.chunks_[chunkIndex] = chunk;
+      bytes.Slice(offset, toCopy)
+           .CopyTo(this.tailBytes_!.AsSpan(this.tailCount_, toCopy));
+      this.tailCount_ += toCopy;
       this.totalBytesWritten_ += toCopy;
       offset += toCopy;
     }
@@ -184,7 +302,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       return;
     }
 
-    if (size == 1 || !this.IsOppositeEndiannessOfSystem) {
+    if (size == 1 || !this.isOppositeEndianness_) {
       this.WriteBytes(values);
       return;
     }
@@ -195,30 +313,81 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
           nameof(values));
     }
 
-    var chunkByteLimit = Math.Max(size, (MAX_STACKALLOC_SIZE_ / size) * size);
-    var copyBufferLen = Math.Min(values.Length, chunkByteLimit);
-    byte[]? rented = null;
-    Span<byte> chunk = copyBufferLen <= MAX_STACKALLOC_SIZE_
-        ? stackalloc byte[copyBufferLen]
-        : (rented = ArrayPool<byte>.Shared.Rent(copyBufferLen)).AsSpan(
-            0,
-            copyBufferLen);
-    try {
-      var offset = 0;
-      while (offset < values.Length) {
-        var bytesToProcess = Math.Min(chunk.Length, values.Length - offset);
-        bytesToProcess = (bytesToProcess / size) * size;
-        var target = chunk.Slice(0, bytesToProcess);
-        values.Slice(offset, bytesToProcess).CopyTo(target);
-        for (var i = 0; i < bytesToProcess; i += size) {
-          target.Slice(i, size).Reverse();
-        }
-        this.WriteBytes(target);
-        offset += bytesToProcess;
+    var offset = 0;
+    while (offset < values.Length) {
+      var remaining = values.Length - offset;
+      var available = this.tailLength_ - this.tailCount_;
+      if (available <= 0) {
+        this.AllocateChunk_(remaining);
+        available = this.tailLength_ - this.tailCount_;
       }
-    } finally {
-      if (rented != null) {
-        ArrayPool<byte>.Shared.Return(rented);
+
+      if (available < size) {
+        this.WriteSingleReversedElementSlow_(values.Slice(offset, size));
+        offset += size;
+        continue;
+      }
+
+      var bytesToWrite = Math.Min(remaining, (available / size) * size);
+      var src = values.Slice(offset, bytesToWrite);
+      var dst = this.tailBytes_!.AsSpan(this.tailCount_, bytesToWrite);
+      WriteReversedElements_(src, dst, size);
+      this.tailCount_ += bytesToWrite;
+      this.totalBytesWritten_ += bytesToWrite;
+      offset += bytesToWrite;
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void WriteSingleReversedElementSlow_(ReadOnlySpan<byte> element) {
+    Span<byte> scratch = element.Length <= MAX_STACKALLOC_SIZE_
+        ? stackalloc byte[element.Length]
+        : new byte[element.Length];
+    element.CopyTo(scratch);
+    scratch.Reverse();
+    this.WriteBytes(scratch);
+  }
+
+  private static void WriteReversedElements_(
+      ReadOnlySpan<byte> src,
+      Span<byte> dst,
+      int size) {
+    ref var srcRef = ref MemoryMarshal.GetReference(src);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+    switch (size) {
+      case 2: {
+        for (var i = 0; i < src.Length; i += 2) {
+          var v = Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref srcRef, i));
+          Unsafe.WriteUnaligned(
+              ref Unsafe.Add(ref dstRef, i),
+              BinaryPrimitives.ReverseEndianness(v));
+        }
+        return;
+      }
+      case 4: {
+        for (var i = 0; i < src.Length; i += 4) {
+          var v = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref srcRef, i));
+          Unsafe.WriteUnaligned(
+              ref Unsafe.Add(ref dstRef, i),
+              BinaryPrimitives.ReverseEndianness(v));
+        }
+        return;
+      }
+      case 8: {
+        for (var i = 0; i < src.Length; i += 8) {
+          var v = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref srcRef, i));
+          Unsafe.WriteUnaligned(
+              ref Unsafe.Add(ref dstRef, i),
+              BinaryPrimitives.ReverseEndianness(v));
+        }
+        return;
+      }
+      default: {
+        src.CopyTo(dst);
+        for (var i = 0; i < dst.Length; i += size) {
+          dst.Slice(i, size).Reverse();
+        }
+        return;
       }
     }
   }
@@ -238,16 +407,19 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       bool isOppositeEndianness) {
     this.AssertNotCompleted_();
     var byteCount = GetIntegerByteCount_(integerType);
-    var chunkIndex = this.EnsureContiguousChunkSpace_(byteCount);
-    var chunk = this.chunks_[chunkIndex];
-    var offsetInChunk = chunk.Count;
-    chunk.Bytes.AsSpan(offsetInChunk, byteCount).Clear();
-    chunk.Count += byteCount;
-    this.chunks_[chunkIndex] = chunk;
+    if (this.tailLength_ - this.tailCount_ < byteCount) {
+      this.AllocateChunk_(byteCount);
+    }
+
+    var chunkIndex = this.chunks_.Count - 1;
+    var offsetInChunk = this.tailCount_;
+    this.tailBytes_!.AsSpan(offsetInChunk, byteCount).Clear();
+    this.tailCount_ = offsetInChunk + byteCount;
     this.totalBytesWritten_ += byteCount;
 
-    var slotId = this.reservedSlots_.Count;
-    this.reservedSlots_.Add(
+    var reservedSlots = this.reservedSlots_ ??= [];
+    var slotId = reservedSlots.Count;
+    reservedSlots.Add(
         new ReservedSlot(
             chunkIndex,
             offsetInChunk,
@@ -258,10 +430,11 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   public void PatchIntegerSlot(WriterPatch patch, long value) {
     this.AssertNotCompleted_();
+    var reservedSlots = this.reservedSlots_;
     Asserts.True(
-        patch.Id >= 0 && patch.Id < this.reservedSlots_.Count,
+        reservedSlots != null && patch.Id >= 0 && patch.Id < reservedSlots.Count,
         "Invalid writer patch handle.");
-    var slot = this.reservedSlots_[patch.Id];
+    var slot = reservedSlots![patch.Id];
     var byteCount = GetIntegerByteCount_(slot.IntegerType);
     var span = this.chunks_[slot.ChunkIndex]
                    .Bytes.AsSpan(slot.OffsetInChunk, byteCount);
@@ -277,6 +450,8 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     if (destination.IsEmpty) {
       return;
     }
+
+    this.FlushTailChunk_();
 
     var dstOffset = 0;
     var remaining = destination.Length;
@@ -307,6 +482,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   public void CompleteAndCopyTo(ISizedWritableStream stream) {
     this.AssertNotCompleted_();
     this.isCompleted_ = true;
+    this.FlushTailChunk_();
 
     try {
       foreach (var chunk in this.chunks_) {
@@ -324,6 +500,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       CancellationToken cancellationToken = default) {
     this.AssertNotCompleted_();
     this.isCompleted_ = true;
+    this.FlushTailChunk_();
 
     try {
       foreach (var chunk in this.chunks_) {
@@ -357,45 +534,38 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   private void AssertNotCompleted_()
     => Asserts.False(this.isCompleted_ || this.isDisposed_);
 
-  private int EnsureWriteChunk_(int minRequired) {
-    if (this.chunks_.Count > 0) {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void FlushTailChunk_() {
+    if (this.tailBytes_ != null) {
       var lastIndex = this.chunks_.Count - 1;
       var last = this.chunks_[lastIndex];
-      if (last.Count < last.Bytes.Length) {
-        return lastIndex;
-      }
+      last.Count = this.tailCount_;
+      this.chunks_[lastIndex] = last;
     }
-
-    return this.AllocateChunk_(minRequired);
   }
 
-  private int EnsureContiguousChunkSpace_(int requiredBytes) {
-    if (this.chunks_.Count > 0) {
-      var lastIndex = this.chunks_.Count - 1;
-      var last = this.chunks_[lastIndex];
-      if (last.Bytes.Length - last.Count >= requiredBytes) {
-        return lastIndex;
-      }
-    }
+  private void AllocateChunk_(int minRequired) {
+    this.FlushTailChunk_();
 
-    return this.AllocateChunk_(requiredBytes);
-  }
-
-  private int AllocateChunk_(int minRequired) {
     var requested = Math.Max(this.nextChunkSize_, minRequired);
     var buffer = ArrayPool<byte>.Shared.Rent(requested);
     this.chunks_.Add(new ByteChunk(buffer));
+    this.tailBytes_ = buffer;
+    this.tailCount_ = 0;
+    this.tailLength_ = buffer.Length;
 
     if (this.nextChunkSize_ < MAX_POOLED_CHUNK_SIZE_) {
       this.nextChunkSize_ = Math.Min(
           this.nextChunkSize_ * 2,
           MAX_POOLED_CHUNK_SIZE_);
     }
-
-    return this.chunks_.Count - 1;
   }
 
   private void ReturnPooledChunks_() {
+    this.tailBytes_ = null;
+    this.tailCount_ = 0;
+    this.tailLength_ = 0;
+
     for (var i = 0; i < this.chunks_.Count; ++i) {
       ArrayPool<byte>.Shared.Return(this.chunks_[i].Bytes);
     }

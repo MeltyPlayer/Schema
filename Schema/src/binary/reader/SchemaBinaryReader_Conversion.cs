@@ -5,6 +5,25 @@ using System.Runtime.CompilerServices;
 namespace schema.binary;
 
 public sealed partial class SchemaBinaryReader {
+  private static readonly float[] UN8_LUT_ = CreateUn8Lut_();
+  private static readonly float[] SN8_LUT_ = CreateSn8Lut_();
+
+  private static float[] CreateUn8Lut_() {
+    var lut = new float[256];
+    for (var i = 0; i < 256; ++i) {
+      lut[i] = i / 255f;
+    }
+    return lut;
+  }
+
+  private static float[] CreateSn8Lut_() {
+    var lut = new float[256];
+    for (var i = 0; i < 256; ++i) {
+      lut[i] = Math.Max((sbyte) (byte) i / 127f, -1f);
+    }
+    return lut;
+  }
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static byte ConvertByte_(ReadOnlySpan<byte> buffer, int i)
     => buffer[i];
@@ -14,41 +33,28 @@ public sealed partial class SchemaBinaryReader {
     => (sbyte) buffer[i];
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static int ConvertInt24_(ReadOnlySpan<byte> buffer, int i) {
+  private static int ConvertInt24_(ReadOnlySpan<byte> buffer, int i, bool isBigEndian) {
     var baseIdx = 3 * i;
-    var value = BitConverter.IsLittleEndian
-        ? (buffer[baseIdx + 2] << 16) |
+    var raw = isBigEndian
+        ? (buffer[baseIdx] << 16) |
           (buffer[baseIdx + 1] << 8) |
-          buffer[baseIdx]
-        : (buffer[baseIdx] << 16) |
+          buffer[baseIdx + 2]
+        : (buffer[baseIdx + 2] << 16) |
           (buffer[baseIdx + 1] << 8) |
-          buffer[baseIdx + 2];
-
-    const int bitMask = -16777216;
-
-    // Stolen from https://github.com/GridProtectionAlliance/gsf/blob/master/Source/Libraries/GSF.Core.Shared/Int24.cs
-    // Check bit 23, the sign bit in a signed 24-bit integer
-    if ((value & 0x00800000) > 0) {
-      // If the sign-bit is set, this number will be negative - set all high-byte bits (keeps 32-bit number in 24-bit range)
-      value |= bitMask;
-    } else {
-      // If the sign-bit is not set, this number will be positive - clear all high-byte bits (keeps 32-bit number in 24-bit range)
-      value &= ~bitMask;
-    }
-
-    return value;
+          buffer[baseIdx];
+    return (raw << 8) >> 8;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static uint ConvertUInt24_(ReadOnlySpan<byte> buffer, int i) {
+  private static uint ConvertUInt24_(ReadOnlySpan<byte> buffer, int i, bool isBigEndian) {
     var baseIdx = 3 * i;
-    return (uint) (BitConverter.IsLittleEndian
-        ? (buffer[baseIdx + 2] << 16) |
+    return (uint) (isBigEndian
+        ? (buffer[baseIdx] << 16) |
           (buffer[baseIdx + 1] << 8) |
-          buffer[baseIdx]
-        : (buffer[baseIdx] << 16) |
+          buffer[baseIdx + 2]
+        : (buffer[baseIdx + 2] << 16) |
           (buffer[baseIdx + 1] << 8) |
-          buffer[baseIdx + 2]);
+          buffer[baseIdx]);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -60,12 +66,10 @@ public sealed partial class SchemaBinaryReader {
 #endif
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static float ConvertSn8_(ReadOnlySpan<byte> buffer, int i)
-    => Math.Max(SchemaBinaryReader.ConvertSByte_(buffer, i) / 127f, -1f);
+  private static float ConvertSn8_(byte raw) => SN8_LUT_[raw];
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static float ConvertUn8_(ReadOnlySpan<byte> buffer, int i)
-    => SchemaBinaryReader.ConvertByte_(buffer, i) / 255f;
+  private static float ConvertUn8_(byte raw) => UN8_LUT_[raw];
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static float ConvertSn16_(short value)

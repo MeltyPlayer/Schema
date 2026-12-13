@@ -401,4 +401,34 @@ public sealed class SchemaBinaryWriterContextTests {
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 0x11, 0x00, 0x44, 0x02, 0x22, 0x33 }, bytes);
   }
+
+  [Test]
+  public async Task TestDeferToQueueWithStatePreservesScopeEndiannessAndOrder() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushQueueScope("Payloads");
+
+    bw.WritePointerToMemberRelativeToScope(
+        SchemaIntegerType.UInt32,
+        "Child.Val");
+
+    bw.MarkStartOfMember("Child");
+    bw.PushContainerEndianness(Endianness.BigEndian);
+    bw.DeferToQueue(
+        "Payloads",
+        state: 0x1234,
+        static (w, value) => {
+          w.MarkStartOfMember("Val");
+          w.WriteUInt16((ushort) value);
+          w.MarkEndOfMember();
+        });
+    bw.PopEndianness();
+    bw.MarkEndOfMember();
+
+    bw.PopAndEmitQueueScope("Payloads");
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(
+        new byte[] { 4, 0, 0, 0, 0x12, 0x34 },
+        bytes);
+  }
 }

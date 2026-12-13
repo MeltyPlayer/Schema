@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using schema.binary.io;
 using schema.util.asserts;
 
 
@@ -22,8 +23,18 @@ internal sealed class DeferredQueueTracker {
     public Dictionary<string, List<QueueEntry>>? UnemittedQueues { get; set; }
   }
 
+  private static class QueueInvoker<TState> {
+    public static readonly Action<IBinaryWriter, Delegate, object?> Invoke =
+        static (writer, del, state) => ((Action<IBinaryWriter, TState>) del)(
+            writer,
+            (TState) state!);
+  }
+
   private readonly record struct QueueEntry(
-      Action<IBinaryWriter> Write,
+      Action<IBinaryWriter>? Write,
+      Delegate? WriteWithState,
+      object? State,
+      Action<IBinaryWriter, Delegate, object?>? Invoker,
       int CapturedContainerNodeId,
       int CapturedMemberNodeId,
       (EndiannessSource Source, Endianness Endianness)? CapturedEndiannessFrame,
@@ -86,7 +97,38 @@ internal sealed class DeferredQueueTracker {
       int containerNodeId,
       int memberNodeId,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
-      ProvidedNode? providedHead) {
+      ProvidedNode? providedHead)
+    => this.GetOrCreateQueueEntryList_(queueName).Add(
+        new QueueEntry(
+            write,
+            null,
+            null,
+            null,
+            containerNodeId,
+            memberNodeId,
+            endiannessFrame,
+            providedHead));
+
+  public void DeferToQueue<TState>(
+      string queueName,
+      TState state,
+      Action<IBinaryWriter, TState> write,
+      int containerNodeId,
+      int memberNodeId,
+      (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
+      ProvidedNode? providedHead)
+    => this.GetOrCreateQueueEntryList_(queueName).Add(
+        new QueueEntry(
+            null,
+            write,
+            state,
+            QueueInvoker<TState>.Invoke,
+            containerNodeId,
+            memberNodeId,
+            endiannessFrame,
+            providedHead));
+
+  private List<QueueEntry> GetOrCreateQueueEntryList_(string queueName) {
     var frame = this.frames_.Peek();
     List<QueueEntry>? targetQueue = null;
     if (frame.QueueScopes != null &&
@@ -112,13 +154,7 @@ internal sealed class DeferredQueueTracker {
       }
     }
 
-    targetQueue.Add(
-        new QueueEntry(
-            write,
-            containerNodeId,
-            memberNodeId,
-            endiannessFrame,
-            providedHead));
+    return targetQueue;
   }
 
   public void PopAndEmitQueueScope(
@@ -127,8 +163,7 @@ internal sealed class DeferredQueueTracker {
       long absolutePosition,
       MemberScopeTree scopes,
       ProvidedStack provided,
-      Action<(EndiannessSource Source, Endianness Endianness)?> pushEndiannessFrame,
-      Action popEndianness) {
+      DelayedContentOutputStream outputStream) {
     var frame = this.frames_.Peek();
     Stack<QueueScope>? stack = null;
     Asserts.True(
@@ -149,11 +184,15 @@ internal sealed class DeferredQueueTracker {
         scopes.PushCapturedScope(
             entry.CapturedContainerNodeId,
             entry.CapturedMemberNodeId);
-        pushEndiannessFrame(entry.CapturedEndiannessFrame);
+        outputStream.PushEndiannessFrame(entry.CapturedEndiannessFrame);
         try {
-          entry.Write(writer);
+          if (entry.Write != null) {
+            entry.Write(writer);
+          } else {
+            entry.Invoker!(writer, entry.WriteWithState!, entry.State);
+          }
         } finally {
-          popEndianness();
+          outputStream.PopEndianness();
           scopes.PopCapturedScope(prevNodeId);
           provided.SwapHead(prevProvided);
         }

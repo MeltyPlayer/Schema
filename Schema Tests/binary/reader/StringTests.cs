@@ -1,7 +1,9 @@
+using System.IO;
 using System.Text;
 
 using NUnit.Framework;
 
+using schema.binary.attributes;
 using schema.testing;
 using schema.util.asserts;
 
@@ -86,5 +88,70 @@ public class StringTests {
     Assert.Throws<Asserts.AssertionException>(
         () => br.ReadChars(Encoding.UTF8, 10));
     Assert.AreEqual(0, br.Position);
+  }
+
+  [Test]
+  public void TestMultiChunkEncodedStringsAndAssertsAcrossWindowBoundary() {
+    var shiftJis = StringEncodingType.ShiftJis.GetEncoding(Endianness.LittleEndian);
+    Encoding[] encodings = [
+        Encoding.UTF8,
+        shiftJis,
+        Encoding.Unicode,
+        Encoding.BigEndianUnicode,
+        Encoding.UTF32,
+        new UTF32Encoding(bigEndian: true, byteOrderMark: false),
+    ];
+
+    foreach (var encoding in encodings) {
+      // > 9000 bytes so ReadNullTerminatedString / AssertString / AssertNullTerminatedString
+      // span multiple 8192-byte buffered reader windows and split chunks mid-character.
+      var pattern = encoding == shiftJis
+          ? "ab\u3042\u3044c"
+          : "ab\u00e9\u4f60\U0001F600c";
+      var sb = new StringBuilder(10000);
+      while (sb.Length < 2500) {
+        sb.Append(pattern);
+      }
+
+      var expected = sb.ToString();
+      var nullBytes = encoding.GetBytes("\0");
+      var strBytes = encoding.GetBytes(expected);
+
+      using var ms = new MemoryStream();
+      ms.WriteByte(0x2A); // unaligned start for UTF-16/UTF-32
+      ms.Write(strBytes, 0, strBytes.Length);
+      ms.Write(nullBytes, 0, nullBytes.Length);
+      ms.Write(strBytes, 0, strBytes.Length);
+      ms.WriteByte(0x7F);
+      ms.Position = 1;
+
+      // Test both array-backed MemoryStream (TryGetBuffer == true) and
+      // non-exportable MemoryStream (TryGetBuffer == false, multi-window 8KB refills).
+      var allBytes = ms.ToArray();
+      foreach (var useWindowedStream in new[] { false, true }) {
+        using var testMs = useWindowedStream
+            ? new MemoryStream(allBytes, writable: false)
+            : new MemoryStream(allBytes);
+        testMs.Position = 1;
+
+        using var br = new SchemaBinaryReader(testMs);
+        Assert.AreEqual(expected, br.ReadNullTerminatedString(encoding));
+        br.AssertString(encoding, expected);
+        Assert.AreEqual((byte) 0x7F, br.ReadByte());
+
+        testMs.Position = 1;
+        br.Position = 1;
+        br.AssertNullTerminatedString(encoding, expected);
+        br.AssertString(encoding, expected);
+        Assert.AreEqual((byte) 0x7F, br.ReadByte());
+
+        testMs.Position = 1;
+        br.Position = 1;
+        var mismatch = expected.Substring(0, expected.Length - 1) + "X";
+        var ex = Assert.Catch<System.Exception>(
+            () => br.AssertNullTerminatedString(encoding, mismatch));
+        Assert.That(ex?.Message, Does.Contain("Expected "));
+      }
+    }
   }
 }

@@ -217,20 +217,32 @@ internal sealed class WriteContext {
         endiannessFrame,
         this.provided_?.Head);
 
+  public void DeferToQueue<TState>(
+      string queueName,
+      TState state,
+      Action<IBinaryWriter, TState> write,
+      (EndiannessSource Source, Endianness Endianness)? endiannessFrame)
+    => this.GetOrCreateQueues_().DeferToQueue(
+        queueName,
+        state,
+        write,
+        this.scopes_?.CurrentContainerNodeId ?? 0,
+        this.scopes_?.CurrentNodeId ?? 0,
+        endiannessFrame,
+        this.provided_?.Head);
+
   public void PopAndEmitQueueScope(
       string queueName,
       IBinaryWriter writer,
       long absolutePosition,
-      Action<(EndiannessSource Source, Endianness Endianness)?> pushEndiannessFrame,
-      Action popEndianness)
+      DelayedContentOutputStream outputStream)
     => this.GetOrCreateQueues_().PopAndEmitQueueScope(
         queueName,
         writer,
         absolutePosition,
         this.GetOrCreateScopes_(),
         this.Provided,
-        pushEndiannessFrame,
-        popEndianness);
+        outputStream);
 
   public void ResolveAll(IDelayedContentOutputStream outputStream) {
     this.queues_?.AssertAllQueuesEmitted();

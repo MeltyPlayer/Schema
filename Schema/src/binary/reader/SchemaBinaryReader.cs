@@ -49,7 +49,6 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   private bool isOppositeEndianness_;
 
   private ReadContext? context_;
-  private byte[]? specialScratchBuffer_;
   private bool leaveOpen_;
 
   public SchemaBinaryReader(byte[] data)
@@ -296,21 +295,6 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     if (this.isOppositeEndianness_) {
       SpanElementReverser.ReverseElementsStatic(data, stride);
     }
-  }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private void FillBuffer_(long count, int? optStride = null) {
-    if (count < 0 || count > int.MaxValue) {
-      throw new ArgumentOutOfRangeException(nameof(count));
-    }
-
-    if (this.specialScratchBuffer_ == null ||
-        this.specialScratchBuffer_.Length < count) {
-      this.specialScratchBuffer_ = new byte[count];
-    }
-
-    var span = new Span<byte>(this.specialScratchBuffer_, 0, (int) count);
-    this.FillBuffer(span, optStride ?? (int) count);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

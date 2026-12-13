@@ -11,13 +11,22 @@ public sealed partial class SchemaBinaryWriter {
   public void WriteInt24(int value)
     => this.WriteUInt24((uint) value);
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteInt24s(ReadOnlySpan<int> values) {
-    Span<byte> bytes = stackalloc byte[3];
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<byte> scratch = stackalloc byte[255]; // 85 * 3
     var isLittleEndian = this.Endianness == Endianness.LittleEndian;
-    foreach (var value in values) {
-      WriteInt24Bytes_((uint) value, isLittleEndian, bytes);
-      this.impl_.WriteBytes(bytes);
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(85, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        WriteInt24Bytes_((uint) values[offset + i], isLittleEndian, scratch.Slice(i * 3, 3));
+      }
+
+      this.impl_.WriteBytes(scratch.Slice(0, batch * 3));
+      offset += batch;
     }
   }
 
@@ -29,13 +38,22 @@ public sealed partial class SchemaBinaryWriter {
     this.impl_.WriteBytes(bytes);
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUInt24s(ReadOnlySpan<uint> values) {
-    Span<byte> bytes = stackalloc byte[3];
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<byte> scratch = stackalloc byte[255]; // 85 * 3
     var isLittleEndian = this.Endianness == Endianness.LittleEndian;
-    foreach (var value in values) {
-      WriteInt24Bytes_(value, isLittleEndian, bytes);
-      this.impl_.WriteBytes(bytes);
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(85, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        WriteInt24Bytes_(values[offset + i], isLittleEndian, scratch.Slice(i * 3, 3));
+      }
+
+      this.impl_.WriteBytes(scratch.Slice(0, batch * 3));
+      offset += batch;
     }
   }
 
@@ -54,20 +72,35 @@ public sealed partial class SchemaBinaryWriter {
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public unsafe void WriteHalf(float value) {
-    var ptr = &value;
-    this.WriteHalves(new Span<float>(ptr, 1));
+  public void WriteHalf(float value) {
+#if NET6_0_OR_GREATER
+    var half = (Half) value;
+#else
+    var half = new Half(value);
+#endif
+    this.impl_.WriteScalar2(Unsafe.As<Half, ushort>(ref half));
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteHalves(ReadOnlySpan<float> values) {
-    foreach (var value in values) {
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<ushort> scratch = stackalloc ushort[128];
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(scratch.Length, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
 #if NET6_0_OR_GREATER
-      var half = (Half) value;
+        var half = (Half) values[offset + i];
 #else
-      var half = new Half(value);
+        var half = new Half(values[offset + i]);
 #endif
-      this.impl_.WriteAndFlip(half);
+        scratch[i] = Unsafe.As<Half, ushort>(ref half);
+      }
+
+      this.impl_.WriteAndFlip<ushort>(scratch.Slice(0, batch));
+      offset += batch;
     }
   }
 
@@ -79,10 +112,22 @@ public sealed partial class SchemaBinaryWriter {
     this.WriteByte(un8);
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUn8s(ReadOnlySpan<float> values) {
-    foreach (var value in values) {
-      this.WriteUn8(value);
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<byte> scratch = stackalloc byte[256];
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(scratch.Length, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        var clamped = Math.Min(Math.Max(values[offset + i], 0f), 1f);
+        scratch[i] = (byte) Math.Round(clamped * 255f);
+      }
+
+      this.impl_.WriteBytes(scratch.Slice(0, batch));
+      offset += batch;
     }
   }
 
@@ -94,10 +139,22 @@ public sealed partial class SchemaBinaryWriter {
     this.WriteByte(sn8);
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSn8s(ReadOnlySpan<float> values) {
-    foreach (var value in values) {
-      this.WriteSn8(value);
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<byte> scratch = stackalloc byte[256];
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(scratch.Length, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        var clamped = Math.Min(Math.Max(values[offset + i], -1f), 1f);
+        scratch[i] = (byte) (sbyte) Math.Round(clamped * 127f);
+      }
+
+      this.impl_.WriteBytes(scratch.Slice(0, batch));
+      offset += batch;
     }
   }
 
@@ -109,10 +166,22 @@ public sealed partial class SchemaBinaryWriter {
     this.WriteUInt16(un16);
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUn16s(ReadOnlySpan<float> values) {
-    foreach (var value in values) {
-      this.WriteUn16(value);
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<ushort> scratch = stackalloc ushort[128];
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(scratch.Length, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        var clamped = Math.Min(Math.Max(values[offset + i], 0f), 1f);
+        scratch[i] = (ushort) Math.Round(clamped * 65535f);
+      }
+
+      this.impl_.WriteAndFlip<ushort>(scratch.Slice(0, batch));
+      offset += batch;
     }
   }
 
@@ -124,10 +193,22 @@ public sealed partial class SchemaBinaryWriter {
     this.WriteInt16(sn16);
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSn16s(ReadOnlySpan<float> values) {
-    foreach (var value in values) {
-      this.WriteSn16(value);
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<short> scratch = stackalloc short[128];
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(scratch.Length, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        var clamped = Math.Min(Math.Max(values[offset + i], -1f), 1f);
+        scratch[i] = (short) Math.Round(clamped * 32767f);
+      }
+
+      this.impl_.WriteAndFlip<short>(scratch.Slice(0, batch));
+      offset += batch;
     }
   }
 
@@ -192,8 +273,14 @@ public sealed partial class SchemaBinaryWriter {
 
 
   public void WriteDecimal(decimal value) {
+#if NET5_0_OR_GREATER
+    Span<int> bits = stackalloc int[4];
+    decimal.GetBits(value, bits);
+    this.WriteInt32s(bits);
+#else
     var bits = decimal.GetBits(value);
     this.WriteInt32s(bits);
+#endif
   }
 
   public void WriteDecimals(ReadOnlySpan<decimal> values) {

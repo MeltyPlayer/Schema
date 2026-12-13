@@ -90,5 +90,66 @@ internal class NormalizedNumberTests {
         },
         bytes);
   }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public async Task TestBulkSpecialNumberArraysAcrossChunkBoundaries(
+      Endianness endianness) {
+    // Counts > 256 (for stackalloc batching) and > 4096 bytes total per array
+    // to exercise DelayedContentOutputStream chunk transitions and reader tail decode.
+    const int count = 1503; // odd and non-power-of-two
+
+    var normalized01 = new float[count];
+    var normalizedSigned = new float[count];
+    var halves = new float[count];
+    var int24s = new int[count];
+    var uint24s = new uint[count];
+    var decimals = new decimal[count];
+
+    for (var i = 0; i < count; ++i) {
+      normalized01[i] = (i % 256) / 255f;
+      normalizedSigned[i] = ((i % 255) - 127) / 127f;
+      halves[i] = (i - 750) * 0.25f;
+      int24s[i] = ((i * 7919) % 0x1000000) - 0x800000;
+      uint24s[i] = (uint) ((i * 7919) % 0x1000000);
+      decimals[i] = (i - 750) * 1.125m;
+    }
+
+    var bw = new SchemaBinaryWriter(endianness);
+    bw.WriteUn8s(normalized01);
+    bw.WriteSn8s(normalizedSigned);
+    bw.WriteUn16s(normalized01);
+    bw.WriteSn16s(normalizedSigned);
+    bw.WriteHalves(halves);
+    bw.WriteInt24s(int24s);
+    bw.WriteUInt24s(uint24s);
+    bw.WriteDecimals(decimals);
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes), endianness);
+
+    var readUn8 = br.ReadUn8s(count);
+    var readSn8 = br.ReadSn8s(count);
+    var readUn16 = br.ReadUn16s(count);
+    var readSn16 = br.ReadSn16s(count);
+    var readHalves = br.ReadHalves(count);
+    var readInt24s = br.ReadInt24s(count);
+    var readUInt24s = br.ReadUInt24s(count);
+    var readDecimals = br.ReadDecimals(count);
+
+    for (var i = 0; i < count; ++i) {
+      Assert.AreEqual(normalized01[i], readUn8[i], 0.005f);
+      Assert.AreEqual(normalizedSigned[i], readSn8[i], 0.01f);
+      Assert.AreEqual(normalized01[i], readUn16[i], 0.0001f);
+      Assert.AreEqual(normalizedSigned[i], readSn16[i], 0.0001f);
+      Assert.AreEqual(halves[i], readHalves[i], 0.5f);
+    }
+
+    CollectionAssert.AreEqual(int24s, readInt24s);
+    CollectionAssert.AreEqual(uint24s, readUInt24s);
+    CollectionAssert.AreEqual(decimals, readDecimals);
+    Assert.AreEqual(bytes.Length, br.Position);
+  }
 }
 

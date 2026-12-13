@@ -207,6 +207,7 @@ public interface IBinaryWriter
 
   void PushQueueScope(string queueName);
   void DeferToQueue(string queueName, Action<IBinaryWriter> write);
+  void DeferToQueue<TState>(string queueName, TState state, Action<IBinaryWriter, TState> write);
   void DeferToQueue(string queueName, Action write);
   void PopAndEmitQueueScope(string queueName);
 }
