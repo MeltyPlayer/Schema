@@ -34,41 +34,25 @@ public partial class SizedChunk32<T> : ISizedChunk<T>
 
   public void Read(IBinaryReader br) {
     this.size_ = br.ReadUInt32();
-
-    var useSize = (long) this.size_ - this.includedHeaderBytes_;
-    if (useSize < 0) {
-      throw new InvalidDataException(
-          $"Adjusted chunk size ({useSize}) cannot be negative.");
-    }
-
-    var basePosition = br.Position;
-    br.ScopedReadAt(br.Position,
-                    useSize,
-                    () => {
-                      var data = this.Data;
-                      data.Read(br);
-                      this.Data = data;
-                    });
-    br.Position = basePosition + useSize;
+    ChunkIoHelper.ReadScopedPayload(
+        br,
+        this.size_,
+        this.includedHeaderBytes_,
+        (r, _) => {
+          var data = this.Data;
+          data.Read(r);
+          this.Data = data;
+        });
   }
 
   public void Write(IBinaryWriter bw) {
-    bw.PushContainerScope();
-    try {
-      bw.MarkStartOfMember(nameof(this.size_));
-      var patch = bw.ReservePatch(IntegerType.UInt32);
-      bw.MarkEndOfMember();
-
-      bw.MarkStartOfMember(nameof(this.Data));
-      var writtenSize = bw.ScopedWrite(() => this.Data.Write(bw));
-      bw.MarkEndOfMember();
-
-      var adjustedSizeLong = writtenSize + this.includedHeaderBytes_;
-      var adjustedSize = checked((uint) adjustedSizeLong);
-      this.size_ = adjustedSize;
-      bw.ResolvePatch(patch, adjustedSize);
-    } finally {
-      bw.PopContainerScope();
-    }
+    var adjustedLong = ChunkIoHelper.WritePatchedPayload(
+        bw,
+        IntegerType.UInt32,
+        nameof(this.size_),
+        nameof(this.Data),
+        this.includedHeaderBytes_,
+        () => this.Data.Write(bw));
+    this.size_ = checked((uint) adjustedLong);
   }
 }
