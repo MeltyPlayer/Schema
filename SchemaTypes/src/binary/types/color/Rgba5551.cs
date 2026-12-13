@@ -39,9 +39,9 @@ public partial struct Rgba5551 : IBinaryConvertible, IEquatable<Rgba5551> {
 
   public Rgba32 ToRgba32()
     => new(
-        ColorChannelHelper.Expand5To8(this.R),
-        ColorChannelHelper.Expand5To8(this.G),
-        ColorChannelHelper.Expand5To8(this.B),
+        ColorConversionHelper.Expand5To8(this.R),
+        ColorConversionHelper.Expand5To8(this.G),
+        ColorConversionHelper.Expand5To8(this.B),
         this.A != 0 ? (byte) 255 : (byte) 0);
 
   public Vector4 ToVector4()
