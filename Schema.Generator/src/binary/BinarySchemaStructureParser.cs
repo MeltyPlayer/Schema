@@ -17,11 +17,20 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   public static BinarySchemaContainerParser Instance { get; } = new();
 
   public IBinarySchemaContainer StubContainer(
-      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol)
+    => StubContainer_(containerBetterSymbol, suppressGeneration: false);
+
+  private static BinarySchemaContainer StubContainer_(
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
+      bool suppressGeneration) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
-    var preReadNew = ReadNewParser.AnalyzePreMemberParse(containerSymbol);
-    var needsRead = preReadNew.NeedsRead;
-    GetWriteNeeds_(containerSymbol, out var needsWrite);
+    bool needsRead = false;
+    bool needsWrite = false;
+    if (!suppressGeneration) {
+      var preReadNew = ReadNewParser.AnalyzePreMemberParse(containerSymbol);
+      needsRead = preReadNew.NeedsRead;
+      GetWriteNeeds_(containerSymbol, out needsWrite);
+    }
     return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
                                                .ToEquatableArray(),
@@ -60,6 +69,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   public IBinarySchemaContainer ParseContainer(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
+    if (containerSymbol.HasAttribute<BitFieldAttribute>()) {
+      // BitFieldParser already reports BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE.
+      return StubContainer_(containerBetterSymbol, suppressGeneration: true);
+    }
+
     var preReadNew = ReadNewParser.AnalyzePreMemberParse(containerSymbol);
     var needsRead = preReadNew.NeedsRead;
     GetWriteNeeds_(containerSymbol, out var needsWrite);

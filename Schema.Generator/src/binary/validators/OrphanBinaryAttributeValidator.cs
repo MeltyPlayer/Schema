@@ -15,8 +15,10 @@ namespace schema.binary.validators;
 public readonly record struct OrphanAttributeCandidateSet(
     string TypeKey,
     bool IsBitField,
-    EquatableArray<DiagnosticModel> Diagnostics) {
-  public bool IsEmpty => this.Diagnostics.IsEmpty;
+    EquatableArray<DiagnosticModel> InheritableDiagnostics,
+    EquatableArray<DiagnosticModel> AlwaysReportedDiagnostics) {
+  public bool IsEmpty => this.InheritableDiagnostics.IsEmpty &&
+                         this.AlwaysReportedDiagnostics.IsEmpty;
 }
 
 public sealed class OrphanBinaryAttributeValidator : IValidator {
@@ -27,6 +29,11 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
       = new(
           "BinarySchema attribute used without [BinarySchema]",
           "Attribute '[{0}]' is used on '{1}', which is not a [BinarySchema] type. Add [BinarySchema] to '{1}' or remove the attribute.");
+
+  public static readonly Rule BINARY_SCHEMA_ATTRIBUTE_NOT_ALLOWED_ON_BITFIELD_RULE
+      = new(
+          "[BinarySchema] attribute cannot be used inside [BitField]",
+          "Attribute '[{0}]' cannot be used on [BitField] type '{1}'.");
 
   public static bool HasCandidateAttributeSyntax(TypeDeclarationSyntax tds) {
     if (tds.AttributeLists.Count > 0) {
@@ -61,20 +68,20 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     }
 
     var isBitField = HasBitFieldAttribute_(typeSymbol);
-    if (!isBitField && typeSymbol.IsAbstractClass()) {
-      return default;
-    }
+    var isAbstractClass = !isBitField && typeSymbol.IsAbstractClass();
 
     var candidates = new List<(AttributeSyntax Syntax, string AttrName, INamedTypeSymbol AttrClass, string TargetName)>();
     var tree = typeDecl.SyntaxTree;
-    foreach (var attr in typeSymbol.GetAttributes()) {
-      if (attr.AttributeClass is { } attrClass &&
-          IsBinarySchemaOnlyAttribute_(attrClass) &&
-          (!isBitField || !IsAllowedOnBitFieldType_(attrClass)) &&
-          attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
-          syn.SyntaxTree == tree &&
-          typeDecl.AttributeLists.Any(al => al.Span.Contains(syn.Span))) {
-        candidates.Add((syn, FormatAttrName_(attrClass), attrClass, typeSymbol.Name));
+    if (!isAbstractClass) {
+      foreach (var attr in typeSymbol.GetAttributes()) {
+        if (attr.AttributeClass is { } attrClass &&
+            IsBinarySchemaOnlyAttribute_(attrClass) &&
+            (!isBitField || !IsAllowedOnBitFieldType_(attrClass)) &&
+            attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
+            syn.SyntaxTree == tree &&
+            typeDecl.AttributeLists.Any(al => al.Span.Contains(syn.Span))) {
+          candidates.Add((syn, FormatAttrName_(attrClass), attrClass, typeSymbol.Name));
+        }
       }
     }
 
@@ -86,6 +93,7 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
       foreach (var attr in member.GetAttributes()) {
         if (attr.AttributeClass is { } attrClass &&
             IsBinarySchemaOnlyAttribute_(attrClass) &&
+            (!isAbstractClass || IsBitFieldOnlyAttribute_(attrClass)) &&
             (!isBitField || !IsAllowedOnBitFieldMember_(attrClass)) &&
             attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syn &&
             syn.SyntaxTree == tree &&
@@ -100,25 +108,38 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     }
 
     ValidatorManager.EnsureInitialized();
-    var diagnostics = new DiagnosticModel[candidates.Count];
+    var inheritableDiagnostics = new List<DiagnosticModel>();
+    var alwaysReportedDiagnostics = new List<DiagnosticModel>();
     for (var i = 0; i < candidates.Count; ++i) {
       var (syn, attrName, attrClass, targetName) = candidates[i];
-      diagnostics[i] = IsBitFieldOnlyAttribute_(attrClass)
-          ? DiagnosticModel.Create(
-              BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
-              syn.GetLocation(),
-              targetName)
-          : DiagnosticModel.Create(
-              BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
-              syn.GetLocation(),
-              attrName,
-              typeSymbol.Name);
+      if (IsBitFieldOnlyAttribute_(attrClass)) {
+        alwaysReportedDiagnostics.Add(
+            DiagnosticModel.Create(
+                BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
+                syn.GetLocation(),
+                targetName));
+      } else if (isBitField) {
+        alwaysReportedDiagnostics.Add(
+            DiagnosticModel.Create(
+                BINARY_SCHEMA_ATTRIBUTE_NOT_ALLOWED_ON_BITFIELD_RULE.DiagnosticDescriptor,
+                syn.GetLocation(),
+                attrName,
+                typeSymbol.Name));
+      } else {
+        inheritableDiagnostics.Add(
+            DiagnosticModel.Create(
+                BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
+                syn.GetLocation(),
+                attrName,
+                typeSymbol.Name));
+      }
     }
 
     return new OrphanAttributeCandidateSet(
         GetTypeKey_(typeSymbol),
         isBitField,
-        diagnostics.ToEquatableArray());
+        inheritableDiagnostics.ToEquatableArray(),
+        alwaysReportedDiagnostics.ToEquatableArray());
   }
 
   public static IEnumerable<DiagnosticModel> GetDiagnostics(
@@ -133,10 +154,11 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     if (!candidateSet.IsBitField &&
         compilation != null &&
         IsInheritedByBinarySchemaSubtype_(typeSymbol, compilation)) {
-      return [];
+      return candidateSet.AlwaysReportedDiagnostics;
     }
 
-    return candidateSet.Diagnostics;
+    return candidateSet.AlwaysReportedDiagnostics
+                       .Concat(candidateSet.InheritableDiagnostics);
   }
 
   private static string GetTypeKey_(INamedTypeSymbol symbol)
@@ -192,7 +214,8 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
 
   private static bool IsAllowedOnBitFieldType_(INamedTypeSymbol attrClass)
     => attrClass.IsAttribute<BitFieldAttribute>() ||
-       attrClass.IsAttribute<EndiannessAttribute>();
+       attrClass.IsAttribute<EndiannessAttribute>() ||
+       attrClass.IsType<BomEndiannessAttribute>();
 
   private static bool IsAllowedOnBitFieldMember_(INamedTypeSymbol attrClass)
     => IsBitFieldOnlyAttribute_(attrClass) ||

@@ -134,6 +134,25 @@ public static class BitFieldParser {
     var memberModels = new List<BitFieldMemberModel>();
     var layoutEntries = new List<BitFieldLayoutEntry>();
 
+    foreach (var staticMember in containerSymbol.GetMembers()) {
+      if (!staticMember.IsStatic ||
+          staticMember is not (IFieldSymbol or IPropertySymbol) ||
+          staticMember.Name.Contains("<") ||
+          staticMember.Name.Contains(">")) {
+        continue;
+      }
+
+      if (staticMember.HasAttribute<BitsAttribute>() ||
+          staticMember.HasAttribute<PadBitsAttribute>()) {
+        Report_(
+            containerBetterSymbol,
+            staticMember,
+            BitFieldValidator.BITFIELD_MEMBER_MUST_BE_PARTIAL_PROPERTY_RULE,
+            staticMember.Name,
+            containerSymbol.Name);
+      }
+    }
+
     foreach (var memberSymbol in containerSymbol.GetInstanceMembers()) {
       if (memberSymbol is IMethodSymbol) {
         continue;

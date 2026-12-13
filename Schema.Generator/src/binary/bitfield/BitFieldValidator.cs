@@ -1,11 +1,12 @@
+using Microsoft.CodeAnalysis;
+
 using schema.binary.attributes;
-using schema.binary.parser;
 using schema.util.symbols;
 
 
 namespace schema.binary.validators;
 
-public sealed class BitFieldValidator : IValueMemberValidator {
+public sealed class BitFieldValidator : IContainerValidator {
   public static readonly Rule BITFIELD_REQUIRES_PARTIAL_STRUCT_RULE
       = new(
           "[BitField] requires a partial struct",
@@ -96,13 +97,18 @@ public sealed class BitFieldValidator : IValueMemberValidator {
           "[BitField] member uses reserved generated name",
           "Member '{0}' in [BitField] struct '{1}' collides with generated member '{0}'.");
 
-  public void Validate(IBetterSymbol memberSymbol,
-                       ITypeInfo? memberTypeInfo,
-                       ISchemaValueMember valueMember,
-                       BoundMemberAttributes boundAttributes) {
-    if (memberSymbol.HasAttribute<BitsAttribute>() ||
-        memberSymbol.HasAttribute<PadBitsAttribute>()) {
-      memberSymbol.Report(BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE);
+  public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
+    foreach (var memberSymbol in containerSymbol.TypedSymbol.GetMembers()) {
+      if (memberSymbol is not (IFieldSymbol or IPropertySymbol) ||
+          memberSymbol.Name.Contains("<") ||
+          memberSymbol.Name.Contains(">")) {
+        continue;
+      }
+
+      if (memberSymbol.HasAttribute<BitsAttribute>() ||
+          memberSymbol.HasAttribute<PadBitsAttribute>()) {
+        containerSymbol.Report(memberSymbol, BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE);
+      }
     }
   }
 }

@@ -612,6 +612,9 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
 
           [RPosition]
           public long BadPos { get; set; }
+
+          [RLogic]
+          public void BadMethod(IBinaryReader br) { }
         }
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
@@ -620,8 +623,126 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
             .BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE
             .DiagnosticDescriptor,
         OrphanBinaryAttributeValidator
-            .BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE
+            .BINARY_SCHEMA_ATTRIBUTE_NOT_ALLOWED_ON_BITFIELD_RULE
+            .DiagnosticDescriptor,
+        OrphanBinaryAttributeValidator
+            .BINARY_SCHEMA_ATTRIBUTE_NOT_ALLOWED_ON_BITFIELD_RULE
             .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestBitsAndBitFieldMutualExclusionInBypassedLocations() {
+    var skippedAndStaticInSchema = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ContextObj : IBinaryConvertible {
+          public byte V { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ParentProvider : IBinaryConvertible {
+          [ProvideToContext]
+          public ContextObj Provided { get; } = new();
+          public SchemaWithBadBits Inner { get; } = new();
+        }
+
+        [BinarySchema]
+        public partial class SchemaWithBadBits : IBinaryConvertible {
+          [Ignore]
+          [Bits(2)]
+          public byte IgnoredBits { get; set; }
+
+          [InjectFromContext]
+          [Bits(2)]
+          public ContextObj InjectedBits { get; set; }
+
+          [Bits(2)]
+          public static byte StaticBits { get; set; }
+        }
+
+        public abstract class AbstractBaseWithBits {
+          [Bits(3)]
+          public byte AbstractBits { get; set; }
+        }
+
+        public class InheritedBaseWithBits {
+          [IntegerFormat(IntegerType.Byte)]
+          public bool Flag { get; set; }
+
+          [Bits(3)]
+          public byte BaseBits { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class DerivedSchema : InheritedBaseWithBits {
+          public byte Extra { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        skippedAndStaticInSchema,
+        InjectValidator.INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE.DiagnosticDescriptor,
+        BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
+        BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
+        BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
+        BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor,
+        BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor);
+
+    var staticBitsInBitField = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitField(IntegerType.Byte)]
+        public partial struct StaticBitsStruct {
+          [Bits(8)]
+          public partial byte Value { get; set; }
+
+          [Bits(4)]
+          public static byte BadStaticBits { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        staticBitsInBitField.DiagnosticModels.Select(d => d.ToDiagnostic()).ToArray(),
+        BitFieldValidator.BITFIELD_MEMBER_MUST_BE_PARTIAL_PROPERTY_RULE.DiagnosticDescriptor);
+
+    var combinedAndBomDriver = CSharpGeneratorDriver.Create(
+        new BinarySchemaGenerator(),
+        new schema.binary.bitfield.BitFieldGenerator());
+    var compilation = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(
+        CSharpSyntaxTree.ParseText(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+
+            namespace foo.bar;
+
+            [BinarySchema]
+            [BitField(IntegerType.Byte)]
+            public partial struct CombinedStruct : IBinaryConvertible {
+              [Bits(8)]
+              public partial byte Value { get; set; }
+            }
+
+            [BitField(IntegerType.Byte)]
+            [BomEndianness(0xFEFF)]
+            public partial struct BomBitField {
+              [Bits(8)]
+              public partial byte Value { get; set; }
+            }
+            """));
+    var runResult = combinedAndBomDriver.RunGenerators(compilation).GetRunResult();
+    BinarySchemaTestUtil.AssertDiagnostics(
+        runResult.Diagnostics,
+        BitFieldValidator.BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE.DiagnosticDescriptor,
+        EndiannessValidator.BITFIELD_REQUIRES_STATIC_ENDIANNESS_RULE.DiagnosticDescriptor);
+    Assert.IsEmpty(runResult.GeneratedTrees);
   }
 }
 

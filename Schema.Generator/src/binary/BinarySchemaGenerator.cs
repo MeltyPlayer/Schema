@@ -151,10 +151,12 @@ public class BinarySchemaGenerator
               var (candidate, baseKeys) = pair;
               if (!candidate.IsBitField &&
                   baseKeys.Contains(candidate.TypeKey, StringComparer.Ordinal)) {
-                return EquatableArray<DiagnosticModel>.Empty;
+                return candidate.AlwaysReportedDiagnostics;
               }
 
-              return candidate.Diagnostics;
+              return candidate.AlwaysReportedDiagnostics
+                              .Concat(candidate.InheritableDiagnostics)
+                              .ToEquatableArray();
             });
 
     context.RegisterSourceOutput(
