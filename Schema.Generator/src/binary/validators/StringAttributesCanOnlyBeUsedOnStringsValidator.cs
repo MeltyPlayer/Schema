@@ -30,6 +30,16 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
           $"{nameof(TerminatedByAttribute)} can only be used on strings",
           $"Member '{{0}}' is not a string, so it cannot have a {nameof(TerminatedByAttribute)}.");
 
+  public static readonly Rule STRING_BYTE_COUNT_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+      = new(
+          $"{nameof(StringByteCountAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(StringByteCountAttribute)}.");
+
+  public static readonly Rule RSTRING_BYTE_COUNT_CAN_ONLY_BE_USED_ON_STRINGS_RULE
+      = new(
+          $"{nameof(RStringByteCountAttribute)} can only be used on strings",
+          $"Member '{{0}}' is not a string, so it cannot have a {nameof(RStringByteCountAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -55,6 +65,12 @@ public sealed class StringAttributesCanOnlyBeUsedOnStringsValidator : IValueMemb
     }
     if (memberSymbol.HasAttribute<TerminatedByAttribute>()) {
       memberSymbol.Report(TERMINATED_BY_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
+    }
+    if (memberSymbol.HasAttribute<StringByteCountAttribute>()) {
+      memberSymbol.Report(STRING_BYTE_COUNT_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
+    }
+    if (memberSymbol.HasAttribute<RStringByteCountAttribute>()) {
+      memberSymbol.Report(RSTRING_BYTE_COUNT_CAN_ONLY_BE_USED_ON_STRINGS_RULE);
     }
   }
 }

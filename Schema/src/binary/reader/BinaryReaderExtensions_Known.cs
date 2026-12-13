@@ -171,6 +171,30 @@ public static partial class BinaryReaderExtensions {
     br.ReadSystemHalves(array);
     return array;
   }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static bool TryReadSystemHalf(this IBinaryReader br, out System.Half value) {
+    if (!br.TryReadUInt16(out var bits)) {
+      value = default;
+      return false;
+    }
+    value = BitConverter.UInt16BitsToHalf(bits);
+    return true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static System.Half PeekSystemHalf(this IBinaryReader br)
+    => BitConverter.UInt16BitsToHalf(br.PeekUInt16());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static bool TryPeekSystemHalf(this IBinaryReader br, out System.Half value) {
+    if (!br.TryPeekUInt16(out var bits)) {
+      value = default;
+      return false;
+    }
+    value = BitConverter.UInt16BitsToHalf(bits);
+    return true;
+  }
 #endif
 
 
@@ -228,6 +252,69 @@ public static partial class BinaryReaderExtensions {
     var array = new Int128[count];
     br.ReadInt128s(array);
     return array;
+  }
+
+  public static bool TryReadUInt128(this IBinaryReader br, out UInt128 value) {
+    Span<byte> raw = stackalloc byte[16];
+    if (!br.TryPeekBytes(raw)) {
+      value = default;
+      return false;
+    }
+    value = br.ReadUInt128();
+    return true;
+  }
+
+  public static UInt128 PeekUInt128(this IBinaryReader br) {
+    Span<byte> raw = stackalloc byte[16];
+    br.PeekBytes(raw);
+    if (br.Endianness == Endianness.BigEndian) {
+      var upper = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(raw.Slice(0, 8));
+      var lower = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(raw.Slice(8, 8));
+      return new UInt128(upper, lower);
+    } else {
+      var lower = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+      var upper = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(8, 8));
+      return new UInt128(upper, lower);
+    }
+  }
+
+  public static bool TryPeekUInt128(this IBinaryReader br, out UInt128 value) {
+    Span<byte> raw = stackalloc byte[16];
+    if (!br.TryPeekBytes(raw)) {
+      value = default;
+      return false;
+    }
+    if (br.Endianness == Endianness.BigEndian) {
+      var upper = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(raw.Slice(0, 8));
+      var lower = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(raw.Slice(8, 8));
+      value = new UInt128(upper, lower);
+    } else {
+      var lower = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+      var upper = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(8, 8));
+      value = new UInt128(upper, lower);
+    }
+    return true;
+  }
+
+  public static bool TryReadInt128(this IBinaryReader br, out Int128 value) {
+    if (!br.TryReadUInt128(out var u)) {
+      value = default;
+      return false;
+    }
+    value = unchecked((Int128) u);
+    return true;
+  }
+
+  public static Int128 PeekInt128(this IBinaryReader br)
+    => unchecked((Int128) br.PeekUInt128());
+
+  public static bool TryPeekInt128(this IBinaryReader br, out Int128 value) {
+    if (!br.TryPeekUInt128(out var u)) {
+      value = default;
+      return false;
+    }
+    value = unchecked((Int128) u);
+    return true;
   }
 #endif
 }

@@ -36,6 +36,12 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
               $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WSequenceByteCountOfAttribute)}.");
 
   public static readonly Rule
+      WSTRING_BYTE_COUNT_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
+          = new(
+              $"{nameof(WStringByteCountOfAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WStringByteCountOfAttribute)}.");
+
+  public static readonly Rule
       CONFLICTING_WRITE_ATTRIBUTES_RULE
           = new(
               "Member cannot combine incompatible computed write attributes",
@@ -53,7 +59,8 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     var hasLengthOf =
         memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
-        memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>();
+        memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
+        memberSymbol.HasAttribute<WStringByteCountOfAttribute>();
     var hasHasValue = memberSymbol.HasAttribute<WHasValueAttribute>();
     var writeKindCount =
         (hasPointerTo ? 1 : 0) +
@@ -86,6 +93,9 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     }
     if (memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>()) {
       memberSymbol.Report(WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+    }
+    if (memberSymbol.HasAttribute<WStringByteCountOfAttribute>()) {
+      memberSymbol.Report(WSTRING_BYTE_COUNT_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
   }
 }

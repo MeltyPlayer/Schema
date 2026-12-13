@@ -50,6 +50,7 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
   private ReadContext? context_;
   private bool leaveOpen_;
+  private bool isSeekable_ = true;
 
   public SchemaBinaryReader(byte[] data)
       : this(data ?? throw new ArgumentNullException(nameof(data)),
@@ -107,7 +108,7 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
     this.InitEndianness_(endianness);
     this.leaveOpen_ = leaveOpen;
-    var readable = new ReadableStream(baseStream, leaveOpen);
+    var readable = new ReadableStream(baseStream, leaveOpen, allowUnseekable: true);
     this.InitFromReadableStream_(readable, baseStream);
   }
 
@@ -135,6 +136,7 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       int startOffset,
       int count,
       long initialAbsPos) {
+    this.isSeekable_ = true;
     this.isArrayBacked_ = true;
     this.windowArray_ = array;
     this.windowStartIndex_ = startOffset;
@@ -152,14 +154,21 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       ISeekableReadableStream readable,
       Stream? rawStream) {
     this.baseStream_ = readable;
-    var initPos = readable.Position;
-    if (rawStream is MemoryStream ms && ms.TryGetBuffer(out var seg) &&
+    this.isSeekable_ = rawStream?.CanSeek ?? true;
+    if (this.isSeekable_ && readable is ReadableStream rs) {
+      this.isSeekable_ = rs.CanSeek;
+    }
+
+    var initPos = this.isSeekable_ ? readable.Position : 0L;
+    if (this.isSeekable_ &&
+        rawStream is MemoryStream ms &&
+        ms.TryGetBuffer(out var seg) &&
         seg.Array != null) {
       this.InitArrayWindow_(seg.Array, seg.Offset, seg.Count, initPos);
       return;
     }
 
-    var len = readable.Length;
+    var len = this.isSeekable_ ? readable.Length : long.MaxValue;
     this.isArrayBacked_ = false;
     this.windowArray_ = null;
     this.windowStartIndex_ = 0;
@@ -187,6 +196,18 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     }
   }
 
+  internal bool IsUnboundedNonSeekableScope_ {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => !this.isSeekable_ && this.currentScopeEnd_ == long.MaxValue;
+  }
+
+  internal long RemainingInCurrentScopeOrMax_ {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => this.IsUnboundedNonSeekableScope_
+        ? long.MaxValue
+        : Math.Max(0L, this.currentScopeEnd_ - this.AbsolutePositionInternal_);
+  }
+
   [MethodImpl(MethodImplOptions.NoInlining)]
   private void RefillWindowAtCurrentPos_() {
     if (this.baseStream_ == null) {
@@ -194,15 +215,18 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     }
 
     var curAbs = this.windowStartAbsPos_ + this.windowPos_;
-    if (curAbs != this.windowStartAbsPos_ + this.windowValidLen_) {
+    if (this.isSeekable_ &&
+        curAbs != this.windowStartAbsPos_ + this.windowValidLen_) {
       this.baseStream_.Position = curAbs;
     }
 
     var buf = this.readAheadBuf_ ??=
         ArrayPool<byte>.Shared.Rent(READ_AHEAD_BUFFER_SIZE_);
-    var toRead = (int) Math.Min(
-        READ_AHEAD_BUFFER_SIZE_,
-        Math.Max(0L, this.totalLength_ - curAbs));
+    var toRead = this.totalLength_ == long.MaxValue
+        ? READ_AHEAD_BUFFER_SIZE_
+        : (int) Math.Min(
+            READ_AHEAD_BUFFER_SIZE_,
+            Math.Max(0L, this.totalLength_ - curAbs));
 
     this.windowArray_ = buf;
     this.windowStartIndex_ = 0;
@@ -212,6 +236,59 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
         ? this.baseStream_.TryToReadIntoBuffer(buf.AsSpan(0, toRead))
         : 0;
     this.RecomputeWindowAvailableEnd_();
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  internal bool EnsureBufferedForPeek_(int neededBytes) {
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail >= neededBytes) {
+      return true;
+    }
+
+    if (this.baseStream_ == null ||
+        this.isArrayBacked_ ||
+        this.hasDirectMemory_ ||
+        neededBytes > READ_AHEAD_BUFFER_SIZE_) {
+      return false;
+    }
+
+    var curAbs = this.AbsolutePositionInternal_;
+    var buf = this.readAheadBuf_ ??=
+        ArrayPool<byte>.Shared.Rent(READ_AHEAD_BUFFER_SIZE_);
+
+    // Compact any unread buffered bytes to the front of readAheadBuf_ before topping up.
+    var tailCount = Math.Max(0, this.windowValidLen_ - this.windowPos_);
+    if (tailCount > 0 && this.windowArray_ != null) {
+      Buffer.BlockCopy(
+          this.windowArray_,
+          this.windowStartIndex_ + this.windowPos_,
+          buf,
+          0,
+          tailCount);
+    }
+
+    this.windowArray_ = buf;
+    this.windowStartIndex_ = 0;
+    this.windowStartAbsPos_ = curAbs;
+    this.windowPos_ = 0;
+    this.windowValidLen_ = tailCount;
+
+    var maxPossible = this.currentScopeEnd_ == long.MaxValue
+        ? READ_AHEAD_BUFFER_SIZE_
+        : (int) Math.Min(READ_AHEAD_BUFFER_SIZE_, Math.Max(0L, this.currentScopeEnd_ - curAbs));
+
+    while (this.windowValidLen_ < neededBytes &&
+           this.windowValidLen_ < maxPossible) {
+      var read = this.baseStream_.TryToReadIntoBuffer(
+          buf.AsSpan(this.windowValidLen_, maxPossible - this.windowValidLen_));
+      if (read <= 0) {
+        break;
+      }
+      this.windowValidLen_ += read;
+    }
+
+    this.RecomputeWindowAvailableEnd_();
+    return this.windowAvailableEnd_ - this.windowPos_ >= neededBytes;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -227,7 +304,7 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       this.readAheadBuf_ = null;
     }
 
-    if (this.baseStream_ != null && this.leaveOpen_) {
+    if (this.baseStream_ != null && this.leaveOpen_ && this.isSeekable_) {
       this.baseStream_.Position = this.AbsolutePositionInternal_;
     }
 
@@ -254,6 +331,10 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       return;
     }
 
+    if (br is SchemaBinaryReader sbr && sbr.IsUnboundedNonSeekableScope_) {
+      return;
+    }
+
     var remaining = br.Length - br.Position;
     var safeRemaining = Math.Max(0, remaining);
     if (count > safeRemaining / bytesPerElement) {
@@ -273,7 +354,7 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private void AssertCanReadBytes_(long byteCount) {
-    if (byteCount <= 0) {
+    if (byteCount <= 0 || this.IsUnboundedNonSeekableScope_) {
       return;
     }
 
@@ -349,8 +430,9 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     }
 
     var curAbs = this.windowStartAbsPos_ + this.windowPos_;
-    if (this.windowArray_ == null ||
-        curAbs != this.windowStartAbsPos_ + this.windowValidLen_) {
+    if (this.isSeekable_ &&
+        (this.windowArray_ == null ||
+         curAbs != this.windowStartAbsPos_ + this.windowValidLen_)) {
       this.baseStream_!.Position = curAbs;
     }
 

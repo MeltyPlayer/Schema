@@ -392,9 +392,10 @@ public static partial class BinaryStepExtensions {
           if (valueMember?.MemberType is IStringType {
                   LengthSourceType: StringCountType.ImmediateValue,
                   ImmediateLengthType: var immediateStringLengthType,
-              }) {
+              } strImmediate) {
             var hasLen =
                 SizeUtil.TryGetSize(immediateStringLengthType, out var strLenSize);
+            var strLenSuffix = strImmediate.IsByteLength ? ", byte count" : "";
             stepOffsets.Add(new LabelledOffset {
                 Text = $"{valueMember.Name}.Length",
                 Offset = containerSize,
@@ -402,7 +403,7 @@ public static partial class BinaryStepExtensions {
                     ? SchemaRemarksFormatting.FormatByteCount(strLenSize)
                     : "variable",
                 DetailsText =
-                    SchemaRemarksFormatting.FormatIntegerType(immediateStringLengthType),
+                    $"{SchemaRemarksFormatting.FormatIntegerType(immediateStringLengthType)}{strLenSuffix}",
             });
             if (hasLen) {
               containerSize += strLenSize;
@@ -747,6 +748,10 @@ public static partial class BinaryStepExtensions {
         details.Add(
             $"char count -> {string.Join(", ", intMember.LengthOfStringMembers.Select(m => m.Name))}");
       }
+      if (intMember.ByteLengthOfStringMembers.Count > 0) {
+        details.Add(
+            $"byte count -> {string.Join(", ", intMember.ByteLengthOfStringMembers.Select(m => m.Name))}");
+      }
       if (intMember.HasValueMembers.Count > 0) {
         details.Add(
             $"hasValue -> {string.Join(", ", intMember.HasValueMembers.Select(m => m.Name))}");
@@ -800,12 +805,17 @@ public static partial class BinaryStepExtensions {
       }
       case IStringType strType: {
         var enc = SchemaRemarksFormatting.FormatEncoding(strType.EncodingType);
-        return strType.LengthSourceType switch {
+        var modeText = strType.LengthSourceType switch {
             StringCountType.NullTerminated => $"{enc}, null-terminated",
             StringCountType.TerminatedBy   => $"{enc}, terminated '{strType.Terminator}'",
-            StringCountType.Const          => $"{enc}, {strType.ConstLength} chars",
-            _                              => enc,
+            StringCountType.Const          => strType.IsByteLength
+                ? $"{enc}, {strType.ConstLength} bytes"
+                : $"{enc}, {strType.ConstLength} chars",
+            _ => strType.IsByteLength ? $"{enc}, byte count" : enc,
         };
+        return strType.PadChar != '\0'
+            ? $"{modeText}, pad '{strType.PadChar}'"
+            : modeText;
       }
       case ISequenceMemberType seq: {
         var isColMajor = seq.ElementType is IKnownStructMemberType { IsColumnMajor: true };

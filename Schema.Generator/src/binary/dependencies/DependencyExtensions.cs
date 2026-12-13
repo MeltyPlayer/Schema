@@ -39,6 +39,10 @@ public static class DependencyExtensions {
                         Kind: FixedExpectationKind.MAGIC_STRING,
                         MagicEncoding: not TextEncoding.Ascii,
                     }) ||
+                member.MemberType is IIntegerMemberType {
+                    ByteLengthOfStringMembers: { Count: > 0 } byteStrTargets
+                } &&
+                byteStrTargets.Any(t => t.StringEncoding != TextEncoding.Ascii) ||
                 member.MemberType is IStringType {
                     LengthSourceType: StringCountType.TerminatedBy,
                 } ||
@@ -90,6 +94,7 @@ public static class DependencyExtensions {
                       } ||
                       member.MemberType is
                 IIntegerMemberType { LengthOfStringMembers.Count: > 1 }
+                or IIntegerMemberType { ByteLengthOfStringMembers.Count: > 1 }
                 or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
                 or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
                 or IIntegerMemberType { HasValueMembers.Count: > 1 }

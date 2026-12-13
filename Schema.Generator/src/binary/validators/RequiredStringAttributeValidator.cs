@@ -35,7 +35,9 @@ public sealed class RequiredStringAttributeValidator
 
     var exactLengthAttributeCount =
         (memberSymbol.HasAttribute<CharCountAttribute>() ? 1 : 0) +
-        (memberSymbol.HasAttribute<RCharCountAttribute>() ? 1 : 0);
+        (memberSymbol.HasAttribute<RCharCountAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<StringByteCountAttribute>() ? 1 : 0) +
+        (memberSymbol.HasAttribute<RStringByteCountAttribute>() ? 1 : 0);
     var lengthAttributeCount
         = exactLengthAttributeCount +
           (memberSymbol.HasAttribute<NullTerminatedAttribute>() ? 1 : 0) +

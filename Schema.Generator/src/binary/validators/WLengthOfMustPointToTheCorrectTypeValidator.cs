@@ -21,6 +21,12 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
               $"Member '{{0}}''s {nameof(WCharCountOfAttribute)} points to a member that is not a string.");
 
   public static readonly Rule
+      WSTRING_BYTE_COUNT_OF_MUST_POINT_TO_A_STRING_RULE
+          = new(
+              $"{nameof(WStringByteCountOfAttribute)} must point to a string",
+              $"Member '{{0}}''s {nameof(WStringByteCountOfAttribute)} points to a member that is not a string.");
+
+  public static readonly Rule
       WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE
           = new(
               $"{nameof(WSequenceByteCountOfAttribute)} must point to a sequence",
@@ -36,8 +42,11 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
     if (boundAttributes.GetLengthOfSequences().Any(a => a.IsByteLength && !a.OtherMember.IsSequence)) {
       memberSymbol.Report(WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE);
     }
-    if (boundAttributes.GetLengthOfStrings().Any(a => !a.OtherMember.IsString)) {
+    if (boundAttributes.GetLengthOfStrings().Any(a => !a.IsByteLength && !a.OtherMember.IsString)) {
       memberSymbol.Report(WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE);
+    }
+    if (boundAttributes.GetLengthOfStrings().Any(a => a.IsByteLength && !a.OtherMember.IsString)) {
+      memberSymbol.Report(WSTRING_BYTE_COUNT_OF_MUST_POINT_TO_A_STRING_RULE);
     }
   }
 }

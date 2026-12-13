@@ -44,6 +44,7 @@ public sealed class WireTypeValidator : IValueMemberValidator {
           attrClass.IsAttribute<ElementCountAttribute>() ||
           attrClass.IsAttribute<SequenceByteCountAttribute>() ||
           attrClass.IsAttribute<CharCountAttribute>() ||
+          attrClass.IsAttribute<StringByteCountAttribute>() ||
           attrClass.IsAttribute<ScopedSizeAttribute>() ||
           attrClass.IsAttribute<PointersToElementsAttribute>() ||
           attrClass.IsAttribute<PointersToElementsOrNullAttribute>() ||

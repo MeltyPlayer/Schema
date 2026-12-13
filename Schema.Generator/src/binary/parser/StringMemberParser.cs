@@ -64,6 +64,9 @@ internal static class StringMemberParser {
             : targetStringType.LengthMember,
         Terminator =
         terminatedByAttribute?.EndToken ?? targetStringType.Terminator,
+        IsByteLength = stringLengthAttribute?.IsByteLength ?? false,
+        PadChar = stringLengthAttribute?.PadChar ?? '\0',
+        TrimPadding = stringLengthAttribute?.TrimPadding ?? true,
     };
 
     return memberType switch {

@@ -102,6 +102,77 @@ public interface IBinaryWriter
                                      ReadOnlySpan<char> values,
                                      int charCount);
 
+  void WriteStringWithExactCharCount(string value, int charCount, char padChar);
+  void WriteStringWithExactCharCount(ReadOnlySpan<char> values,
+                                     int charCount,
+                                     char padChar);
+  void WriteStringWithExactCharCount(TextEncoding encodingType,
+                                     string value,
+                                     int charCount,
+                                     char padChar);
+  void WriteStringWithExactCharCount(TextEncoding encodingType,
+                                     ReadOnlySpan<char> values,
+                                     int charCount,
+                                     char padChar);
+  void WriteStringWithExactCharCount(Encoding encoding,
+                                     string value,
+                                     int charCount,
+                                     char padChar);
+  void WriteStringWithExactCharCount(Encoding encoding,
+                                     ReadOnlySpan<char> values,
+                                     int charCount,
+                                     char padChar);
+
+  void WriteStringWithExactByteCount(
+      string value,
+      int byteCount,
+      char padChar = '\0');
+  void WriteStringWithExactByteCount(
+      ReadOnlySpan<char> values,
+      int byteCount,
+      char padChar = '\0');
+  void WriteStringWithExactByteCount(
+      TextEncoding encodingType,
+      string value,
+      int byteCount,
+      char padChar = '\0');
+  void WriteStringWithExactByteCount(
+      TextEncoding encodingType,
+      ReadOnlySpan<char> values,
+      int byteCount,
+      char padChar = '\0');
+  void WriteStringWithExactByteCount(
+      Encoding encoding,
+      string value,
+      int byteCount,
+      char padChar = '\0');
+  void WriteStringWithExactByteCount(
+      Encoding encoding,
+      ReadOnlySpan<char> values,
+      int byteCount,
+      char padChar = '\0');
+
+  void WriteLine();
+  void WriteLine(string value);
+  void WriteLine(ReadOnlySpan<char> values);
+  void WriteLine(TextEncoding encodingType, string value);
+  void WriteLine(TextEncoding encodingType, ReadOnlySpan<char> values);
+  void WriteLine(Encoding encoding, string value);
+  void WriteLine(Encoding encoding, ReadOnlySpan<char> values);
+
+  void WriteFixedPoint(
+      float value,
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType);
+  void WriteFixedPoint(
+      double value,
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType);
+
   void Close();
 
 

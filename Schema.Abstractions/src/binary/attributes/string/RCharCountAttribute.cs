@@ -16,5 +16,8 @@ public class RCharCountAttribute : Attribute {
   public StringCountType Method => StringCountType.OtherMember;
 
   public string OtherMemberName { get; }
+
+  public char PadChar { get; set; } = '\0';
+  public bool TrimPadding { get; set; } = true;
 }
 

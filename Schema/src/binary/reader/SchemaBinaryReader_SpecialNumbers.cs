@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 
 using CommunityToolkit.HighPerformance;
 
+using schema.util;
+
 
 namespace schema.binary;
 
@@ -404,4 +406,67 @@ public sealed partial class SchemaBinaryReader {
       dst[i] = this.ReadDecimal();
     }
   }
+
+  public float ReadFixedPoint(
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType) {
+    if (integerType is IntegerType.Int64 or IntegerType.UInt64 or IntegerType.SLeb128) {
+      var raw64 = integerType == IntegerType.UInt64
+          ? this.ReadUInt64()
+          : unchecked((ulong) this.ReadInt64());
+      return BitLogic.ConvertFixedPointToSingle(
+          raw64, signBits, integerBits, fractionBits);
+    }
+    if (integerType is IntegerType.ULeb128 or IntegerType.Vlq) {
+      var rawVar = integerType == IntegerType.ULeb128
+          ? this.ReadULeb128()
+          : this.ReadVlq();
+      return BitLogic.ConvertFixedPointToSingle(
+          rawVar, signBits, integerBits, fractionBits);
+    }
+
+    var raw32 = this.ReadFixedPointRaw32_(integerType);
+    return BitLogic.ConvertFixedPointToSingle(
+        raw32, signBits, integerBits, fractionBits);
+  }
+
+  public double ReadFixedPointDouble(
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType) {
+    if (integerType is IntegerType.Int64 or IntegerType.UInt64 or IntegerType.SLeb128) {
+      var raw64 = integerType == IntegerType.UInt64
+          ? this.ReadUInt64()
+          : unchecked((ulong) this.ReadInt64());
+      return BitLogic.ConvertFixedPointToDouble(
+          raw64, signBits, integerBits, fractionBits);
+    }
+    if (integerType is IntegerType.ULeb128 or IntegerType.Vlq) {
+      var rawVar = integerType == IntegerType.ULeb128
+          ? this.ReadULeb128()
+          : this.ReadVlq();
+      return BitLogic.ConvertFixedPointToDouble(
+          rawVar, signBits, integerBits, fractionBits);
+    }
+
+    var raw32 = this.ReadFixedPointRaw32_(integerType);
+    return BitLogic.ConvertFixedPointToDouble(
+        raw32, signBits, integerBits, fractionBits);
+  }
+
+  private uint ReadFixedPointRaw32_(IntegerType integerType)
+    => integerType switch {
+        IntegerType.Byte => this.ReadByte(),
+        IntegerType.SByte => unchecked((uint) this.ReadSByte()),
+        IntegerType.Int16 => unchecked((uint) this.ReadInt16()),
+        IntegerType.UInt16 => this.ReadUInt16(),
+        IntegerType.Int24 => unchecked((uint) this.ReadInt24()),
+        IntegerType.UInt24 => this.ReadUInt24(),
+        IntegerType.Int32 => unchecked((uint) this.ReadInt32()),
+        IntegerType.UInt32 => this.ReadUInt32(),
+        _ => throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null)
+    };
 }

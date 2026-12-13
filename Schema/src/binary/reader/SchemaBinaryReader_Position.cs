@@ -47,6 +47,35 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    if (!this.isSeekable_) {
+      var curAbs = this.AbsolutePositionInternal_;
+      if (targetAbsolute < curAbs) {
+        throw new NotSupportedException(
+            "Cannot seek backwards on a non-seekable stream.");
+      }
+
+      if (targetAbsolute > this.currentScopeEnd_) {
+        throw new EndOfStreamException();
+      }
+
+      var skip = targetAbsolute - (this.windowStartAbsPos_ + this.windowValidLen_);
+      this.windowPos_ = 0;
+      this.windowValidLen_ = 0;
+      this.windowAvailableEnd_ = 0;
+      this.windowStartAbsPos_ = targetAbsolute;
+
+      Span<byte> discard = stackalloc byte[256];
+      while (skip > 0) {
+        var chunk = (int) Math.Min(skip, discard.Length);
+        var read = this.baseStream_!.TryToReadIntoBuffer(discard.Slice(0, chunk));
+        if (read <= 0) {
+          throw new EndOfStreamException();
+        }
+        skip -= read;
+      }
+      return;
+    }
+
     this.baseStream_!.Position = targetAbsolute;
     this.windowStartAbsPos_ = targetAbsolute;
     this.windowPos_ = 0;
@@ -61,8 +90,19 @@ public sealed partial class SchemaBinaryReader {
 
   public long Length {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.currentScopeEnd_ - this.currentBaseOffset_;
+    get {
+      if (this.IsUnboundedNonSeekableScope_) {
+        ThrowNonSeekableLength_();
+      }
+
+      return this.currentScopeEnd_ - this.currentBaseOffset_;
+    }
   }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowNonSeekableLength_()
+    => throw new NotSupportedException(
+        "Length is not available on a non-seekable stream outside a bounded scoped read.");
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetAbsolutePosition() => this.AbsolutePositionInternal_;
@@ -123,7 +163,23 @@ public sealed partial class SchemaBinaryReader {
 
   public bool Eof {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.AbsolutePositionInternal_ >= this.currentScopeEnd_;
+    get {
+      if (this.windowPos_ < this.windowAvailableEnd_) {
+        return false;
+      }
+
+      if (this.IsUnboundedNonSeekableScope_) {
+        return this.IsEofUnboundedNonSeekableSlow_();
+      }
+
+      return this.AbsolutePositionInternal_ >= this.currentScopeEnd_;
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private bool IsEofUnboundedNonSeekableSlow_() {
+    this.RefillWindowAtCurrentPos_();
+    return this.windowAvailableEnd_ <= 0;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

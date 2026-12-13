@@ -86,6 +86,21 @@ internal static class PrimitiveCodegen {
               }
             }
 
+            var byteLengthOfStringMembers =
+                integerMemberType?.ByteLengthOfStringMembers ?? default;
+            var isByteLengthOfString = byteLengthOfStringMembers.Count > 0;
+            if (isByteLengthOfString) {
+              accessText = CodegenFormatting.GetStringByteCountAccessor(
+                  byteLengthOfStringMembers[0],
+                  writerName,
+                  selfPrefix);
+
+              if (byteLengthOfStringMembers.Count > 1) {
+                sw.WriteLine(
+                    $"Asserts.AllEqual({string.Join(", ", byteLengthOfStringMembers.Select(m => CodegenFormatting.GetStringByteCountAccessor(m, writerName, selfPrefix)))});");
+              }
+            }
+
             var lengthOfSequenceMembers =
                 integerMemberType?.LengthOfSequenceMembers ?? default;
             var isLengthOfSequence = lengthOfSequenceMembers.Count > 0;
@@ -138,7 +153,10 @@ internal static class PrimitiveCodegen {
                         accessText,
                         writerName)};");
               }
-            } else if ((isLengthOfString || isLengthOfSequence || isByteLengthOfSequence) &&
+            } else if ((isLengthOfString ||
+                        isByteLengthOfString ||
+                        isLengthOfSequence ||
+                        isByteLengthOfSequence) &&
                 (useAltFormat || primitiveType != SchemaPrimitiveType.Enum) &&
                 !writeType.AsIntegerType().CanAcceptAnInt32()) {
               sw.WriteLine(

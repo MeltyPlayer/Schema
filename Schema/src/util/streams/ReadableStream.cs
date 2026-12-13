@@ -16,18 +16,23 @@ public class ReadableStream : ISeekableReadableStream {
 
   public static implicit operator ReadableStream(Stream impl) => new(impl);
 
-  public ReadableStream(Stream impl, bool leaveOpen = false) {
+  public ReadableStream(Stream impl, bool leaveOpen = false)
+      : this(impl, leaveOpen, allowUnseekable: false) { }
+
+  internal ReadableStream(Stream impl, bool leaveOpen, bool allowUnseekable) {
     if (impl == null) {
       throw new ArgumentNullException(nameof(impl));
     }
 
-    if (!impl.CanRead || !impl.CanSeek) {
+    if (!impl.CanRead || (!allowUnseekable && !impl.CanSeek)) {
       throw new ArgumentException("Stream must be readable and seekable.", nameof(impl));
     }
 
     this.Impl = impl;
     this.leaveOpen_ = leaveOpen;
   }
+
+  public bool CanSeek => this.Impl.CanSeek;
 
   public ReadableStream(byte[] impl) : this(new MemoryStream(impl)) { }
 

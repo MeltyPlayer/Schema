@@ -31,6 +31,9 @@ public class CharCountAttribute : Attribute {
 
   public IntegerType ImmediateLengthType { get; }
   public uint ConstLength { get; }
+
+  public char PadChar { get; set; } = '\0';
+  public bool TrimPadding { get; set; } = true;
 }
 
 #if NET7_0_OR_GREATER

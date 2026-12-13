@@ -184,7 +184,7 @@ public sealed partial class SchemaBinaryReader {
     }
 
     var basePosition = this.Position;
-    var remaining = this.Length - basePosition;
+    var remaining = this.RemainingInCurrentScopeOrMax_;
     var maxByteCount = encoding.GetMaxByteCount(dst.Length);
 
     byte[]? rented = null;
@@ -252,9 +252,12 @@ public sealed partial class SchemaBinaryReader {
 
 
   private unsafe int ReadNextScalarChars_(Encoding encoding, Span<char> dst) {
-    var basePosition = this.Position;
-    var remaining = this.Length - basePosition;
     var maxByteCount = encoding.GetMaxByteCount(dst.Length);
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(Math.Min(maxByteCount, READ_AHEAD_BUFFER_SIZE_));
+    }
+    var basePosition = this.Position;
+    var remaining = this.RemainingInCurrentScopeOrMax_;
 
     byte[]? rented = null;
     Span<byte> buffer = maxByteCount <= MAX_STACKALLOC_COUNT_
@@ -839,6 +842,218 @@ public sealed partial class SchemaBinaryReader {
       }
     }
   }
+
+  private static string FormatFixedString_(
+      ReadOnlySpan<char> chars,
+      char padChar,
+      bool trimPadding) {
+    if (!trimPadding) {
+      return chars.ToString();
+    }
+
+    var nullIdx = chars.IndexOf('\0');
+    if (nullIdx >= 0) {
+      chars = chars.Slice(0, nullIdx);
+    }
+
+    if (padChar != '\0') {
+      var end = chars.Length;
+      while (end > 0 && chars[end - 1] == padChar) {
+        --end;
+      }
+      chars = chars.Slice(0, end);
+    }
+
+    return chars.ToString();
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadStringWithExactCharCount(
+      long charCount,
+      char padChar,
+      bool trimPadding = true)
+    => this.ReadStringWithExactCharCount(
+        TextEncoding.Ascii,
+        charCount,
+        padChar,
+        trimPadding);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadStringWithExactCharCount(
+      TextEncoding encodingType,
+      long charCount,
+      char padChar,
+      bool trimPadding = true)
+    => this.ReadStringWithExactCharCount(
+        encodingType.GetEncoding(this.Endianness),
+        charCount,
+        padChar,
+        trimPadding);
+
+  public string ReadStringWithExactCharCount(
+      Encoding encoding,
+      long charCount,
+      char padChar,
+      bool trimPadding = true) {
+    if (charCount < 0) {
+      throw new ArgumentOutOfRangeException(nameof(charCount));
+    }
+
+    if (charCount == 0) {
+      return string.Empty;
+    }
+
+    this.AssertCanReadElements_(charCount, 1);
+    var intCount = checked((int) charCount);
+    char[]? rented = null;
+    Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_
+        ? stackalloc char[intCount]
+        : (rented = ArrayPool<char>.Shared.Rent(intCount)).AsSpan(0, intCount);
+
+    try {
+      this.ReadChars(encoding, buffer);
+      return FormatFixedString_(buffer, padChar, trimPadding);
+    } finally {
+      if (rented != null) {
+        ArrayPool<char>.Shared.Return(rented);
+      }
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertByteLengthString(
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.AssertByteLengthString(
+        TextEncoding.Ascii,
+        byteCount,
+        expectedValue,
+        padChar,
+        trimPadding);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AssertByteLengthString(
+      TextEncoding encodingType,
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.AssertByteLengthString(
+        encodingType.GetEncoding(this.Endianness),
+        byteCount,
+        expectedValue,
+        padChar,
+        trimPadding);
+
+  public void AssertByteLengthString(
+      Encoding encoding,
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true) {
+    var actual = this.ReadByteLengthString(
+        encoding,
+        byteCount,
+        padChar,
+        trimPadding);
+    SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), actual.AsSpan());
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadByteLengthString(
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.ReadByteLengthString(
+        TextEncoding.Ascii,
+        byteCount,
+        padChar,
+        trimPadding);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadByteLengthString(
+      TextEncoding encodingType,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.ReadByteLengthString(
+        encodingType.GetEncoding(this.Endianness),
+        byteCount,
+        padChar,
+        trimPadding);
+
+  public string ReadByteLengthString(
+      Encoding encoding,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true) {
+    if (byteCount < 0) {
+      throw new ArgumentOutOfRangeException(nameof(byteCount));
+    }
+
+    if (byteCount == 0) {
+      return string.Empty;
+    }
+
+    this.AssertCanReadElements_(byteCount, 1);
+    var intBytes = checked((int) byteCount);
+
+    byte[]? rentedBytes = null;
+    Span<byte> byteBuffer = intBytes <= MAX_STACKALLOC_COUNT_
+        ? stackalloc byte[intBytes]
+        : (rentedBytes = ArrayPool<byte>.Shared.Rent(intBytes)).AsSpan(0, intBytes);
+
+    try {
+      this.ReadBytes(byteBuffer);
+
+      var maxChars = encoding.GetMaxCharCount(intBytes);
+      char[]? rentedChars = null;
+      Span<char> charBuffer = maxChars <= MAX_STACKALLOC_COUNT_
+          ? stackalloc char[maxChars]
+          : (rentedChars = ArrayPool<char>.Shared.Rent(maxChars)).AsSpan(0, maxChars);
+
+      try {
+        var charCount = encoding.GetChars(byteBuffer, charBuffer);
+        return FormatFixedString_(
+            charBuffer.Slice(0, charCount),
+            padChar,
+            trimPadding);
+      } finally {
+        if (rentedChars != null) {
+          ArrayPool<char>.Shared.Return(rentedChars);
+        }
+      }
+    } finally {
+      if (rentedBytes != null) {
+        ArrayPool<byte>.Shared.Return(rentedBytes);
+      }
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadStringWithExactByteCount(
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.ReadByteLengthString(byteCount, padChar, trimPadding);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadStringWithExactByteCount(
+      TextEncoding encodingType,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.ReadByteLengthString(encodingType, byteCount, padChar, trimPadding);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public string ReadStringWithExactByteCount(
+      Encoding encoding,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true)
+    => this.ReadByteLengthString(encoding, byteCount, padChar, trimPadding);
 
 
   public void AssertNullTerminatedString(string expectedValue) {

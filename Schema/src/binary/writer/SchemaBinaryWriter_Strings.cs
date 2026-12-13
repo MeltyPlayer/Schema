@@ -164,7 +164,72 @@ public sealed partial class SchemaBinaryWriter {
   public void WriteStringWithExactCharCount(
       Encoding encoding,
       ReadOnlySpan<char> values,
-      int charCount) {
+      int charCount)
+    => this.WriteStringWithExactCharCount(encoding, values, charCount, '\0');
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactCharCount(
+      string value,
+      int charCount,
+      char padChar)
+    => this.WriteStringWithExactCharCount(
+        TextEncoding.Ascii,
+        value.AsSpan(),
+        charCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactCharCount(
+      ReadOnlySpan<char> values,
+      int charCount,
+      char padChar)
+    => this.WriteStringWithExactCharCount(
+        TextEncoding.Ascii,
+        values,
+        charCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactCharCount(
+      TextEncoding encodingType,
+      string value,
+      int charCount,
+      char padChar)
+    => this.WriteStringWithExactCharCount(
+        encodingType,
+        value.AsSpan(),
+        charCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactCharCount(
+      TextEncoding encodingType,
+      ReadOnlySpan<char> values,
+      int charCount,
+      char padChar)
+    => this.WriteStringWithExactCharCount(
+        encodingType.GetEncoding(this.Endianness),
+        values,
+        charCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactCharCount(
+      Encoding encoding,
+      string value,
+      int charCount,
+      char padChar)
+    => this.WriteStringWithExactCharCount(
+        encoding,
+        value.AsSpan(),
+        charCount,
+        padChar);
+
+  public void WriteStringWithExactCharCount(
+      Encoding encoding,
+      ReadOnlySpan<char> values,
+      int charCount,
+      char padChar) {
     if (charCount <= 0) {
       return;
     }
@@ -199,14 +264,170 @@ public sealed partial class SchemaBinaryWriter {
 
     var padCount = Math.Max(0, charCount - decodedCharsWritten);
     if (padCount > 0) {
-      Span<char> nulSpan =
+      Span<char> padSpan =
           stackalloc char[Math.Min(padCount, MAX_STACKALLOC_BYTE_COUNT_)];
-      nulSpan.Clear();
+      padSpan.Fill(padChar);
       while (padCount > 0) {
-        var chunkLen = Math.Min(padCount, nulSpan.Length);
-        this.WriteChars(encoding, nulSpan.Slice(0, chunkLen));
+        var chunkLen = Math.Min(padCount, padSpan.Length);
+        this.WriteChars(encoding, padSpan.Slice(0, chunkLen));
         padCount -= chunkLen;
       }
     }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactByteCount(
+      string value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        TextEncoding.Ascii,
+        value.AsSpan(),
+        byteCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactByteCount(
+      ReadOnlySpan<char> values,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        TextEncoding.Ascii,
+        values,
+        byteCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactByteCount(
+      TextEncoding encodingType,
+      string value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        encodingType,
+        value.AsSpan(),
+        byteCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactByteCount(
+      TextEncoding encodingType,
+      ReadOnlySpan<char> values,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        encodingType.GetEncoding(this.Endianness),
+        values,
+        byteCount,
+        padChar);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteStringWithExactByteCount(
+      Encoding encoding,
+      string value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        encoding,
+        value.AsSpan(),
+        byteCount,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
+      Encoding encoding,
+      ReadOnlySpan<char> values,
+      int byteCount,
+      char padChar = '\0') {
+    if (byteCount < 0) {
+      throw new ArgumentOutOfRangeException(nameof(byteCount));
+    }
+
+    var encodedByteCount = encoding.GetByteCount(values);
+    if (encodedByteCount > byteCount) {
+      throw new ArgumentException(
+          $"Encoded string requires {encodedByteCount} byte(s), exceeding fixed byte count {byteCount}.",
+          nameof(values));
+    }
+
+    var remainingBytes = byteCount - encodedByteCount;
+    Span<byte> padUnitBuf = stackalloc byte[encoding.GetMaxByteCount(1)];
+    var padUnitLen = 0;
+    if (remainingBytes > 0 && padChar != '\0') {
+      Span<char> singlePadChar = stackalloc char[1];
+      singlePadChar[0] = padChar;
+      padUnitLen = encoding.GetBytes(singlePadChar, padUnitBuf);
+      if (remainingBytes % padUnitLen != 0) {
+        throw new ArgumentException(
+            $"Remaining byte count {remainingBytes} is not evenly divisible by pad character '{padChar}' width ({padUnitLen} bytes).",
+            nameof(padChar));
+      }
+    }
+
+    if (encodedByteCount > 0) {
+      byte[]? rentedBytes = null;
+      Span<byte> encoded = encodedByteCount <= MAX_STACKALLOC_BYTE_COUNT_
+          ? stackalloc byte[encodedByteCount]
+          : (rentedBytes = ArrayPool<byte>.Shared.Rent(encodedByteCount))
+              .AsSpan(0, encodedByteCount);
+      try {
+        encoding.GetBytes(values, encoded);
+        this.WriteBytes(encoded);
+      } finally {
+        if (rentedBytes != null) {
+          ArrayPool<byte>.Shared.Return(rentedBytes);
+        }
+      }
+    }
+
+    if (remainingBytes <= 0) {
+      return;
+    }
+
+    if (padChar == '\0') {
+      this.WriteZeros((uint) remainingBytes);
+      return;
+    }
+
+    var padUnit = padUnitBuf.Slice(0, padUnitLen);
+    if (padUnitLen == 1) {
+      this.WriteRepeated(padUnit[0], (uint) remainingBytes);
+      return;
+    }
+
+    while (remainingBytes > 0) {
+      this.WriteBytes(padUnit);
+      remainingBytes -= padUnitLen;
+    }
+  }
+
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine() => this.WriteChar('\n');
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine(string value)
+    => this.WriteLine(TextEncoding.Ascii, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine(ReadOnlySpan<char> values)
+    => this.WriteLine(TextEncoding.Ascii, values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine(TextEncoding encodingType, string value)
+    => this.WriteLine(encodingType, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine(TextEncoding encodingType, ReadOnlySpan<char> values)
+    => this.WriteLine(encodingType.GetEncoding(this.Endianness), values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine(Encoding encoding, string value)
+    => this.WriteLine(encoding, value.AsSpan());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteLine(Encoding encoding, ReadOnlySpan<char> values) {
+    this.WriteChars(encoding, values);
+    this.WriteChar(encoding, '\n');
   }
 }

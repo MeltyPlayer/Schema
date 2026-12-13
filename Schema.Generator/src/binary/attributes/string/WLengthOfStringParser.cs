@@ -22,6 +22,13 @@ internal class WLengthOfStringParser : IAttributeParser {
       return integerMemberType with {
           LengthOfStringMembers =
           lengthOfStringAttributes
+              .Where(a => !a.IsByteLength)
+              .Select<BoundLengthOfString, IMemberReference>(
+                  attr => attr.OtherMember)
+              .ToEquatableArray(),
+          ByteLengthOfStringMembers =
+          lengthOfStringAttributes
+              .Where(a => a.IsByteLength)
               .Select<BoundLengthOfString, IMemberReference>(
                   attr => attr.OtherMember)
               .ToEquatableArray(),

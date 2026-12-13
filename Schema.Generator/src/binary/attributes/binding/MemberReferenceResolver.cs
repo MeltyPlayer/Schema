@@ -227,15 +227,23 @@ internal sealed class MemberReferenceResolver {
           : null;
     }
 
-    if (elementTypeInfo is IStringTypeInfo &&
-        memberSymbol.GetAttribute<CharCountAttribute>() is {
-            Method: StringCountType.Const,
-            ConstLength: var constCharCount
-        } &&
-        SizeUtil.TryGetEncodingCharLength(
-            GetStringEncoding_(memberSymbol.Symbol),
-            out var charByteSize)) {
-      return checked((int) constCharCount * charByteSize);
+    if (elementTypeInfo is IStringTypeInfo) {
+      if (memberSymbol.GetAttribute<StringByteCountAttribute>() is {
+              Method: StringCountType.Const,
+              ConstByteCount: var constByteCount
+          }) {
+        return checked((int) constByteCount);
+      }
+
+      if (memberSymbol.GetAttribute<CharCountAttribute>() is {
+              Method: StringCountType.Const,
+              ConstLength: var constCharCount
+          } &&
+          SizeUtil.TryGetEncodingCharLength(
+              GetStringEncoding_(memberSymbol.Symbol),
+              out var charByteSize)) {
+        return checked((int) constCharCount * charByteSize);
+      }
     }
 
     if (MemberReferenceUtil.IsKnownStruct(

@@ -31,12 +31,18 @@ public static class SizeUtil {
         return true;
       }
       case IStringType stringType: {
-        if (stringType.LengthSourceType is StringCountType.Const &&
-            TryGetEncodingCharLength(
-                stringType.EncodingType,
-                out var charSize)) {
-          size = checked((int) stringType.ConstLength * charSize);
-          return true;
+        if (stringType.LengthSourceType is StringCountType.Const) {
+          if (stringType.IsByteLength) {
+            size = checked((int) stringType.ConstLength);
+            return true;
+          }
+
+          if (TryGetEncodingCharLength(
+                  stringType.EncodingType,
+                  out var charSize)) {
+            size = checked((int) stringType.ConstLength * charSize);
+            return true;
+          }
         }
 
         break;

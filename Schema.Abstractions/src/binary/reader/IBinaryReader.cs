@@ -159,6 +159,80 @@ public interface IBinaryReader
   void AssertString(Encoding encoding, string expectedValue);
   string ReadString(Encoding encoding, long charCount);
 
+  string ReadStringWithExactCharCount(
+      long charCount,
+      char padChar,
+      bool trimPadding = true);
+  string ReadStringWithExactCharCount(
+      TextEncoding encodingType,
+      long charCount,
+      char padChar,
+      bool trimPadding = true);
+  string ReadStringWithExactCharCount(
+      Encoding encoding,
+      long charCount,
+      char padChar,
+      bool trimPadding = true);
+
+  void AssertByteLengthString(
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true);
+  void AssertByteLengthString(
+      TextEncoding encodingType,
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true);
+  void AssertByteLengthString(
+      Encoding encoding,
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true);
+
+  string ReadByteLengthString(
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true);
+  string ReadByteLengthString(
+      TextEncoding encodingType,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true);
+  string ReadByteLengthString(
+      Encoding encoding,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true);
+
+  string ReadStringWithExactByteCount(
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true);
+  string ReadStringWithExactByteCount(
+      TextEncoding encodingType,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true);
+  string ReadStringWithExactByteCount(
+      Encoding encoding,
+      long byteCount,
+      char padChar = '\0',
+      bool trimPadding = true);
+
+  float ReadFixedPoint(
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType);
+  double ReadFixedPointDouble(
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType);
+
   void AssertNullTerminatedString(string expectedValue);
   string ReadNullTerminatedString();
 
@@ -188,6 +262,14 @@ public interface IBinaryReader
   bool TryReadHalf(out float value);
   bool TryReadSingle(out float value);
   bool TryReadDouble(out double value);
+  bool TryReadULeb128(out ulong value);
+  bool TryReadSLeb128(out long value);
+  bool TryReadVlq(out ulong value);
+  bool TryReadDecimal(out decimal value);
+  bool TryReadUNorm8(out float value);
+  bool TryReadSNorm8(out float value);
+  bool TryReadUNorm16(out float value);
+  bool TryReadSNorm16(out float value);
   bool TryReadBytes(Span<byte> dst);
 
   byte PeekByte();
@@ -203,6 +285,14 @@ public interface IBinaryReader
   float PeekHalf();
   float PeekSingle();
   double PeekDouble();
+  ulong PeekULeb128();
+  long PeekSLeb128();
+  ulong PeekVlq();
+  decimal PeekDecimal();
+  float PeekUNorm8();
+  float PeekSNorm8();
+  float PeekUNorm16();
+  float PeekSNorm16();
   void PeekBytes(Span<byte> dst);
 
   bool TryPeekByte(out byte value);
@@ -218,5 +308,13 @@ public interface IBinaryReader
   bool TryPeekHalf(out float value);
   bool TryPeekSingle(out float value);
   bool TryPeekDouble(out double value);
+  bool TryPeekULeb128(out ulong value);
+  bool TryPeekSLeb128(out long value);
+  bool TryPeekVlq(out ulong value);
+  bool TryPeekDecimal(out decimal value);
+  bool TryPeekUNorm8(out float value);
+  bool TryPeekSNorm8(out float value);
+  bool TryPeekUNorm16(out float value);
+  bool TryPeekSNorm16(out float value);
   bool TryPeekBytes(Span<byte> dst);
 }

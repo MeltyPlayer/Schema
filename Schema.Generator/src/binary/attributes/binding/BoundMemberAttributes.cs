@@ -321,7 +321,10 @@ public sealed class BoundMemberAttributes {
           attr.Method,
           attr.ImmediateLengthType,
           null,
-          attr.ConstLength);
+          attr.ConstLength,
+          IsByteLength: false,
+          PadChar: attr.PadChar,
+          TrimPadding: attr.TrimPadding);
     }
 
     if (this.memberSymbol_.GetAttribute<RCharCountAttribute>() is { } rAttr &&
@@ -332,7 +335,35 @@ public sealed class BoundMemberAttributes {
           StringCountType.OtherMember,
           default,
           otherMember,
-          default);
+          default,
+          IsByteLength: false,
+          PadChar: rAttr.PadChar,
+          TrimPadding: rAttr.TrimPadding);
+    }
+
+    if (this.memberSymbol_.GetAttribute<StringByteCountAttribute>() is { } byteAttr) {
+      return this.stringLength_ = new BoundStringLength(
+          byteAttr.Method,
+          byteAttr.ImmediateLengthType,
+          null,
+          byteAttr.ConstByteCount,
+          IsByteLength: true,
+          PadChar: byteAttr.PadChar,
+          TrimPadding: byteAttr.TrimPadding);
+    }
+
+    if (this.memberSymbol_.GetAttribute<RStringByteCountAttribute>() is { } rByteAttr &&
+        this.Resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+            rByteAttr.OtherMemberName,
+            out var byteMember)) {
+      return this.stringLength_ = new BoundStringLength(
+          StringCountType.OtherMember,
+          default,
+          byteMember,
+          default,
+          IsByteLength: true,
+          PadChar: rByteAttr.PadChar,
+          TrimPadding: rByteAttr.TrimPadding);
     }
 
     return null;
@@ -348,7 +379,14 @@ public sealed class BoundMemberAttributes {
       if (this.Resolver.TryGetWriteTargetRelativeToContainer(
               attr.OtherMemberName,
               out var otherMember)) {
-        results.Add(new BoundLengthOfString(otherMember));
+        results.Add(new BoundLengthOfString(otherMember, IsByteLength: false));
+      }
+    }
+    foreach (var attr in this.memberSymbol_.GetAttributes<WStringByteCountOfAttribute>()) {
+      if (this.Resolver.TryGetWriteTargetRelativeToContainer(
+              attr.OtherMemberName,
+              out var otherMember)) {
+        results.Add(new BoundLengthOfString(otherMember, IsByteLength: true));
       }
     }
 

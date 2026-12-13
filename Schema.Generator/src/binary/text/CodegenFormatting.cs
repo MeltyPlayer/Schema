@@ -122,6 +122,24 @@ internal static class CodegenFormatting {
         : $"{memberName}.Length";
   }
 
+  public static string GetStringByteCountAccessor(
+      IMemberReference member,
+      string writerName,
+      string selfPrefix = "") {
+    var memberName = $"{selfPrefix}{FormatEscapedMemberPath(member.Name)}";
+    if (member.StringEncoding == TextEncoding.Ascii) {
+      return member.IsNullable
+          ? $"{memberName}?.Length ?? 0"
+          : $"{memberName}.Length";
+    }
+
+    var encodingExpr =
+        $"TextEncoding.{member.StringEncoding}.GetEncoding({writerName}.Endianness)";
+    return member.IsNullable
+        ? $"({memberName} == null ? 0 : {encodingExpr}.GetByteCount({memberName}))"
+        : $"{encodingExpr}.GetByteCount({memberName})";
+  }
+
   public static string GetSequenceLengthAccessor(
       IMemberReference member,
       string selfPrefix = "") {

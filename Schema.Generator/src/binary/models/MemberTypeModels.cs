@@ -21,6 +21,7 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   uint SizeOfStreamBytesPerUnit { get; }
   int SizeOfStreamIncludedHeaderBytes { get; }
   EquatableArray<IMemberReference> LengthOfStringMembers { get; }
+  EquatableArray<IMemberReference> ByteLengthOfStringMembers { get; }
   EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
   EquatableArray<IMemberReference> ByteLengthOfSequenceMembers { get; }
   EquatableArray<IMemberReference> HasValueMembers { get; }
@@ -103,6 +104,9 @@ public interface IStringType : IMemberType {
   IMemberReference? LengthMember { get; }
   uint ConstLength { get; }
   char Terminator { get; }
+  bool IsByteLength { get; }
+  char PadChar { get; }
+  bool TrimPadding { get; }
 }
 
 public enum SequenceType {
@@ -195,7 +199,8 @@ public sealed record IntegerMemberType(
     uint SizeOfStreamBytesPerUnit = 1,
     int SizeOfStreamIncludedHeaderBytes = 0,
     uint SizeOfMemberBytesPerUnit = 1,
-    int SizeOfMemberIncludedHeaderBytes = 0) : IIntegerMemberType;
+    int SizeOfMemberIncludedHeaderBytes = 0,
+    EquatableArray<IMemberReference> ByteLengthOfStringMembers = default) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -246,7 +251,10 @@ public sealed record StringType(
     IntegerType ImmediateLengthType,
     IMemberReference? LengthMember,
     uint ConstLength,
-    char Terminator) : IStringType;
+    char Terminator,
+    bool IsByteLength = false,
+    char PadChar = '\0',
+    bool TrimPadding = true) : IStringType;
 
 public sealed record SequenceMemberType(
     bool IsReadOnly,

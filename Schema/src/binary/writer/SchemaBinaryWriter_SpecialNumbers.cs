@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 
 using CommunityToolkit.HighPerformance;
 
+using schema.util;
+
 
 namespace schema.binary;
 
@@ -286,6 +288,75 @@ public sealed partial class SchemaBinaryWriter {
   public void WriteDecimals(ReadOnlySpan<decimal> values) {
     foreach (var value in values) {
       this.WriteDecimal(value);
+    }
+  }
+
+  public void WriteFixedPoint(
+      float value,
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType)
+    => this.WriteFixedPointCore_(value, signBits, integerBits, fractionBits, integerType);
+
+  public void WriteFixedPoint(
+      double value,
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType)
+    => this.WriteFixedPointCore_(value, signBits, integerBits, fractionBits, integerType);
+
+  private void WriteFixedPointCore_(
+      double value,
+      byte signBits,
+      byte integerBits,
+      byte fractionBits,
+      IntegerType integerType) {
+    var raw64 = BitLogic.ConvertDoubleToFixedPoint64(
+        value, signBits, integerBits, fractionBits);
+    switch (integerType) {
+      case IntegerType.Byte:
+        this.WriteByte((byte) raw64);
+        break;
+      case IntegerType.SByte:
+        this.WriteSByte(unchecked((sbyte) raw64));
+        break;
+      case IntegerType.Int16:
+        this.WriteInt16(unchecked((short) raw64));
+        break;
+      case IntegerType.UInt16:
+        this.WriteUInt16((ushort) raw64);
+        break;
+      case IntegerType.Int24:
+        this.WriteInt24(unchecked((int) raw64));
+        break;
+      case IntegerType.UInt24:
+        this.WriteUInt24((uint) raw64);
+        break;
+      case IntegerType.Int32:
+        this.WriteInt32(unchecked((int) raw64));
+        break;
+      case IntegerType.UInt32:
+        this.WriteUInt32((uint) raw64);
+        break;
+      case IntegerType.Int64:
+        this.WriteInt64(unchecked((long) raw64));
+        break;
+      case IntegerType.UInt64:
+        this.WriteUInt64(raw64);
+        break;
+      case IntegerType.ULeb128:
+        this.WriteULeb128(raw64);
+        break;
+      case IntegerType.SLeb128:
+        this.WriteSLeb128(unchecked((long) raw64));
+        break;
+      case IntegerType.Vlq:
+        this.WriteVlq(raw64);
+        break;
+      default:
+        throw new ArgumentOutOfRangeException(nameof(integerType), integerType, null);
     }
   }
 }

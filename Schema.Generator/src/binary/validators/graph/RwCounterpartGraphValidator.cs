@@ -71,6 +71,8 @@ internal static class RwCounterpartGraphValidator {
             RwRoleKind.W_BYTE_LENGTH_OF => (false, RwRoleKind.R_BYTE_LENGTH, "RSequenceByteCount"),
             RwRoleKind.R_STRING_LENGTH => (true, RwRoleKind.W_LENGTH_OF_STRING, "WCharCountOf"),
             RwRoleKind.W_LENGTH_OF_STRING => (false, RwRoleKind.R_STRING_LENGTH, "RCharCount"),
+            RwRoleKind.R_STRING_BYTE_LENGTH => (true, RwRoleKind.W_STRING_BYTE_COUNT_OF, "WStringByteCountOf"),
+            RwRoleKind.W_STRING_BYTE_COUNT_OF => (false, RwRoleKind.R_STRING_BYTE_LENGTH, "RStringByteCount"),
             RwRoleKind.R_AT_POSITION => (true, RwRoleKind.W_POINTER_TO, "WPointerTo"),
             RwRoleKind.W_POINTER_TO => (false, RwRoleKind.R_AT_POSITION, "RAtPointer"),
             RwRoleKind.R_AT_POSITION_OR_NULL => (true, RwRoleKind.W_POINTER_TO_OR_NULL, "WPointerToOrNull"),

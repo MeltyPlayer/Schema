@@ -55,7 +55,7 @@ internal static class StringCodegen {
       var constLength = stringType.ConstLength;
       var readValue = constLength == 0
           ? "\"\""
-          : $"{READER_}.ReadString({encodingWithComma}{constLength})";
+          : FormatFixedReadCall_(encodingWithComma, constLength.ToString(), stringType);
       WriteAssignString(readValue);
     } else if (stringType.LengthSourceType == StringCountType.ImmediateValue) {
       var readType =
@@ -70,7 +70,8 @@ internal static class StringCodegen {
           ? "(long) "
           : "";
       sw.WriteLine($"var l = {READER_}.Read{readType}();");
-      WriteAssignString($"{READER_}.ReadString({encodingWithComma}{lenCast}l)");
+      WriteAssignString(
+          FormatFixedReadCall_(encodingWithComma, $"{lenCast}l", stringType));
 
       if (!inBlock && !member.IsShared) {
         sw.ExitBlock();
@@ -82,7 +83,7 @@ internal static class StringCodegen {
           ? "(long) "
           : "";
       WriteAssignString(
-          $"{READER_}.ReadString({encodingWithComma}{castText}this.{lengthPath})");
+          FormatFixedReadCall_(encodingWithComma, $"{castText}this.{lengthPath}", stringType));
     } else {
       throw new NotImplementedException();
     }
@@ -137,7 +138,10 @@ internal static class StringCodegen {
     if (stringElementType.LengthSourceType == StringCountType.Const) {
       return stringElementType.ConstLength == 0
           ? "\"\""
-          : $"{READER_}.ReadString({encodingWithComma}{stringElementType.ConstLength})";
+          : FormatFixedReadCall_(
+              encodingWithComma,
+              stringElementType.ConstLength.ToString(),
+              stringElementType);
     }
 
     if (stringElementType.LengthSourceType == StringCountType.ImmediateValue) {
@@ -149,7 +153,7 @@ internal static class StringCodegen {
           ? "(long) "
           : "";
       sw.WriteLine($"var l = {READER_}.Read{lenReadMethod}();");
-      return $"{READER_}.ReadString({encodingWithComma}{lenCast}l)";
+      return FormatFixedReadCall_(encodingWithComma, $"{lenCast}l", stringElementType);
     }
 
     if (includeOtherMemberLength &&
@@ -159,7 +163,10 @@ internal static class StringCodegen {
       var castText = lenMember.PrimitiveType == SchemaPrimitiveType.UInt64
           ? "(long) "
           : "";
-      return $"{READER_}.ReadString({encodingWithComma}{castText}this.{lenPath})";
+      return FormatFixedReadCall_(
+          encodingWithComma,
+          $"{castText}this.{lenPath}",
+          stringElementType);
     }
 
     return $"{READER_}.ReadNullTerminatedString({encodingArg})";
@@ -199,19 +206,49 @@ internal static class StringCodegen {
       sw.WriteLine(
           $"{writerName}.WriteChar(TextEncoding.{stringType.EncodingType}, {charLiteral});");
     } else if (stringType.LengthSourceType == StringCountType.Const) {
+      var writeMethod = stringType.IsByteLength
+          ? "WriteStringWithExactByteCount"
+          : "WriteStringWithExactCharCount";
+      var padSuffix = stringType.PadChar != '\0'
+          ? $", {CodegenFormatting.FormatCharLiteral(stringType.PadChar)}"
+          : "";
       sw.WriteLine(
-          $"{writerName}.WriteStringWithExactCharCount({encodingWithComma}{valueExpr}, {stringType.ConstLength});");
+          $"{writerName}.{writeMethod}({encodingWithComma}{valueExpr}, {stringType.ConstLength}{padSuffix});");
     } else if (stringType.LengthSourceType == StringCountType.ImmediateValue) {
       var immediateLengthType = stringType.ImmediateLengthType;
       var castText = !immediateLengthType.CanAcceptAnInt32()
           ? $"({immediateLengthType.GetTypeName()}) "
           : "";
-      var accessText = $"{valueExpr}.Length";
+      var accessText = stringType.IsByteLength &&
+                       stringType.EncodingType != TextEncoding.Ascii
+          ? $"TextEncoding.{stringType.EncodingType}.GetEncoding({writerName}.Endianness).GetByteCount({valueExpr})"
+          : $"{valueExpr}.Length";
       var writeType = immediateLengthType.GetIntLabel();
       sw.WriteLine($"{writerName}.Write{writeType}({castText}{accessText});")
         .WriteLine($"{writerName}.WriteString({encodingWithComma}{valueExpr});");
     } else {
       sw.WriteLine($"{writerName}.WriteString({encodingWithComma}{valueExpr});");
     }
+  }
+
+  private static string FormatFixedReadCall_(
+      string encodingWithComma,
+      string countExpr,
+      IStringType stringType) {
+    if (stringType.IsByteLength) {
+      var padSuffix = !stringType.TrimPadding
+          ? $", {CodegenFormatting.FormatCharLiteral(stringType.PadChar)}, false"
+          : stringType.PadChar != '\0'
+              ? $", {CodegenFormatting.FormatCharLiteral(stringType.PadChar)}"
+              : "";
+      return $"{READER_}.ReadByteLengthString({encodingWithComma}{countExpr}{padSuffix})";
+    }
+
+    if (stringType.PadChar != '\0' || !stringType.TrimPadding) {
+      var trimArg = stringType.TrimPadding ? "" : ", false";
+      return $"{READER_}.ReadStringWithExactCharCount({encodingWithComma}{countExpr}, {CodegenFormatting.FormatCharLiteral(stringType.PadChar)}{trimArg})";
+    }
+
+    return $"{READER_}.ReadString({encodingWithComma}{countExpr})";
   }
 }

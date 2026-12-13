@@ -80,7 +80,9 @@ public sealed class ScalingAndByteLengthValidator
              Method: StringCountType.ImmediateValue,
              ImmediateLengthType: IntegerType.Undefined
          } &&
-         !HasTypeSyntax_(memberSymbol, typeof(CharCountAttribute))) ||
+         !HasTypeSyntax_(memberSymbol,
+                         typeof(CharCountAttribute),
+                         typeof(StringByteCountAttribute))) ||
         (valueMember.ScopedSize is {
              Method: ScopedSizeType.ImmediateValue,
              SizeType: IntegerType.Undefined
