@@ -47,6 +47,8 @@ public class InlineSwitchTagAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="InlineSwitchTagAttribute"/>
+/// <typeparam name="TTag">Tag type read before the union value.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class InlineSwitchTagAttribute<TTag>()
     : InlineSwitchTagAttribute(typeof(TTag));

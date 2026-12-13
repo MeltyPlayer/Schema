@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads and writes a string whose length is measured in bytes (fixed buffer or prefixed by an immediate byte count).
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class StringByteCountAttribute : Attribute {
   /// <summary>
@@ -40,6 +43,8 @@ public class StringByteCountAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="StringByteCountAttribute"/>
+/// <typeparam name="T">Integer type used to store the byte count.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class StringByteCountAttribute<T>()
     : StringByteCountAttribute(typeof(T));

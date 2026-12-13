@@ -3,6 +3,9 @@
 
 namespace schema.binary.attributes;
 
+/// <summary>
+///   Advances or pads the stream position to a multiple of the specified alignment before reading or writing the annotated member.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class AlignStartAttribute : Attribute {
   public AlignStartAttribute(uint align) {

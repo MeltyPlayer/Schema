@@ -3,6 +3,9 @@
 
 namespace schema.binary;
 
+/// <summary>
+///   Identifies primitive C# and binary wire value types supported by Schema.
+/// </summary>
 public enum SchemaPrimitiveType {
   Undefined,
 

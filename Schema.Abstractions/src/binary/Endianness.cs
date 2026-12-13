@@ -3,12 +3,18 @@
 
 namespace schema.binary;
 
+/// <summary>
+///   Indicates which scope level provided the active byte order.
+/// </summary>
 public enum EndiannessSource {
   Stream,
   Container,
   Member
 }
 
+/// <summary>
+///   Specifies the byte order used to read and write multi-byte binary values.
+/// </summary>
 public enum Endianness {
   BigEndian,
   LittleEndian,

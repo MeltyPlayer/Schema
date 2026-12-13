@@ -13,6 +13,8 @@ public class TransformAttribute(Type transformType) : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="TransformAttribute"/>
+/// <typeparam name="TTransform">An <see cref="IBinaryTransform"/> type used to decode reads and encode writes.</typeparam>
 [AttributeUsage(
     AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class TransformAttribute<TTransform>()

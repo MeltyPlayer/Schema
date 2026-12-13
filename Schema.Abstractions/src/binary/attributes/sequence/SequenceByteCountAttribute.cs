@@ -2,6 +2,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads and writes a sequence whose length is specified in total bytes rather than element count.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class SequenceByteCountAttribute : Attribute {
   /// <summary>
@@ -34,6 +37,8 @@ public class SequenceByteCountAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="SequenceByteCountAttribute"/>
+/// <typeparam name="T">Integer type used to store the byte count.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class SequenceByteCountAttribute<T>()
     : SequenceByteCountAttribute(typeof(T));

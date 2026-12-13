@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads a sequence using an element count from another member; pair with <see cref="WElementCountOfAttribute"/> when writing.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class RElementCountAttribute : Attribute {
   /// <summary>

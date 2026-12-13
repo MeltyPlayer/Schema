@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+///   Reads and writes a floating-point member as a packed Q-format fixed-point integer with the specified bit counts.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class FixedPointAttribute(
     int signBits,

@@ -1,5 +1,8 @@
 ﻿namespace schema.binary;
 
+/// <summary>
+///   Specifies the character encoding used when reading and writing binary strings or characters.
+/// </summary>
 public enum TextEncoding {
   Ascii,
   Latin1,

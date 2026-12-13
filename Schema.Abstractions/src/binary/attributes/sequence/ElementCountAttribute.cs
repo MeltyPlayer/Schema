@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Prefixes a sequence with an element count when reading and writing.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class ElementCountAttribute : Attribute {
   /// <summary>
@@ -47,6 +50,8 @@ public class ElementCountAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="ElementCountAttribute"/>
+/// <typeparam name="T">Integer type used to store the element count.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class ElementCountAttribute<T>()
     : ElementCountAttribute(typeof(T));

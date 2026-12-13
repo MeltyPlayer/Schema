@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+///   Advances or pads the stream position to a multiple of the specified alignment after reading or writing the annotated member or container.
+/// </summary>
 [AttributeUsage(AttributeTargets.Class |
                 AttributeTargets.Struct |
                 AttributeTargets.Field |

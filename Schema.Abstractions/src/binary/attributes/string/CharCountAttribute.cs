@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads and writes a string whose length is measured in characters (fixed length or prefixed by an immediate count).
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class CharCountAttribute : Attribute {
   /// <summary>
@@ -37,6 +40,8 @@ public class CharCountAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="CharCountAttribute"/>
+/// <typeparam name="T">Integer type used to store the character count.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class CharCountAttribute<T>()
     : CharCountAttribute(typeof(T));

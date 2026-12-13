@@ -12,6 +12,8 @@ public class BinaryConverterAttribute(Type converterType) : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="BinaryConverterAttribute"/>
+/// <typeparam name="TConverter">An <see cref="IBinaryConverter{T}"/> type used to read and write the member.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class BinaryConverterAttribute<TConverter>()
     : BinaryConverterAttribute(typeof(TConverter));

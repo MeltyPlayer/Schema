@@ -2,6 +2,9 @@
 
 namespace schema.binary.attributes;
 
+/// <summary>
+///   Reads the annotated nullable member only when another member evaluates to <c>true</c> or satisfies a comparison condition.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class RIfAttribute : Attribute {
   public RIfAttribute(string otherMemberName) {

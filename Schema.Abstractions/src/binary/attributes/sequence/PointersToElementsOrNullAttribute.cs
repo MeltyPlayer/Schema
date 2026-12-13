@@ -2,6 +2,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads and writes a sequence as a table of nullable pointers to each element, treating <c>nullValue</c> as <see langword="null"/>.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class PointersToElementsOrNullAttribute
     : Attribute, IPointersToElementsAttribute {
@@ -32,6 +35,8 @@ public class PointersToElementsOrNullAttribute
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="PointersToElementsOrNullAttribute"/>
+/// <typeparam name="T">Integer type used for each pointer entry.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class PointersToElementsOrNullAttribute<T>(long nullValue = 0)
     : PointersToElementsOrNullAttribute(typeof(T), nullValue);

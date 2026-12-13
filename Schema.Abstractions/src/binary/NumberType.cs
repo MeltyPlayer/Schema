@@ -3,6 +3,9 @@
 
 namespace schema.binary;
 
+/// <summary>
+///   Specifies the binary wire numeric format (integers, floats, normalized values, or varints) used for a field or vector.
+/// </summary>
 public enum NumberType {
   Undefined,
 

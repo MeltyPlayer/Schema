@@ -52,6 +52,8 @@ public class ChunkLoopAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="ChunkLoopAttribute"/>
+/// <typeparam name="TTag">Tag type stored in each chunk header.</typeparam>
 [AttributeUsage(
     AttributeTargets.Class | AttributeTargets.Struct,
     AllowMultiple = false)]

@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+///   Seeks to the stream offset specified by a pointer member or constant before reading the annotated member, then restores the prior stream position.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class RAtPointerAttribute : Attribute, IAtPointerAttribute {
   public RAtPointerAttribute(string offsetName) {

@@ -2,6 +2,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Maps a switch tag value to a concrete type (or <see langword="null"/>) for a discriminated union member.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property,
                 AllowMultiple = true)]
 public sealed class SwitchCaseAttribute(

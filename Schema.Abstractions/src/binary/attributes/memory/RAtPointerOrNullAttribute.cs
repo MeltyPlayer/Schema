@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+///   Seeks to the stream offset specified by a pointer member to read the annotated nullable member, or sets it to <c>null</c> when the pointer equals <paramref name="nullValue"/>.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class RAtPointerOrNullAttribute(string offsetName, long nullValue = 0)
     : Attribute, IAtPointerAttribute {

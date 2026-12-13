@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads a string using a character count from another member; pair with <see cref="WCharCountOfAttribute"/> when writing.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class RCharCountAttribute : Attribute {
   /// <summary>

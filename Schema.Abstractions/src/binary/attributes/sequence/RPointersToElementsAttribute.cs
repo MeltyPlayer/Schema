@@ -2,6 +2,9 @@ using System;
 
 namespace schema.binary.attributes;
 
+/// <summary>
+/// Reads a sequence from a table of non-null element pointers without emitting pointers on write.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class RPointersToElementsAttribute
     : Attribute, IPointersToElementsAttribute {
@@ -26,6 +29,8 @@ public class RPointersToElementsAttribute
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="RPointersToElementsAttribute"/>
+/// <typeparam name="T">Integer type used for each pointer entry.</typeparam>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class RPointersToElementsAttribute<T>()
     : RPointersToElementsAttribute(typeof(T));

@@ -31,6 +31,8 @@ public class BitFieldAttribute : Attribute {
 }
 
 #if NET7_0_OR_GREATER
+/// <inheritdoc cref="BitFieldAttribute"/>
+/// <typeparam name="T">An unsigned integer type representing the bitfield backing storage.</typeparam>
 [AttributeUsage(AttributeTargets.Struct)]
 public sealed class BitFieldAttribute<T>(BitOrder bitOrder = BitOrder.LsbFirst)
     : BitFieldAttribute(typeof(T), bitOrder);

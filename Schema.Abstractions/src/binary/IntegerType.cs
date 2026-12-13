@@ -3,6 +3,9 @@ using System;
 
 namespace schema.binary;
 
+/// <summary>
+///   Specifies the binary wire integer representation used for a schema field or length prefix.
+/// </summary>
 public enum IntegerType {
   Undefined,
 

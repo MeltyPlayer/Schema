@@ -17,6 +17,9 @@ namespace schema.text;
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
 public class TextSchemaAttribute : Attribute { }
 
+/// <summary>
+/// Reads text up to any of the specified characters or strings.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class ReadUpToAttribute : Attribute {
   public ReadUpToAttribute(char primary, params char[] secondary)
@@ -29,6 +32,9 @@ public class ReadUpToAttribute : Attribute {
   public IReadOnlyList<string> UpToStrings { get; }
 }
 
+/// <summary>
+/// Reads text up to a match of any of the specified regular expressions.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class ReadUpToRegexAttribute : Attribute {
   public ReadUpToRegexAttribute(char primary, params char[] secondary)
@@ -41,6 +47,9 @@ public class ReadUpToRegexAttribute : Attribute {
   public IReadOnlyList<string> UpToRegexStrings { get; }
 }
 
+/// <summary>
+/// Reads text while encountering any of the specified characters or strings.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class ReadWhileAttribute : Attribute {
   public ReadWhileAttribute(char primary, params char[] secondary)
@@ -53,6 +62,9 @@ public class ReadWhileAttribute : Attribute {
   public IReadOnlyList<string> WhileStrings { get; }
 }
 
+/// <summary>
+/// Reads text while matching any of the specified regular expressions.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public class ReadWhileRegexAttribute : Attribute {
   public ReadWhileRegexAttribute(char primary, params char[] secondary)
