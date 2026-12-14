@@ -152,6 +152,24 @@ public partial class ReadNewAndRecordsBuildTests {
     Assert.IsTrue(envelope.Points.SequenceEqual(dst.Points));
   }
 
+  [BinarySchema]
+  [ProvideToContext]
+  public partial class ContextLengthParent : IBinaryConvertible {
+    [WElementCountOf($"{nameof(ContextLengthParent.Child)}.{nameof(ContextLengthChild.Values)}")]
+    public uint Count { get; private set; }
+
+    public ContextLengthChild Child { get; } = new();
+  }
+
+  [BinarySchema]
+  public partial class ContextLengthChild : IBinaryConvertible {
+    [InjectFromContext]
+    public ContextLengthParent Parent { get; set; } = null!;
+
+    [RElementCount(nameof(Parent.Count))]
+    public ushort[] Values { get; set; } = [];
+  }
+
   [Test]
   public void TestMutableClassDirectStaticReadNewWrapper() {
     var src = new MutableSimplePacket { Id = 0xCAFEBABEU, Name = "ABCD" };
@@ -164,6 +182,13 @@ public partial class ReadNewAndRecordsBuildTests {
     var dst = MutableSimplePacket.ReadNew(br);
     Assert.AreEqual(src.Id, dst.Id);
     Assert.AreEqual(src.Name, dst.Name);
+  }
+
+  [Test]
+  public async Task TestInjectFromContextWithWElementCountOfCounterpart() {
+    var doc = new ContextLengthParent();
+    doc.Child.Values = [10, 20, 30];
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc);
   }
 }
 

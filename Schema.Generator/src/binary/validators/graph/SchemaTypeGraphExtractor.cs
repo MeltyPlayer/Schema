@@ -931,9 +931,7 @@ internal static class SchemaTypeGraphExtractor {
       }
 
       if (foundMember.HasAttribute(typeof(InjectFromContextAttribute))) {
-        resolved = true;
         isViaInject = true;
-        return;
       }
 
       var memberType = foundMember switch {
