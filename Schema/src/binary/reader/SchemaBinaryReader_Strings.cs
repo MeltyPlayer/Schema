@@ -326,11 +326,17 @@ public sealed partial class SchemaBinaryReader {
       }
     }
 
-    var remainingCharacters = this.Length - this.Position;
     using var sb = new ValueStringBuilder(stackalloc char[256]);
     char c;
-    while ((remainingCharacters--) > 0 && (c = this.ReadChar()) != endToken) {
-      sb.Append(c);
+    if (this.IsUnboundedNonSeekableScope_) {
+      while (!this.Eof && (c = this.ReadChar()) != endToken) {
+        sb.Append(c);
+      }
+    } else {
+      var remainingCharacters = this.Length - this.Position;
+      while ((remainingCharacters--) > 0 && (c = this.ReadChar()) != endToken) {
+        sb.Append(c);
+      }
     }
 
     return sb.ToString();

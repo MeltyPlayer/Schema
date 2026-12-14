@@ -744,5 +744,73 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         EndiannessValidator.BITFIELD_REQUIRES_STATIC_ENDIANNESS_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(runResult.GeneratedTrees);
   }
+
+  [Test]
+  public void TestWChecksumAndWStringByteCountOfValidatorEdgeCases() {
+    var badType = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class NonIntChecksum : IBinaryConvertible {
+          [WChecksum(nameof(Compute), nameof(Value))]
+          public float Bad { get; private set; }
+          public uint Value { get; set; }
+          private static ulong Compute(System.ReadOnlySpan<byte> bytes) => 0;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badType.Diagnostics,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator
+            .WCHECKSUM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
+            .DiagnosticDescriptor);
+
+    var varLenChecksum = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class VarLenChecksum : IBinaryConvertible {
+          [IntegerFormat(IntegerType.ULeb128)]
+          [WChecksum(nameof(Compute), nameof(Value))]
+          public uint Bad { get; private set; }
+          public uint Value { get; set; }
+          private static ulong Compute(System.ReadOnlySpan<byte> bytes) => 0;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        varLenChecksum.Diagnostics,
+        ScalingAndByteLengthValidator
+            .VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE
+            .DiagnosticDescriptor);
+
+    var condWrite = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class CondComputedWrite : IBinaryConvertible {
+          [RIfNotEof]
+          [WChecksum(nameof(Compute), nameof(Value))]
+          public uint? BadChecksum { get; private set; }
+
+          public uint Value { get; set; }
+          private static ulong Compute(System.ReadOnlySpan<byte> bytes) => 0;
+        }
+        """);
+    Assert.IsTrue(condWrite.Diagnostics.Any(d =>
+        d.Id == ConditionalAttributeValidator
+            .CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE
+            .DiagnosticDescriptor.Id));
+  }
 }
 

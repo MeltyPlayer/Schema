@@ -395,5 +395,48 @@ public partial class ExtensionFeaturesBuildTests {
     src.Inner.Values = [100, 200, 300];
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
   }
+
+  [BinarySchema]
+  public partial class AlignedPaddedTransformedPacket : IBinaryConvertible {
+    public byte LeadByte { get; set; }
+
+    [AlignStart(4)]
+    [PadStart(1, FillByte = 0xAA)]
+    [ScopedSize<byte>]
+    [Transform<Xor5ATransform>]
+    [PadEnd(1, FillByte = 0xBB)]
+    [AlignEnd(4)]
+    public InnerPayload Payload { get; } = new();
+
+    public uint TrailingTag { get; set; }
+  }
+
+  [Test]
+  public async Task TestTransformMemberOuterAlignAndPadOrder() {
+    var src = new AlignedPaddedTransformedPacket {
+        LeadByte = 0x11,
+        TrailingTag = 0x22334455,
+    };
+    src.Payload.Values = [0x01020304];
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    src.Write(bw);
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    var bytes = ms.ToArray();
+
+    // Expected outer layout (total 20 bytes):
+    // 0: LeadByte (0x11), 1..3: AlignStart(4) zeros, 4: PadStart(1, 0xAA),
+    // 5: ScopedSize<byte> = 8,
+    // 6..13: Xor5A encoded InnerPayload (8 bytes),
+    // 14: PadEnd(1, 0xBB), 15: AlignEnd(4) zero, 16..19: TrailingTag
+    Assert.AreEqual(0xAA, bytes[4]);
+    Assert.AreEqual(8, bytes[5]);
+    Assert.AreEqual((byte) (1 ^ 0x5A), bytes[6]);
+    Assert.AreEqual(0xBB, bytes[14]);
+    Assert.AreEqual(20, bytes.Length);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+  }
 }
 

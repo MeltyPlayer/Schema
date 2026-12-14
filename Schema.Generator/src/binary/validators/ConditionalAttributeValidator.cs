@@ -106,12 +106,14 @@ public sealed class ConditionalAttributeValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<WElementCountOfAttribute>() ||
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
         memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
+        memberSymbol.HasAttribute<WStringByteCountOfAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfMemberAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfStreamAttribute>() ||
         memberSymbol.HasAttribute<WSizeOfBasePositionScopeAttribute>() ||
         memberSymbol.HasAttribute<WPointerToAttribute>() ||
         memberSymbol.HasAttribute<WPointerToOrNullAttribute>() ||
-        memberSymbol.HasAttribute<WHasValueAttribute>();
+        memberSymbol.HasAttribute<WHasValueAttribute>() ||
+        memberSymbol.HasAttribute<WChecksumAttribute>();
     if (hasAnyConditional && hasComputedWrite) {
       memberSymbol.Report(CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE);
     }

@@ -50,42 +50,51 @@ public static class AttributeUtil {
       var targetEnumType = isNumberFormat
           ? typeof(schema.binary.NumberType)
           : typeof(schema.binary.IntegerType);
-      if (isNumberFormat) {
-        schema.binary.WireTypeSymbolConverter.TryToNumberType(
-            targetWireTypeSymbol,
-            out var numberType);
-        wireEnumArg0 = numberType;
-      } else {
-        schema.binary.WireTypeSymbolConverter.TryToIntegerType(
-            targetWireTypeSymbol,
-            out var integerType);
-        wireEnumArg0 = integerType;
-      }
-
       var expectedTailParamOffset = isGenericAttr ? 0 : 1;
       var expectedTailCount = parameters.Length - expectedTailParamOffset;
-      constructor =
-          attributeType.GetConstructors()
-                       .FirstOrDefault(c => {
-                                         var cParameters = c.GetParameters();
-                                         if (cParameters.Length !=
-                                             1 + expectedTailCount ||
-                                             cParameters[0].ParameterType !=
-                                             targetEnumType) {
-                                           return false;
-                                         }
 
-                                         for (var i = 0;
-                                              i < expectedTailCount;
-                                              ++i) {
-                                           if (parameters[expectedTailParamOffset + i].Name !=
-                                               cParameters[1 + i].Name) {
-                                             return false;
-                                           }
-                                         }
+      bool MatchesSignature_(ConstructorInfo c, Type expectedArg0Type) {
+        var cParameters = c.GetParameters();
+        if (cParameters.Length != 1 + expectedTailCount ||
+            cParameters[0].ParameterType != expectedArg0Type) {
+          return false;
+        }
 
-                                         return true;
-                                       });
+        for (var i = 0; i < expectedTailCount; ++i) {
+          if (parameters[expectedTailParamOffset + i].Name !=
+              cParameters[1 + i].Name) {
+            return false;
+          }
+        }
+
+        return true;
+      }
+
+      constructor = null;
+      if (targetWireTypeSymbol?.SpecialType == SpecialType.System_String) {
+        constructor = attributeType.GetConstructors()
+                                   .FirstOrDefault(c => MatchesSignature_(c, typeof(Type)));
+        if (constructor != null) {
+          wireEnumArg0 = typeof(string);
+        }
+      }
+
+      if (constructor == null) {
+        if (isNumberFormat) {
+          schema.binary.WireTypeSymbolConverter.TryToNumberType(
+              targetWireTypeSymbol,
+              out var numberType);
+          wireEnumArg0 = numberType;
+        } else {
+          schema.binary.WireTypeSymbolConverter.TryToIntegerType(
+              targetWireTypeSymbol,
+              out var integerType);
+          wireEnumArg0 = integerType;
+        }
+
+        constructor = attributeType.GetConstructors()
+                                   .FirstOrDefault(c => MatchesSignature_(c, targetEnumType));
+      }
     } else {
       constructor =
           attributeType.GetConstructors()

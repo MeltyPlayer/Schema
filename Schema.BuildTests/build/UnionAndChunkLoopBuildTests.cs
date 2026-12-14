@@ -591,5 +591,58 @@ public partial class UnionAndChunkLoopBuildTests {
     customDoc.SetHeader(new PairPayload { Left = 8, Right = 9 });
     await BinarySchemaAssert.WritesAndReadsIdentically(customDoc);
   }
+
+  [BinarySchema]
+  [Chunks<string>]
+  public partial class GenericStringChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<PairPayload> Items { get; }
+  }
+
+  [BinarySchema]
+  [Chunks<string, PairPayload>]
+  public partial class GenericTwoArgStringChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<PairPayload> Items { get; }
+  }
+
+  [BinarySchema]
+  [Chunks]
+  public partial struct StringStructChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<PairPayload> Items { get; }
+  }
+
+  [Test]
+  public async Task TestGenericStringChunksDefaultFourCharTagsAndStructAddChunks() {
+    var doc1 = new GenericStringChunksDoc();
+    doc1.SetHeader(new PairPayload { Left = 1, Right = 2 });
+    doc1.AddItems(new PairPayload { Left = 3, Right = 4 });
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc1);
+
+    var doc2 = new GenericTwoArgStringChunksDoc();
+    doc2.SetHeader(new PairPayload { Left = 5, Right = 6 });
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc2);
+
+    IChunks boxedStruct = new StringStructChunksDoc();
+    boxedStruct.AddChunks([
+        new ChunkEntry<object, object>("HEAD", new PairPayload { Left = 7, Right = 8 }),
+        new ChunkEntry<object, object>("DATA", new PairPayload { Left = 9, Right = 10 }),
+    ]);
+    var unboxed = (StringStructChunksDoc) boxedStruct;
+    Assert.IsNotNull(unboxed.Header);
+    Assert.AreEqual(1, unboxed.Items.Count);
+    Assert.AreEqual(9, unboxed.Items[0].Left);
+    await BinarySchemaAssert.WritesAndReadsIdentically(unboxed);
+  }
 }
 

@@ -67,17 +67,6 @@ public static partial class BinaryStepExtensions {
 
       List<IBinaryStep> memberSteps = new();
 
-      if (member is ISchemaValueMember { AlignStart: { } alignStart }) {
-        memberSteps.Add(new AlignStartBinaryStep { Attribute = alignStart });
-      }
-
-      if (member is ISchemaValueMember { PadStart: > 0 and var padStart } padStartMember) {
-        memberSteps.Add(new PadStartBinaryStep {
-            Count = padStart,
-            FillByte = padStartMember.PadStartFillByte,
-        });
-      }
-
       if (member is ISchemaValueMember valueMember) {
         var resolvedMemberType = valueMember.MemberType is IGenericMemberType gen
             ? gen.ConstraintType
@@ -197,17 +186,6 @@ public static partial class BinaryStepExtensions {
         memberSteps.Add(new MemberBinaryStep { Member = member });
       }
 
-      if (member is ISchemaValueMember { PadEnd: > 0 and var padEnd } padEndMember) {
-        memberSteps.Add(new PadEndBinaryStep {
-            Count = padEnd,
-            FillByte = padEndMember.PadEndFillByte,
-        });
-      }
-
-      if (member is ISchemaValueMember { AlignEnd: { } memberAlignEnd }) {
-        memberSteps.Add(new AlignEndBinaryStep { Attribute = memberAlignEnd });
-      }
-
       if (member is ISchemaValueMember outerValueMember) {
         if (outerValueMember.ValidateRange != null ||
             outerValueMember.AssertMethods.Count > 0) {
@@ -236,6 +214,29 @@ public static partial class BinaryStepExtensions {
                   Children = memberSteps.ToEquatableArray(),
               }
           ];
+        }
+
+        if (outerValueMember.AlignStart is { } alignStart) {
+          memberSteps.Insert(0, new AlignStartBinaryStep { Attribute = alignStart });
+        }
+
+        if (outerValueMember.PadStart is > 0 and var padStart) {
+          var padStartStep = new PadStartBinaryStep {
+              Count = padStart,
+              FillByte = outerValueMember.PadStartFillByte,
+          };
+          memberSteps.Insert(outerValueMember.AlignStart != null ? 1 : 0, padStartStep);
+        }
+
+        if (outerValueMember.PadEnd is > 0 and var padEnd) {
+          memberSteps.Add(new PadEndBinaryStep {
+              Count = padEnd,
+              FillByte = outerValueMember.PadEndFillByte,
+          });
+        }
+
+        if (outerValueMember.AlignEnd is { } memberAlignEnd) {
+          memberSteps.Add(new AlignEndBinaryStep { Attribute = memberAlignEnd });
         }
 
         if (outerValueMember.Offset is { } offset) {

@@ -378,4 +378,75 @@ internal class ScopedReadTests {
       Assert.AreEqual(20, br.ReadInt32());
     }
   }
+
+  private sealed class NonSeekableMemoryStream(byte[] data) : Stream {
+    private int offset_;
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position {
+      get => throw new NotSupportedException();
+      set => throw new NotSupportedException();
+    }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin)
+      => throw new NotSupportedException();
+    public override void SetLength(long value)
+      => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count)
+      => throw new NotSupportedException();
+    public override int Read(byte[] buffer, int offset, int count) {
+      var toCopy = Math.Min(count, data.Length - this.offset_);
+      if (toCopy <= 0) {
+        return 0;
+      }
+      Buffer.BlockCopy(data, this.offset_, buffer, offset, toCopy);
+      this.offset_ += toCopy;
+      return toCopy;
+    }
+  }
+
+  [Test]
+  public void TestUnboundedNonSeekableEdgeCases() {
+    // 1. AssertNotEof throws EndOfStreamException (not NotSupportedException).
+    using (var eofBr = new SchemaBinaryReader(new NonSeekableMemoryStream([0x01]))) {
+      Assert.AreEqual(0x01, eofBr.ReadByte());
+      Assert.Throws<EndOfStreamException>(() => eofBr.AssertNotEof());
+      Assert.IsEmpty(eofBr.ReadToEnd());
+    }
+
+    // 2. PeekUNorm8 / PeekSNorm8 at read-ahead window boundary (8192).
+    var boundaryData = new byte[9000];
+    boundaryData[8192] = 0xFF;
+    boundaryData[8193] = 0x7F;
+    using (var peekBr = new SchemaBinaryReader(new NonSeekableMemoryStream(boundaryData))) {
+      peekBr.ReadBytes(8192);
+      Assert.AreEqual(1.0f, peekBr.PeekUNorm8(), 0.0001f);
+      Assert.AreEqual(0xFF, peekBr.ReadByte());
+      Assert.AreEqual(1.0f, peekBr.PeekSNorm8(), 0.0001f);
+      Assert.AreEqual(0x7F, peekBr.ReadByte());
+    }
+
+    // 3. Large ScopedRead (> 8192 bytes) and ReadToEnd / ReadUpTo without backwards seek.
+    var scopedData = new byte[10_005];
+    scopedData[0] = 0x42;
+    scopedData[9999] = 0x24;
+    scopedData[10_000] = (byte) 'o';
+    scopedData[10_001] = (byte) 'k';
+    scopedData[10_002] = (byte) ';';
+    scopedData[10_003] = 0x77;
+    scopedData[10_004] = 0x88;
+    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(scopedData))) {
+      br.ScopedRead(10_000, () => {
+        Assert.AreEqual(0x42, br.ReadByte());
+        var innerRest = br.ReadBytes(9998);
+        Assert.AreEqual(9998, innerRest.Length);
+        Assert.AreEqual(0x24, br.ReadByte());
+      });
+      Assert.AreEqual("ok", br.ReadUpTo(';'));
+      CollectionAssert.AreEqual(new byte[] { 0x77, 0x88 }, br.ReadToEnd());
+    }
+  }
 }

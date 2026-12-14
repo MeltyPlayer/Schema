@@ -33,6 +33,7 @@ public static class EndiannessUtil {
     => endianness switch {
         Endianness.BigEndian    => Endianness.LittleEndian,
         Endianness.LittleEndian => Endianness.BigEndian,
+        _                       => throw new ArgumentOutOfRangeException(nameof(endianness), endianness, null),
     };
 }
 

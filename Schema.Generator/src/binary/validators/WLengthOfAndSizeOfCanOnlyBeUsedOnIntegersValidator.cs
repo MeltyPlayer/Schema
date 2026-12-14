@@ -54,10 +54,16 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
               $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WStringByteCountOfAttribute)}.");
 
   public static readonly Rule
+      WCHECKSUM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
+          = new(
+              $"{nameof(WChecksumAttribute)} can only be used on integers",
+              $"Member '{{0}}' is not an integer, so it cannot be used with {nameof(WChecksumAttribute)}.");
+
+  public static readonly Rule
       CONFLICTING_WRITE_ATTRIBUTES_RULE
           = new(
               "Member cannot combine incompatible computed write attributes",
-              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WSizeOfBasePositionScope], [WElementCountOf]/[WCharCountOf]/[WSequenceByteCountOf], [WHasValue]).");
+              "Member '{0}' cannot combine incompatible computed write attributes ([WPointerTo*], [WSizeOfMember], [WSizeOfStream], [WSizeOfBasePositionScope], [WElementCountOf]/[WCharCountOf]/[WSequenceByteCountOf]/[WStringByteCountOf], [WHasValue], [WChecksum]).");
 
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
@@ -97,7 +103,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     }
 
     if (hasChecksum) {
-      memberSymbol.Report(WSIZE_OF_MEMBER_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+      memberSymbol.Report(WCHECKSUM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
 
     if (memberSymbol.HasAttribute<WElementCountOfAttribute>()) {

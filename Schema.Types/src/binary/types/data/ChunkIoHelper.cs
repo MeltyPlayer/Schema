@@ -16,11 +16,7 @@ internal static class ChunkIoHelper {
           $"Adjusted chunk size ({useSize}) cannot be negative.");
     }
 
-    var basePosition = br.Position;
-    br.ScopedReadAt(basePosition,
-                    useSize,
-                    () => readPayload(br, useSize));
-    br.Position = basePosition + useSize;
+    br.ScopedRead(useSize, () => readPayload(br, useSize));
   }
 
   public static long WritePatchedPayload(

@@ -141,7 +141,7 @@ internal sealed class BinarySchemaChunksGenerator {
           $"IReadOnlyList<ChunkEntry<object, object>> IChunks.Chunks => this.__schemaObjectChunks ??= new(this.__schemaChunks);");
     }
 
-    sw.EnterBlock("void IChunks.AddChunk(object tag, object value)");
+    sw.EnterBlock("private void AddUntypedChunk_(object tag, object value)");
     sw.WriteLine("if (tag is null) throw new ArgumentNullException(nameof(tag));");
     sw.WriteLine("if (value is null) throw new ArgumentNullException(nameof(value));");
     sw.WriteLine($"if (tag is not {tagType} _typedTag)");
@@ -153,10 +153,12 @@ internal sealed class BinarySchemaChunksGenerator {
     sw.WriteLine("this.AddChunk(_typedTag, _typedValue);");
     sw.ExitBlock();
 
+    sw.WriteLine("void IChunks.AddChunk(object tag, object value) => this.AddUntypedChunk_(tag, value);");
+
     sw.EnterBlock("void IChunks.AddChunks(IEnumerable<ChunkEntry<object, object>> chunks)");
     sw.WriteLine("if (chunks is null) throw new ArgumentNullException(nameof(chunks));");
     sw.EnterBlock("foreach (var _entry in chunks)");
-    sw.WriteLine("((IChunks) this).AddChunk(_entry.Tag, _entry.Value);");
+    sw.WriteLine("this.AddUntypedChunk_(_entry.Tag, _entry.Value);");
     sw.ExitBlock();
     sw.ExitBlock();
 

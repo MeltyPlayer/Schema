@@ -167,7 +167,7 @@ public partial class BigEndianType : IBinaryConvertible {
 
 ### Conditionals
 
-#### If / RIf / RIfNot / RIfFlag / WHasValue
+#### If / RIf / RIfNot / RIfFlag / RIfNotEof / WHasValue
 
 Marks that a nullable field or property is conditional:
 
@@ -175,7 +175,8 @@ Marks that a nullable field or property is conditional:
 2. **Boolean or negated member** (`[RIf(nameof(HasValue))]`, `[RIfNot(nameof(OmitTag))]`): reads the member when true/false (clears to `null` otherwise).
 3. **Bitmask/enum flag check** (`[RIfFlag(nameof(ModeFlags), MyFlags.HasExtra)]`): reads the member when `(ModeFlags & MyFlags.HasExtra) != 0`.
 4. **Comparison against a member** (`[RIf(nameof(Version), IfCompare.GreaterOrEqual, 2)]`): supports `Equal`, `NotEqual`, `Less`, `LessOrEqual`, `Greater`, and `GreaterOrEqual` on numbers, chars, bools, and enums.
-5. **Write presence flag** (`[WHasValue(nameof(ConditionalMember))]`): pairs with `[RIf]` to automatically write `1`/`true` when `ConditionalMember != null` and `0`/`false` when `null`.
+5. **End-of-stream check** (`[RIfNotEof]`): reads the member only when `!br.Eof` (`null` at EOF).
+6. **Write presence flag** (`[WHasValue(nameof(ConditionalMember))]`): pairs with `[RIf]` to automatically write `1`/`true` when `ConditionalMember != null` and `0`/`false` when `null`.
 
 *Note on `Write`:* On write, `[RIf]` / `[RIfNot]` / `[RIfFlag]` guard serialization with a `this.Member != null` check (writing the member payload only when non-null). Pair `[RIf]` with `[WHasValue]` if the flag member itself should also be automatically populated during `Write`.
 
@@ -360,7 +361,9 @@ public partial class ChunkEnvelope : IBinaryConvertible {
 
 #### BitFieldSchema / Bits / PadBits
 
-Generates zero-allocation bit-packed `partial struct` types backed by an unsigned `RawValue` (`IntegerType.Byte`, `UInt16`, `UInt24`, `UInt32`, `UInt64`, or generic/typeof equivalent such as `[BitFieldSchema<ushort>]` / `[BitFieldSchema(typeof(ushort))]`). Supports `BitOrder.LsbFirst` (default) or `BitOrder.MsbFirst`, `[BigEndian]` / `[LittleEndian]`, compile-time bit-budget checks (`AllowUnusedBits = true` to allow unused high bits), `[PadBits(n)]` gaps, sign extension for signed members, `bool` 1-bit flags, and enums. Each generated partial property receives `<remarks>` showing its bit range and hex mask.
+Generates zero-allocation bit-packed `partial struct` types backed by an unsigned `RawValue` (`IntegerType.Byte`, `UInt16`, `UInt24`, `UInt32`, `UInt64`, or generic/typeof equivalent such as `[BitFieldSchema<ushort>]` / `[BitFieldSchema(typeof(ushort))]`). Supports `BitOrder.LsbFirst` (default) or `BitOrder.MsbFirst`, `[BigEndian]` / `[LittleEndian]`, compile-time bit-budget checks (`AllowUnusedBits = true` to allow unused high bits), `[PadBits(n)]` gaps, sign extension for signed members, `bool` 1-bit flags, floats (`UNorm` / `SNorm` / `[FixedPoint]`), and enums. Each generated partial property receives `<remarks>` showing its bit range and hex mask.
+
+*Note: Generated bitfield properties use C# 13 `partial` properties, so projects targeting .NET 8 or `netstandard2.0` must set `<LangVersion>13</LangVersion>` (or later); .NET 9+ enables C# 13 by default.*
 
 ```cs
 [BitFieldSchema<ushort>]
@@ -382,11 +385,11 @@ public partial struct VertexFlags : IBinaryConvertible {
 
 #### IntegerFormat
 
-Specifies the integer wire representation (`IntegerType`, `typeof(T)`, or `[IntegerFormat<T>]`, including fixed sizes as well as `ULeb128`, `SLeb128`, and `Vlq`) for `bool`, `enum`, or integer conversions.
+Specifies the integer wire representation (`IntegerType`, `typeof(T)`, `[IntegerFormat<T>]`, or a dynamic runtime member via `[IntegerFormat(nameof(TagSizeType))]`, including fixed sizes as well as `ULeb128`, `SLeb128`, and `Vlq`) for `bool`, `enum`, or integer conversions.
 
 #### NumberFormat
 
-Specifies a generalized binary number format (`NumberType`, `typeof(T)`, or `[NumberFormat<T>]`, including `UNorm8`/`SNorm8`/`UNorm16`/`SNorm16`, `Half`, `Int24`/`UInt24`, `ULeb128`/`SLeb128`/`Vlq`, `Int128`/`UInt128`, and `Decimal`) on numeric members.
+Specifies a generalized binary number format (`NumberType`, `typeof(T)`, `[NumberFormat<T>]`, or dynamic `[NumberFormat(nameof(ComponentType))]`, including fixed integers, floating-point types, `UNorm8`/`SNorm8`/`UNorm16`/`SNorm16`, `Half`, `Int24`/`UInt24`, and `ULeb128`/`SLeb128`/`Vlq`) on numeric members and `Matrix*`/`Vector*` fields.
 
 #### FixedPoint
 
@@ -405,6 +408,7 @@ Designates a string member's character count via one of three forms (trailing nu
 1. **Constant character count** (`[CharCount(8)]`): reads/writes an exact character count (`bw.WriteStringWithExactCharCount`).
 2. **Preceding count integer** (`[CharCount(IntegerType.Byte)]`, `[CharCount(typeof(byte))]`, or `[CharCount<byte>]`): reads/writes a character-count integer immediately before the string.
 3. **Another member** (`[RCharCount(nameof(TextLength))]` + optional `[WCharCountOf(nameof(Text))]`): reads using another member's value and populates that member on `Write`.
+4. **Encoded byte count** (`[StringByteCount]`, `[RStringByteCount(nameof(ByteLen))]`, `[WStringByteCountOf(nameof(Text))]`, including `LengthType = nameof(...)` for dynamic runtime widths): bounds strings by encoded byte length instead of character count.
 
 ```cs
 [WCharCountOf(nameof(DynamicText))]
@@ -518,11 +522,12 @@ Optional modes:
 - `Base = nameof(Member)` (or a path like `nameof(Parent.DataStart)`): writes `targetPos - basePos`.
 - `BaseQueue = "Data"`: writes `targetPos - queueStartPos`.
 - `SelfRelative = true`: writes `targetPos - pointerFieldPos`.
+- `OffsetBias = N` / `SubtractBase = true`: biases or subtracts base offsets in `Write` / `Read` calculations.
 - `BytesPerUnit = N`: scales pointer units (must be divisible cleanly).
 
 #### RAtPointer / RAtPointerOrNull
 
-Temporarily seeks to a member pointer (`[RAtPointer(nameof(DataOffset))]`) or fixed constant offset (`[RAtPointer(0x20)]`) during `Read`, restoring `br.Position` afterward, without affecting `Write`. `[RAtPointerOrNull(nameof(DataOffset), nullValue: 0)]` assigns `null` when matched. Supports `Base = ...`, `SelfRelative = true`, and `BytesPerUnit`.
+Temporarily seeks to a member pointer (`[RAtPointer(nameof(DataOffset))]`) or fixed constant offset (`[RAtPointer(0x20)]`) during `Read`, restoring `br.Position` afterward, without affecting `Write`. `[RAtPointerOrNull(nameof(DataOffset), nullValue: 0)]` assigns `null` when matched. Supports `Base = ...`, `FromEnd = true`, `OffsetBias`, `SubtractBase`, `AddressMask`, `SelfRelative = true`, and `BytesPerUnit`.
 
 ```cs
 [BinarySchema]
@@ -573,13 +578,14 @@ public partial class DeferredQueueArchive : IBinaryConvertible {
 }
 ```
 
-#### ScopedSize / RScopedSize
+#### ScopedSize / RScopedSize / RScopedToNextOffset
 
 Clamps `IBinaryReader` reads to a scoped read window (`br.ScopedRead(...)`, advancing past unread trailing bytes and bounding `[RUntilEof]`):
 
 - `[ScopedSize<uint>(includedHeaderBytes: 0)]` (or `IntegerType` / `typeof(T)`): reads an immediate size prefix on `Read` and automatically measures/patches written bytes (`bw.ScopedWrite(...)`) on `Write`.
-- `[ScopedSize(16)]`: clamps reads to `16` bytes on `Read`, and **enforces an exact 16-byte written length assertion on `Write`** (`ConstSize`).
+- `[ScopedSize(16)]`: clamps reads to `16` bytes on `Read`, and asserts the written payload is at most `16` bytes on `Write`, zero-padding any remainder (`ConstSize`).
 - `[RScopedSize(nameof(PayloadSize), includedHeaderBytes: 0)]`: uses another member's value on `Read` (commonly paired with `[WSizeOfMember]`). Note `BytesPerUnit` and `IncludedHeaderBytes` are supported on `[ScopedSize]`, `[RScopedSize]`, `[WSizeOfMember]`, and `[WSizeOfStream]`.
+- `[RScopedToNextOffset(nameof(NextOffset))]`: clamps `Read` to `NextOffset - CurrentPos` for chunk/entry tables without explicit size fields.
 
 ```cs
 [BinarySchema]
@@ -595,7 +601,12 @@ public partial class SizedPacket : IBinaryConvertible {
 }
 ```
 
-*Companion types (`Schema.Types`, bundled in the `schema` NuGet package):* `SizedChunk32<T>`, `ISizedChunk<T>`, and `IMagicChunk<T>` provide reusable generic chunk wrappers with `includedHeaderBytes` support.
+*Bundled `Schema.Types` (`Schema.Types.dll` in the `schema` package):* includes `FourCc`, `MagicChunk16/32/64<T>`, `SizedChunk16/32/64<T>`, `UnknownChunk`, `ISizedChunk<T>`, `IMagicChunk<T>`, `DosDateTime`, `UnixTimestamp32/64`, packed/unpacked color structs (`Argb32`, `Bgra32`, `Rgb24`, `Rgb565`, `Rgba32`, `Rgba4444`, `Rgba5551`, `Rgba1010102`), integer vectors (`Vector2/3/4i/s/us/b`), and row-major `Matrix3x3`/`Matrix3x4`/`Matrix4x3`.
+
+### Text Schemas & Interface Generation
+
+- `[TextSchema]` generates `ITextDeserializable` / `ITextSerializable` (`ITextConvertible`) implementations for structured text formats alongside `[BinarySchema]`.
+- `[GenerateInterface]` automatically generates a read-only interface for `[BinarySchema]` / `[TextSchema]` types when you want decoupled abstractions over concrete schema models.
 
 #### BasePositionScope
 

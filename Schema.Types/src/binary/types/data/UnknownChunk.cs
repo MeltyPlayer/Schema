@@ -1,28 +1,20 @@
 using System;
 
-using schema.binary.attributes;
-
-
 namespace schema.binary.types.data;
 
 /// <summary>
 ///   Fallback chunk consisting of a 4-byte <see cref="FourCc"/> magic header,
 ///   a UInt32 size field, and raw <see cref="Data"/> bytes.
 /// </summary>
-[BinarySchema]
-public partial class UnknownChunk : IBinaryConvertible {
-  [Ignore]
+public class UnknownChunk : IBinaryConvertible {
   private readonly int includedHeaderBytes_;
 
-  [Ignore]
   private uint size_;
 
   public FourCc Magic { get; set; }
 
-  [Ignore]
   public uint Size => this.size_;
 
-  [Ignore]
   public byte[] Data { get; set; }
 
   public UnknownChunk() : this(0) { }

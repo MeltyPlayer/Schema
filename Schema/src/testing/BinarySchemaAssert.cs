@@ -30,11 +30,23 @@ public static class BinarySchemaAssert {
         },
         assertExactLength);
 
+#if NET5_0_OR_GREATER
+  [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
+      "Uses Activator.CreateInstance to construct runtime IBinaryConvertible instances.")]
+  [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
+      "Uses Activator.CreateInstance to construct runtime IBinaryConvertible instances.")]
+#endif
   public static Task WritesAllAndReadsIdentically(
       Endianness endianness,
       params IBinaryConvertible[] values)
     => WritesAllAndReadsIdentically(endianness, true, values);
 
+#if NET5_0_OR_GREATER
+  [System.Diagnostics.CodeAnalysis.RequiresDynamicCode(
+      "Uses Activator.CreateInstance to construct runtime IBinaryConvertible instances.")]
+  [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
+      "Uses Activator.CreateInstance to construct runtime IBinaryConvertible instances.")]
+#endif
   public static async Task WritesAllAndReadsIdentically(
       Endianness endianness,
       bool assertExactLength,

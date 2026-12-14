@@ -22,5 +22,6 @@ public class FixedPointAttribute(
         <= 24 => IntegerType.UInt24,
         <= 32 => IntegerType.UInt32,
         <= 64 => IntegerType.UInt64,
+        _     => IntegerType.Undefined,
     };
 }

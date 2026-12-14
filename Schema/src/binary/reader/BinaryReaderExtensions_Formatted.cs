@@ -162,7 +162,8 @@ public static partial class BinaryReaderExtensions {
       TryGetFormatSize_<TFormat> tryGetSize,
       Func<IBinaryReader, long, TFormat, T[]> readFixed,
       Func<IBinaryReader, TFormat, T> readSingle) {
-    if (tryGetSize(format, out var byteSize)) {
+    if (br is not SchemaBinaryReader { IsUnboundedNonSeekableScope_: true } &&
+        tryGetSize(format, out var byteSize)) {
       var count = (br.Length - br.Position) / byteSize;
       return count <= 0 ? Array.Empty<T>() : readFixed(br, count, format);
     }

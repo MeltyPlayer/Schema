@@ -185,6 +185,11 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertNotEof() {
     if (this.Eof) {
+      if (this.IsUnboundedNonSeekableScope_) {
+        throw new EndOfStreamException(
+            $"Attempted to read past the end of the stream at position '{this.Position}'.");
+      }
+
       ThrowEof_(this.Position, this.Length);
     }
   }

@@ -1,3 +1,5 @@
+using System;
+
 using schema.binary.attributes;
 
 
@@ -26,6 +28,9 @@ public partial class SizedChunk64<T> : ISizedChunk<T>
       : this(new T(), includedHeaderBytes) { }
 
   public SizedChunk64(T data, int includedHeaderBytes = 0) {
+    if (data is null) {
+      throw new ArgumentNullException(nameof(data));
+    }
     this.Data = data;
     this.includedHeaderBytes_ = includedHeaderBytes;
   }

@@ -64,39 +64,65 @@ public partial class SchemaBinaryReader {
 
   private Stack<TransformReadFrame>? transformReadStack_;
 
+  internal void ReadUnboundedToPooled_(PooledByteBufferWriter dst) {
+    while (!this.Eof) {
+      var avail = this.windowAvailableEnd_ - this.windowPos_;
+      if (avail > 0) {
+        var span = dst.GetSpan(avail);
+        new ReadOnlySpan<byte>(
+                this.windowArray_!,
+                this.windowStartIndex_ + this.windowPos_,
+                avail)
+            .CopyTo(span);
+        dst.Advance(avail);
+        this.windowPos_ += avail;
+      }
+    }
+  }
+
   public void BeginTransformRead(BinaryTransformHandler transform) {
     if (transform == null) {
       throw new ArgumentNullException(nameof(transform));
     }
 
-    var remaining = checked((int) (this.Length - this.Position));
     var decodedWriter = new PooledByteBufferWriter();
     var pushed = false;
     try {
-      var pos = this.windowPos_;
-      if (remaining == 0) {
-        transform(ReadOnlySpan<byte>.Empty, decodedWriter);
-      } else if (this.windowArray_ != null &&
-                 this.windowAvailableEnd_ - pos >= remaining) {
-        this.windowPos_ = pos + remaining;
+      if (this.IsUnboundedNonSeekableScope_) {
+        using var unboundedSrc = new PooledByteBufferWriter();
+        this.ReadUnboundedToPooled_(unboundedSrc);
         transform(
-            new ReadOnlySpan<byte>(
-                this.windowArray_,
-                this.windowStartIndex_ + pos,
-                remaining),
+            unboundedSrc.WrittenCount == 0
+                ? ReadOnlySpan<byte>.Empty
+                : unboundedSrc.WrittenSpan,
             decodedWriter);
-      } else if (remaining <= 4096) {
-        Span<byte> buf = stackalloc byte[remaining];
-        this.ReadBytes(buf);
-        transform(buf, decodedWriter);
       } else {
-        var rented = ArrayPool<byte>.Shared.Rent(remaining);
-        try {
-          var slice = rented.AsSpan(0, remaining);
-          this.ReadBytes(slice);
-          transform(slice, decodedWriter);
-        } finally {
-          ArrayPool<byte>.Shared.Return(rented);
+        var remaining = checked((int) (this.Length - this.Position));
+        var pos = this.windowPos_;
+        if (remaining == 0) {
+          transform(ReadOnlySpan<byte>.Empty, decodedWriter);
+        } else if (this.windowArray_ != null &&
+                   this.windowAvailableEnd_ - pos >= remaining) {
+          this.windowPos_ = pos + remaining;
+          transform(
+              new ReadOnlySpan<byte>(
+                  this.windowArray_,
+                  this.windowStartIndex_ + pos,
+                  remaining),
+              decodedWriter);
+        } else if (remaining <= 4096) {
+          Span<byte> buf = stackalloc byte[remaining];
+          this.ReadBytes(buf);
+          transform(buf, decodedWriter);
+        } else {
+          var rented = ArrayPool<byte>.Shared.Rent(remaining);
+          try {
+            var slice = rented.AsSpan(0, remaining);
+            this.ReadBytes(slice);
+            transform(slice, decodedWriter);
+          } finally {
+            ArrayPool<byte>.Shared.Return(rented);
+          }
         }
       }
 
@@ -244,9 +270,13 @@ public partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ScopedRead(long len, Action scopedRead) {
-    var baseOffset = this.Position;
-    this.ScopedReadAt(baseOffset, len, scopedRead);
-    this.Position = baseOffset + len;
+    var endPosition = this.BeginScopedRead(len);
+    try {
+      scopedRead();
+    } finally {
+      this.EndScopedRead();
+    }
+    this.Position = endPosition;
   }
 
   public T ScopedRead<T>(long len, Func<T> scopedRead) {

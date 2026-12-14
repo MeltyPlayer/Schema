@@ -197,7 +197,8 @@ public sealed class ScalingAndByteLengthValidator
          (patchedInt.SizeOfStream ||
           patchedInt.SizeOfBasePositionScope ||
           patchedInt.AccessChainToSizeOf != null ||
-          patchedInt.PointerToAttribute != null) &&
+          patchedInt.PointerToAttribute != null ||
+          patchedInt.Checksum != null) &&
          IsVarLen(altFmt.AsIntegerType()));
     if (hasVarLenPatch) {
       memberSymbol.Report(

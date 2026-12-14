@@ -15,12 +15,16 @@
 
   <PropertyGroup>
     <PackageProjectUrl>https://github.com/MeltyPlayer/Schema</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MeltyPlayer/Schema</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <Description>Library for converting classes to and from binary. Provides a C# Roslyn generator that automatically implements conversion logic for simple classes.</Description>
+    <PackageTags>binary;text;serialization;source-generator;roslyn;bitfield;endianness;chunks;schema</PackageTags>
+    <Description>Library for converting C# types to and from binary and text. Includes a Roslyn source generator for [BinarySchema], [BitFieldSchema], [TextSchema], [Chunks], pointers/fixups, transforms, and common binary types in Schema.Types.</Description>
     <PackageId>schema</PackageId>
     <Title>schema</Title>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Authors>MeltyPlayer</Authors>
   </PropertyGroup>
 

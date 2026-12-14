@@ -463,11 +463,17 @@ public sealed partial class SchemaBinaryReader {
   }
 
   public float PeekUNorm8() {
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(1);
+    }
     var pos = this.Position;
     try { return this.ReadUNorm8(); } finally { this.Position = pos; }
   }
 
   public float PeekSNorm8() {
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(1);
+    }
     var pos = this.Position;
     try { return this.ReadSNorm8(); } finally { this.Position = pos; }
   }

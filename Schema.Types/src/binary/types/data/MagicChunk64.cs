@@ -1,5 +1,7 @@
 using System;
 
+using System;
+
 using schema.binary.attributes;
 
 
@@ -30,6 +32,9 @@ public partial class MagicChunk64<T> : IMagicChunk<T>, ISizedChunk<T>
 
   public MagicChunk64(string magic, T data, int includedHeaderBytes = 0) {
     this.Magic = magic ?? throw new ArgumentNullException(nameof(magic));
+    if (data is null) {
+      throw new ArgumentNullException(nameof(data));
+    }
     this.Data = data;
     this.includedHeaderBytes_ = includedHeaderBytes;
   }

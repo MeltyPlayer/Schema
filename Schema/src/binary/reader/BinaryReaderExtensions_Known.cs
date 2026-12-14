@@ -45,7 +45,8 @@ public static partial class BinaryReaderExtensions {
       int componentCount,
       NumberType format)
       where T : unmanaged {
-    if (format.TryGetFixedByteSize_(out var componentByteSize)) {
+    if (br is not SchemaBinaryReader { IsUnboundedNonSeekableScope_: true } &&
+        format.TryGetFixedByteSize_(out var componentByteSize)) {
       var count = (br.Length - br.Position) / (componentByteSize * componentCount);
       if (count <= 0) {
         return Array.Empty<T>();
