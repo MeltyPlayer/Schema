@@ -6,6 +6,20 @@ using schema.util.text;
 namespace schema.binary.text.emitters;
 
 internal static class SequenceCodegen {
+  internal static bool IsUnmanagedSequenceElement(
+      ISequenceMemberType sequenceType) {
+    if (sequenceType.PointersToElements != null) {
+      return false;
+    }
+
+    var elementType = sequenceType.ElementType;
+    if (elementType is IGenericMemberType genericElementType) {
+      elementType = genericElementType.ConstraintType;
+    }
+
+    return elementType is IPrimitiveMemberType or IKnownStructMemberType;
+  }
+
   public static void EmitResizeArray(
       ISourceWriter sw,
       ISchemaValueMember member,
@@ -15,13 +29,17 @@ internal static class SequenceCodegen {
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     var memberName = member.Name.EscapeKeyword();
     var targetExpr = targetAccessor ?? $"this.{memberName}";
+    var useUnmanaged = IsUnmanagedSequenceElement(sequenceType);
     if (sequenceType.SequenceType == SequenceType.MEMORY) {
       if (lengthText == "0") {
         sw.WriteLine(
             $"if (!{targetExpr}.IsEmpty) {{ {targetExpr} = Memory<{sequenceType.ElementQualifiedName}>.Empty; }}");
       } else {
+        var allocExpr = useUnmanaged
+            ? $"SequencesUtil.AllocateUninitializedArray<{sequenceType.ElementQualifiedName}>({lengthText})"
+            : $"new {sequenceType.ElementQualifiedName}[{lengthText}]";
         sw.WriteLine(
-            $"if ({targetExpr}.Length != {lengthText}) {{ {targetExpr} = new {sequenceType.ElementQualifiedName}[{lengthText}]; }}");
+            $"if ({targetExpr}.Length != {lengthText}) {{ {targetExpr} = {allocExpr}; }}");
       }
       return;
     }
@@ -33,14 +51,6 @@ internal static class SequenceCodegen {
         return;
       }
 
-      var elementType = sequenceType.ElementType;
-      if (elementType is IGenericMemberType genericElementType) {
-        elementType = genericElementType.ConstraintType;
-      }
-
-      var useUnmanaged =
-          sequenceType.PointersToElements == null &&
-          elementType is IPrimitiveMemberType or IKnownStructMemberType;
       var helperName = useUnmanaged
           ? "AllocateOrReuseUnmanagedArray"
           : "AllocateOrReuseArray";

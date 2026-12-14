@@ -4,6 +4,8 @@ using System.Runtime.CompilerServices;
 
 using CommunityToolkit.HighPerformance;
 
+using schema.util.sequences;
+
 namespace schema.binary;
 
 public static partial class BinaryReaderExtensions {
@@ -50,7 +52,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector2[] ReadVector2s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 8);
-    var array = new Vector2[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Vector2>(checked((int) count));
     br.ReadVector2s(array);
     return array;
   }
@@ -83,7 +85,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector3[] ReadVector3s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 12);
-    var array = new Vector3[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Vector3>(checked((int) count));
     br.ReadVector3s(array);
     return array;
   }
@@ -117,7 +119,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Vector4[] ReadVector4s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
-    var array = new Vector4[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Vector4>(checked((int) count));
     br.ReadVector4s(array);
     return array;
   }
@@ -138,7 +140,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Matrix3x2[] ReadMatrix3x2s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 24);
-    var array = new Matrix3x2[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Matrix3x2>(checked((int) count));
     br.ReadMatrix3x2s(array);
     return array;
   }
@@ -159,7 +161,7 @@ public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Matrix4x4[] ReadMatrix4x4s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 64);
-    var array = new Matrix4x4[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Matrix4x4>(checked((int) count));
     br.ReadMatrix4x4s(array);
     return array;
   }
@@ -218,7 +220,7 @@ public static partial class BinaryReaderExtensions {
   public static Quaternion[]
       ReadQuaternions(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
-    var array = new Quaternion[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Quaternion>(checked((int) count));
     br.ReadQuaternions(array);
     return array;
   }
@@ -257,7 +259,7 @@ public static partial class BinaryReaderExtensions {
 
   public static Guid[] ReadGuids(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
-    var array = new Guid[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Guid>(checked((int) count));
     br.ReadGuids(array);
     return array;
   }
@@ -300,7 +302,7 @@ public static partial class BinaryReaderExtensions {
 
   public static System.Half[] ReadSystemHalves(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 2);
-    var array = new System.Half[count];
+    var array = SequencesUtil.AllocateUninitializedArray<System.Half>(checked((int) count));
     br.ReadSystemHalves(array);
     return array;
   }
@@ -358,7 +360,7 @@ public static partial class BinaryReaderExtensions {
 
   public static UInt128[] ReadUInt128s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
-    var array = new UInt128[count];
+    var array = SequencesUtil.AllocateUninitializedArray<UInt128>(checked((int) count));
     br.ReadUInt128s(array);
     return array;
   }
@@ -382,7 +384,7 @@ public static partial class BinaryReaderExtensions {
 
   public static Int128[] ReadInt128s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
-    var array = new Int128[count];
+    var array = SequencesUtil.AllocateUninitializedArray<Int128>(checked((int) count));
     br.ReadInt128s(array);
     return array;
   }

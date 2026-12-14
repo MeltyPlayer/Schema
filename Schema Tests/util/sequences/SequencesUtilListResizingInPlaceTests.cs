@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 
 using NUnit.Framework;
 
@@ -40,6 +41,12 @@ public class SequencesUtilListResizingInPlaceTests {
   public void TestAllocateAndPrepareSequenceHelpers() {
     var empty = SequencesUtil.AllocateEmptyArray<int>(0);
     Assert.AreEqual(0, empty.Length);
+
+    Assert.That(SequencesUtil.AllocateUninitializedArray<int>(0),
+                Is.SameAs(Array.Empty<int>()));
+    Assert.AreEqual(4, SequencesUtil.AllocateUninitializedArray<int>(4).Length);
+    Assert.Throws<Exception>(
+        () => SequencesUtil.AllocateUninitializedArray<int>(-1));
 
     var reused = new[] { 10, 20 };
     Assert.That(SequencesUtil.AllocateOrReuseArray(reused, 2), Is.SameAs(reused));

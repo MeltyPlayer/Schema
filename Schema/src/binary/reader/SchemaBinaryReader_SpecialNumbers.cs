@@ -11,6 +11,7 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static T[] AllocateUninitializedArray_<T>(int count)
+      where T : unmanaged
 #if NET5_0_OR_GREATER
     => count == 0 ? Array.Empty<T>() : GC.AllocateUninitializedArray<T>(count);
 #else

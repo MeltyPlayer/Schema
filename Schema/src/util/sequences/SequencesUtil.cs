@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 #if NET8_0_OR_GREATER
 using System.Runtime.InteropServices;
 #endif
@@ -29,14 +30,10 @@ public static class SequencesUtil {
     return length == 0 ? Array.Empty<T>() : new T[length];
   }
 
-  public static T[] AllocateOrReuseUnmanagedArray<T>(
-      T[]? existing,
-      int length) where T : unmanaged {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static T[] AllocateUninitializedArray<T>(int length)
+      where T : unmanaged {
     SequencesUtil.AssertLengthNonnegative_(length);
-    if (existing != null && existing.Length == length) {
-      return existing;
-    }
-
     if (length == 0) {
       return Array.Empty<T>();
     }
@@ -46,6 +43,17 @@ public static class SequencesUtil {
 #else
     return new T[length];
 #endif
+  }
+
+  public static T[] AllocateOrReuseUnmanagedArray<T>(
+      T[]? existing,
+      int length) where T : unmanaged {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    if (existing != null && existing.Length == length) {
+      return existing;
+    }
+
+    return SequencesUtil.AllocateUninitializedArray<T>(length);
   }
 
   public static ImmutableArray<T> MoveToImmutableArray<T>(T[] array) {

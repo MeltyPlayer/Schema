@@ -55,7 +55,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public byte[] ReadBytes(long count) {
     this.AssertCanReadElements_(count, sizeof(byte));
-    var newArray = new byte[count];
+    var newArray = AllocateUninitializedArray_<byte>(checked((int) count));
     this.ReadBytes(newArray);
     return newArray;
   }
@@ -74,7 +74,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public sbyte[] ReadSBytes(long count) {
     this.AssertCanReadElements_(count, sizeof(sbyte));
-    var newArray = new sbyte[count];
+    var newArray = AllocateUninitializedArray_<sbyte>(checked((int) count));
     this.ReadSBytes(newArray);
     return newArray;
   }
@@ -98,7 +98,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public short[] ReadInt16s(long count) {
     this.AssertCanReadElements_(count, sizeof(short));
-    var newArray = new short[count];
+    var newArray = AllocateUninitializedArray_<short>(checked((int) count));
     this.ReadInt16s(newArray);
     return newArray;
   }
@@ -128,7 +128,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public ushort[] ReadUInt16s(long count) {
     this.AssertCanReadElements_(count, sizeof(ushort));
-    var newArray = new ushort[count];
+    var newArray = AllocateUninitializedArray_<ushort>(checked((int) count));
     this.ReadUInt16s(newArray);
     return newArray;
   }
@@ -158,7 +158,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int[] ReadInt32s(long count) {
     this.AssertCanReadElements_(count, sizeof(int));
-    var newArray = new int[count];
+    var newArray = AllocateUninitializedArray_<int>(checked((int) count));
     this.ReadInt32s(newArray);
     return newArray;
   }
@@ -188,7 +188,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public uint[] ReadUInt32s(long count) {
     this.AssertCanReadElements_(count, sizeof(uint));
-    var newArray = new uint[count];
+    var newArray = AllocateUninitializedArray_<uint>(checked((int) count));
     this.ReadUInt32s(newArray);
     return newArray;
   }
@@ -218,7 +218,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long[] ReadInt64s(long count) {
     this.AssertCanReadElements_(count, sizeof(long));
-    var newArray = new long[count];
+    var newArray = AllocateUninitializedArray_<long>(checked((int) count));
     this.ReadInt64s(newArray);
     return newArray;
   }
@@ -248,7 +248,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public ulong[] ReadUInt64s(long count) {
     this.AssertCanReadElements_(count, sizeof(ulong));
-    var newArray = new ulong[count];
+    var newArray = AllocateUninitializedArray_<ulong>(checked((int) count));
     this.ReadUInt64s(newArray);
     return newArray;
   }
@@ -284,7 +284,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public float[] ReadSingles(long count) {
     this.AssertCanReadElements_(count, sizeof(float));
-    var newArray = new float[count];
+    var newArray = AllocateUninitializedArray_<float>(checked((int) count));
     this.ReadSingles(newArray);
     return newArray;
   }
@@ -320,7 +320,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public double[] ReadDoubles(long count) {
     this.AssertCanReadElements_(count, sizeof(double));
-    var newArray = new double[count];
+    var newArray = AllocateUninitializedArray_<double>(checked((int) count));
     this.ReadDoubles(newArray);
     return newArray;
   }

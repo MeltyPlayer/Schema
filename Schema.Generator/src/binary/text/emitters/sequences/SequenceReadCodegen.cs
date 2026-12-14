@@ -105,8 +105,10 @@ internal static class SequenceReadCodegen {
       var formattedLen = lengthExpr != rawLengthName && castText.Length > 0
           ? $"{castText}({lengthExpr})"
           : $"{castText}{lengthExpr}";
-      sw.WriteLine(
-          $"var _arr = new {arrayType.ElementQualifiedName}[{formattedLen}];");
+      var tempAllocExpr = SequenceCodegen.IsUnmanagedSequenceElement(arrayType)
+          ? $"SequencesUtil.AllocateUninitializedArray<{arrayType.ElementQualifiedName}>({formattedLen})"
+          : $"new {arrayType.ElementQualifiedName}[{formattedLen}]";
+      sw.WriteLine($"var _arr = {tempAllocExpr};");
       ReadIntoTarget_(
           sw,
           new SequenceTarget(
