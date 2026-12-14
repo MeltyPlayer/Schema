@@ -15,76 +15,100 @@ public static class BinarySchemaAssert {
     return outputStream.ToArray();
   }
 
-  public static async Task WritesAndReadsIdentically<T>(
+  public static Task WritesAndReadsIdentically<T>(
       T value,
       Endianness endianess = Endianness.LittleEndian,
       bool assertExactLength = true)
-      where T : IBinaryConvertible, new() {
-    var bw = new SchemaBinaryWriter(endianess);
-    value.Write(bw);
-
-    var actualBytes = await GetEndianBinaryWriterBytes(bw);
-
-    var br = new SchemaBinaryReader(actualBytes, endianess);
-    await ReadsAndWritesIdentically<T>(br, assertExactLength);
-  }
-
-  public static async Task ReadsAndWritesIdentically<T>(
-      IBinaryReader br,
-      bool assertExactLength = true)
       where T : IBinaryConvertible, new()
-    => await ReadsAndWritesIdentically(br, new T(), assertExactLength);
+    => WritesAndReadsIdenticallyCore_(
+        value,
+        endianess,
+        static br => {
+          var instance = new T();
+          instance.Read(br);
+          return instance;
+        },
+        assertExactLength);
 
-  public static async Task ReadsAndWritesIdentically<T>(
-      IBinaryReader br,
-      T instance,
-      bool assertExactLength = true)
-      where T : IBinaryConvertible {
-    var readerStartPos = br.Position;
-    instance.Read(br);
+  public static Task WritesAllAndReadsIdentically(
+      Endianness endianness,
+      params IBinaryConvertible[] values)
+    => WritesAllAndReadsIdentically(endianness, true, values);
 
-    var expectedReadLength = br.Position - readerStartPos;
-
-    br.Position = readerStartPos;
-    var expectedBytes = br.ReadBytes(expectedReadLength);
-
-    var bw = new SchemaBinaryWriter(br.Endianness);
-    instance.Write(bw);
-
-    var actualBytes = await GetEndianBinaryWriterBytes(bw);
-
-    if (assertExactLength) {
-      Asserts.Equal(expectedReadLength, actualBytes.Length);
-      Asserts.Equal(expectedBytes, actualBytes);
-    } else {
-      var commonLength = Math.Min(expectedBytes.Length, actualBytes.Length);
-      Asserts.Equal<byte>(
-          expectedBytes.AsSpan(0, commonLength),
-          actualBytes.AsSpan(0, commonLength));
+  public static async Task WritesAllAndReadsIdentically(
+      Endianness endianness,
+      bool assertExactLength,
+      params IBinaryConvertible[] values) {
+    foreach (var value in values) {
+      await WritesAndReadsIdenticallyCore_(
+          value,
+          endianness,
+          br => {
+            var instance = (IBinaryConvertible) Activator.CreateInstance(
+                value.GetType())!;
+            instance.Read(br);
+            return instance;
+          },
+          assertExactLength);
     }
   }
 
+  public static Task ReadsAndWritesIdentically<T>(
+      IBinaryReader br,
+      bool assertExactLength = true)
+      where T : IBinaryConvertible, new()
+    => ReadsAndWritesIdentically(br, new T(), assertExactLength);
+
+  public static Task ReadsAndWritesIdentically<T>(
+      IBinaryReader br,
+      T instance,
+      bool assertExactLength = true)
+      where T : IBinaryConvertible
+    => ReadsAndWritesIdenticallyCore_(
+        br,
+        reader => {
+          instance.Read(reader);
+          return instance;
+        },
+        assertExactLength);
+
 #if NET7_0_OR_GREATER
-  public static async Task<T> WritesAndReadsIdenticallyNew<T>(
+  public static Task<T> WritesAndReadsIdenticallyNew<T>(
       T value,
       Endianness endianess = Endianness.LittleEndian,
       bool assertExactLength = true)
-      where T : IBinaryConvertible<T> {
-    var bw = new SchemaBinaryWriter(endianess);
+      where T : IBinaryConvertible<T>
+    => WritesAndReadsIdenticallyCore_(value, endianess, T.ReadNew, assertExactLength);
+
+  public static Task<T> ReadsAndWritesIdenticallyNew<T>(
+      IBinaryReader br,
+      bool assertExactLength = true)
+      where T : IBinaryConvertible<T>
+    => ReadsAndWritesIdenticallyCore_(br, T.ReadNew, assertExactLength);
+#endif
+
+  private static async Task<T> WritesAndReadsIdenticallyCore_<T>(
+      T value,
+      Endianness endianness,
+      Func<IBinaryReader, T> readFunc,
+      bool assertExactLength)
+      where T : IBinarySerializable {
+    var bw = new SchemaBinaryWriter(endianness);
     value.Write(bw);
 
     var actualBytes = await GetEndianBinaryWriterBytes(bw);
 
-    var br = new SchemaBinaryReader(actualBytes, endianess);
-    return await ReadsAndWritesIdenticallyNew<T>(br, assertExactLength);
+    using var br = new SchemaBinaryReader(actualBytes, endianness);
+    return await ReadsAndWritesIdenticallyCore_(br, readFunc, assertExactLength);
   }
 
-  public static async Task<T> ReadsAndWritesIdenticallyNew<T>(
+  private static async Task<T> ReadsAndWritesIdenticallyCore_<T>(
       IBinaryReader br,
-      bool assertExactLength = true)
-      where T : IBinaryConvertible<T> {
+      Func<IBinaryReader, T> readFunc,
+      bool assertExactLength)
+      where T : IBinarySerializable {
     var readerStartPos = br.Position;
-    var instance = T.ReadNew(br);
+    var instance = readFunc(br);
 
     var expectedReadLength = br.Position - readerStartPos;
 
@@ -108,5 +132,4 @@ public static class BinarySchemaAssert {
 
     return instance;
   }
-#endif
 }
