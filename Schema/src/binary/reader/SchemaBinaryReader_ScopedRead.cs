@@ -13,6 +13,7 @@ namespace schema.binary;
 public partial class SchemaBinaryReader {
   private sealed class TransformReadFrame(
       ISeekableReadableStream? baseStream,
+      bool isSeekable,
       byte[]? windowArray,
       int windowStartIndex,
       long windowStartAbsPos,
@@ -32,9 +33,11 @@ public partial class SchemaBinaryReader {
       Stack<long>? positionStack,
       Stack<(int positionStackLength, long offset, long length)>? scopedReadStack,
       Dictionary<(long AbsolutePosition, Type TargetType), object>? prevSharedObjects,
-      ISeekableReadableStream subStream,
-      MemoryStream? ownedStream) {
+      ISeekableReadableStream? subStream,
+      MemoryStream? ownedStream,
+      PooledByteBufferWriter? ownedPooledWriter) {
     public ISeekableReadableStream? BaseStream { get; } = baseStream;
+    public bool IsSeekable { get; } = isSeekable;
     public byte[]? WindowArray { get; } = windowArray;
     public int WindowStartIndex { get; } = windowStartIndex;
     public long WindowStartAbsPos { get; } = windowStartAbsPos;
@@ -54,8 +57,9 @@ public partial class SchemaBinaryReader {
     public Stack<long>? PositionStack { get; } = positionStack;
     public Stack<(int positionStackLength, long offset, long length)>? ScopedReadStack { get; } = scopedReadStack;
     public Dictionary<(long AbsolutePosition, Type TargetType), object>? PrevSharedObjects { get; } = prevSharedObjects;
-    public ISeekableReadableStream SubStream { get; } = subStream;
+    public ISeekableReadableStream? SubStream { get; } = subStream;
     public MemoryStream? OwnedStream { get; } = ownedStream;
+    public PooledByteBufferWriter? OwnedPooledWriter { get; } = ownedPooledWriter;
   }
 
   private Stack<TransformReadFrame>? transformReadStack_;
@@ -66,24 +70,47 @@ public partial class SchemaBinaryReader {
     }
 
     var remaining = checked((int) (this.Length - this.Position));
-    byte[] decoded;
-    if (remaining <= 4096) {
-      Span<byte> buf = stackalloc byte[remaining];
-      this.ReadBytes(buf);
-      decoded = transform(buf);
-    } else {
-      var rented = ArrayPool<byte>.Shared.Rent(remaining);
-      try {
-        var slice = rented.AsSpan(0, remaining);
-        this.ReadBytes(slice);
-        decoded = transform(slice);
-      } finally {
-        ArrayPool<byte>.Shared.Return(rented);
+    var decodedWriter = new PooledByteBufferWriter();
+    var pushed = false;
+    try {
+      var pos = this.windowPos_;
+      if (remaining == 0) {
+        transform(ReadOnlySpan<byte>.Empty, decodedWriter);
+      } else if (this.windowArray_ != null &&
+                 this.windowAvailableEnd_ - pos >= remaining) {
+        this.windowPos_ = pos + remaining;
+        transform(
+            new ReadOnlySpan<byte>(
+                this.windowArray_,
+                this.windowStartIndex_ + pos,
+                remaining),
+            decodedWriter);
+      } else if (remaining <= 4096) {
+        Span<byte> buf = stackalloc byte[remaining];
+        this.ReadBytes(buf);
+        transform(buf, decodedWriter);
+      } else {
+        var rented = ArrayPool<byte>.Shared.Rent(remaining);
+        try {
+          var slice = rented.AsSpan(0, remaining);
+          this.ReadBytes(slice);
+          transform(slice, decodedWriter);
+        } finally {
+          ArrayPool<byte>.Shared.Return(rented);
+        }
+      }
+
+      this.PushArraySubFrame_(
+          decodedWriter.Buffer,
+          0,
+          decodedWriter.WrittenCount,
+          decodedWriter);
+      pushed = true;
+    } finally {
+      if (!pushed) {
+        decodedWriter.Dispose();
       }
     }
-
-    var ms = new MemoryStream(decoded, writable: false);
-    this.PushSubStream_(ms, ownedStream: ms);
   }
 
   public void EndTransformRead() {
@@ -101,6 +128,7 @@ public partial class SchemaBinaryReader {
     }
 
     this.baseStream_ = frame.BaseStream;
+    this.isSeekable_ = frame.IsSeekable;
     this.windowArray_ = frame.WindowArray;
     this.windowStartIndex_ = frame.WindowStartIndex;
     this.windowStartAbsPos_ = frame.WindowStartAbsPos;
@@ -120,16 +148,38 @@ public partial class SchemaBinaryReader {
     this.positionStack_ = frame.PositionStack;
     this.scopedReadStack_ = frame.ScopedReadStack;
 
-    frame.SubStream.Dispose();
+    frame.SubStream?.Dispose();
     frame.OwnedStream?.Dispose();
+    frame.OwnedPooledWriter?.Dispose();
+  }
+
+  private void PushArraySubFrame_(
+      byte[] buffer,
+      int startOffset,
+      int count,
+      PooledByteBufferWriter ownedPooledWriter) {
+    this.PushTransformFrameState_(subStream: null, ownedStream: null, ownedPooledWriter);
+    this.baseStream_ = null;
+    this.InitArrayWindow_(buffer, startOffset, count, 0);
   }
 
   private void PushSubStream_(Stream stream, MemoryStream? ownedStream) {
     var subStream = new ReadableStream(stream, leaveOpen: true);
+    this.PushTransformFrameState_(subStream, ownedStream, ownedPooledWriter: null);
+    this.InitFromReadableStream_(
+        subStream,
+        (subStream as ReadableStream)?.Impl);
+  }
+
+  private void PushTransformFrameState_(
+      ISeekableReadableStream? subStream,
+      MemoryStream? ownedStream,
+      PooledByteBufferWriter? ownedPooledWriter) {
     var prevSharedObjects = this.context_?.SwapSharedObjects();
     this.transformReadStack_ ??= new Stack<TransformReadFrame>();
     this.transformReadStack_.Push(new TransformReadFrame(
         this.baseStream_,
+        this.isSeekable_,
         this.windowArray_,
         this.windowStartIndex_,
         this.windowStartAbsPos_,
@@ -150,7 +200,8 @@ public partial class SchemaBinaryReader {
         this.scopedReadStack_,
         prevSharedObjects,
         subStream,
-        ownedStream));
+        ownedStream,
+        ownedPooledWriter));
 
     this.readAheadBuf_ = null;
     this.directMemory_ = default;
@@ -159,9 +210,6 @@ public partial class SchemaBinaryReader {
     this.scopedReadStack_ = null;
     this.positionStackCount_ = 1;
     this.currentScopeMinPositionStackCount_ = 1;
-    this.InitFromReadableStream_(
-        subStream,
-        (subStream as ReadableStream)?.Impl);
   }
 
   public void ScopedRead(Stream transformedStream, Action scopedRead) {

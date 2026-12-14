@@ -676,14 +676,17 @@ internal class TypeOfAndGenericAttributeTests {
     var gen = BinarySchemaTestUtil.GenerateAll(
         """
         using System;
+        using System.Buffers;
         using schema.binary;
         using schema.binary.attributes;
 
         namespace foo.bar;
 
         public sealed class FlipTransform : IBinaryTransform {
-          public byte[] Decode(ReadOnlySpan<byte> encoded) => encoded.ToArray();
-          public byte[] Encode(ReadOnlySpan<byte> decoded) => decoded.ToArray();
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
+            => decoded.Write(encoded);
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+            => encoded.Write(decoded);
         }
 
         public sealed class IntWrapConverter : IBinaryConverter<int> {
@@ -716,7 +719,7 @@ internal class TypeOfAndGenericAttributeTests {
         }
         """);
 
-    Assert.That(gen.Reader, Does.Contain("BeginTransformRead(static _raw => new FlipTransform().Decode(_raw))"));
+    Assert.That(gen.Reader, Does.Contain("BeginTransformRead(static (_raw, _out) => new FlipTransform().Decode(_raw, _out))"));
     Assert.That(gen.Writer, Does.Contain("BeginTransformWrite()"));
     Assert.That(gen.Reader, Does.Contain("new IntWrapConverter().Read(br)"));
     Assert.That(gen.Writer, Does.Contain("new IntWrapConverter().Write(bw, this.Converted)"));

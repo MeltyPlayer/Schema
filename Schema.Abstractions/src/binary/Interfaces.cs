@@ -1,14 +1,17 @@
 ﻿using System;
+using System.Buffers;
 
 namespace schema.binary;
 
 public interface IBinary { }
 
-public delegate byte[] BinaryTransformHandler(ReadOnlySpan<byte> bytes);
+public delegate void BinaryTransformHandler(
+    ReadOnlySpan<byte> input,
+    IBufferWriter<byte> output);
 
 public interface IBinaryTransform {
-  byte[] Decode(ReadOnlySpan<byte> encoded);
-  byte[] Encode(ReadOnlySpan<byte> decoded);
+  void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded);
+  void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded);
 }
 
 public interface IBinaryConverter<T> {

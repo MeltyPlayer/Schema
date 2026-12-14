@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.IO.Compression;
 using System.Numerics;
@@ -467,24 +468,54 @@ internal class ReaderWriterParityTests {
     Assert.Throws<InvalidDataException>(() => bw.WriteBomUInt16(0x1234));
 
     Assert.Throws<ArgumentNullException>(() => bw.EndTransformWrite(null!));
-    Assert.Throws<InvalidOperationException>(() => bw.EndTransformWrite(static s => s.ToArray()));
+    Assert.Throws<InvalidOperationException>(() => bw.EndTransformWrite(static (s, o) => o.Write(s)));
     Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite((BinaryTransformHandler) null!, () => { }));
-    Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite(static s => s.ToArray(), null!));
+    Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite(static (s, o) => o.Write(s), null!));
     Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite((Stream) null!, () => { }));
     Assert.Throws<ArgumentNullException>(() => bw.ScopedWrite(new MemoryStream(), null!));
 
     bw.AbortTransformWrite();
-    Assert.Throws<InvalidOperationException>(() => bw.ScopedWrite(static s => s.ToArray(), () => {
+    Assert.Throws<InvalidOperationException>(() => bw.ScopedWrite(static (s, o) => o.Write(s), () => {
       throw new InvalidOperationException("boom");
     }));
 
-    bw.ScopedWrite(static raw => {
-      var dst = new byte[raw.Length];
+    bw.ScopedWrite(static (raw, output) => {
+      var dst = output.GetSpan(raw.Length);
       for (var i = 0; i < raw.Length; ++i) {
         dst[i] = (byte) (raw[i] ^ 0xFF);
       }
-      return dst;
+      output.Advance(raw.Length);
     }, () => bw.WriteUInt32(0x11223344u));
+
+    // Large payload (> 4096 bytes) exercises PooledByteBufferWriter growth + non-window TransformRead
+    var largePayload = new byte[5000];
+    for (var i = 0; i < largePayload.Length; ++i) {
+      largePayload[i] = (byte) (i * 31 + 7);
+    }
+    var largeWriter = new SchemaBinaryWriter(Endianness.LittleEndian);
+    largeWriter.ScopedWrite(static (raw, output) => {
+      for (var offset = 0; offset < raw.Length; offset += 250) {
+        var batch = Math.Min(250, raw.Length - offset);
+        var span = output.GetSpan(batch);
+        for (var i = 0; i < batch; ++i) {
+          span[i] = (byte) (raw[offset + i] ^ 0xA5);
+        }
+        output.Advance(batch);
+      }
+    }, () => largeWriter.WriteBytes(largePayload));
+
+    using var largeMs = new MemoryStream();
+    await largeWriter.CompleteAndCopyToAsync(largeMs);
+    using var largeBr = new SchemaBinaryReader(largeMs.ToArray(), Endianness.LittleEndian);
+    var roundTripped = largeBr.ScopedRead(static (raw, output) => {
+      var span = output.GetSpan(raw.Length);
+      for (var i = 0; i < raw.Length; ++i) {
+        span[i] = (byte) (raw[i] ^ 0xA5);
+      }
+      output.Advance(raw.Length);
+    }, () => largeBr.ReadBytes(largePayload.Length));
+    CollectionAssert.AreEqual(largePayload, roundTripped);
+    Assert.True(largeBr.Eof);
 
     using var asyncStream = new MemoryStream();
     await bw.CompleteAndCopyToAsync(asyncStream);

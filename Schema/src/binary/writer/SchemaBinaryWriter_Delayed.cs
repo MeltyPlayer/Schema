@@ -43,17 +43,17 @@ public sealed partial class SchemaBinaryWriter {
     var childImpl = this.impl_;
     var childContext = this.context_;
     var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
-    byte[] encoded;
+    using var encodedWriter = new PooledByteBufferWriter();
     try {
       childContext.ResolveAll(childImpl);
-      encoded = childImpl.CompleteToTransformedBytes(transform);
+      childImpl.CompleteToTransformWriter(transform, encodedWriter);
     } finally {
       this.impl_ = prevImpl;
       this.context_ = prevContext;
       childImpl.Dispose();
     }
 
-    this.impl_.WriteBytes(encoded);
+    this.impl_.WriteBytes(encodedWriter.WrittenSpan);
   }
 
   public void AbortTransformWrite() {

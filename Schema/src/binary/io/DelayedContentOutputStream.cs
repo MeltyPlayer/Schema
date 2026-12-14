@@ -527,8 +527,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     }
   }
 
-  public byte[] CompleteToTransformedBytes(
-      BinaryTransformHandler transform) {
+  public void CompleteToTransformWriter(
+      BinaryTransformHandler transform,
+      IBufferWriter<byte> output) {
     this.AssertNotCompleted_();
     this.isCompleted_ = true;
     this.FlushTailChunk_();
@@ -536,11 +537,13 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     try {
       var totalLen = checked((int) this.totalBytesWritten_);
       if (totalLen == 0) {
-        return transform(ReadOnlySpan<byte>.Empty);
+        transform(ReadOnlySpan<byte>.Empty, output);
+        return;
       }
 
       if (this.chunks_.Count == 1) {
-        return transform(this.chunks_[0].Bytes.AsSpan(0, totalLen));
+        transform(this.chunks_[0].Bytes.AsSpan(0, totalLen), output);
+        return;
       }
 
       var rented = ArrayPool<byte>.Shared.Rent(totalLen);
@@ -552,7 +555,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
             offset += chunk.Count;
           }
         }
-        return transform(rented.AsSpan(0, totalLen));
+        transform(rented.AsSpan(0, totalLen), output);
       } finally {
         ArrayPool<byte>.Shared.Return(rented);
       }

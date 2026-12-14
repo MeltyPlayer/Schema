@@ -10,14 +10,17 @@ internal class ExtensionFeaturesTests {
     BinarySchemaTestUtil.AssertGenerated(
         """
         using System;
+        using System.Buffers;
         using schema.binary;
         using schema.binary.attributes;
 
         namespace foo.bar;
 
         public sealed class XorTransform : IBinaryTransform {
-          public byte[] Decode(ReadOnlySpan<byte> encoded) => encoded.ToArray();
-          public byte[] Encode(ReadOnlySpan<byte> decoded) => decoded.ToArray();
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
+            => decoded.Write(encoded);
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+            => encoded.Write(decoded);
         }
 
         [BinarySchema]
@@ -57,7 +60,7 @@ internal class ExtensionFeaturesTests {
               var subSize = br.ReadUInt32();
               var _scopedEnd = br.BeginScopedRead(subSize);
               try {
-                br.BeginTransformRead(static _raw => new XorTransform().Decode(_raw));
+                br.BeginTransformRead(static (_raw, _out) => new XorTransform().Decode(_raw, _out));
                 try {
                   this.Data.Read(br);
                 }
@@ -94,7 +97,7 @@ internal class ExtensionFeaturesTests {
                     bw.MarkStartOfMember("Data");
                     this.Data.Write(bw);
                     bw.MarkEndOfMember();
-                    bw.EndTransformWrite(static _raw => new XorTransform().Encode(_raw));
+                    bw.EndTransformWrite(static (_raw, _out) => new XorTransform().Encode(_raw, _out));
                     _txOk = true;
                   }
                   finally {
@@ -126,8 +129,8 @@ internal class ExtensionFeaturesTests {
         namespace foo.bar;
 
         public abstract class AbstractTransform : IBinaryTransform {
-          public abstract byte[] Decode(System.ReadOnlySpan<byte> encoded);
-          public abstract byte[] Encode(System.ReadOnlySpan<byte> decoded);
+          public abstract void Decode(System.ReadOnlySpan<byte> encoded, System.Buffers.IBufferWriter<byte> decoded);
+          public abstract void Encode(System.ReadOnlySpan<byte> decoded, System.Buffers.IBufferWriter<byte> encoded);
         }
 
         [BinarySchema]

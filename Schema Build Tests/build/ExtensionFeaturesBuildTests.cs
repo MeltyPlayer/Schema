@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -15,32 +16,42 @@ namespace build;
 
 public partial class ExtensionFeaturesBuildTests {
   public sealed class Xor5ATransform : IBinaryTransform {
-    public byte[] Decode(ReadOnlySpan<byte> encoded) {
-      var dst = new byte[encoded.Length];
+    public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
+      var dst = decoded.GetSpan(encoded.Length);
       for (var i = 0; i < encoded.Length; ++i) {
         dst[i] = (byte) (encoded[i] ^ 0x5A);
       }
-      return dst;
+      decoded.Advance(encoded.Length);
     }
 
-    public byte[] Encode(ReadOnlySpan<byte> decoded) => this.Decode(decoded);
+    public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+      => this.Decode(decoded, encoded);
   }
 
   public sealed class DeflateTransform : IBinaryTransform {
-    public byte[] Decode(ReadOnlySpan<byte> encoded) {
+    public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
       using var src = new MemoryStream(encoded.ToArray());
       using var deflate = new DeflateStream(src, CompressionMode.Decompress);
-      using var dst = new MemoryStream();
-      deflate.CopyTo(dst);
-      return dst.ToArray();
+      while (true) {
+        var span = decoded.GetSpan(4096);
+        var read = deflate.Read(span);
+        if (read == 0) {
+          break;
+        }
+        decoded.Advance(read);
+      }
     }
 
-    public byte[] Encode(ReadOnlySpan<byte> decoded) {
+    public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded) {
       using var dst = new MemoryStream();
       using (var deflate = new DeflateStream(dst, CompressionLevel.Optimal, leaveOpen: true)) {
         deflate.Write(decoded);
       }
-      return dst.ToArray();
+      if (dst.TryGetBuffer(out var seg)) {
+        encoded.Write(seg);
+      } else {
+        encoded.Write(dst.ToArray());
+      }
     }
   }
 
@@ -202,12 +213,12 @@ public partial class ExtensionFeaturesBuildTests {
   public void TestManualScopedWriteAndScopedReadSymmetry() {
     var bw = new SchemaBinaryWriter();
     bw.ScopedWrite(
-        static decoded => {
+        static (decoded, encoded) => {
           using var ms = new MemoryStream();
           using (var deflate = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true)) {
             deflate.Write(decoded);
           }
-          return ms.ToArray();
+          encoded.Write(ms.ToArray());
         },
         () => {
           var targetLabel = bw.CreateLabel();

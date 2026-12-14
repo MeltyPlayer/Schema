@@ -557,7 +557,7 @@ public class BinarySchemaReaderGenerator {
       }
       case TransformBinaryStep transformStep: {
         sw.WriteLine(
-            $"{READER}.BeginTransformRead(static _raw => new {transformStep.Transform.TransformQualifiedName}().Decode(_raw));");
+            $"{READER}.BeginTransformRead(static (_raw, _out) => new {transformStep.Transform.TransformQualifiedName}().Decode(_raw, _out));");
         sw.EnterBlock("try");
         HandleSteps_(sw, transformStep.Children, true, targetPrefix);
         sw.ExitBlock();

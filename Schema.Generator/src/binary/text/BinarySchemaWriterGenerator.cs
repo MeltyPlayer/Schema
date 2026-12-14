@@ -595,7 +595,7 @@ public class BinarySchemaWriterGenerator {
         sw.EnterBlock("try");
         HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
         sw.WriteLine(
-            $"{writerName}.EndTransformWrite(static _raw => new {transformStep.Transform.TransformQualifiedName}().Encode(_raw));");
+            $"{writerName}.EndTransformWrite(static (_raw, _out) => new {transformStep.Transform.TransformQualifiedName}().Encode(_raw, _out));");
         sw.WriteLine($"{txOkVar} = true;");
         sw.ExitBlock();
         sw.EnterBlock("finally");
