@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../Schema Tests/testing/SchemaMemoryStream.cs"
+    <Compile Include="../Schema.Tests/testing/SchemaMemoryStream.cs"
              Link="testing/SchemaMemoryStream.cs" />
   </ItemGroup>
 
@@ -39,7 +39,7 @@
     <ProjectReference Include="../Schema.Generator/Schema.Generator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../SchemaTypes/SchemaTypes.csproj" />
+    <ProjectReference Include="../Schema.Types/Schema.Types.csproj" />
     <ProjectReference Include="../Schema.TestFixtures/Schema.TestFixtures.csproj" />
   </ItemGroup>
 

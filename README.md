@@ -595,7 +595,7 @@ public partial class SizedPacket : IBinaryConvertible {
 }
 ```
 
-*Companion types (`SchemaTypes` project in repository):* `SizedChunk32<T>`, `ISizedChunk<T>`, and `IMagicChunk<T>` provide reusable generic chunk wrappers with `includedHeaderBytes` support.
+*Companion types (`Schema.Types`, bundled in the `schema` NuGet package):* `SizedChunk32<T>`, `ISizedChunk<T>`, and `IMagicChunk<T>` provide reusable generic chunk wrappers with `includedHeaderBytes` support.
 
 #### BasePositionScope
 

@@ -10,7 +10,7 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsTrimmable Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsTrimmable>
     <IsAotCompatible Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsAotCompatible>
-    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_CopyAbstractionsToPackage</TargetsForTfmSpecificBuildOutput>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_CopyBundledAssembliesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -47,18 +47,18 @@
   <ItemGroup>
     <ProjectReference Include="..\Schema.Abstractions\Schema.Abstractions.csproj"
                       PrivateAssets="all" />
+    <ProjectReference Include="..\Schema.Types\Schema.Types.csproj"
+                      PrivateAssets="all" />
     <ProjectReference Include="..\Schema.Generator\Schema.Generator.csproj"
                       ReferenceOutputAssembly="false"
                       PrivateAssets="all" />
   </ItemGroup>
 
-  <Target Name="_CopyAbstractionsToPackage" DependsOnTargets="ResolveReferences">
+  <Target Name="_CopyBundledAssembliesToPackage" DependsOnTargets="ResolveReferences">
     <ItemGroup>
-      <_AbstractionsRefDlls Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))"
-                            Condition="'%(Filename)' == 'Schema.Abstractions'" />
-      <BuildOutputInPackage Include="@(_AbstractionsRefDlls)" />
-      <BuildOutputInPackage Include="%(_AbstractionsRefDlls.RelativeDir)%(_AbstractionsRefDlls.Filename).xml"
-                            Condition="Exists('%(_AbstractionsRefDlls.RelativeDir)%(_AbstractionsRefDlls.Filename).xml')" />
+      <_BundledRefFiles Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))"
+                        Condition="'%(Filename)' == 'Schema.Abstractions' Or '%(Filename)' == 'Schema.Types'" />
+      <BuildOutputInPackage Include="@(_BundledRefFiles)" />
     </ItemGroup>
   </Target>
 

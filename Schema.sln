@@ -5,13 +5,13 @@ VisualStudioVersion = 17.4.33213.308
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Schema", "Schema\Schema.csproj", "{CC9F9DBB-B1BE-48C7-9D3D-4EBBDC7716D2}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Schema Tests", "Schema Tests\Schema Tests.csproj", "{177FC6DA-EA7E-4F99-BFA1-465F3C1FAFD1}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Schema.Tests", "Schema.Tests\Schema.Tests.csproj", "{177FC6DA-EA7E-4F99-BFA1-465F3C1FAFD1}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Schema Build Tests", "Schema Build Tests\Schema Build Tests.csproj", "{27516500-3785-4348-A9B0-93E220F0B7E5}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Schema.BuildTests", "Schema.BuildTests\Schema.BuildTests.csproj", "{27516500-3785-4348-A9B0-93E220F0B7E5}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SchemaTypes", "SchemaTypes\SchemaTypes.csproj", "{F4FD95B0-F517-4736-9CB1-CE36EDA73359}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Schema.Types", "Schema.Types\Schema.Types.csproj", "{F4FD95B0-F517-4736-9CB1-CE36EDA73359}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Benchmarks", "Benchmarks\Benchmarks.csproj", "{6EFD6855-E846-4545-80EF-98510C6B1BA9}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Schema.Benchmarks", "Schema.Benchmarks\Schema.Benchmarks.csproj", "{6EFD6855-E846-4545-80EF-98510C6B1BA9}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Schema.Abstractions", "Schema.Abstractions\Schema.Abstractions.csproj", "{04C48E13-35A1-461B-AD4E-FCDAF7D52049}"
 EndProject

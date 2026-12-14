@@ -6,11 +6,14 @@
     <RootNamespace>schema</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsTrimmable Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsTrimmable>
+    <IsAotCompatible Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsAotCompatible>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Schema/Schema.csproj" />
     <ProjectReference Include="../Schema.Abstractions/Schema.Abstractions.csproj" />
     <ProjectReference Include="../Schema.Generator/Schema.Generator.csproj"
                       PrivateAssets="all"
