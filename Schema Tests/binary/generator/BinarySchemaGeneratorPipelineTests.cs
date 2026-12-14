@@ -890,4 +890,40 @@ internal class BinarySchemaGeneratorPipelineTests {
         badResult.Diagnostics,
         ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestSharedSymbolCachePerCompilationAndGraphShortCircuit() {
+    var comp1 = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(
+        CSharpSyntaxTree.ParseText(
+            """
+            using schema.binary;
+
+            namespace foo.cache;
+
+            [BinarySchema]
+            public partial class Leaf : IBinaryConvertible {
+              public int Id { get; set; }
+              public float Value { get; set; }
+            }
+            """,
+            path: "Leaf.cs"));
+    var comp2 = comp1.Clone();
+
+    var cache1a = schema.util.symbols.BetterSymbolCache.GetOrCreate(comp1);
+    var cache1b = schema.util.symbols.BetterSymbolCache.GetOrCreate(comp1);
+    var cache2 = schema.util.symbols.BetterSymbolCache.GetOrCreate(comp2);
+
+    Assert.That(cache1b, Is.SameAs(cache1a));
+    Assert.That(cache2, Is.Not.SameAs(cache1a));
+
+    var nodes = validators.GraphValidator.ExtractNodesFromCompilation(comp1);
+    Assert.IsNotEmpty(nodes);
+    Assert.IsEmpty(validators.GraphValidator.Validate(nodes));
+
+    var result = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
+                                      .RunGenerators(comp1)
+                                      .GetRunResult();
+    Assert.IsEmpty(result.Diagnostics);
+    Assert.IsTrue(result.GeneratedTrees.Any(t => t.FilePath.EndsWith("Leaf_0.g.cs")));
+  }
 }

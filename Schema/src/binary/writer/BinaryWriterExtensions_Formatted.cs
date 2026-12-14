@@ -679,3 +679,4 @@ public static partial class BinaryWriterExtensions {
     }
   }
 }
+

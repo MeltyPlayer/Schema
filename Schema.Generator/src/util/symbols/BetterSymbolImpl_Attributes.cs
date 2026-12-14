@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -52,6 +53,9 @@ internal static class SchemaAttributeTypes {
   private static readonly string ATTRIBUTE_ASSEMBLY_NAME_ =
       ATTRIBUTE_ASSEMBLY_.GetName().Name;
 
+  private static readonly ConcurrentDictionary<string, Type?>
+      ATTRIBUTE_TYPES_BY_FULL_NAME_ = new(StringComparer.Ordinal);
+
   public static bool TryToGetType(INamedTypeSymbol? attributeClass,
                                   out Type attributeType) {
     attributeType = default!;
@@ -72,9 +76,17 @@ internal static class SchemaAttributeTypes {
       return false;
     }
 
-    var type = ATTRIBUTE_ASSEMBLY_.GetType(
-        $"{attributeClass.GetFullyQualifiedNamespace()}.{attributeClass.Name}");
-    if (type == null || !typeof(Attribute).IsAssignableFrom(type)) {
+    var fullName =
+        $"{attributeClass.GetFullyQualifiedNamespace()}.{attributeClass.Name}";
+    var type = ATTRIBUTE_TYPES_BY_FULL_NAME_.GetOrAdd(
+        fullName,
+        static key => {
+          var resolved = ATTRIBUTE_ASSEMBLY_.GetType(key);
+          return resolved != null && typeof(Attribute).IsAssignableFrom(resolved)
+              ? resolved
+              : null;
+        });
+    if (type == null) {
       return false;
     }
 

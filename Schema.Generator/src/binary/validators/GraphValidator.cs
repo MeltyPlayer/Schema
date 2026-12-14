@@ -70,13 +70,63 @@ public static class GraphValidator {
       return ImmutableArray<SchemaGraphDiagnostic>.Empty;
     }
 
-    var graph = SchemaGraphContext.Build(rawNodes);
+    var hasQueues = false;
+    var hasBasePos = false;
+    var hasRequiredInjects = false;
+    var hasRwWork = false;
+    foreach (var node in rawNodes) {
+      if (node.UsedQueues.Count > 0 || node.EmitQueues.Count > 0) {
+        hasQueues = true;
+      }
+
+      if (!node.IsAbstractOrInterface && !node.IsGenericDefinition) {
+        if (node.IsSerializable && node.SizeOfBasePositionScopeEntries.Count > 0) {
+          hasBasePos = true;
+        }
+
+        if (node.RequiredInjects.Count > 0) {
+          hasRequiredInjects = true;
+        }
+
+        if (node.HasBinarySchemaAttribute &&
+            node.NeedsRead &&
+            node.NeedsWrite &&
+            node.RwEntries.Count > 0) {
+          hasRwWork = true;
+        }
+      }
+
+      if (hasQueues && hasBasePos && hasRequiredInjects && hasRwWork) {
+        break;
+      }
+    }
+
+    if (!hasQueues && !hasBasePos && !hasRequiredInjects && !hasRwWork) {
+      return ImmutableArray<SchemaGraphDiagnostic>.Empty;
+    }
+
+    var graph = SchemaGraphContext.Build(
+        rawNodes,
+        buildImplementers: hasQueues || hasRwWork,
+        buildParentEdges: hasQueues || hasBasePos || hasRequiredInjects,
+        includeProvidedKeysOnEdges: hasRequiredInjects);
     var diagnostics = ImmutableArray.CreateBuilder<SchemaGraphDiagnostic>();
 
-    QueueGraphValidator.Validate(graph, diagnostics);
-    BasePositionScopeGraphValidator.Validate(graph, diagnostics);
-    ProvideGraphValidator.Validate(graph, diagnostics);
-    RwCounterpartGraphValidator.Validate(graph, diagnostics);
+    if (hasQueues) {
+      QueueGraphValidator.Validate(graph, diagnostics);
+    }
+
+    if (hasBasePos) {
+      BasePositionScopeGraphValidator.Validate(graph, diagnostics);
+    }
+
+    if (hasRequiredInjects) {
+      ProvideGraphValidator.Validate(graph, diagnostics);
+    }
+
+    if (hasRwWork) {
+      RwCounterpartGraphValidator.Validate(graph, diagnostics);
+    }
 
     return diagnostics.ToImmutable();
   }

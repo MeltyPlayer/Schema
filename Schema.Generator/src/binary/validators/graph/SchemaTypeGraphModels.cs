@@ -246,6 +246,7 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
       hash = hash * 31 + this.DomainBaseAndInterfaceKeys.GetHashCode();
       hash = hash * 31 + this.RwEntries.GetHashCode();
       hash = hash * 31 + this.DeferredMembers.GetHashCode();
+      hash = hash * 31 + this.ScopeTrackedTypeKeys.GetHashCode();
       hash = hash * 31 + this.SizeOfBasePositionScopeEntries.GetHashCode();
       return hash;
     }
@@ -258,6 +259,15 @@ internal readonly record struct ResolvedParentEdge(
     HashSet<string> ProvidedKeys);
 
 internal sealed class SchemaGraphContext {
+  private static readonly Dictionary<string, List<string>> EMPTY_IMPLEMENTERS_ =
+      new(StringComparer.Ordinal);
+  private static readonly Dictionary<string, HashSet<string>> EMPTY_CHILDREN_ =
+      new(StringComparer.Ordinal);
+  private static readonly Dictionary<string, List<ResolvedParentEdge>> EMPTY_PARENT_EDGES_ =
+      new(StringComparer.Ordinal);
+  private static readonly HashSet<string> EMPTY_KEYS_ =
+      new(StringComparer.Ordinal);
+
   public Dictionary<string, SchemaTypeGraphNode> NodesByKey { get; }
   public Dictionary<string, List<string>> ImplementersByBaseKey { get; }
   public Dictionary<string, HashSet<string>> ChildrenByParent { get; }
@@ -274,7 +284,11 @@ internal sealed class SchemaGraphContext {
     this.ParentEdgesByChild = parentEdgesByChild;
   }
 
-  public static SchemaGraphContext Build(IReadOnlyList<SchemaTypeGraphNode> rawNodes) {
+  public static SchemaGraphContext Build(
+      IReadOnlyList<SchemaTypeGraphNode> rawNodes,
+      bool buildImplementers = true,
+      bool buildParentEdges = true,
+      bool includeProvidedKeysOnEdges = true) {
     var nodesByKey = new Dictionary<string, SchemaTypeGraphNode>(StringComparer.Ordinal);
     foreach (var node in rawNodes) {
       if (!nodesByKey.TryGetValue(node.TypeKey, out var existing) ||
@@ -284,21 +298,32 @@ internal sealed class SchemaGraphContext {
       }
     }
 
-    var implementersByBaseKey =
-        new Dictionary<string, List<string>>(StringComparer.Ordinal);
-    foreach (var node in nodesByKey.Values) {
-      if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
-        continue;
-      }
-
-      foreach (var baseKey in node.DomainBaseAndInterfaceKeys) {
-        if (!implementersByBaseKey.TryGetValue(baseKey, out var list)) {
-          list = [];
-          implementersByBaseKey[baseKey] = list;
+    var implementersByBaseKey = buildImplementers || buildParentEdges
+        ? new Dictionary<string, List<string>>(StringComparer.Ordinal)
+        : EMPTY_IMPLEMENTERS_;
+    if (buildImplementers || buildParentEdges) {
+      foreach (var node in nodesByKey.Values) {
+        if (node.IsAbstractOrInterface || node.IsGenericDefinition) {
+          continue;
         }
 
-        list.Add(node.TypeKey);
+        foreach (var baseKey in node.DomainBaseAndInterfaceKeys) {
+          if (!implementersByBaseKey.TryGetValue(baseKey, out var list)) {
+            list = [];
+            implementersByBaseKey[baseKey] = list;
+          }
+
+          list.Add(node.TypeKey);
+        }
       }
+    }
+
+    if (!buildParentEdges) {
+      return new SchemaGraphContext(
+          nodesByKey,
+          implementersByBaseKey,
+          EMPTY_CHILDREN_,
+          EMPTY_PARENT_EDGES_);
     }
 
     var childrenByParent =
@@ -317,7 +342,9 @@ internal sealed class SchemaGraphContext {
           continue;
         }
 
-        var edgeProvidedKeys = BuildEdgeProvidedKeys_(node, childRef.MemberOrdinal);
+        var edgeProvidedKeys = includeProvidedKeysOnEdges
+            ? BuildEdgeProvidedKeys_(node, childRef.MemberOrdinal)
+            : EMPTY_KEYS_;
         void AddResolvedChild(string childKey) {
           resolvedChildren.Add(childKey);
           if (!parentEdgesByChild.TryGetValue(childKey, out var edgeList)) {

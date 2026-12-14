@@ -532,6 +532,10 @@ internal static class SchemaTypeGraphExtractor {
 
       var semanticModel = compilation.GetSemanticModel(syntax.SyntaxTree);
       foreach (var invocation in syntax.DescendantNodes().OfType<InvocationExpressionSyntax>()) {
+        if (!CouldBeTrackedInvocation_(invocation)) {
+          continue;
+        }
+
         var invokedMethod = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
         if (invokedMethod == null ||
             !IsReaderWriterOrProvidedType_(invokedMethod.ContainingType)) {
@@ -598,6 +602,22 @@ internal static class SchemaTypeGraphExtractor {
         }
       }
     }
+  }
+
+  private static bool CouldBeTrackedInvocation_(InvocationExpressionSyntax invocation) {
+    var methodName = invocation.Expression switch {
+        MemberAccessExpressionSyntax mae => mae.Name.Identifier.ValueText,
+        MemberBindingExpressionSyntax mbe => mbe.Name.Identifier.ValueText,
+        IdentifierNameSyntax ins => ins.Identifier.ValueText,
+        GenericNameSyntax gns => gns.Identifier.ValueText,
+        _ => null,
+    };
+
+    return methodName is nameof(IBasePositionScopeStack.PushBasePositionScope)
+                      or nameof(IBinaryWriter.DeferToQueue)
+                      or nameof(IBinaryWriter.PopAndEmitQueueScope)
+                      or nameof(IProvidedStack.PushProvided)
+                      or nameof(IProvidedStack.GetProvided);
   }
 
   private static bool IsReadOrReadLogicMethod_(IMethodSymbol methodSymbol) {

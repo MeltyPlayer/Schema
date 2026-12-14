@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 using Microsoft.CodeAnalysis;
 
@@ -10,8 +11,16 @@ using schema.util.diagnostics;
 namespace schema.util.symbols;
 
 public sealed class BetterSymbolCache {
+  private static readonly ConditionalWeakTable<Compilation, BetterSymbolCache>
+      CACHE_BY_COMPILATION_ = new();
+
   private readonly Dictionary<ISymbol, ImmutableArray<System.Attribute>>
       attributesBySymbol_ = new(SymbolEqualityComparer.Default);
+
+  public static BetterSymbolCache GetOrCreate(Compilation compilation)
+    => CACHE_BY_COMPILATION_.GetValue(
+        compilation,
+        static c => new BetterSymbolCache(c));
 
   public BetterSymbolCache(Compilation? compilation = null) {
     this.Compilation = compilation;

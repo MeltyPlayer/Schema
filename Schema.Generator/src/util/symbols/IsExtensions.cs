@@ -155,6 +155,12 @@ public static class IsExtensions {
       return true;
     }
 
+    if (symbol is not ITypeSymbol { SpecialType: SpecialType.None }) {
+      elementType = default;
+      sequenceType = default;
+      return false;
+    }
+
     if (symbol is INamedTypeSymbol {
             IsGenericType: true,
             TypeArguments.Length: 1,

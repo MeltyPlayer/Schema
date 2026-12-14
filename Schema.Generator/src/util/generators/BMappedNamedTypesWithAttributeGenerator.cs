@@ -109,7 +109,8 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
 
               try {
                 var symbolCache =
-                    new BetterSymbolCache(attrContext.SemanticModel.Compilation);
+                    BetterSymbolCache.GetOrCreate(
+                        attrContext.SemanticModel.Compilation);
                 var mapped = this.Map(syntax, symbol, symbolCache);
                 return new ParseOutcome(mapped, null);
               } catch (Exception ex) {
