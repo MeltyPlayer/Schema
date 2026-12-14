@@ -53,6 +53,8 @@ internal sealed class BinarySchemaChunksGenerator {
     var caseEntries = validEntries.Where(c => !c.IsDefault).ToList();
     var defaultEntry = validEntries.FirstOrDefault(c => c.IsDefault);
 
+    sw.WriteLine("#pragma warning disable CS8669");
+
     // 1. Static chunk descriptors (used by non-generic IChunks UI metadata).
     sw.EnterBlock("private static readonly ChunkMemberDescriptor[] __schemaChunkDescriptors =");
     foreach (var entry in validEntries) {
@@ -82,7 +84,6 @@ internal sealed class BinarySchemaChunksGenerator {
     }
 
     // 3. Per-member backing fields & partial property implementations.
-    sw.WriteLine("#pragma warning disable CS8669");
     foreach (var entry in validEntries) {
       var cleanName = entry.MemberName.TrimStart('@');
       var propName = entry.MemberName.EscapeKeyword();
@@ -113,8 +114,6 @@ internal sealed class BinarySchemaChunksGenerator {
             $"{entry.MemberAccessibility} partial {propType} {propName} => this._chunk_{cleanName};");
       }
     }
-    sw.WriteLine("#pragma warning restore CS8669");
-
     if (container.IsValueType) {
       sw.WriteLine("#pragma warning restore CS8618");
     }
@@ -529,5 +528,6 @@ internal sealed class BinarySchemaChunksGenerator {
       }
     }
     sw.ExitBlock();
+    sw.WriteLine("#pragma warning restore CS8669");
   }
 }

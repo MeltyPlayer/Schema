@@ -51,7 +51,7 @@ internal static class ChunksParser {
         tagKind == SwitchTagKind.INTEGER && tagIntType == IntegerType.Undefined;
 
     var tagQualifiedName = tagTypeSymbol != null
-        ? containerSymbol.GetQualifiedNameFromCurrentSymbol(tagTypeSymbol)
+        ? FormatChunkTypeQualifiedName_(containerSymbol, tagTypeSymbol)
         : tagKind == SwitchTagKind.STRING
             ? "string"
             : SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
@@ -355,7 +355,7 @@ internal static class ChunksParser {
     }
 
     var valueBaseQualifiedName = resolvedValueBaseSymbol != null
-        ? containerSymbol.GetQualifiedNameFromCurrentSymbol(resolvedValueBaseSymbol)
+        ? FormatChunkTypeQualifiedName_(containerSymbol, resolvedValueBaseSymbol)
         : "object";
 
     var chunkEntries = new List<ChunkMemberEntry>();
@@ -470,6 +470,27 @@ internal static class ChunksParser {
 
     tagTypeSymbol = null;
     return false;
+  }
+
+  private static string FormatChunkTypeQualifiedName_(
+      INamedTypeSymbol containerSymbol,
+      ITypeSymbol typeSymbol) {
+    var qualified = containerSymbol.GetQualifiedNameFromCurrentSymbol(typeSymbol);
+    var dotIndex = qualified.IndexOf('.');
+    if (dotIndex <= 0 || qualified.StartsWith("global::", StringComparison.Ordinal)) {
+      return qualified;
+    }
+
+    var rootIdentifier = qualified.Substring(0, dotIndex);
+    var ns = containerSymbol.ContainingNamespace;
+    while (ns != null && !ns.IsGlobalNamespace) {
+      if (ns.Name == rootIdentifier) {
+        return $"global::{qualified}";
+      }
+      ns = ns.ContainingNamespace;
+    }
+
+    return qualified;
   }
 
   private static bool IsNonGenericIChunks_(INamedTypeSymbol iface)
