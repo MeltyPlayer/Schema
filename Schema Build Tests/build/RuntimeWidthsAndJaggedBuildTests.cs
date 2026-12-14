@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Numerics;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -102,5 +105,206 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
     src.SentinelRows.Add([30]);
 
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
+  }
+
+  public enum DynTestEnum { A = 1, B = 2 }
+
+  [BinarySchema]
+  public partial class DynamicNumberAndSequencePacket : IBinaryConvertible {
+    public NumberType ScalarFmt { get; set; }
+    public NumberType VectorFmt { get; set; }
+    public IntegerType IndexWidth { get; set; }
+
+    [NumberFormat(nameof(ScalarFmt))]
+    public float ScalarFloat { get; set; }
+
+    [NumberFormat(nameof(ScalarFmt))]
+    public double ScalarDouble { get; set; }
+
+    [NumberFormat(nameof(ScalarFmt))]
+    public int ScalarInt { get; set; }
+
+    [NumberFormat(nameof(ScalarFmt))]
+    public readonly float ConstCheck = 4f;
+
+    [NumberFormat(nameof(VectorFmt))]
+    public Vector2 Vec2 { get; set; }
+
+    [NumberFormat(nameof(VectorFmt))]
+    public Vector3 Vec3 { get; set; }
+
+    [NumberFormat(nameof(VectorFmt))]
+    public Quaternion Quat { get; set; }
+
+    [WElementCountOf(nameof(FloatArray))]
+    [WElementCountOf(nameof(VecList))]
+    [WElementCountOf(nameof(VecImmutable))]
+    [WElementCountOf(nameof(Indices))]
+    [WElementCountOf(nameof(Flags))]
+    [WElementCountOf(nameof(Enums))]
+    public byte Count { get; private set; }
+
+    [RElementCount(nameof(Count))]
+    [NumberFormat(nameof(ScalarFmt))]
+    public float[] FloatArray { get; set; } = [];
+
+    [RElementCount(nameof(Count))]
+    [NumberFormat(nameof(VectorFmt))]
+    public List<Vector2> VecList { get; } = [];
+
+    [RElementCount(nameof(Count))]
+    [NumberFormat(nameof(VectorFmt))]
+    public ImmutableArray<Vector3> VecImmutable { get; set; } = [];
+
+    [RElementCount(nameof(Count))]
+    [IntegerFormat(nameof(IndexWidth))]
+    public uint[] Indices { get; set; } = [];
+
+    [RElementCount(nameof(Count))]
+    [IntegerFormat(nameof(IndexWidth))]
+    public bool[] Flags { get; set; } = [];
+
+    [RElementCount(nameof(Count))]
+    [IntegerFormat(nameof(IndexWidth))]
+    public DynTestEnum[] Enums { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ReadOnlyDynamicSeqPacket
+      : IBinaryConvertible<ReadOnlyDynamicSeqPacket> {
+    public NumberType Fmt { get; init; }
+    public IntegerType Width { get; init; }
+
+    [WElementCountOf(nameof(Weights))]
+    [WElementCountOf(nameof(Indices))]
+    public byte Count { get; private set; }
+
+    [RElementCount(nameof(Count))]
+    [NumberFormat(nameof(Fmt))]
+    public float[] Weights { get; init; } = [];
+
+    [RElementCount(nameof(Count))]
+    [IntegerFormat(nameof(Width))]
+    public uint[] Indices { get; init; } = [];
+  }
+
+  [BinarySchema]
+  public partial class DynamicEofNumbersPacket : IBinaryConvertible {
+    public NumberType Fmt { get; set; }
+
+    [RUntilEof]
+    [NumberFormat(nameof(Fmt))]
+    public float[] Values { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class DynamicEofVectorsPacket : IBinaryConvertible {
+    public NumberType Fmt { get; set; }
+
+    [RUntilEof]
+    [NumberFormat(nameof(Fmt))]
+    public Vector3[] Positions { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class DynamicEofIntegersPacket : IBinaryConvertible {
+    public IntegerType Width { get; set; }
+
+    [RUntilEof]
+    [IntegerFormat(nameof(Width))]
+    public uint[] Indices { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestDynamicNumberFormatAndDynamicSequencesRoundTrip() {
+    var halfPacket = new DynamicNumberAndSequencePacket {
+        ScalarFmt = NumberType.Half,
+        VectorFmt = NumberType.Half,
+        IndexWidth = IntegerType.Byte,
+        ScalarFloat = 1.5f,
+        ScalarDouble = -2.25,
+        ScalarInt = 7,
+        Vec2 = new Vector2(1f, 2f),
+        Vec3 = new Vector3(3f, 4f, 5f),
+        Quat = new Quaternion(0.5f, -0.5f, 1f, 0f),
+        FloatArray = [1.5f, -2.5f],
+        VecImmutable = [new Vector3(1, 2, 3), new Vector3(4, 5, 6)],
+        Indices = [10, 200],
+        Flags = [true, false],
+        Enums = [DynTestEnum.A, DynTestEnum.B],
+    };
+    halfPacket.VecList.Add(new Vector2(1, 2));
+    halfPacket.VecList.Add(new Vector2(3, 4));
+    await BinarySchemaAssert.WritesAndReadsIdentically(halfPacket);
+
+    var varIntPacket = new DynamicNumberAndSequencePacket {
+        ScalarFmt = NumberType.Int32,
+        VectorFmt = NumberType.ZigZag32,
+        IndexWidth = IntegerType.ULeb128,
+        ScalarFloat = -12f,
+        ScalarDouble = 999,
+        ScalarInt = -42,
+        Vec2 = new Vector2(-10, 20),
+        Vec3 = new Vector3(-1, 2, -3),
+        Quat = new Quaternion(1, -2, 3, -4),
+        FloatArray = [100f, -200f],
+        VecImmutable = [new Vector3(-10, 20, -30), new Vector3(40, -50, 60)],
+        Indices = [5, 70000],
+        Flags = [false, true],
+        Enums = [DynTestEnum.B, DynTestEnum.A],
+    };
+    varIntPacket.VecList.Add(new Vector2(-5, 6));
+    varIntPacket.VecList.Add(new Vector2(7, -8));
+    await BinarySchemaAssert.WritesAndReadsIdentically(varIntPacket);
+
+    // Test ReadNew via [GenerateReadOnly]
+    var roSrc = new ReadOnlyDynamicSeqPacket {
+        Fmt = NumberType.Half,
+        Width = IntegerType.UInt16,
+        Weights = [0.5f, 1.5f, 2.5f],
+        Indices = [100, 1000, 65000],
+    };
+    using (var ms = new System.IO.MemoryStream()) {
+      var bw = new SchemaBinaryWriter();
+      roSrc.Write(bw);
+      await bw.CompleteAndCopyToAsync(ms);
+      ms.Position = 0;
+      using var br = new SchemaBinaryReader(ms);
+      var readOnly = ReadOnlyDynamicSeqPacket.ReadNew(br);
+      Assert.AreEqual(roSrc.Weights, readOnly.Weights);
+      Assert.AreEqual(roSrc.Indices, readOnly.Indices);
+    }
+
+    // Dynamic RUntilEof: fixed-width & variable-width
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEofNumbersPacket {
+            Fmt = NumberType.Half,
+            Values = [1f, 2.5f, -3.5f],
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEofNumbersPacket {
+            Fmt = NumberType.SLeb128,
+            Values = [-10f, 300f, -5000f],
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEofVectorsPacket {
+            Fmt = NumberType.Half,
+            Positions = [new Vector3(1, 2, 3), new Vector3(-4, 5, -6)],
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEofVectorsPacket {
+            Fmt = NumberType.ZigZag32,
+            Positions = [new Vector3(-1, 200, -3000)],
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEofIntegersPacket {
+            Width = IntegerType.UInt24,
+            Indices = [1, 500, 1000000],
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEofIntegersPacket {
+            Width = IntegerType.ULeb128,
+            Indices = [0, 127, 128, 1000000],
+        });
   }
 }

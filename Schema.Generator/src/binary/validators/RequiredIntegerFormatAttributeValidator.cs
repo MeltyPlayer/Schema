@@ -46,9 +46,12 @@ public sealed class RequiredIntegerFormatAttributeValidator
       memberSymbol.Report(INVALID_INTEGER_FORMAT_RULE);
     }
 
-    var intMemberType =
-        valueMember.MemberType as IIntegerMemberType ??
-        (valueMember.MemberType as ISequenceMemberType)?.ElementType as IIntegerMemberType;
+    var unwrappedMemberType = valueMember.MemberType;
+    while (unwrappedMemberType is ISequenceMemberType seqMember) {
+      unwrappedMemberType = seqMember.ElementType;
+    }
+
+    var intMemberType = unwrappedMemberType as IIntegerMemberType;
     if (intMemberType is { HasInvalidDynamicFormatWidth: true }) {
       memberSymbol.Report(INVALID_DYNAMIC_WIDTH_MEMBER_RULE);
     }
@@ -60,11 +63,12 @@ public sealed class RequiredIntegerFormatAttributeValidator
       memberSymbol.Report(DYNAMIC_WIDTH_CANNOT_USE_FIXUP_RULE);
     }
 
-    var isBoolOrBoolSequence =
-        typeInfo?.Kind == SchemaTypeKind.BOOL ||
-        typeInfo is ISequenceTypeInfo {
-            ElementTypeInfo.Kind: SchemaTypeKind.BOOL
-        };
+    var unwrappedTypeInfo = typeInfo;
+    while (unwrappedTypeInfo is ISequenceTypeInfo seqTypeInfo) {
+      unwrappedTypeInfo = seqTypeInfo.ElementTypeInfo;
+    }
+
+    var isBoolOrBoolSequence = unwrappedTypeInfo?.Kind == SchemaTypeKind.BOOL;
     if (isBoolOrBoolSequence &&
         intFormatAttr is not { IntegerType: not IntegerType.Undefined } &&
         !hasTypeSyntaxIntFormat &&

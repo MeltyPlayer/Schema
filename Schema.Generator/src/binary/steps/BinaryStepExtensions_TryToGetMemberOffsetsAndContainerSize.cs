@@ -838,6 +838,14 @@ public static partial class BinaryStepExtensions {
           return $"BOM (0x{bomVal:X4})";
         }
 
+        if (prim.DynamicFormatNumberChain is { } dynNumChain) {
+          return $"{dynNumChain.Path} -> {FormatClrFriendly_(prim.PrimitiveType)}";
+        }
+
+        if (prim is IIntegerMemberType { DynamicFormatWidthChain: { } dynWidthChain }) {
+          return $"{dynWidthChain.Path} -> {FormatClrFriendly_(prim.PrimitiveType)}";
+        }
+
         if (prim.PrimitiveType == SchemaPrimitiveType.Boolean) {
           var wireTag = prim.UseAltFormat
               ? SchemaRemarksFormatting.FormatNumberType(prim.AltFormat)
@@ -884,8 +892,10 @@ public static partial class BinaryStepExtensions {
                 ? $"[{seq.ConstLength}]"
                 : "[]";
         var seqParts = new List<string> { $"{elemLabel}{suffix}" };
-        if (elemKs?.NumberFormat is { } seqNumFmt &&
-            seqNumFmt is not (NumberType.Undefined or NumberType.Single)) {
+        if (elemKs?.DynamicFormatNumberChain is { } ksDynNumChain) {
+          seqParts.Add(ksDynNumChain.Path);
+        } else if (elemKs?.NumberFormat is { } seqNumFmt &&
+                   seqNumFmt is not (NumberType.Undefined or NumberType.Single)) {
           seqParts.Add(SchemaRemarksFormatting.FormatNumberType(seqNumFmt));
         }
         if (elemKs is { IsColumnMajor: true }) {
@@ -895,7 +905,9 @@ public static partial class BinaryStepExtensions {
       }
       case IKnownStructMemberType known: {
         var name = FormatKnownStructName_(known.KnownStruct, known.NonNullableQualifiedName);
-        if (known.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+        if (known.DynamicFormatNumberChain is { } dynKsNumChain) {
+          name = $"{name} ({dynKsNumChain.Path})";
+        } else if (known.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
           name = $"{name} ({SchemaRemarksFormatting.FormatNumberType(known.NumberFormat)})";
         }
         return known.IsColumnMajor ? $"{name}, column-major" : name;

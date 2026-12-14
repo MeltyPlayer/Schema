@@ -22,7 +22,8 @@ public static class SizeUtil {
           size = 2;
           return true;
         }
-        if (primitiveMemberType is IIntegerMemberType { DynamicFormatWidthChain: not null }) {
+        if (primitiveMemberType is IIntegerMemberType { DynamicFormatWidthChain: not null } ||
+            primitiveMemberType.DynamicFormatNumberChain != null) {
           break;
         }
 
@@ -35,6 +36,10 @@ public static class SizeUtil {
         return TryGetSize(primitiveMemberType.PrimitiveType, out size);
       }
       case IKnownStructMemberType knownStructMemberType: {
+        if (knownStructMemberType.DynamicFormatNumberChain != null) {
+          break;
+        }
+
         if (knownStructMemberType.NumberFormat != NumberType.Undefined &&
             SchemaTypeSpec.TryGetKnownStructComponentCount(
                 knownStructMemberType.KnownStruct,

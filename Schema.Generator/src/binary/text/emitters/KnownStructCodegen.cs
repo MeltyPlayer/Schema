@@ -36,13 +36,14 @@ internal static class KnownStructCodegen {
     }
 
     sw.WriteLine(
-        $"{GetWriteKnownStructText(knownStructMemberType, accessText, writerName)};");
+        $"{GetWriteKnownStructText(knownStructMemberType, accessText, writerName, selfAccessor)};");
   }
 
   public static string GetWriteKnownStructText(
       IKnownStructMemberType knownStructMemberType,
       string accessText,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     if (knownStructMemberType.IsColumnMajor) {
       return knownStructMemberType.KnownStruct switch {
           KnownStruct.MATRIX4X4
@@ -56,6 +57,12 @@ internal static class KnownStructCodegen {
     var knownStructName =
         SchemaGeneratorUtil.GetKnownStructName(
             knownStructMemberType.KnownStruct);
+    if (knownStructMemberType.DynamicFormatNumberChain is { } dynNumChain) {
+      var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+      var fmtExpr = CodegenFormatting.FormatMemberAccess(dynNumChain.RawPath, targetPrefix);
+      return $"{writerName}.Write{knownStructName}({accessText}, {fmtExpr})";
+    }
+
     if (knownStructMemberType.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
       return $"{writerName}.Write{knownStructName}({accessText}, NumberType.{knownStructMemberType.NumberFormat})";
     }

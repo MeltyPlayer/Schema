@@ -14,6 +14,8 @@ public interface IPrimitiveMemberType : IMemberType {
   bool UseAltFormat { get; }
   NumberType AltFormat { get; }
   string EnumQualifiedName { get; }
+  IChain<IAccessChainNode>? DynamicFormatNumberChain { get; }
+  bool HasInvalidDynamicFormatNumber { get; }
 }
 
 public interface IIntegerMemberType : IPrimitiveMemberType {
@@ -128,6 +130,8 @@ public interface IKnownStructMemberType : IMemberType {
   string NonNullableQualifiedName { get; }
   bool IsColumnMajor { get; }
   NumberType NumberFormat { get; }
+  IChain<IAccessChainNode>? DynamicFormatNumberChain { get; }
+  bool HasInvalidDynamicFormatNumber { get; }
 }
 
 public interface IGenericMemberType : IMemberType {
@@ -260,6 +264,8 @@ public sealed record IntegerMemberType(
     ushort? BomBigEndian = null,
     IChain<IAccessChainNode>? DynamicFormatWidthChain = null,
     bool HasInvalidDynamicFormatWidth = false,
+    IChain<IAccessChainNode>? DynamicFormatNumberChain = null,
+    bool HasInvalidDynamicFormatNumber = false,
     ChecksumModel? Checksum = null) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
@@ -269,7 +275,9 @@ public sealed record FloatMemberType(
     bool UseAltFormat,
     NumberType AltFormat,
     string EnumQualifiedName,
-    FixedPointModel? FixedPoint) : IFloatMemberType;
+    FixedPointModel? FixedPoint,
+    IChain<IAccessChainNode>? DynamicFormatNumberChain = null,
+    bool HasInvalidDynamicFormatNumber = false) : IFloatMemberType;
 
 public sealed record ContainerMemberType(
     bool IsReadOnly,
@@ -312,7 +320,9 @@ public sealed record KnownStructMemberType(
     KnownStruct KnownStruct,
     string NonNullableQualifiedName,
     bool IsColumnMajor = false,
-    NumberType NumberFormat = NumberType.Undefined) : IKnownStructMemberType;
+    NumberType NumberFormat = NumberType.Undefined,
+    IChain<IAccessChainNode>? DynamicFormatNumberChain = null,
+    bool HasInvalidDynamicFormatNumber = false) : IKnownStructMemberType;
 
 public sealed record GenericMemberType(
     bool IsReadOnly,

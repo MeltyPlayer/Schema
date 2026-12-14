@@ -16,7 +16,13 @@ public class NumberFormatAttribute : Attribute {
     this.NumberType = WireTypeConverter.ToNumberTypeOrUndefined(numberType);
   }
 
+  public NumberFormatAttribute(string formatMemberName) {
+    this.NumberType = NumberType.Undefined;
+    this.FormatMemberName = formatMemberName;
+  }
+
   public NumberType NumberType { get; }
+  public string? FormatMemberName { get; }
 }
 
 #if NET7_0_OR_GREATER

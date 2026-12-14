@@ -105,10 +105,44 @@ internal static class PrimitiveMemberParser {
       var isSupportedKnownStruct =
           targetMemberType is KnownStructMemberType ksMember &&
           SchemaTypeSpec.TryGetKnownStructComponentCount(ksMember.KnownStruct, out _);
-      if (!isSupportedKnownStruct &&
-          !(targetMemberType is IPrimitiveMemberType &&
-            targetPrimitiveType.CanBeReadAsNumber())) {
+      var isSupportedPrimitive =
+          targetMemberType is IPrimitiveMemberType &&
+          targetPrimitiveType.CanBeReadAsNumber();
+      if (!isSupportedKnownStruct && !isSupportedPrimitive) {
         memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
+      } else if (numberFormatAttribute.FormatMemberName is { } formatMemberName &&
+                 containerBetterSymbol != null) {
+        if (targetMemberType is IntegerMemberType {
+                PrimitiveType: SchemaPrimitiveType.Boolean or SchemaPrimitiveType.Enum
+            }) {
+          memberBetterSymbol.ReportDiagnostic(Rules.UnexpectedAttribute);
+        } else {
+          var isValidFormatChain =
+              AccessChainUtil.TryGetAccessChainForRelativeMember(
+                  memberBetterSymbol,
+                  containerBetterSymbol,
+                  formatMemberName,
+                  memberBetterSymbol.Name,
+                  assertOrder: true,
+                  assertAllUseSchema: false,
+                  out var formatChain,
+                  out _,
+                  out var formatTypeSymbol,
+                  out _) &&
+              formatTypeSymbol.IsType<NumberType>();
+          return targetMemberType switch {
+              KnownStructMemberType ks => isValidFormatChain
+                  ? ks with { DynamicFormatNumberChain = formatChain }
+                  : ks with { HasInvalidDynamicFormatNumber = true },
+              FloatMemberType fl => isValidFormatChain
+                  ? fl with { DynamicFormatNumberChain = formatChain }
+                  : fl with { HasInvalidDynamicFormatNumber = true },
+              IntegerMemberType im => isValidFormatChain
+                  ? im with { DynamicFormatNumberChain = formatChain }
+                  : im with { HasInvalidDynamicFormatNumber = true },
+              _ => targetMemberType,
+          };
+        }
       }
     }
 

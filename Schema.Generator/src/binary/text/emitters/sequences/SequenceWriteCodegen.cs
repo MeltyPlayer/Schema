@@ -68,14 +68,15 @@ internal static class SequenceWriteCodegen {
       if (!exclusiveUntil.IsPredicate) {
         if (target.ElementType is IPrimitiveMemberType primitiveElementType) {
           sw.WriteLine(
-              $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName)};");
+              $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, exclusiveUntil.SentinelLiteral!, writerName, target.SelfAccessor)};");
         } else {
           ElementCodegen.EmitWriteElementValue(
               sw,
               target.ElementType,
               writerName,
               exclusiveUntil.SentinelLiteral!,
-              $"{target.Target}.{sequenceMemberType.LengthName}");
+              $"{target.Target}.{sequenceMemberType.LengthName}",
+              selfAccessor: target.SelfAccessor);
         }
       } else {
         sw.EnterBlock();
@@ -91,7 +92,8 @@ internal static class SequenceWriteCodegen {
             target.ElementType,
             writerName,
             "_term",
-            $"{target.Target}.{sequenceMemberType.LengthName}");
+            $"{target.Target}.{sequenceMemberType.LengthName}",
+            selfAccessor: target.SelfAccessor);
         sw.ExitBlock();
       }
       SequenceCodegen.EmitElementAlign(
@@ -179,7 +181,8 @@ internal static class SequenceWriteCodegen {
           SchemaGeneratorUtil.TryGetBulkSpanMethod(
               innerSeq.ElementType,
               out var innerPluralLabel,
-              out var innerExtraArg)) {
+              out var innerExtraArg,
+              target.SelfAccessor)) {
         var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
         var commaExtra = innerExtraArg != null ? $", {innerExtraArg}" : "";
         sw.WriteLine(
@@ -215,7 +218,7 @@ internal static class SequenceWriteCodegen {
           writerName,
           target.SelfAccessor);
       sw.WriteLine(
-          $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName)};");
+          $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName, target.SelfAccessor)};");
       SequenceCodegen.EmitElementAlign(
           sw,
           sequenceMemberType.ElementAlignEnd,
@@ -233,7 +236,7 @@ internal static class SequenceWriteCodegen {
           writerName,
           target.SelfAccessor);
       sw.WriteLine(
-          $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, "e", writerName)};");
+          $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, "e", writerName, target.SelfAccessor)};");
       SequenceCodegen.EmitElementAlign(
           sw,
           sequenceMemberType.ElementAlignEnd,
@@ -375,7 +378,8 @@ internal static class SequenceWriteCodegen {
     if (!SchemaGeneratorUtil.TryGetBulkSpanMethod(
             target.ElementType!,
             out var pluralLabel,
-            out var extraFormatArg)) {
+            out var extraFormatArg,
+            target.SelfAccessor)) {
       return false;
     }
 

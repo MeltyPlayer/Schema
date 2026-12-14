@@ -208,7 +208,8 @@ internal static class SequenceReadCodegen {
       if (SchemaGeneratorUtil.TryGetBulkSpanMethod(
               target.ElementType!,
               out var pluralLabel,
-              out var extraFormatArg)) {
+              out var extraFormatArg,
+              target.SelfAccessor)) {
         var commaExtra = extraFormatArg != null ? $", {extraFormatArg}" : "";
         if (isImmutableArray) {
           sw.WriteLine(
@@ -236,7 +237,8 @@ internal static class SequenceReadCodegen {
             arrayType.ElementNonNullableQualifiedName,
             $"{tempArrTarget}[i] = ",
             ";",
-            indexExpr: "i");
+            indexExpr: "i",
+            targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
         sw.ExitBlock();
 
         if (useTempArr) {
@@ -245,6 +247,24 @@ internal static class SequenceReadCodegen {
         }
       }
 
+      return;
+    }
+
+    if (isArray &&
+        arrayType.ElementAlignStart == null &&
+        arrayType.ElementAlignEnd == null &&
+        SchemaGeneratorUtil.TryGetDynamicFormatBulkMethod(
+            target.ElementType,
+            target.SelfAccessor,
+            out var dynPluralLabel,
+            out var dynFormatArg)) {
+      if (isImmutableArray) {
+        sw.WriteLine(
+            $"{memberAccessor} = SequencesUtil.MoveToImmutableArray({READER_}.Read{dynPluralLabel}UntilEof({dynFormatArg}));");
+      } else {
+        sw.WriteLine(
+            $"{memberAccessor} = {READER_}.Read{dynPluralLabel}UntilEof({dynFormatArg});");
+      }
       return;
     }
 
@@ -283,7 +303,8 @@ internal static class SequenceReadCodegen {
         arrayType.ElementNonNullableQualifiedName,
         $"{listTarget}.Add(",
         ");",
-        indexExpr: isIndexed ? "i++" : null);
+        indexExpr: isIndexed ? "i++" : null,
+        targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
     SequenceCodegen.EmitElementAlign(
         sw,
         arrayType.ElementAlignEnd,
@@ -343,7 +364,8 @@ internal static class SequenceReadCodegen {
         target.ElementType,
         arrayType.ElementNonNullableQualifiedName,
         "e",
-        indexExpr: isIndexed ? "i++" : null);
+        indexExpr: isIndexed ? "i++" : null,
+        targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
     SequenceCodegen.EmitElementAlign(
         sw,
         arrayType.ElementAlignEnd,
@@ -465,7 +487,8 @@ internal static class SequenceReadCodegen {
             SchemaGeneratorUtil.TryGetBulkSpanMethod(
                 innerSeq.ElementType,
                 out var innerPluralLabel,
-                out var innerExtraArg)) {
+                out var innerExtraArg,
+                target.SelfAccessor)) {
           var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
           var commaExtra = innerExtraArg != null ? $", {innerExtraArg}" : "";
           sw.WriteLine(
@@ -478,7 +501,8 @@ internal static class SequenceReadCodegen {
               innerSeq.ElementType,
               innerSeq.ElementNonNullableQualifiedName,
               $"{rowSpanAccess}[_j] = ",
-              ";");
+              ";",
+              targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
           sw.ExitBlock();
         }
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
@@ -491,7 +515,8 @@ internal static class SequenceReadCodegen {
             innerSeq,
             sequenceMemberType.ElementNonNullableQualifiedName,
             $"{target.ReadIndexTarget}[_rowIdx] = ",
-            ";");
+            ";",
+            targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       }
@@ -502,20 +527,21 @@ internal static class SequenceReadCodegen {
       return;
     }
 
+    var targetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
     var targetSpanExpr = target.ReadIndexTarget;
     if (elementType is IPrimitiveMemberType primitiveElementType) {
       if (!primitiveElementType.IsReadOnly || target.HasExplicitTarget) {
         sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
         sw.WriteLine(
-            $"{targetSpanExpr}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(primitiveElementType)};");
+            $"{targetSpanExpr}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(primitiveElementType, targetPrefix)};");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       } else {
         sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
         sw.WriteLine(
-            $"{PrimitiveCodegen.GetAssertOneViaMethodText(primitiveElementType, "e")};");
+            $"{PrimitiveCodegen.GetAssertOneViaMethodText(primitiveElementType, "e", targetPrefix)};");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       }
@@ -526,14 +552,14 @@ internal static class SequenceReadCodegen {
       if (knownStructElemType.IsReadOnly && !target.HasExplicitTarget) {
         sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
-        sw.WriteLine($"Asserts.Equal(e, {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType)});");
+        sw.WriteLine($"Asserts.Equal(e, {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType, targetPrefix)});");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       } else {
         sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
         sw.WriteLine(
-            $"{targetSpanExpr}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType)};");
+            $"{targetSpanExpr}[i] = {PrimitiveCodegen.GetReadOneViaMethodText(knownStructElemType, targetPrefix)};");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       }
@@ -557,7 +583,8 @@ internal static class SequenceReadCodegen {
             stringElementType,
             sequenceMemberType.ElementNonNullableQualifiedName,
             $"{targetSpanExpr}[i] = ",
-            ";");
+            ";",
+            targetPrefix: targetPrefix);
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       }
@@ -661,7 +688,8 @@ internal static class SequenceReadCodegen {
     if (!SchemaGeneratorUtil.TryGetBulkSpanMethod(
             elementType!,
             out var pluralLabel,
-            out var extraFormatArg)) {
+            out var extraFormatArg,
+            target.SelfAccessor)) {
       return false;
     }
 
@@ -712,7 +740,8 @@ internal static class SequenceReadCodegen {
           elementType,
           sequenceMemberType.ElementNonNullableQualifiedName,
           $"{elemTarget} = ",
-          ";");
+          ";",
+          targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
     }
     SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
 
@@ -770,7 +799,8 @@ internal static class SequenceReadCodegen {
           sequenceMemberType.ElementNonNullableQualifiedName,
           "_sliceElem = ",
           ";",
-          isShared: false);
+          isShared: false,
+          targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
     }
     sw.ExitBlock(");");
     var writeTarget = target.NeedsSpanSafeDeferredPointerAssign

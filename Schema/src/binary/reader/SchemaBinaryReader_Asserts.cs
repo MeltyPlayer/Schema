@@ -24,9 +24,9 @@ public sealed partial class SchemaBinaryReader {
   internal static void ThrowAssertionFailed(string message)
     => throw new SchemaAssertionException(message);
 
-  private static void AssertAlmost_(double expectedValue,
-                                    double actualValue,
-                                    double delta = .01) {
+  internal static void AssertAlmost_(double expectedValue,
+                                     double actualValue,
+                                     double delta = .01) {
     if (expectedValue == actualValue ||
         (double.IsNaN(expectedValue) && double.IsNaN(actualValue))) {
       return;

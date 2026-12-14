@@ -357,10 +357,27 @@ internal static class PrimitiveCodegen {
         };
       }
 
+      if (knownStructForRead.DynamicFormatNumberChain is { } dynNumChain) {
+        var fmtExpr = CodegenFormatting.FormatMemberAccess(dynNumChain.RawPath, targetPrefix);
+        var name = SchemaGeneratorUtil.GetKnownStructName(knownStructForRead.KnownStruct);
+        return $"{READER_}.Read{name}({fmtExpr})";
+      }
+
       if (knownStructForRead.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
         var name = SchemaGeneratorUtil.GetKnownStructName(knownStructForRead.KnownStruct);
         return $"{READER_}.Read{name}(NumberType.{knownStructForRead.NumberFormat})";
       }
+    }
+
+    if (memberType is IPrimitiveMemberType { DynamicFormatNumberChain: { } dynPrimNumChain } dynPrim) {
+      var fmtExpr = CodegenFormatting.FormatMemberAccess(dynPrimNumChain.RawPath, targetPrefix);
+      return dynPrim.PrimitiveType switch {
+          SchemaPrimitiveType.Single     => $"{READER_}.ReadSingle({fmtExpr})",
+          SchemaPrimitiveType.SystemHalf => $"(System.Half) {READER_}.ReadSingle({fmtExpr})",
+          SchemaPrimitiveType.Double     => $"{READER_}.ReadDouble({fmtExpr})",
+          SchemaPrimitiveType.Decimal    => $"(decimal) {READER_}.ReadDouble({fmtExpr})",
+          _ => $"(({SchemaGeneratorUtil.GetTypeName(dynPrim.PrimitiveType.AsNumberType())}) {READER_}.ReadDouble({fmtExpr}))",
+      };
     }
 
     if (memberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {
@@ -442,6 +459,23 @@ internal static class PrimitiveCodegen {
       return $"{assertIntegerText}({castPrefix}{convertedExpr})";
     }
 
+    if (memberType is IKnownStructMemberType { DynamicFormatNumberChain: { } dynKsNumChain } dynKs) {
+      var fmtExpr = CodegenFormatting.FormatMemberAccess(dynKsNumChain.RawPath, targetPrefix);
+      var name = SchemaGeneratorUtil.GetKnownStructName(dynKs.KnownStruct);
+      return $"{READER_}.Assert{name}({accessText}, {fmtExpr})";
+    }
+
+    if (memberType is IPrimitiveMemberType { DynamicFormatNumberChain: { } dynPrimNumChain } dynPrim) {
+      var fmtExpr = CodegenFormatting.FormatMemberAccess(dynPrimNumChain.RawPath, targetPrefix);
+      return dynPrim.PrimitiveType switch {
+          SchemaPrimitiveType.Single     => $"{READER_}.AssertSingle({accessText}, {fmtExpr})",
+          SchemaPrimitiveType.SystemHalf => $"{READER_}.AssertSingle((float) ({accessText}), {fmtExpr})",
+          SchemaPrimitiveType.Double     => $"{READER_}.AssertDouble({accessText}, {fmtExpr})",
+          SchemaPrimitiveType.Decimal    => $"{READER_}.AssertDouble((double) ({accessText}), {fmtExpr})",
+          _                              => $"{READER_}.AssertDouble((double) ({accessText}), {fmtExpr})",
+      };
+    }
+
     if (memberType is IIntegerMemberType { BomBigEndian: { } bomVal } bomInt) {
       var bomArg = bomVal == 0xFEFF ? "" : $", 0x{bomVal:X4}";
       return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
@@ -517,7 +551,8 @@ internal static class PrimitiveCodegen {
   public static string GetWritePrimitiveOrFixedPointText(
       IPrimitiveMemberType primitiveMemberType,
       string accessText,
-      string writerName) {
+      string writerName,
+      string selfAccessor = "this") {
     if (primitiveMemberType is IFloatMemberType {
             FixedPoint: { } fixedPoint
         } floatMemberType) {
@@ -543,7 +578,7 @@ internal static class PrimitiveCodegen {
           writerName);
     }
 
-    return GetWritePrimitiveText(primitiveMemberType, accessText, writerName);
+    return GetWritePrimitiveText(primitiveMemberType, accessText, writerName, selfAccessor);
   }
 
   public static string GetWritePrimitiveText(
@@ -556,6 +591,18 @@ internal static class PrimitiveCodegen {
       return bomInt.PrimitiveType == SchemaPrimitiveType.UInt16
           ? $"{writerName}.WriteBomUInt16({accessText}{bomArg})"
           : $"{writerName}.WriteBom({accessText}{bomArg})";
+    }
+
+    if (primitiveMemberType.DynamicFormatNumberChain is { } dynNumChain) {
+      var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+      var fmtExpr = CodegenFormatting.FormatMemberAccess(dynNumChain.RawPath, targetPrefix);
+      return primitiveMemberType.PrimitiveType switch {
+          SchemaPrimitiveType.Single     => $"{writerName}.WriteSingle({accessText}, {fmtExpr})",
+          SchemaPrimitiveType.SystemHalf => $"{writerName}.WriteSingle((float) ({accessText}), {fmtExpr})",
+          SchemaPrimitiveType.Double     => $"{writerName}.WriteDouble({accessText}, {fmtExpr})",
+          SchemaPrimitiveType.Decimal    => $"{writerName}.WriteDouble((double) ({accessText}), {fmtExpr})",
+          _                              => $"{writerName}.WriteDouble((double) ({accessText}), {fmtExpr})",
+      };
     }
 
     if (primitiveMemberType is IIntegerMemberType { DynamicFormatWidthChain: not null } dynInt) {
@@ -576,8 +623,10 @@ internal static class PrimitiveCodegen {
       string writerName,
       string selfAccessor,
       bool isBooleanExpr = false) {
-    var widthExpr =
-        $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(dynInt.DynamicFormatWidthChain!.RawPath)}";
+    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+    var widthExpr = CodegenFormatting.FormatMemberAccess(
+        dynInt.DynamicFormatWidthChain!.RawPath,
+        targetPrefix);
     if (isBooleanExpr || dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
       return $"{writerName}.WriteUInt64({widthExpr}, ({accessText}) ? 1UL : 0UL)";
     }

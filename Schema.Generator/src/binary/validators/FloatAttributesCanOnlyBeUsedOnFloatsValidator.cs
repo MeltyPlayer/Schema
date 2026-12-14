@@ -27,7 +27,17 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
       = new(
           $"Variable-width {nameof(NumberFormatAttribute)} is not supported on vectors or quaternions",
           $"Member '{{0}}' specifies variable-width NumberType '{{1}}' in {nameof(NumberFormatAttribute)}, which is not supported on vector or quaternion types.");
-  
+
+  public static readonly Rule INVALID_DYNAMIC_NUMBER_FORMAT_MEMBER_RULE
+      = new(
+          $"Invalid runtime format member for {nameof(NumberFormatAttribute)}",
+          $"Member '{{0}}' specifies a format member on {nameof(NumberFormatAttribute)} that was not found, appears later, or does not have type {nameof(NumberType)}.");
+
+  public static readonly Rule DYNAMIC_NUMBER_FORMAT_CANNOT_USE_FIXED_POINT_RULE
+      = new(
+          $"Runtime {nameof(NumberFormatAttribute)} cannot combine with {nameof(FixedPointAttribute)}",
+          $"Member '{{0}}' cannot combine runtime {nameof(NumberFormatAttribute)} with {nameof(FixedPointAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -40,9 +50,27 @@ public sealed class FloatAttributesCanOnlyBeUsedOnFloatsValidator : IValueMember
                              out _));
     if (!hasTypeSyntaxNumFormat &&
         memberSymbol.GetAttribute<NumberFormatAttribute>() is {
-            NumberType: NumberType.Undefined
+            NumberType: NumberType.Undefined,
+            FormatMemberName: null,
         }) {
       memberSymbol.Report(INVALID_NUMBER_FORMAT_RULE);
+    }
+
+    var unwrappedType = valueMember.MemberType;
+    while (unwrappedType is ISequenceMemberType seqMember) {
+      unwrappedType = seqMember.ElementType;
+    }
+
+    if (unwrappedType is IPrimitiveMemberType { HasInvalidDynamicFormatNumber: true } ||
+        unwrappedType is IKnownStructMemberType { HasInvalidDynamicFormatNumber: true }) {
+      memberSymbol.Report(INVALID_DYNAMIC_NUMBER_FORMAT_MEMBER_RULE);
+    }
+
+    if (unwrappedType is IFloatMemberType {
+            DynamicFormatNumberChain: not null,
+            FixedPoint: not null,
+        }) {
+      memberSymbol.Report(DYNAMIC_NUMBER_FORMAT_CANNOT_USE_FIXED_POINT_RULE);
     }
 
     if (memberSymbol.GetAttribute<NumberFormatAttribute>() is {

@@ -35,8 +35,8 @@ public static partial class BinaryWriterExtensions {
       return;
     }
 
-    bw.WriteSingleAsNumber_(value.X, format);
-    bw.WriteSingleAsNumber_(value.Y, format);
+    bw.WriteSingle(value.X, format);
+    bw.WriteSingle(value.Y, format);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -61,9 +61,9 @@ public static partial class BinaryWriterExtensions {
       return;
     }
 
-    bw.WriteSingleAsNumber_(value.X, format);
-    bw.WriteSingleAsNumber_(value.Y, format);
-    bw.WriteSingleAsNumber_(value.Z, format);
+    bw.WriteSingle(value.X, format);
+    bw.WriteSingle(value.Y, format);
+    bw.WriteSingle(value.Z, format);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -88,10 +88,10 @@ public static partial class BinaryWriterExtensions {
       return;
     }
 
-    bw.WriteSingleAsNumber_(value.X, format);
-    bw.WriteSingleAsNumber_(value.Y, format);
-    bw.WriteSingleAsNumber_(value.Z, format);
-    bw.WriteSingleAsNumber_(value.W, format);
+    bw.WriteSingle(value.X, format);
+    bw.WriteSingle(value.Y, format);
+    bw.WriteSingle(value.Z, format);
+    bw.WriteSingle(value.W, format);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -179,35 +179,10 @@ public static partial class BinaryWriterExtensions {
       return;
     }
 
-    bw.WriteSingleAsNumber_(value.X, format);
-    bw.WriteSingleAsNumber_(value.Y, format);
-    bw.WriteSingleAsNumber_(value.Z, format);
-    bw.WriteSingleAsNumber_(value.W, format);
-  }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static void WriteSingleAsNumber_(this IBinaryWriter bw, float value, NumberType format) {
-    switch (format) {
-      case NumberType.SByte:   bw.WriteSByte((sbyte) value); break;
-      case NumberType.Byte:    bw.WriteByte((byte) value); break;
-      case NumberType.Int16:   bw.WriteInt16((short) value); break;
-      case NumberType.UInt16:  bw.WriteUInt16((ushort) value); break;
-      case NumberType.Int24:   bw.WriteInt24((int) value); break;
-      case NumberType.UInt24:  bw.WriteUInt24((uint) value); break;
-      case NumberType.Int32:   bw.WriteInt32((int) value); break;
-      case NumberType.UInt32:  bw.WriteUInt32((uint) value); break;
-      case NumberType.Int64:   bw.WriteInt64((long) value); break;
-      case NumberType.UInt64:  bw.WriteUInt64((ulong) value); break;
-      case NumberType.Half:    bw.WriteHalf(value); break;
-      case NumberType.Single:  bw.WriteSingle(value); break;
-      case NumberType.Double:  bw.WriteDouble(value); break;
-      case NumberType.SNorm8:  bw.WriteSNorm8(value); break;
-      case NumberType.UNorm8:  bw.WriteUNorm8(value); break;
-      case NumberType.SNorm16: bw.WriteSNorm16(value); break;
-      case NumberType.UNorm16: bw.WriteUNorm16(value); break;
-      default:
-        throw new ArgumentOutOfRangeException(nameof(format), format, null);
-    }
+    bw.WriteSingle(value.X, format);
+    bw.WriteSingle(value.Y, format);
+    bw.WriteSingle(value.Z, format);
+    bw.WriteSingle(value.W, format);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

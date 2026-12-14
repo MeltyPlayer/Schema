@@ -15,8 +15,9 @@ internal static class ElementCodegen {
       string elemNonNullableQualifiedName,
       string assignPrefix,
       string assignSuffix,
-      string? indexExpr = null) {
-    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr)) {
+      string? indexExpr = null,
+      string targetPrefix = "this.") {
+    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix)) {
       sw.WriteLine($"{assignPrefix}{readExpr}{assignSuffix}");
       return;
     }
@@ -33,7 +34,7 @@ internal static class ElementCodegen {
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      EmitReadInnerSequenceToLocal_(sw, innerSeq, "_innerRow");
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, "_innerRow", targetPrefix);
       sw.WriteLine($"{assignPrefix}_innerRow{assignSuffix}");
       return;
     }
@@ -46,8 +47,9 @@ internal static class ElementCodegen {
       IMemberType? elementType,
       string elemNonNullableQualifiedName,
       string varName,
-      string? indexExpr = null) {
-    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr)) {
+      string? indexExpr = null,
+      string targetPrefix = "this.") {
+    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix)) {
       sw.WriteLine($"var {varName} = {readExpr};");
       return;
     }
@@ -63,7 +65,7 @@ internal static class ElementCodegen {
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      EmitReadInnerSequenceToLocal_(sw, innerSeq, varName);
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, varName, targetPrefix);
       return;
     }
 
@@ -73,7 +75,8 @@ internal static class ElementCodegen {
   private static void EmitReadInnerSequenceToLocal_(
       ISourceWriter sw,
       ISequenceMemberType innerSeq,
-      string varName) {
+      string varName,
+      string targetPrefix = "this.") {
     var initExpr = innerSeq.SequenceType == SequenceType.MUTABLE_LIST
         ? $"new {innerSeq.NonNullableQualifiedName}()"
         : "default!";
@@ -98,7 +101,10 @@ internal static class ElementCodegen {
         ProvideRequiresNullCheck: false);
     SequenceReadCodegen.EmitReadArray(
         sw,
-        new SequenceTarget(innerMember, targetAccessor: varName));
+        new SequenceTarget(
+            innerMember,
+            targetAccessor: varName,
+            selfAccessor: targetPrefix == "_m_" ? "_m_" : "this"));
   }
 
   public static void EmitReadPointerElement(
@@ -107,7 +113,8 @@ internal static class ElementCodegen {
       string elemNonNullableQualifiedName,
       string assignPrefix,
       string assignSuffix,
-      bool isShared) {
+      bool isShared,
+      string targetPrefix = "this.") {
     if (isShared && elementType is IStringType stringElementType) {
       var readExpr = StringCodegen.EmitReadElementExpr(
           sw,
@@ -160,17 +167,19 @@ internal static class ElementCodegen {
         elemNonNullableQualifiedName,
         assignPrefix,
         assignSuffix,
-        indexExpr);
+        indexExpr,
+        targetPrefix);
   }
 
   public static bool TryEmitReadScalarExpr(
       ISourceWriter sw,
       IMemberType? elementType,
-      out string expr) {
+      out string expr,
+      string targetPrefix = "this.") {
     switch (elementType) {
       case IPrimitiveMemberType:
       case IKnownStructMemberType: {
-        expr = PrimitiveCodegen.GetReadOneViaMethodText(elementType);
+        expr = PrimitiveCodegen.GetReadOneViaMethodText(elementType, targetPrefix);
         return true;
       }
       case IStringType stringElementType: {
@@ -228,12 +237,12 @@ internal static class ElementCodegen {
     switch (elementType) {
       case IPrimitiveMemberType primitiveElementType: {
         sw.WriteLine(
-            $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, valueExpr, writerName)};");
+            $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, valueExpr, writerName, selfAccessor)};");
         break;
       }
       case IKnownStructMemberType knownStructElementType: {
         sw.WriteLine(
-            $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, valueExpr, writerName)};");
+            $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, valueExpr, writerName, selfAccessor)};");
         break;
       }
       case IStringType stringElementType: {

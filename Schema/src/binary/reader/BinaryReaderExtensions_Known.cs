@@ -40,10 +40,43 @@ public static partial class BinaryReaderExtensions {
   public static Vector2 ReadVector2(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector2>();
 
+  private static T[] ReadFloatVectorsUntilEof_<T>(
+      this IBinaryReader br,
+      int componentCount,
+      NumberType format)
+      where T : unmanaged {
+    if (format.TryGetFixedByteSize_(out var componentByteSize)) {
+      var count = (br.Length - br.Position) / (componentByteSize * componentCount);
+      if (count <= 0) {
+        return Array.Empty<T>();
+      }
+      var array = SequencesUtil.AllocateUninitializedArray<T>(checked((int) count));
+      br.ReadSingles(array.AsSpan().Cast<T, float>(), format);
+      return array;
+    }
+
+    var list = new System.Collections.Generic.List<float>();
+    while (!br.Eof) {
+      for (var i = 0; i < componentCount; ++i) {
+        list.Add(br.ReadSingle(format));
+      }
+    }
+    var vecCount = list.Count / componentCount;
+    if (vecCount == 0) {
+      return Array.Empty<T>();
+    }
+    var result = SequencesUtil.AllocateUninitializedArray<T>(vecCount);
+    var dst = result.AsSpan().Cast<T, float>();
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = list[i];
+    }
+    return result;
+  }
+
   public static Vector2 ReadVector2(this IBinaryReader br, NumberType format)
     => format == NumberType.Single
         ? br.ReadVector2()
-        : new Vector2(br.ReadNumberAsSingle_(format), br.ReadNumberAsSingle_(format));
+        : new Vector2(br.ReadSingle(format), br.ReadSingle(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector2s(this IBinaryReader br, Span<Vector2> dst)
@@ -77,6 +110,10 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Vector2[] ReadVector2sUntilEof(this IBinaryReader br, NumberType format)
+    => br.ReadFloatVectorsUntilEof_<Vector2>(2, format);
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertVector3(this IBinaryReader br, in Vector3 expectedValue)
@@ -94,9 +131,9 @@ public static partial class BinaryReaderExtensions {
     => format == NumberType.Single
         ? br.ReadVector3()
         : new Vector3(
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format));
+            br.ReadSingle(format),
+            br.ReadSingle(format),
+            br.ReadSingle(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector3s(this IBinaryReader br, Span<Vector3> dst)
@@ -130,6 +167,10 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Vector3[] ReadVector3sUntilEof(this IBinaryReader br, NumberType format)
+    => br.ReadFloatVectorsUntilEof_<Vector3>(3, format);
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertVector4(this IBinaryReader br, in Vector4 expectedValue)
@@ -147,10 +188,10 @@ public static partial class BinaryReaderExtensions {
     => format == NumberType.Single
         ? br.ReadVector4()
         : new Vector4(
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format));
+            br.ReadSingle(format),
+            br.ReadSingle(format),
+            br.ReadSingle(format),
+            br.ReadSingle(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector4s(this IBinaryReader br, Span<Vector4> dst)
@@ -183,6 +224,10 @@ public static partial class BinaryReaderExtensions {
     br.ReadVector4s(array, format);
     return array;
   }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Vector4[] ReadVector4sUntilEof(this IBinaryReader br, NumberType format)
+    => br.ReadFloatVectorsUntilEof_<Vector4>(4, format);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -282,33 +327,10 @@ public static partial class BinaryReaderExtensions {
     => format == NumberType.Single
         ? br.ReadQuaternion()
         : new Quaternion(
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format),
-            br.ReadNumberAsSingle_(format));
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static float ReadNumberAsSingle_(this IBinaryReader br, NumberType format)
-    => format switch {
-        NumberType.SByte   => br.ReadSByte(),
-        NumberType.Byte    => br.ReadByte(),
-        NumberType.Int16   => br.ReadInt16(),
-        NumberType.UInt16  => br.ReadUInt16(),
-        NumberType.Int24   => br.ReadInt24(),
-        NumberType.UInt24  => br.ReadUInt24(),
-        NumberType.Int32   => br.ReadInt32(),
-        NumberType.UInt32  => br.ReadUInt32(),
-        NumberType.Int64   => br.ReadInt64(),
-        NumberType.UInt64  => br.ReadUInt64(),
-        NumberType.Half    => br.ReadHalf(),
-        NumberType.Single  => br.ReadSingle(),
-        NumberType.Double  => (float) br.ReadDouble(),
-        NumberType.SNorm8  => br.ReadSNorm8(),
-        NumberType.UNorm8  => br.ReadUNorm8(),
-        NumberType.SNorm16 => br.ReadSNorm16(),
-        NumberType.UNorm16 => br.ReadUNorm16(),
-        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
-    };
+            br.ReadSingle(format),
+            br.ReadSingle(format),
+            br.ReadSingle(format),
+            br.ReadSingle(format));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadQuaternions(this IBinaryReader br,
@@ -343,6 +365,10 @@ public static partial class BinaryReaderExtensions {
     br.ReadQuaternions(array, format);
     return array;
   }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Quaternion[] ReadQuaternionsUntilEof(this IBinaryReader br, NumberType format)
+    => br.ReadFloatVectorsUntilEof_<Quaternion>(4, format);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

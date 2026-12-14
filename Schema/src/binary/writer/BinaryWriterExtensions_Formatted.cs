@@ -6,6 +6,57 @@ using CommunityToolkit.HighPerformance;
 namespace schema.binary;
 
 public static partial class BinaryWriterExtensions {
+  public static void WriteSingle(
+      this IBinaryWriter bw,
+      float value,
+      NumberType format) {
+    switch (format) {
+      case NumberType.SByte:    bw.WriteSByte((sbyte) value); break;
+      case NumberType.Byte:     bw.WriteByte((byte) value); break;
+      case NumberType.Int16:    bw.WriteInt16((short) value); break;
+      case NumberType.UInt16:   bw.WriteUInt16((ushort) value); break;
+      case NumberType.Int24:    bw.WriteInt24((int) value); break;
+      case NumberType.UInt24:   bw.WriteUInt24((uint) value); break;
+      case NumberType.Int32:    bw.WriteInt32((int) value); break;
+      case NumberType.UInt32:   bw.WriteUInt32((uint) value); break;
+      case NumberType.Int64:    bw.WriteInt64((long) value); break;
+      case NumberType.UInt64:   bw.WriteUInt64((ulong) value); break;
+      case NumberType.ULeb128:  bw.WriteULeb128((ulong) value); break;
+      case NumberType.SLeb128:  bw.WriteSLeb128((long) value); break;
+      case NumberType.Vlq:      bw.WriteVlq((ulong) value); break;
+      case NumberType.ZigZag32: bw.WriteZigZag32((int) value); break;
+      case NumberType.ZigZag64: bw.WriteZigZag64((long) value); break;
+      case NumberType.Half:     bw.WriteHalf(value); break;
+      case NumberType.Single:   bw.WriteSingle(value); break;
+      case NumberType.Double:   bw.WriteDouble(value); break;
+      case NumberType.SNorm8:   bw.WriteSNorm8(value); break;
+      case NumberType.UNorm8:   bw.WriteUNorm8(value); break;
+      case NumberType.SNorm16:  bw.WriteSNorm16(value); break;
+      case NumberType.UNorm16:  bw.WriteUNorm16(value); break;
+      default:
+        throw new ArgumentOutOfRangeException(nameof(format), format, null);
+    }
+  }
+
+  public static void WriteDouble(
+      this IBinaryWriter bw,
+      double value,
+      NumberType format) {
+    switch (format) {
+      case NumberType.Double:   bw.WriteDouble(value); break;
+      case NumberType.Int64:    bw.WriteInt64((long) value); break;
+      case NumberType.UInt64:   bw.WriteUInt64((ulong) value); break;
+      case NumberType.Int32:    bw.WriteInt32((int) value); break;
+      case NumberType.UInt32:   bw.WriteUInt32((uint) value); break;
+      case NumberType.ULeb128:  bw.WriteULeb128((ulong) value); break;
+      case NumberType.SLeb128:  bw.WriteSLeb128((long) value); break;
+      case NumberType.Vlq:      bw.WriteVlq((ulong) value); break;
+      case NumberType.ZigZag32: bw.WriteZigZag32((int) value); break;
+      case NumberType.ZigZag64: bw.WriteZigZag64((long) value); break;
+      default:                  bw.WriteSingle((float) value, format); break;
+    }
+  }
+
   public static void WriteSingles(
       this IBinaryWriter bw,
       ReadOnlySpan<float> values,
@@ -223,6 +274,52 @@ public static partial class BinaryWriterExtensions {
         offset += batch;
       }
       return;
+    }
+
+    if (format == NumberType.Int32) {
+      Span<int> chunk = stackalloc int[128];
+      var offset = 0;
+      while (offset < values.Length) {
+        var batch = Math.Min(chunk.Length, values.Length - offset);
+        for (var i = 0; i < batch; ++i) {
+          chunk[i] = (int) values[offset + i];
+        }
+        bw.WriteInt32s(chunk.Slice(0, batch));
+        offset += batch;
+      }
+      return;
+    }
+
+    if (format == NumberType.UInt32) {
+      Span<uint> chunk = stackalloc uint[128];
+      var offset = 0;
+      while (offset < values.Length) {
+        var batch = Math.Min(chunk.Length, values.Length - offset);
+        for (var i = 0; i < batch; ++i) {
+          chunk[i] = (uint) values[offset + i];
+        }
+        bw.WriteUInt32s(chunk.Slice(0, batch));
+        offset += batch;
+      }
+      return;
+    }
+
+    switch (format) {
+      case NumberType.ULeb128:
+        foreach (var v in values) { bw.WriteULeb128((ulong) v); }
+        return;
+      case NumberType.SLeb128:
+        foreach (var v in values) { bw.WriteSLeb128((long) v); }
+        return;
+      case NumberType.Vlq:
+        foreach (var v in values) { bw.WriteVlq((ulong) v); }
+        return;
+      case NumberType.ZigZag32:
+        foreach (var v in values) { bw.WriteZigZag32((int) v); }
+        return;
+      case NumberType.ZigZag64:
+        foreach (var v in values) { bw.WriteZigZag64((long) v); }
+        return;
     }
 
     Span<float> fChunk = stackalloc float[128];

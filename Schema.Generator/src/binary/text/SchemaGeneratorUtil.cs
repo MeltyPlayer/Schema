@@ -9,8 +9,11 @@ public static class SchemaGeneratorUtil {
   public static bool TryToGetLabelForMethodWithoutCast(IMemberType memberType,
     out string label) {
     if (memberType is IPrimitiveMemberType { UseAltFormat: true } ||
+        memberType is IPrimitiveMemberType { DynamicFormatNumberChain: not null } ||
+        memberType is IIntegerMemberType { DynamicFormatWidthChain: not null } ||
         memberType is IFloatMemberType { FixedPoint: not null } ||
         memberType is IKnownStructMemberType { IsColumnMajor: true } ||
+        memberType is IKnownStructMemberType { DynamicFormatNumberChain: not null } ||
         memberType is IKnownStructMemberType {
             NumberFormat: not (NumberType.Undefined or NumberType.Single)
         }) {
@@ -30,10 +33,20 @@ public static class SchemaGeneratorUtil {
   public static bool TryGetBulkSpanMethod(
       IMemberType memberType,
       out string pluralLabel,
-      out string? extraFormatArg) {
+      out string? extraFormatArg,
+      string selfAccessor = "this") {
     if (TryToGetLabelForMethodWithoutCast(memberType, out var label)) {
       pluralLabel = GetPluralLabel(label);
       extraFormatArg = null;
+      return true;
+    }
+
+    if (TryGetDynamicFormatBulkMethod(
+            memberType,
+            selfAccessor,
+            out pluralLabel,
+            out var dynFormatArg)) {
+      extraFormatArg = dynFormatArg;
       return true;
     }
 
@@ -127,6 +140,53 @@ public static class SchemaGeneratorUtil {
 
     pluralLabel = "";
     extraFormatArg = null;
+    return false;
+  }
+
+  public static bool TryGetDynamicFormatBulkMethod(
+      IMemberType? memberType,
+      string selfAccessor,
+      out string pluralLabel,
+      out string formatArg) {
+    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+    if (memberType is IKnownStructMemberType {
+            DynamicFormatNumberChain: { } dynKsNumChain
+        } dynKs &&
+        SchemaTypeSpec.TryGetKnownStructComponentCount(dynKs.KnownStruct, out _)) {
+      pluralLabel = GetPluralLabel(GetKnownStructName(dynKs.KnownStruct));
+      formatArg = CodegenFormatting.FormatMemberAccess(dynKsNumChain.RawPath, targetPrefix);
+      return true;
+    }
+
+    if (memberType is IFloatMemberType {
+            FixedPoint: null,
+            DynamicFormatNumberChain: { } dynFloatNumChain,
+        } dynFloat &&
+        dynFloat.PrimitiveType is SchemaPrimitiveType.Single or SchemaPrimitiveType.Double) {
+      pluralLabel = GetPluralLabel(GetPrimitiveLabel(dynFloat.PrimitiveType));
+      formatArg = CodegenFormatting.FormatMemberAccess(dynFloatNumChain.RawPath, targetPrefix);
+      return true;
+    }
+
+    if (memberType is IIntegerMemberType {
+            BomBigEndian: null,
+            DynamicFormatWidthChain: { } dynWidthChain,
+        } dynInt &&
+        dynInt.PrimitiveType is SchemaPrimitiveType.Byte
+                               or SchemaPrimitiveType.SByte
+                               or SchemaPrimitiveType.Int16
+                               or SchemaPrimitiveType.UInt16
+                               or SchemaPrimitiveType.Int32
+                               or SchemaPrimitiveType.UInt32
+                               or SchemaPrimitiveType.Int64
+                               or SchemaPrimitiveType.UInt64) {
+      pluralLabel = GetPluralLabel(GetPrimitiveLabel(dynInt.PrimitiveType));
+      formatArg = CodegenFormatting.FormatMemberAccess(dynWidthChain.RawPath, targetPrefix);
+      return true;
+    }
+
+    pluralLabel = "";
+    formatArg = "";
     return false;
   }
 

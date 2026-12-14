@@ -10,32 +10,169 @@ namespace schema.binary;
 
 public static partial class BinaryReaderExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal static bool TryGetFixedByteSize_(this NumberType format, out int byteSize) {
+    switch (format) {
+      case NumberType.SByte:
+      case NumberType.Byte:
+      case NumberType.SNorm8:
+      case NumberType.UNorm8:
+        byteSize = 1;
+        return true;
+      case NumberType.Int16:
+      case NumberType.UInt16:
+      case NumberType.Half:
+      case NumberType.SNorm16:
+      case NumberType.UNorm16:
+        byteSize = 2;
+        return true;
+      case NumberType.Int24:
+      case NumberType.UInt24:
+        byteSize = 3;
+        return true;
+      case NumberType.Int32:
+      case NumberType.UInt32:
+      case NumberType.Single:
+        byteSize = 4;
+        return true;
+      case NumberType.Int64:
+      case NumberType.UInt64:
+      case NumberType.Double:
+        byteSize = 8;
+        return true;
+      default:
+        byteSize = 0;
+        return false;
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal static bool TryGetFixedByteSize_(this IntegerType format, out int byteSize) {
+    switch (format) {
+      case IntegerType.SByte:
+      case IntegerType.Byte:
+        byteSize = 1;
+        return true;
+      case IntegerType.Int16:
+      case IntegerType.UInt16:
+        byteSize = 2;
+        return true;
+      case IntegerType.Int24:
+      case IntegerType.UInt24:
+        byteSize = 3;
+        return true;
+      case IntegerType.Int32:
+      case IntegerType.UInt32:
+        byteSize = 4;
+        return true;
+      case IntegerType.Int64:
+      case IntegerType.UInt64:
+        byteSize = 8;
+        return true;
+      default:
+        byteSize = 0;
+        return false;
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   internal static int GetByteSize_(this NumberType format)
-    => format switch {
-        NumberType.SByte or NumberType.Byte or NumberType.SNorm8 or NumberType.UNorm8
-            => 1,
-        NumberType.Int16 or NumberType.UInt16 or NumberType.Half
-            or NumberType.SNorm16 or NumberType.UNorm16
-            => 2,
-        NumberType.Int24 or NumberType.UInt24
-            => 3,
-        NumberType.Int32 or NumberType.UInt32 or NumberType.Single
-            => 4,
-        NumberType.Int64 or NumberType.UInt64 or NumberType.Double
-            => 8,
-        _ => 1,
-    };
+    => format.TryGetFixedByteSize_(out var size) ? size : 1;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   internal static int GetByteSize_(this IntegerType format)
+    => format.TryGetFixedByteSize_(out var size) ? size : 1;
+
+  public static void AssertSingle(
+      this IBinaryReader br,
+      float expectedValue,
+      NumberType format)
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, br.ReadSingle(format));
+
+  public static float ReadSingle(this IBinaryReader br, NumberType format)
     => format switch {
-        IntegerType.SByte or IntegerType.Byte => 1,
-        IntegerType.Int16 or IntegerType.UInt16 => 2,
-        IntegerType.Int24 or IntegerType.UInt24 => 3,
-        IntegerType.Int32 or IntegerType.UInt32 => 4,
-        IntegerType.Int64 or IntegerType.UInt64 => 8,
-        _                                       => 1,
+        NumberType.SByte    => br.ReadSByte(),
+        NumberType.Byte     => br.ReadByte(),
+        NumberType.Int16    => br.ReadInt16(),
+        NumberType.UInt16   => br.ReadUInt16(),
+        NumberType.Int24    => br.ReadInt24(),
+        NumberType.UInt24   => br.ReadUInt24(),
+        NumberType.Int32    => br.ReadInt32(),
+        NumberType.UInt32   => br.ReadUInt32(),
+        NumberType.Int64    => br.ReadInt64(),
+        NumberType.UInt64   => br.ReadUInt64(),
+        NumberType.ULeb128  => br.ReadULeb128(),
+        NumberType.SLeb128  => br.ReadSLeb128(),
+        NumberType.Vlq      => br.ReadVlq(),
+        NumberType.ZigZag32 => br.ReadZigZag32(),
+        NumberType.ZigZag64 => br.ReadZigZag64(),
+        NumberType.Half     => br.ReadHalf(),
+        NumberType.Single   => br.ReadSingle(),
+        NumberType.Double   => (float) br.ReadDouble(),
+        NumberType.SNorm8   => br.ReadSNorm8(),
+        NumberType.UNorm8   => br.ReadUNorm8(),
+        NumberType.SNorm16  => br.ReadSNorm16(),
+        NumberType.UNorm16  => br.ReadUNorm16(),
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };
+
+  public static void AssertDouble(
+      this IBinaryReader br,
+      double expectedValue,
+      NumberType format)
+    => SchemaBinaryReader.AssertAlmost_(expectedValue, br.ReadDouble(format));
+
+  public static double ReadDouble(this IBinaryReader br, NumberType format)
+    => format switch {
+        NumberType.Double   => br.ReadDouble(),
+        NumberType.Int64    => br.ReadInt64(),
+        NumberType.UInt64   => br.ReadUInt64(),
+        NumberType.Int32    => br.ReadInt32(),
+        NumberType.UInt32   => br.ReadUInt32(),
+        NumberType.ULeb128  => br.ReadULeb128(),
+        NumberType.SLeb128  => br.ReadSLeb128(),
+        NumberType.Vlq      => br.ReadVlq(),
+        NumberType.ZigZag32 => br.ReadZigZag32(),
+        NumberType.ZigZag64 => br.ReadZigZag64(),
+        _                   => br.ReadSingle(format),
+    };
+
+  public static float[] ReadSinglesUntilEof(
+      this IBinaryReader br,
+      NumberType format)
+    => br.ReadUntilEof_(
+        format,
+        static (NumberType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadSingles(count, f),
+        static (r, f) => r.ReadSingle(f));
+
+  public static double[] ReadDoublesUntilEof(
+      this IBinaryReader br,
+      NumberType format)
+    => br.ReadUntilEof_(
+        format,
+        static (NumberType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadDoubles(count, f),
+        static (r, f) => r.ReadDouble(f));
+
+  private delegate bool TryGetFormatSize_<TFormat>(TFormat format, out int byteSize);
+
+  private static T[] ReadUntilEof_<T, TFormat>(
+      this IBinaryReader br,
+      TFormat format,
+      TryGetFormatSize_<TFormat> tryGetSize,
+      Func<IBinaryReader, long, TFormat, T[]> readFixed,
+      Func<IBinaryReader, TFormat, T> readSingle) {
+    if (tryGetSize(format, out var byteSize)) {
+      var count = (br.Length - br.Position) / byteSize;
+      return count <= 0 ? Array.Empty<T>() : readFixed(br, count, format);
+    }
+
+    var list = new System.Collections.Generic.List<T>();
+    while (!br.Eof) {
+      list.Add(readSingle(br, format));
+    }
+    return list.ToArray();
+  }
 
   public static float[] ReadSingles(
       this IBinaryReader br,
@@ -229,6 +366,49 @@ public static partial class BinaryReaderExtensions {
         }
         return;
       }
+      case NumberType.Int32: {
+        Span<int> chunk = stackalloc int[128];
+        var offset = 0;
+        while (offset < dst.Length) {
+          var batch = Math.Min(chunk.Length, dst.Length - offset);
+          var slice = chunk.Slice(0, batch);
+          br.ReadInt32s(slice);
+          for (var i = 0; i < batch; ++i) {
+            dst[offset + i] = slice[i];
+          }
+          offset += batch;
+        }
+        return;
+      }
+      case NumberType.UInt32: {
+        Span<uint> chunk = stackalloc uint[128];
+        var offset = 0;
+        while (offset < dst.Length) {
+          var batch = Math.Min(chunk.Length, dst.Length - offset);
+          var slice = chunk.Slice(0, batch);
+          br.ReadUInt32s(slice);
+          for (var i = 0; i < batch; ++i) {
+            dst[offset + i] = slice[i];
+          }
+          offset += batch;
+        }
+        return;
+      }
+      case NumberType.ULeb128:
+        for (var i = 0; i < dst.Length; ++i) { dst[i] = br.ReadULeb128(); }
+        return;
+      case NumberType.SLeb128:
+        for (var i = 0; i < dst.Length; ++i) { dst[i] = br.ReadSLeb128(); }
+        return;
+      case NumberType.Vlq:
+        for (var i = 0; i < dst.Length; ++i) { dst[i] = br.ReadVlq(); }
+        return;
+      case NumberType.ZigZag32:
+        for (var i = 0; i < dst.Length; ++i) { dst[i] = br.ReadZigZag32(); }
+        return;
+      case NumberType.ZigZag64:
+        for (var i = 0; i < dst.Length; ++i) { dst[i] = br.ReadZigZag64(); }
+        return;
       default: {
         Span<float> chunk = stackalloc float[128];
         var offset = 0;
@@ -811,4 +991,76 @@ public static partial class BinaryReaderExtensions {
         throw new ArgumentOutOfRangeException(nameof(format), format, null);
     }
   }
+
+  public static byte[] ReadBytesUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadBytes(count, f),
+        static (r, f) => unchecked((byte) r.ReadUInt64(f)));
+
+  public static sbyte[] ReadSBytesUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadSBytes(count, f),
+        static (r, f) => unchecked((sbyte) r.ReadInt64(f)));
+
+  public static short[] ReadInt16sUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadInt16s(count, f),
+        static (r, f) => unchecked((short) r.ReadInt64(f)));
+
+  public static ushort[] ReadUInt16sUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadUInt16s(count, f),
+        static (r, f) => unchecked((ushort) r.ReadUInt64(f)));
+
+  public static int[] ReadInt32sUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadInt32s(count, f),
+        static (r, f) => unchecked((int) r.ReadInt64(f)));
+
+  public static uint[] ReadUInt32sUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadUInt32s(count, f),
+        static (r, f) => unchecked((uint) r.ReadUInt64(f)));
+
+  public static long[] ReadInt64sUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadInt64s(count, f),
+        static (r, f) => r.ReadInt64(f));
+
+  public static ulong[] ReadUInt64sUntilEof(
+      this IBinaryReader br,
+      IntegerType format)
+    => br.ReadUntilEof_(
+        format,
+        static (IntegerType f, out int size) => f.TryGetFixedByteSize_(out size),
+        static (r, count, f) => r.ReadUInt64s(count, f),
+        static (r, f) => r.ReadUInt64(f));
 }
