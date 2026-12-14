@@ -675,15 +675,21 @@ internal static class UnionCodegen {
       sw.EnterBlock("try");
     }
 
-    sw.EnterBlock("switch (_chunkTag)");
-    foreach (var chunk in chunkLoop.Chunks) {
-      if (!chunk.IsTagValid || !chunk.IsSupportedMemberType) {
-        continue;
+    void EmitReadChunkPayload(ChunkMemberEntry chunk, string tempVar, string selfExpr) {
+      if (chunk.IsRawByteArray) {
+        sw.WriteLine(
+            $"var {tempVar} = {READER_}.ReadBytes(checked((int) (_scopedEnd - {READER_}.Position)));");
+        return;
       }
 
-      var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
-      var tempVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
-      sw.EnterBlock($"case {chunk.TagLiteral}:");
+      if (chunk.IsChunkEntryByteArray) {
+        sw.WriteLine(
+            $"var _rawChunkBytes = {READER_}.ReadBytes(checked((int) (_scopedEnd - {READER_}.Position)));");
+        sw.WriteLine(
+            $"var {tempVar} = new ChunkEntry<{chunkLoop.TagQualifiedName}, byte[]>(_chunkTag, _rawChunkBytes);");
+        return;
+      }
+
       var chunkContainer = chunk.ChunkValueType as IContainerMemberType;
       var fakeCase = new UnionCaseModel(
           chunk.TagLiteral,
@@ -695,11 +701,36 @@ internal static class UnionCodegen {
           InlineMemberType: chunkContainer != null ? null : chunk.ChunkValueType,
           ImplementsInstanceRead: chunkContainer?.ImplementsInstanceRead ?? true,
           HasStaticReadNew: chunkContainer?.HasStaticReadNew ?? false);
+      sw.WriteLine($"{chunk.NonNullableElementQualifiedName} {tempVar};");
+      EmitReadCasePayload(sw, fakeCase, tempVar, selfExpr);
+    }
+
+    var caseChunks = chunkLoop.Chunks.Where(c => !c.IsDefault).ToList();
+    var defaultChunk = chunkLoop.Chunks.FirstOrDefault(
+        c => c.IsDefault &&
+             c.IsSupportedMemberType &&
+             !c.HasCombinedCaseAndDefault &&
+             !c.HasDefaultWithoutSizeType &&
+             !c.HasDisallowedByteArrayWithoutSize &&
+             !c.HasInvalidChunkEntryTagType);
+
+    sw.EnterBlock("switch (_chunkTag)");
+    foreach (var chunk in caseChunks) {
+      if (!chunk.IsTagValid ||
+          !chunk.IsSupportedMemberType ||
+          chunk.HasCombinedCaseAndDefault ||
+          chunk.HasChunkEntryOnChunkCase ||
+          chunk.HasDisallowedByteArrayWithoutSize) {
+        continue;
+      }
+
+      var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
+      var tempVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
+      sw.EnterBlock($"case {chunk.TagLiteral}:");
       var selfExpr = targetPrefix == "this."
           ? "this"
           : targetPrefix.TrimEnd('.');
-      sw.WriteLine($"{chunk.NonNullableElementQualifiedName} {tempVar};");
-      EmitReadCasePayload(sw, fakeCase, tempVar, selfExpr);
+      EmitReadChunkPayload(chunk, tempVar, selfExpr);
       if (usesOrderedChunks) {
         var cleanName = chunk.MemberName.TrimStart('@');
         var mutator = chunk.IsRepeatableList ? $"Add{cleanName}" : $"Set{cleanName}";
@@ -716,6 +747,22 @@ internal static class UnionCodegen {
     if (!hasSizedPayload) {
       sw.WriteLine(
           "throw new InvalidOperationException(\"Unknown unsized chunk tag '\" + _chunkTag + \"'.\");");
+    } else if (defaultChunk != null && !chunkLoop.HasMultipleChunkDefaults) {
+      var memAccess = CodegenFormatting.FormatMemberAccess(defaultChunk.MemberName, targetPrefix);
+      var tempVar = $"_chunkVal_{defaultChunk.MemberName.TrimStart('@')}";
+      var selfExpr = targetPrefix == "this."
+          ? "this"
+          : targetPrefix.TrimEnd('.');
+      EmitReadChunkPayload(defaultChunk, tempVar, selfExpr);
+      if (usesOrderedChunks) {
+        var cleanName = defaultChunk.MemberName.TrimStart('@');
+        var mutator = defaultChunk.IsRepeatableList ? $"Add{cleanName}" : $"Set{cleanName}";
+        sw.WriteLine($"{targetPrefix}{mutator}(_chunkTag, {tempVar});");
+      } else if (defaultChunk.IsRepeatableList) {
+        sw.WriteLine($"{memAccess}.Add({tempVar});");
+      } else {
+        sw.WriteLine($"{memAccess} = {tempVar};");
+      }
     }
     sw.WriteLine("break;");
     sw.ExitBlock();
@@ -745,14 +792,17 @@ internal static class UnionCodegen {
       ChunksModel chunkLoop,
       string writerName,
       string selfAccessor = "this") {
-    void EmitSingleChunkWrite(ChunkMemberEntry chunk, string valExpr) {
-      EmitWriteSwitchTag(
-          sw,
-          chunkLoop.TagKind,
-          chunkLoop.TagIntegerType,
-          chunkLoop.TagCharCount,
-          chunk.TagLiteral,
-          writerName);
+    void EmitWriteChunkPayload(ChunkMemberEntry chunk, string valExpr) {
+      if (chunk.IsRawByteArray) {
+        sw.WriteLine($"{writerName}.WriteBytes({valExpr});");
+        return;
+      }
+
+      if (chunk.IsChunkEntryByteArray) {
+        sw.WriteLine($"{writerName}.WriteBytes({valExpr}.Value);");
+        return;
+      }
+
       var fakeCase = new UnionCaseModel(
           chunk.TagLiteral,
           false,
@@ -761,18 +811,29 @@ internal static class UnionCodegen {
           chunk.IsElementStruct,
           true,
           InlineMemberType: chunk.ChunkValueType is IContainerMemberType ? null : chunk.ChunkValueType);
+      EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
+    }
+
+    void EmitSingleChunkWrite(ChunkMemberEntry chunk, string valExpr) {
+      EmitWriteSwitchTag(
+          sw,
+          chunkLoop.TagKind,
+          chunkLoop.TagIntegerType,
+          chunkLoop.TagCharCount,
+          chunk.TagLiteral,
+          writerName);
       if (chunkLoop.SizeType != IntegerType.Undefined) {
         sw.WriteLine(
             $"var _chunkSizePatch = {writerName}.ReservePatch(IntegerType.{chunkLoop.SizeType});");
         sw.WriteLine($"var _chunkStart = {writerName}.GetAbsolutePosition();");
-        EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
+        EmitWriteChunkPayload(chunk, valExpr);
         sw.WriteLine($"var _chunkPayloadSize = {writerName}.GetAbsolutePosition() - _chunkStart;");
         var resolvedExpr = chunkLoop.IncludedHeaderBytes == 0
             ? "_chunkPayloadSize"
             : $"_chunkPayloadSize + ({chunkLoop.IncludedHeaderBytes})";
         sw.WriteLine($"{writerName}.ResolvePatch(_chunkSizePatch, {resolvedExpr});");
       } else {
-        EmitWriteCasePayload(sw, fakeCase, valExpr, writerName, selfAccessor);
+        EmitWriteChunkPayload(chunk, valExpr);
       }
 
       if (chunkLoop.Align > 1) {
@@ -795,10 +856,26 @@ internal static class UnionCodegen {
         sw.WriteLine($"var _chunkStart = {writerName}.GetAbsolutePosition();");
       }
 
+      var writeDefaultChunk = chunkLoop.Chunks.FirstOrDefault(
+          c => c.IsDefault &&
+               c.IsSupportedMemberType &&
+               !c.HasCombinedCaseAndDefault &&
+               !c.HasDefaultWithoutSizeType &&
+               !c.HasDisallowedByteArrayWithoutSize &&
+               !c.HasInvalidChunkEntryTagType &&
+               !c.HasNonPartialOrSetterInOrderedMode &&
+               !c.HasNonReadOnlyListInOrderedMode &&
+               !c.HasChunksNameCollision &&
+               !c.HasIncompatibleValueBase);
+
       sw.EnterBlock("switch (_chunkEntry.Tag)");
       foreach (var chunk in chunkLoop.Chunks) {
-        if (!chunk.IsTagValid ||
+        if (chunk.IsDefault ||
+            !chunk.IsTagValid ||
             !chunk.IsSupportedMemberType ||
+            chunk.HasCombinedCaseAndDefault ||
+            chunk.HasChunkEntryOnChunkCase ||
+            chunk.HasDisallowedByteArrayWithoutSize ||
             chunk.HasNonPartialOrSetterInOrderedMode ||
             chunk.HasNonReadOnlyListInOrderedMode ||
             chunk.HasChunksNameCollision ||
@@ -806,24 +883,23 @@ internal static class UnionCodegen {
           continue;
         }
 
-        var fakeCase = new UnionCaseModel(
-            chunk.TagLiteral,
-            false,
-            chunk.NonNullableElementQualifiedName,
-            chunk.IsElementChild,
-            chunk.IsElementStruct,
-            true,
-            InlineMemberType: chunk.ChunkValueType is IContainerMemberType ? null : chunk.ChunkValueType);
         sw.EnterBlock($"case {chunk.TagLiteral}:");
         sw.WriteLine(
             $"var _typedChunkVal = ({chunk.NonNullableElementQualifiedName}) _chunkEntry.Value!;");
-        EmitWriteCasePayload(sw, fakeCase, "_typedChunkVal", writerName, selfAccessor);
+        EmitWriteChunkPayload(chunk, "_typedChunkVal");
         sw.WriteLine("break;");
         sw.ExitBlock();
       }
       sw.EnterBlock("default:");
-      sw.WriteLine(
-          "throw new InvalidOperationException(\"Unsupported chunk tag '\" + _chunkEntry.Tag + \"'.\");");
+      if (writeDefaultChunk != null) {
+        sw.WriteLine(
+            $"var _typedChunkVal = ({writeDefaultChunk.NonNullableElementQualifiedName}) _chunkEntry.Value!;");
+        EmitWriteChunkPayload(writeDefaultChunk, "_typedChunkVal");
+        sw.WriteLine("break;");
+      } else {
+        sw.WriteLine(
+            "throw new InvalidOperationException(\"Unsupported chunk tag '\" + _chunkEntry.Tag + \"'.\");");
+      }
       sw.ExitBlock();
       sw.ExitBlock();
 

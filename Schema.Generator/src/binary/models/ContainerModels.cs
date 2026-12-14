@@ -123,12 +123,18 @@ public sealed record ChunkMemberEntry(
     bool IsSupportedMemberType,
     string MemberAccessibility = "public",
     string DeclaredPropertyTypeQualifiedName = "",
+    bool IsDefault = false,
+    bool IsRawByteArray = false,
+    bool IsChunkEntryByteArray = false,
     bool HasNonPartialOrSetterInOrderedMode = false,
     bool HasNonNullableSingletonInOrderedMode = false,
     bool HasNonReadOnlyListInOrderedMode = false,
     bool HasChunksNameCollision = false,
     bool HasIncompatibleValueBase = false,
+    bool HasCombinedCaseAndDefault = false,
+    bool HasDefaultWithoutSizeType = false,
     bool HasChunkEntryOnChunkCase = false,
+    bool HasInvalidChunkEntryTagType = false,
     bool HasDisallowedByteArrayWithoutSize = false);
 
 public sealed record ChunksModel(
@@ -153,7 +159,8 @@ public sealed record ChunksModel(
     bool HasInvalidValueType = false,
     bool HasValueTypeMismatchWithExplicitInterface = false,
     bool HasInaccessibleValueType = false,
-    bool HasEndTagCollisionWithChunkCase = false);
+    bool HasEndTagCollisionWithChunkCase = false,
+    bool HasMultipleChunkDefaults = false);
 
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,

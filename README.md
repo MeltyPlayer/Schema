@@ -216,17 +216,21 @@ public partial class ConditionalPacket : IBinaryConvertible {
 Reads and writes polymorphic interfaces/base classes, scalar/string/`KnownStruct` union targets, inline tag-prefixed sequences (`[SwitchOnElements]`), and tagged IFF/RIFF/PNG chunk loops (`[Chunks]` + `[ChunkCase]` + `[ChunkDefault]`).
 
 - **On `Read`:** switches on the tag (or loops reading tags and optional sized windows until EOF / `EndTag`), instantiating matching containers or primitive/string/`Vector*` values and skipping unknown sized chunks (or capturing them via `[ChunkDefault]`).
-- **On `Write`:** updates external `[SwitchOn]` tags from runtime values or emits inline tags / chunk frames around each `[ChunkCase]` member.
+- **On `Write`:** preserves the exact chunk ordering recorded in `Chunks`, updating external `[SwitchOn]` tags or emitting inline tags / chunk frames around each chunk entry in order.
+- **UI & mutation API (`IChunks` / `IChunks<TTag, TValueBase>`):** Writable `[Chunks]` containers require getter-only `partial` properties (`T?` singletons, `IReadOnlyList<T>` repeatable lists) and automatically implement `IChunks<TTag, TValueBase> : IChunks`, exposing `Chunks`, `AddChunk`, `AddChunks`, `RemoveChunkAt`, `MoveChunk`, `ClearChunks`, per-member `Set*` / `Add*` mutators, and `ChunkDescriptors`.
 
 ```cs
 [BinarySchema]
 [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4, EndTag = "IEND")]
 public partial class ChunkedDocument : IBinaryConvertible {
   [ChunkCase("HEAD")]
-  public HeaderChunk? Header { get; set; }
+  public partial HeaderChunk? Header { get; }
 
   [ChunkCase("DATA")]
-  public List<DataBlock> Blocks { get; } = [];
+  public partial IReadOnlyList<DataBlock> Blocks { get; }
+
+  [ChunkDefault]
+  public partial IReadOnlyList<byte[]> UnknownChunks { get; }
 }
 ```
 

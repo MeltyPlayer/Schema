@@ -61,7 +61,9 @@ internal static class MemberDecoratorParser {
             containerBetterSymbol,
             memberBetterSymbol);
     var isNotEof = memberBetterSymbol.HasAttribute<RIfNotEofAttribute>();
-    var isChunkMember = memberBetterSymbol.HasAttribute<ChunkCaseAttribute>();
+    var isChunkMember =
+        memberBetterSymbol.HasAttribute<ChunkCaseAttribute>() ||
+        memberBetterSymbol.HasAttribute<ChunkDefaultAttribute>();
 
     return new MemberDecorators(
         AlignStart: alignStart,

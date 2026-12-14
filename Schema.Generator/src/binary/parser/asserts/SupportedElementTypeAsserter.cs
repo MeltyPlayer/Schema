@@ -11,14 +11,16 @@ internal class SupportedElementTypeAsserter {
       IDiagnosticReporter diagnosticReporter,
       ITypeSymbol containerTypeV2,
       ITypeInfo memberTypeInfo,
-      IMemberType memberType) {
+      IMemberType memberType,
+      bool isChunkMember = false) {
     if (memberType is not ISequenceMemberType sequenceMemberType ||
         memberTypeInfo is not ISequenceTypeInfo sequenceTypeInfo) {
       return;
     }
 
     // Allow any type in sequence, assume it will be handled by the implementation.
-    if (sequenceMemberType.SwitchOnElements != null ||
+    if (isChunkMember ||
+        sequenceMemberType.SwitchOnElements != null ||
         sequenceMemberType.SequenceType is SequenceType.MUTABLE_SEQUENCE
                                         or SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE
                                         or SequenceType.READ_ONLY_SEQUENCE) {

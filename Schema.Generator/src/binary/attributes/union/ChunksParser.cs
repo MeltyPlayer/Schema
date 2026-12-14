@@ -140,15 +140,17 @@ internal static class ChunksParser {
       }
     }
 
-    // Pre-parse chunk case members so we know all payload element symbols for ValueBase inference.
+    // Pre-parse chunk case and default members so we know all payload element symbols for ValueBase inference.
     var rawParsedMembers = new List<(
         ISchemaValueMember ValueMember,
         IBetterSymbol MemberSym,
         ITypeInfo TypeInfo,
-        AttributeData ChunkAttrData,
         UnionTagValidationStatus TagStatus,
         string TagLiteral,
+        bool IsDefault,
         bool IsRepeatableList,
+        bool IsRawByteArray,
+        bool IsChunkEntryByteArray,
         ITypeSymbol ElementTypeSymbol,
         ITypeSymbol ElementNonNullableSymbol,
         IMemberType ChunkValueType,
@@ -157,9 +159,15 @@ internal static class ChunksParser {
         bool IsPartialGetterOnly,
         bool IsExactIReadOnlyList,
         bool HasNonNullableSingleton,
+        bool HasCombinedCaseAndDefault,
+        bool HasDefaultWithoutSizeType,
+        bool HasChunkEntryOnChunkCase,
+        bool HasInvalidChunkEntryTagType,
+        bool HasDisallowedByteArrayWithoutSize,
         string DeclaredPropertyTypeQualifiedName,
         string MemberAccessibility)>();
 
+    var defaultCount = 0;
     foreach (var (member, memberSym, memberTypeInfo, _) in membersWithSymbols) {
       if (member is not ISchemaValueMember { IsChunkMember: true } valueMember ||
           memberTypeInfo == null) {
@@ -168,29 +176,47 @@ internal static class ChunksParser {
 
       var chunkAttrData =
           memberSym.Symbol.GetAttributeData<ChunkCaseAttribute>().FirstOrDefault();
-      if (chunkAttrData == null || chunkAttrData.ConstructorArguments.Length != 1) {
+      var hasCaseAttr = chunkAttrData != null;
+      var hasDefaultAttr = memberSym.HasAttribute<ChunkDefaultAttribute>();
+      if (!hasCaseAttr && !hasDefaultAttr) {
         continue;
       }
 
-      var tagConstant = chunkAttrData.ConstructorArguments[0];
-      var tagStatus = UnionParser.ValidateTagConstant(
-          tagConstant,
-          tagTypeSymbol,
-          tagKind,
-          tagIntType);
-      var tagLiteral = UnionParser.FormatTagLiteral(
-          tagConstant,
-          tagTypeSymbol,
-          tagKind,
-          tagIntType,
-          containerSymbol);
+      if (hasDefaultAttr) {
+        ++defaultCount;
+      }
+
+      var hasCombinedCaseAndDefault = hasCaseAttr && hasDefaultAttr;
+      var isDefault = hasDefaultAttr && !hasCaseAttr;
+      var hasDefaultWithoutSizeType =
+          hasDefaultAttr && chunksAttr.SizeType == IntegerType.Undefined;
+
+      var tagStatus = UnionTagValidationStatus.VALID;
+      var tagLiteral = "default";
+      if (hasCaseAttr && chunkAttrData!.ConstructorArguments.Length == 1) {
+        var tagConstant = chunkAttrData.ConstructorArguments[0];
+        tagStatus = UnionParser.ValidateTagConstant(
+            tagConstant,
+            tagTypeSymbol,
+            tagKind,
+            tagIntType);
+        tagLiteral = UnionParser.FormatTagLiteral(
+            tagConstant,
+            tagTypeSymbol,
+            tagKind,
+            tagIntType,
+            containerSymbol);
+      } else if (hasCaseAttr) {
+        continue;
+      }
 
       var isRepeatableList = false;
       var isExactIReadOnlyList = false;
       ITypeSymbol elementTypeSymbol;
       IMemberType chunkValueType;
       if (valueMember.MemberType is ISequenceMemberType seqType &&
-          memberTypeInfo is ISequenceTypeInfo seqInfo) {
+          memberTypeInfo is ISequenceTypeInfo seqInfo &&
+          !IsRawByteArraySymbol_(memberTypeInfo.TypeSymbol)) {
         isExactIReadOnlyList =
             seqType.SequenceType == SequenceType.READ_ONLY_LIST &&
             IsExactIReadOnlyListSymbol_(memberTypeInfo.TypeSymbol);
@@ -205,16 +231,47 @@ internal static class ChunksParser {
       }
 
       var elementNonNullableSymbol = elementTypeSymbol.AsNonNullable();
-      var parsedTarget = UnionParser.ParseTargetType_(
-          elementTypeSymbol,
+      var isRawByteArray = IsRawByteArraySymbol_(elementNonNullableSymbol);
+      var isChunkEntryByteArray = IsChunkEntryByteArraySymbol_(
           elementNonNullableSymbol,
-          declaredIsObject: true,
-          memberSym,
-          containerSymbol);
-      var isSupportedMemberType =
-          (valueMember.MemberType is not ISequenceMemberType || isRepeatableList) &&
-          parsedTarget.IsValid &&
-          !valueMember.IsSkipped;
+          out var entryTagTypeSymbol);
+
+      var hasChunkEntryOnChunkCase = isChunkEntryByteArray && !hasDefaultAttr;
+      var hasInvalidChunkEntryTagType =
+          isChunkEntryByteArray &&
+          !hasInvalidTagType &&
+          entryTagTypeSymbol != null &&
+          !DoesTagMatchInterfaceType_(tagKind, tagIntType, tagTypeSymbol, entryTagTypeSymbol);
+      var hasDisallowedByteArrayWithoutSize =
+          (isRawByteArray || isChunkEntryByteArray) &&
+          chunksAttr.SizeType == IntegerType.Undefined;
+
+      (ITypeSymbol? TargetType, string QualifiedName, bool IsChild, bool IsStruct, bool IsValid, IMemberType? InlineMemberType) parsedTarget;
+      bool isSupportedMemberType;
+      if (isRawByteArray || isChunkEntryByteArray) {
+        var qualified = containerSymbol.GetQualifiedNameFromCurrentSymbol(elementNonNullableSymbol);
+        parsedTarget = (
+            elementNonNullableSymbol,
+            qualified,
+            false,
+            isChunkEntryByteArray,
+            !hasChunkEntryOnChunkCase &&
+            !hasInvalidChunkEntryTagType &&
+            !hasDisallowedByteArrayWithoutSize,
+            null);
+        isSupportedMemberType = parsedTarget.IsValid && !valueMember.IsSkipped;
+      } else {
+        parsedTarget = UnionParser.ParseTargetType_(
+            elementTypeSymbol,
+            elementNonNullableSymbol,
+            declaredIsObject: true,
+            memberSym,
+            containerSymbol);
+        isSupportedMemberType =
+            (valueMember.MemberType is not ISequenceMemberType || isRepeatableList) &&
+            parsedTarget.IsValid &&
+            !valueMember.IsSkipped;
+      }
 
       var isPartialGetterOnly = false;
       var hasNonNullableSingleton = false;
@@ -234,7 +291,8 @@ internal static class ChunksParser {
           declaredPropTypeQualified += "?";
         }
 
-        if (valueMember.MemberType is not ISequenceMemberType) {
+        if (!isRepeatableList &&
+            (valueMember.MemberType is not ISequenceMemberType || isRawByteArray)) {
           hasNonNullableSingleton = elementTypeSymbol.IsValueType
               ? propSym.Type.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T
               : propSym.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
@@ -251,10 +309,12 @@ internal static class ChunksParser {
           valueMember,
           memberSym,
           memberTypeInfo,
-          chunkAttrData,
           tagStatus,
           tagLiteral,
+          isDefault,
           isRepeatableList,
+          isRawByteArray,
+          isChunkEntryByteArray,
           elementTypeSymbol,
           elementNonNullableSymbol,
           chunkValueType,
@@ -263,6 +323,11 @@ internal static class ChunksParser {
           isPartialGetterOnly,
           isExactIReadOnlyList,
           hasNonNullableSingleton,
+          hasCombinedCaseAndDefault,
+          hasDefaultWithoutSizeType,
+          hasChunkEntryOnChunkCase,
+          hasInvalidChunkEntryTagType,
+          hasDisallowedByteArrayWithoutSize,
           declaredPropTypeQualified,
           memberAcc));
     }
@@ -300,6 +365,7 @@ internal static class ChunksParser {
       var hasNonReadOnlyList =
           implementsIChunks &&
           m.ValueMember.MemberType is ISequenceMemberType &&
+          !m.IsRawByteArray &&
           !m.IsExactIReadOnlyList;
       var hasNonNullableSingleton = implementsIChunks && m.HasNonNullableSingleton;
       var hasChunksNameCollision =
@@ -313,7 +379,8 @@ internal static class ChunksParser {
               m.ElementNonNullableSymbol,
               resolvedValueBaseSymbol);
 
-      if (endTagLiteral != null &&
+      if (!m.IsDefault &&
+          endTagLiteral != null &&
           m.TagStatus == UnionTagValidationStatus.VALID &&
           m.TagLiteral == endTagLiteral) {
         hasEndTagCollisionWithChunkCase = true;
@@ -340,11 +407,19 @@ internal static class ChunksParser {
           IsSupportedMemberType: m.IsSupportedMemberType,
           MemberAccessibility: m.MemberAccessibility,
           DeclaredPropertyTypeQualifiedName: m.DeclaredPropertyTypeQualifiedName,
+          IsDefault: m.IsDefault,
+          IsRawByteArray: m.IsRawByteArray,
+          IsChunkEntryByteArray: m.IsChunkEntryByteArray,
           HasNonPartialOrSetterInOrderedMode: hasNonPartialOrSetter,
           HasNonNullableSingletonInOrderedMode: hasNonNullableSingleton,
           HasNonReadOnlyListInOrderedMode: hasNonReadOnlyList,
           HasChunksNameCollision: hasChunksNameCollision,
-          HasIncompatibleValueBase: hasIncompatibleValueBase));
+          HasIncompatibleValueBase: hasIncompatibleValueBase,
+          HasCombinedCaseAndDefault: m.HasCombinedCaseAndDefault,
+          HasDefaultWithoutSizeType: m.HasDefaultWithoutSizeType,
+          HasChunkEntryOnChunkCase: m.HasChunkEntryOnChunkCase,
+          HasInvalidChunkEntryTagType: m.HasInvalidChunkEntryTagType,
+          HasDisallowedByteArrayWithoutSize: m.HasDisallowedByteArrayWithoutSize));
     }
 
     return new ChunksModel(
@@ -369,7 +444,32 @@ internal static class ChunksParser {
         HasInvalidValueType: hasInvalidValueType,
         HasValueTypeMismatchWithExplicitInterface: hasValueTypeMismatchWithExplicitInterface,
         HasInaccessibleValueType: hasInaccessibleValueType,
-        HasEndTagCollisionWithChunkCase: hasEndTagCollisionWithChunkCase);
+        HasEndTagCollisionWithChunkCase: hasEndTagCollisionWithChunkCase,
+        HasMultipleChunkDefaults: defaultCount > 1);
+  }
+
+  private static bool IsRawByteArraySymbol_(ITypeSymbol symbol)
+    => symbol.AsNonNullable() is IArrayTypeSymbol {
+        Rank: 1,
+        ElementType.SpecialType: SpecialType.System_Byte
+    };
+
+  private static bool IsChunkEntryByteArraySymbol_(
+      ITypeSymbol symbol,
+      out ITypeSymbol? tagTypeSymbol) {
+    if (symbol.AsNonNullable() is INamedTypeSymbol {
+            IsGenericType: true,
+            Arity: 2,
+            Name: nameof(ChunkEntry<int, int>)
+        } named &&
+        IsSchemaBinaryNamespace_(named) &&
+        IsRawByteArraySymbol_(named.TypeArguments[1])) {
+      tagTypeSymbol = named.TypeArguments[0];
+      return true;
+    }
+
+    tagTypeSymbol = null;
+    return false;
   }
 
   private static bool IsNonGenericIChunks_(INamedTypeSymbol iface)

@@ -484,7 +484,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberTypeInfo!,
         containerTypeSymbol);
     var hasConverter = converterMember != null;
-    var hasChunk = memberBetterSymbol.HasAttribute<ChunkCaseAttribute>();
+    var hasChunk =
+        memberBetterSymbol.HasAttribute<ChunkCaseAttribute>() ||
+        memberBetterSymbol.HasAttribute<ChunkDefaultAttribute>();
     if (!hasConverter &&
         !hasChunk &&
         !ContainerMemberParser.ValidateConvertibilityIfContainer(
@@ -572,7 +574,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           .AssertElementTypesAreSupported(memberBetterSymbol,
                                           containerTypeSymbol,
                                           memberTypeInfo!,
-                                          memberType);
+                                          memberType,
+                                          isChunkMember: hasChunk);
     }
 
     var memberTransform = ExtensionFeatureParsers.ParseTransform(

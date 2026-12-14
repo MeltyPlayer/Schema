@@ -448,5 +448,58 @@ internal class UnionAndChunkLoopTests {
     Assert.IsEmpty(tieFallback.Diagnostics);
     Assert.AreEqual("object", tieFallback.Chunks!.ValueBaseQualifiedName);
   }
+
+  [Test]
+  public void TestChunkDefaultValidationDiagnostics() {
+    var multipleDefaults = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Chunks]
+        public partial class MultiDefaultHost : IBinaryConvertible {
+          [ChunkDefault]
+          public partial IReadOnlyList<byte[]> A { get; }
+
+          [ChunkDefault]
+          public partial byte[]? B { get; }
+        }
+        """);
+    Assert.That(
+        multipleDefaults.Select(d => d.Id),
+        Does.Contain(ChunksValidator.CHUNKS_MULTIPLE_DEFAULTS_RULE.DiagnosticDescriptor.Id));
+
+    var combinedAndUnsized = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Chunks(typeof(string), SizeType = IntegerType.Undefined, TagCharCount = 4)]
+        public partial class BadDefaultAndEntry : IBinaryConvertible {
+          [ChunkCase("HEAD")]
+          [ChunkDefault]
+          public partial ChunkEntry<string, byte[]>? Combined { get; }
+
+          [ChunkCase("RAW ")]
+          public partial byte[]? RawWithoutSize { get; }
+
+          [ChunkDefault]
+          public partial IReadOnlyList<ChunkEntry<uint, byte[]>> WrongEntryTag { get; }
+        }
+        """);
+    var ids = combinedAndUnsized.Select(d => d.Id).ToArray();
+    Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_CANNOT_COMBINE_CASE_AND_DEFAULT_RULE.DiagnosticDescriptor.Id));
+    Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE.DiagnosticDescriptor.Id));
+    Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE.DiagnosticDescriptor.Id));
+    Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE.DiagnosticDescriptor.Id));
+  }
 }
 

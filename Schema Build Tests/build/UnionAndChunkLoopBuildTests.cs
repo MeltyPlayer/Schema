@@ -465,5 +465,131 @@ public partial class UnionAndChunkLoopBuildTests {
           ordered.Chunks.Select(c => c.Tag).ToArray());
     }
   }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4, EndTag = "IEND")]
+  public partial class ByteArrayDefaultChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkDefault]
+    public partial IReadOnlyList<byte[]> Unknowns { get; }
+  }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4)]
+  public partial class ChunkEntryDefaultChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkDefault]
+    public partial IReadOnlyList<ChunkEntry<string, byte[]>> Unknowns { get; }
+  }
+
+  [BinarySchema]
+  public partial class CustomUnknownPayload : IBinaryConvertible {
+    [RUntilEof]
+    public byte[] Data { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4)]
+  public partial class SingletonDefaultChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkDefault]
+    public partial byte[]? ExtraUnknown { get; }
+  }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4)]
+  public partial class DeserializeOnlyWithDefaultDoc : IBinaryDeserializable {
+    [ChunkCase("HEAD")]
+    public PairPayload? Header { get; set; }
+
+    [ChunkDefault]
+    public List<ChunkEntry<string, byte[]>> Unknowns { get; } = [];
+  }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4)]
+  public partial class CustomContainerDefaultDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkDefault]
+    public partial IReadOnlyList<CustomUnknownPayload> Unknowns { get; }
+  }
+
+  [Test]
+  public async Task TestChunkDefaultRoundTripsAndMutations() {
+    // 1. Raw byte[] ChunkDefault preserves unknown tags & interleaved positions.
+    var doc = new ByteArrayDefaultChunksDoc();
+    doc.AddUnknowns("UNK1", [1, 2, 3]);
+    doc.SetHeader(new PairPayload { Left = 10, Right = 20 });
+    doc.AddChunk("UNK2", new byte[] { 4, 5 });
+
+    Assert.Throws<ArgumentException>(() => doc.AddUnknowns("HEAD", [9]));
+    Assert.Throws<ArgumentException>(() => doc.AddUnknowns("IEND", [9]));
+    Assert.Throws<ArgumentException>(() => doc.AddChunk("IEND", new byte[] { 9 }));
+
+    IChunks ui = doc;
+    Assert.AreEqual(2, ui.ChunkDescriptors.Count);
+    Assert.IsFalse(ui.ChunkDescriptors[0].IsDefault);
+    Assert.IsTrue(ui.ChunkDescriptors[1].IsDefault);
+    Assert.IsNull(ui.ChunkDescriptors[1].Tag);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc);
+
+    doc.MoveChunk(2, 0);
+    CollectionAssert.AreEqual(
+        new[] { "UNK2", "UNK1", "HEAD" },
+        doc.Chunks.Select(c => c.Tag).ToArray());
+    CollectionAssert.AreEqual(new byte[] { 4, 5 }, doc.Unknowns[0]);
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, doc.Unknowns[1]);
+
+    doc.RemoveChunkAt(0);
+    Assert.AreEqual(1, doc.Unknowns.Count);
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, doc.Unknowns[0]);
+
+    // 2. ChunkEntry<TTag, byte[]> on both IChunks and plain deserialize-only.
+    var entryDoc = new ChunkEntryDefaultChunksDoc();
+    entryDoc.AddChunk(new ChunkEntry<string, byte[]>("FOO ", [7, 8, 9]));
+    entryDoc.SetHeader(new PairPayload { Left = 1, Right = 2 });
+    entryDoc.AddUnknowns("BAR ", [10]);
+    await BinarySchemaAssert.WritesAndReadsIdentically(entryDoc);
+
+    using (var ms = new MemoryStream()) {
+      var bw = new SchemaBinaryWriter();
+      entryDoc.Write(bw);
+      bw.CompleteAndCopyTo(ms);
+      using var br = new SchemaBinaryReader(ms.ToArray());
+      var plain = br.ReadNew<DeserializeOnlyWithDefaultDoc>();
+      Assert.AreEqual(2, plain.Unknowns.Count);
+      Assert.AreEqual("FOO ", plain.Unknowns[0].Tag);
+      CollectionAssert.AreEqual(new byte[] { 7, 8, 9 }, plain.Unknowns[0].Value);
+      Assert.AreEqual("BAR ", plain.Unknowns[1].Tag);
+    }
+
+    // 3. Singleton ChunkDefault in-place overwrite & Clear.
+    var singletonDoc = new SingletonDefaultChunksDoc();
+    singletonDoc.SetExtraUnknown("AAAA", [1, 2]);
+    singletonDoc.SetHeader(new PairPayload { Left = 3, Right = 4 });
+    singletonDoc.SetExtraUnknown("BBBB", [5, 6, 7]);
+    CollectionAssert.AreEqual(
+        new[] { "BBBB", "HEAD" },
+        singletonDoc.Chunks.Select(c => c.Tag).ToArray());
+    await BinarySchemaAssert.WritesAndReadsIdentically(singletonDoc);
+    singletonDoc.ClearExtraUnknown();
+    Assert.IsNull(singletonDoc.ExtraUnknown);
+    Assert.AreEqual(1, singletonDoc.Chunks.Count);
+
+    // 4. Custom container [ChunkDefault].
+    var customDoc = new CustomContainerDefaultDoc();
+    customDoc.AddUnknowns("CUST", new CustomUnknownPayload { Data = [11, 22, 33] });
+    customDoc.SetHeader(new PairPayload { Left = 8, Right = 9 });
+    await BinarySchemaAssert.WritesAndReadsIdentically(customDoc);
+  }
 }
 

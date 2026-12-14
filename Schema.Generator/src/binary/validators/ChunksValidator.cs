@@ -94,6 +94,31 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
           $"Chunk payload type is not assignable to container chunk value type",
           $"Member '{{0}}' has a payload type that is not implicitly convertible to the container's chunk value base type.");
 
+  public static readonly Rule CHUNKS_MULTIPLE_DEFAULTS_RULE
+      = new(
+          $"Multiple {nameof(ChunkDefaultAttribute)} members in container",
+          $"Container '{{0}}' declares more than one [{nameof(ChunkDefaultAttribute)}] member.");
+
+  public static readonly Rule CHUNK_CANNOT_COMBINE_CASE_AND_DEFAULT_RULE
+      = new(
+          $"Cannot combine {nameof(ChunkCaseAttribute)} and {nameof(ChunkDefaultAttribute)}",
+          $"Member '{{0}}' cannot combine [{nameof(ChunkCaseAttribute)}] and [{nameof(ChunkDefaultAttribute)}].");
+
+  public static readonly Rule CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE
+      = new(
+          $"{nameof(ChunkDefaultAttribute)} requires {nameof(ChunksAttribute.SizeType)}",
+          $"Member '{{0}}' uses [{nameof(ChunkDefaultAttribute)}], which requires {nameof(ChunksAttribute)}.{nameof(ChunksAttribute.SizeType)} != IntegerType.Undefined.");
+
+  public static readonly Rule CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE
+      = new(
+          $"Raw byte[] chunk payload requires {nameof(ChunksAttribute.SizeType)}",
+          $"Member '{{0}}' uses raw byte[] chunk storage, which requires {nameof(ChunksAttribute)}.{nameof(ChunksAttribute.SizeType)} != IntegerType.Undefined.");
+
+  public static readonly Rule CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE
+      = new(
+          $"{nameof(ChunkEntry<int, int>)} is only valid on {nameof(ChunkDefaultAttribute)}",
+          $"Member '{{0}}' uses ChunkEntry<TTag, byte[]>, which is only valid with [{nameof(ChunkDefaultAttribute)}] and matching container TTag.");
+
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     if (!containerSymbol.HasAttribute<ChunksAttribute>() &&
         ChunksParser.HasIChunksInterface(containerSymbol.TypedSymbol)) {
@@ -120,6 +145,10 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
       containerSymbol.Report(CHUNKS_END_TAG_COLLIDES_WITH_CASE_RULE);
     }
 
+    if (chunks.HasMultipleChunkDefaults) {
+      containerSymbol.Report(CHUNKS_MULTIPLE_DEFAULTS_RULE);
+    }
+
     if (chunks.HasNonContiguousChunkMembers) {
       containerSymbol.Report(CHUNKS_NON_CONTIGUOUS_MEMBERS_RULE);
     }
@@ -140,7 +169,7 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
 
     var seenTags = new HashSet<string>();
     foreach (var chunk in chunks.Chunks) {
-      if (chunk.IsTagValid && !seenTags.Add(chunk.TagLiteral)) {
+      if (!chunk.IsDefault && chunk.IsTagValid && !seenTags.Add(chunk.TagLiteral)) {
         containerSymbol.Report(CHUNKS_DUPLICATE_TAG_RULE);
         break;
       }
@@ -152,7 +181,8 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
       ITypeInfo? typeInfo,
       ISchemaValueMember valueMember,
       BoundMemberAttributes boundAttributes) {
-    if (!memberSymbol.HasAttribute<ChunkCaseAttribute>()) {
+    if (!memberSymbol.HasAttribute<ChunkCaseAttribute>() &&
+        !memberSymbol.HasAttribute<ChunkDefaultAttribute>()) {
       return;
     }
 
@@ -169,7 +199,19 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
             hasNonContiguousChunkMembers: false);
     var entry = containerChunk?.Chunks.Count > 0 ? containerChunk.Chunks[0] : null;
     if (entry != null) {
-      if (!entry.IsTagValid) {
+      if (entry.HasCombinedCaseAndDefault) {
+        memberSymbol.Report(CHUNK_CANNOT_COMBINE_CASE_AND_DEFAULT_RULE);
+      }
+      if (entry.HasDefaultWithoutSizeType) {
+        memberSymbol.Report(CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE);
+      }
+      if (entry.HasDisallowedByteArrayWithoutSize && !entry.HasDefaultWithoutSizeType) {
+        memberSymbol.Report(CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE);
+      }
+      if (entry.HasChunkEntryOnChunkCase || entry.HasInvalidChunkEntryTagType) {
+        memberSymbol.Report(CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE);
+      }
+      if (!entry.IsDefault && !entry.IsTagValid) {
         memberSymbol.Report(CHUNK_CASE_INVALID_TAG_RULE);
       }
       if (entry.HasNonPartialOrSetterInOrderedMode) {
@@ -180,7 +222,10 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
       }
       if (entry.HasNonReadOnlyListInOrderedMode) {
         memberSymbol.Report(CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE);
-      } else if (!entry.IsSupportedMemberType) {
+      } else if (!entry.IsSupportedMemberType &&
+                 !entry.HasChunkEntryOnChunkCase &&
+                 !entry.HasInvalidChunkEntryTagType &&
+                 !entry.HasDisallowedByteArrayWithoutSize) {
         memberSymbol.Report(CHUNK_CASE_UNSUPPORTED_MEMBER_TYPE_RULE);
       }
       if (entry.HasChunksNameCollision) {
