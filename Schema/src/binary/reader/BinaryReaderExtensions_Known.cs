@@ -57,6 +57,26 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadVector2s(this IBinaryReader br,
+                                  Span<Vector2> dst,
+                                  NumberType format)
+    => br.ReadSingles(dst.Cast<Vector2, float>(), format);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Vector2[] ReadVector2s(this IBinaryReader br,
+                                       long count,
+                                       NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadVector2s(count);
+    }
+
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 2 * format.GetByteSize_());
+    var array = SequencesUtil.AllocateUninitializedArray<Vector2>(checked((int) count));
+    br.ReadVector2s(array, format);
+    return array;
+  }
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertVector3(this IBinaryReader br, in Vector3 expectedValue)
@@ -87,6 +107,26 @@ public static partial class BinaryReaderExtensions {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 12);
     var array = SequencesUtil.AllocateUninitializedArray<Vector3>(checked((int) count));
     br.ReadVector3s(array);
+    return array;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadVector3s(this IBinaryReader br,
+                                  Span<Vector3> dst,
+                                  NumberType format)
+    => br.ReadSingles(dst.Cast<Vector3, float>(), format);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Vector3[] ReadVector3s(this IBinaryReader br,
+                                       long count,
+                                       NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadVector3s(count);
+    }
+
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 3 * format.GetByteSize_());
+    var array = SequencesUtil.AllocateUninitializedArray<Vector3>(checked((int) count));
+    br.ReadVector3s(array, format);
     return array;
   }
 
@@ -124,6 +164,26 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadVector4s(this IBinaryReader br,
+                                  Span<Vector4> dst,
+                                  NumberType format)
+    => br.ReadSingles(dst.Cast<Vector4, float>(), format);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Vector4[] ReadVector4s(this IBinaryReader br,
+                                       long count,
+                                       NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadVector4s(count);
+    }
+
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 4 * format.GetByteSize_());
+    var array = SequencesUtil.AllocateUninitializedArray<Vector4>(checked((int) count));
+    br.ReadVector4s(array, format);
+    return array;
+  }
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertMatrix3x2(this IBinaryReader br, in Matrix3x2 expectedValue)
@@ -145,6 +205,28 @@ public static partial class BinaryReaderExtensions {
     return array;
   }
 
+  public static void ReadMatrix3x2sTransposed(this IBinaryReader br,
+                                            Span<Matrix3x2> dst) {
+    var floatSpan = dst.Cast<Matrix3x2, float>();
+    br.ReadSingles(floatSpan);
+    for (var i = 0; i < dst.Length; ++i) {
+      var b = i * 6;
+      dst[i] = new Matrix3x2(
+          floatSpan[b], floatSpan[b + 3],
+          floatSpan[b + 1], floatSpan[b + 4],
+          floatSpan[b + 2], floatSpan[b + 5]);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Matrix3x2[] ReadMatrix3x2sTransposed(this IBinaryReader br,
+                                                   long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 24);
+    var array = SequencesUtil.AllocateUninitializedArray<Matrix3x2>(checked((int) count));
+    br.ReadMatrix3x2sTransposed(array);
+    return array;
+  }
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertMatrix4x4(this IBinaryReader br, in Matrix4x4 expectedValue)
@@ -163,6 +245,23 @@ public static partial class BinaryReaderExtensions {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 64);
     var array = SequencesUtil.AllocateUninitializedArray<Matrix4x4>(checked((int) count));
     br.ReadMatrix4x4s(array);
+    return array;
+  }
+
+  public static void ReadMatrix4x4sTransposed(this IBinaryReader br,
+                                            Span<Matrix4x4> dst) {
+    br.ReadMatrix4x4s(dst);
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = Matrix4x4.Transpose(dst[i]);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Matrix4x4[] ReadMatrix4x4sTransposed(this IBinaryReader br,
+                                                   long count) {
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 64);
+    var array = SequencesUtil.AllocateUninitializedArray<Matrix4x4>(checked((int) count));
+    br.ReadMatrix4x4sTransposed(array);
     return array;
   }
 
@@ -222,6 +321,26 @@ public static partial class BinaryReaderExtensions {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
     var array = SequencesUtil.AllocateUninitializedArray<Quaternion>(checked((int) count));
     br.ReadQuaternions(array);
+    return array;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadQuaternions(this IBinaryReader br,
+                                     Span<Quaternion> dst,
+                                     NumberType format)
+    => br.ReadSingles(dst.Cast<Quaternion, float>(), format);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static Quaternion[] ReadQuaternions(this IBinaryReader br,
+                                             long count,
+                                             NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadQuaternions(count);
+    }
+
+    SchemaBinaryReader.AssertCanReadElements_(br, count, 4 * format.GetByteSize_());
+    var array = SequencesUtil.AllocateUninitializedArray<Quaternion>(checked((int) count));
+    br.ReadQuaternions(array, format);
     return array;
   }
 

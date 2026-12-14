@@ -179,10 +179,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = new int[(br.Length - br.Position) / 3];
-            for (var i = 0; i < this.Field.Length; ++i) {
-              this.Field[i] = br.ReadInt24();
-            }
+            this.Field = br.ReadInt24s((br.Length - br.Position) / 3);
           }
         }
 
@@ -198,9 +195,7 @@ internal class RUntilEofAttributeTests {
             bw.PushContainerScope();
             try {
               bw.MarkStartOfMember("Field");
-              for (var i = 0; i < this.Field.Length; ++i) {
-                bw.WriteInt24(this.Field[i]);
-              }
+              bw.WriteInt24s(this.Field);
               bw.MarkEndOfMember();
             }
             finally {

@@ -438,9 +438,7 @@ internal class KnownStructTests {
             this.Mat4 = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
             this.Mat3x2 = br.ReadMatrix3x2Transposed();
             this.Mats = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Mats, 2);
-            for (var i = 0; i < this.Mats.Length; ++i) {
-              this.Mats[i] = System.Numerics.Matrix4x4.Transpose(br.ReadMatrix4x4());
-            }
+            br.ReadMatrix4x4sTransposed(this.Mats);
           }
         }
 
@@ -462,9 +460,7 @@ internal class KnownStructTests {
               bw.WriteMatrix3x2Transposed(this.Mat3x2);
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Mats");
-              foreach (var e in this.Mats) {
-                bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(e));
-              }
+              bw.WriteMatrix4x4sTransposed(this.Mats);
               bw.MarkEndOfMember();
             }
             finally {
@@ -548,10 +544,7 @@ internal class KnownStructTests {
           public void Read(IBinaryReader br) {
             this.HalfVec = br.ReadVector3(NumberType.Half);
             this.ByteColor = br.ReadVector4(NumberType.UNorm8);
-            this.Uvs = new System.Numerics.Vector2[(br.Length - br.Position) >> 2];
-            for (var i = 0; i < this.Uvs.Length; ++i) {
-              this.Uvs[i] = br.ReadVector2(NumberType.SNorm16);
-            }
+            this.Uvs = br.ReadVector2s((br.Length - br.Position) >> 2, NumberType.SNorm16);
           }
         }
 
@@ -573,9 +566,7 @@ internal class KnownStructTests {
               bw.WriteVector4(this.ByteColor, NumberType.UNorm8);
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Uvs");
-              foreach (var e in this.Uvs) {
-                bw.WriteVector2(e, NumberType.SNorm16);
-              }
+              bw.WriteVector2s(this.Uvs, NumberType.SNorm16);
               bw.MarkEndOfMember();
             }
             finally {

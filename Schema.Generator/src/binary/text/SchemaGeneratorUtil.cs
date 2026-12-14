@@ -27,6 +27,109 @@ public static class SchemaGeneratorUtil {
     return false;
   }
 
+  public static bool TryGetBulkSpanMethod(
+      IMemberType memberType,
+      out string pluralLabel,
+      out string? extraFormatArg) {
+    if (TryToGetLabelForMethodWithoutCast(memberType, out var label)) {
+      pluralLabel = GetPluralLabel(label);
+      extraFormatArg = null;
+      return true;
+    }
+
+    if (memberType is IKnownStructMemberType knownStruct) {
+      if (knownStruct.IsColumnMajor) {
+        pluralLabel = knownStruct.KnownStruct switch {
+            KnownStruct.MATRIX4X4 => "Matrix4x4sTransposed",
+            KnownStruct.MATRIX3X2 => "Matrix3x2sTransposed",
+            _                     => "",
+        };
+        extraFormatArg = null;
+        return pluralLabel.Length > 0;
+      }
+
+      if (knownStruct.NumberFormat is not (NumberType.Undefined or NumberType.Single) &&
+          SchemaTypeSpec.TryGetKnownStructComponentCount(knownStruct.KnownStruct, out _)) {
+        pluralLabel = GetPluralLabel(GetKnownStructName(knownStruct.KnownStruct));
+        extraFormatArg = $"NumberType.{knownStruct.NumberFormat}";
+        return true;
+      }
+    }
+
+    if (memberType is IFloatMemberType { FixedPoint: null, UseAltFormat: true } floatMember &&
+        floatMember.AltFormat != NumberType.Undefined) {
+      if (floatMember.PrimitiveType == SchemaPrimitiveType.Single) {
+        if (floatMember.AltFormat is NumberType.Single
+                                    or NumberType.Half
+                                    or NumberType.SNorm8
+                                    or NumberType.UNorm8
+                                    or NumberType.SNorm16
+                                    or NumberType.UNorm16) {
+          pluralLabel = GetPluralLabel(GetPrimitiveLabel(floatMember.AltFormat.AsPrimitiveType()));
+          extraFormatArg = null;
+          return true;
+        }
+
+        pluralLabel = "Singles";
+        extraFormatArg = $"NumberType.{floatMember.AltFormat}";
+        return true;
+      }
+
+      if (floatMember.PrimitiveType == SchemaPrimitiveType.Double) {
+        pluralLabel = "Doubles";
+        extraFormatArg = floatMember.AltFormat == NumberType.Double
+            ? null
+            : $"NumberType.{floatMember.AltFormat}";
+        return true;
+      }
+    }
+
+    if (memberType is IIntegerMemberType {
+            UseAltFormat: true,
+            BomBigEndian: null,
+            DynamicFormatWidthChain: null,
+        } intMember &&
+        intMember.PrimitiveType is SchemaPrimitiveType.Byte
+                                or SchemaPrimitiveType.SByte
+                                or SchemaPrimitiveType.Int16
+                                or SchemaPrimitiveType.UInt16
+                                or SchemaPrimitiveType.Int32
+                                or SchemaPrimitiveType.UInt32
+                                or SchemaPrimitiveType.Int64
+                                or SchemaPrimitiveType.UInt64) {
+      var altIntType = SchemaTypeSpec.Get(intMember.AltFormat).IntegerType;
+      if (altIntType != IntegerType.Undefined) {
+        if (intMember.AltFormat.AsPrimitiveType() == intMember.PrimitiveType) {
+          pluralLabel = GetPluralLabel(GetPrimitiveLabel(intMember.PrimitiveType));
+          extraFormatArg = null;
+          return true;
+        }
+
+        if (intMember.PrimitiveType == SchemaPrimitiveType.Int32 &&
+            altIntType == IntegerType.Int24) {
+          pluralLabel = "Int24s";
+          extraFormatArg = null;
+          return true;
+        }
+
+        if (intMember.PrimitiveType == SchemaPrimitiveType.UInt32 &&
+            altIntType == IntegerType.UInt24) {
+          pluralLabel = "UInt24s";
+          extraFormatArg = null;
+          return true;
+        }
+
+        pluralLabel = GetPluralLabel(GetPrimitiveLabel(intMember.PrimitiveType));
+        extraFormatArg = $"IntegerType.{altIntType}";
+        return true;
+      }
+    }
+
+    pluralLabel = "";
+    extraFormatArg = null;
+    return false;
+  }
+
   public static string GetLabelForMethod(IMemberType memberType)
     => memberType switch {
         IPrimitiveMemberType primitiveMemberType

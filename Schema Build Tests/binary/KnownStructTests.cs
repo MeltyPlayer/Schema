@@ -242,4 +242,56 @@ public partial class KnownStructTests {
     // HalfPos (6B) + ByteColor (4B) + Rot (8B) + DoubleUv (16B) + HalfUvs (2*4B) + FixedColors (2B) = 44B
     Assert.AreEqual(44, bytes.Length);
   }
+
+  [BinarySchema]
+  [BigEndian]
+  private partial class BulkFormattedAndColumnMajorPacket : IBinaryConvertible {
+    [ElementCount(2)]
+    [ColumnMajor]
+    public Matrix4x4[] Matrices4x4 { get; set; } = [];
+
+    [ElementCount(2)]
+    [ColumnMajor]
+    public Matrix3x2[] Matrices3x2 { get; set; } = [];
+
+    [ElementCount(3)]
+    [NumberFormat(NumberType.Half)]
+    public Vector3[] Vectors { get; set; } = [];
+
+    [ElementCount(3)]
+    [NumberFormat(NumberType.Half)]
+    public float[] Halves { get; set; } = [];
+
+    [ElementCount(2)]
+    [NumberFormat(NumberType.Single)]
+    public double[] DoublesAsSingles { get; set; } = [];
+
+    [ElementCount(3)]
+    [IntegerFormat(IntegerType.UInt16)]
+    public int[] UShortBackedInts { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestBulkFormattedAndColumnMajorSchemaRoundTrip() {
+    var src = new BulkFormattedAndColumnMajorPacket {
+        Matrices4x4 = [
+            new Matrix4x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
+            Matrix4x4.Identity,
+        ],
+        Matrices3x2 = [
+            new Matrix3x2(1, 2, 3, 4, 5, 6),
+            Matrix3x2.Identity,
+        ],
+        Vectors = [
+            new Vector3(1, 2, 3),
+            new Vector3(-1, 0, 4),
+            new Vector3(0.5f, -0.5f, 2f),
+        ],
+        Halves = [1.5f, -2.5f, 4f],
+        DoublesAsSingles = [1.25, -3.5],
+        UShortBackedInts = [10, 500, 65000],
+    };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+  }
 }

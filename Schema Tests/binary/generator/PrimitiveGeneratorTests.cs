@@ -88,6 +88,7 @@ internal class PrimitiveGeneratorTests {
                                    string primitiveLabel,
                                    int size,
                                    bool expectCast) {
+    var pluralLabel = primitiveLabel == "Half" ? "Halves" : $"{primitiveLabel}s";
     var schemaNumberTypeText = $"NumberType.{primitiveLabel}";
     var castText = expectCast ? $"({primitiveType}) " : "";
     var wireLabel = primitiveLabel switch {
@@ -139,9 +140,7 @@ internal class PrimitiveGeneratorTests {
             public void Read(IBinaryReader br) {
               this.Field = {{castText}}br.Read{{primitiveLabel}}();
               br.Assert{{primitiveLabel}}({{castText}}this.ReadonlyField);
-              for (var i = 0; i < this.ArrayField.Length; ++i) {
-                this.ArrayField[i] = {{castText}}br.Read{{primitiveLabel}}();
-              }
+              br.Read{{pluralLabel}}(this.ArrayField);
             }
           }
 
@@ -163,9 +162,7 @@ internal class PrimitiveGeneratorTests {
                 bw.Write{{primitiveLabel}}({{castText}}this.ReadonlyField);
                 bw.MarkEndOfMember();
                 bw.MarkStartOfMember("ArrayField");
-                for (var i = 0; i < this.ArrayField.Length; ++i) {
-                  bw.Write{{primitiveLabel}}({{castText}}this.ArrayField[i]);
-                }
+                bw.Write{{pluralLabel}}(this.ArrayField);
                 bw.MarkEndOfMember();
               }
               finally {

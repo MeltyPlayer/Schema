@@ -44,6 +44,12 @@ public static partial class BinaryWriterExtensions {
                                    ReadOnlySpan<Vector2> values)
     => bw.WriteFloatArrayStructs_(values);
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteVector2s(this IBinaryWriter bw,
+                                   ReadOnlySpan<Vector2> values,
+                                   NumberType format)
+    => bw.WriteSingles(values.Cast<Vector2, float>(), format);
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void WriteVector3(this IBinaryWriter bw, in Vector3 value)
@@ -64,6 +70,12 @@ public static partial class BinaryWriterExtensions {
   public static void WriteVector3s(this IBinaryWriter bw,
                                    ReadOnlySpan<Vector3> values)
     => bw.WriteFloatArrayStructs_(values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteVector3s(this IBinaryWriter bw,
+                                   ReadOnlySpan<Vector3> values,
+                                   NumberType format)
+    => bw.WriteSingles(values.Cast<Vector3, float>(), format);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -87,6 +99,12 @@ public static partial class BinaryWriterExtensions {
                                    ReadOnlySpan<Vector4> values)
     => bw.WriteFloatArrayStructs_(values);
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteVector4s(this IBinaryWriter bw,
+                                   ReadOnlySpan<Vector4> values,
+                                   NumberType format)
+    => bw.WriteSingles(values.Cast<Vector4, float>(), format);
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void WriteMatrix3x2(this IBinaryWriter bw, in Matrix3x2 value)
@@ -97,6 +115,31 @@ public static partial class BinaryWriterExtensions {
                                      ReadOnlySpan<Matrix3x2> values)
     => bw.WriteFloatArrayStructs_(values);
 
+  public static void WriteMatrix3x2sTransposed(this IBinaryWriter bw,
+                                               ReadOnlySpan<Matrix3x2> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<float> scratch = stackalloc float[192]; // 32 * 6
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(32, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        var v = values[offset + i];
+        var b = i * 6;
+        scratch[b] = v.M11;
+        scratch[b + 1] = v.M21;
+        scratch[b + 2] = v.M31;
+        scratch[b + 3] = v.M12;
+        scratch[b + 4] = v.M22;
+        scratch[b + 5] = v.M32;
+      }
+      bw.WriteSingles(scratch.Slice(0, batch * 6));
+      offset += batch;
+    }
+  }
+
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void WriteMatrix4x4(this IBinaryWriter bw, in Matrix4x4 value)
@@ -106,6 +149,24 @@ public static partial class BinaryWriterExtensions {
   public static void WriteMatrix4x4s(this IBinaryWriter bw,
                                      ReadOnlySpan<Matrix4x4> values)
     => bw.WriteFloatArrayStructs_(values);
+
+  public static void WriteMatrix4x4sTransposed(this IBinaryWriter bw,
+                                               ReadOnlySpan<Matrix4x4> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+
+    Span<Matrix4x4> scratch = stackalloc Matrix4x4[16];
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(scratch.Length, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        scratch[i] = Matrix4x4.Transpose(values[offset + i]);
+      }
+      bw.WriteMatrix4x4s(scratch.Slice(0, batch));
+      offset += batch;
+    }
+  }
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -153,6 +214,12 @@ public static partial class BinaryWriterExtensions {
   public static void WriteQuaternions(this IBinaryWriter bw,
                                       ReadOnlySpan<Quaternion> values)
     => bw.WriteFloatArrayStructs_(values);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteQuaternions(this IBinaryWriter bw,
+                                      ReadOnlySpan<Quaternion> values,
+                                      NumberType format)
+    => bw.WriteSingles(values.Cast<Quaternion, float>(), format);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

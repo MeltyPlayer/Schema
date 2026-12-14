@@ -205,16 +205,17 @@ internal static class SequenceReadCodegen {
         readCountAccessor = $"({remainingLengthAccessor}) / {size}";
       }
 
-      if (SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+      if (SchemaGeneratorUtil.TryGetBulkSpanMethod(
               target.ElementType!,
-              out var label)) {
-        var pluralLabel = SchemaGeneratorUtil.GetPluralLabel(label);
+              out var pluralLabel,
+              out var extraFormatArg)) {
+        var commaExtra = extraFormatArg != null ? $", {extraFormatArg}" : "";
         if (isImmutableArray) {
           sw.WriteLine(
-              $"{memberAccessor} = SequencesUtil.MoveToImmutableArray({READER_}.Read{pluralLabel}({readCountAccessor}));");
+              $"{memberAccessor} = SequencesUtil.MoveToImmutableArray({READER_}.Read{pluralLabel}({readCountAccessor}{commaExtra}));");
         } else {
           sw.WriteLine(
-              $"{memberAccessor} = {READER_}.Read{pluralLabel}({readCountAccessor});");
+              $"{memberAccessor} = {READER_}.Read{pluralLabel}({readCountAccessor}{commaExtra});");
         }
       } else {
         var useTempArr = isImmutableArray || isMemory;
@@ -461,12 +462,14 @@ internal static class SequenceReadCodegen {
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
         if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
                                   or SequenceType.MEMORY &&
-            SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+            SchemaGeneratorUtil.TryGetBulkSpanMethod(
                 innerSeq.ElementType,
-                out var innerLabel)) {
+                out var innerPluralLabel,
+                out var innerExtraArg)) {
           var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+          var commaExtra = innerExtraArg != null ? $", {innerExtraArg}" : "";
           sw.WriteLine(
-              $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(innerLabel)}({rowTarget});");
+              $"{READER_}.Read{innerPluralLabel}({rowTarget}{commaExtra});");
         } else {
           var rowSpanAccess = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
           sw.EnterBlock($"for (var _j = 0; _j < _row.{innerSeq.LengthName}; ++_j)");
@@ -655,14 +658,16 @@ internal static class SequenceReadCodegen {
       return false;
     }
 
-    if (!SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+    if (!SchemaGeneratorUtil.TryGetBulkSpanMethod(
             elementType!,
-            out var label)) {
+            out var pluralLabel,
+            out var extraFormatArg)) {
       return false;
     }
 
+    var commaExtra = extraFormatArg != null ? $", {extraFormatArg}" : "";
     sw.WriteLine(
-        $"{READER_}.Read{SchemaGeneratorUtil.GetPluralLabel(label)}({spanText});");
+        $"{READER_}.Read{pluralLabel}({spanText}{commaExtra});");
     return true;
   }
 

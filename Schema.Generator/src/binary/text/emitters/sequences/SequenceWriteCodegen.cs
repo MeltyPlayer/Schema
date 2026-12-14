@@ -176,12 +176,14 @@ internal static class SequenceWriteCodegen {
       if (innerSeq.SequenceType is SequenceType.MUTABLE_ARRAY
                                 or SequenceType.MEMORY
                                 or SequenceType.READ_ONLY_MEMORY &&
-          SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+          SchemaGeneratorUtil.TryGetBulkSpanMethod(
               innerSeq.ElementType,
-              out var innerLabel)) {
+              out var innerPluralLabel,
+              out var innerExtraArg)) {
         var rowTarget = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
+        var commaExtra = innerExtraArg != null ? $", {innerExtraArg}" : "";
         sw.WriteLine(
-            $"{writerName}.Write{SchemaGeneratorUtil.GetPluralLabel(innerLabel)}({rowTarget});");
+            $"{writerName}.Write{innerPluralLabel}({rowTarget}{commaExtra});");
       } else {
         var rowSpanAccess = SequenceTarget.GetRowSpanAccess(innerSeq, "_row");
         sw.EnterBlock($"for (var _j = 0; _j < _row.{innerSeq.LengthName}; ++_j)");
@@ -370,14 +372,16 @@ internal static class SequenceWriteCodegen {
       return false;
     }
 
-    if (!SchemaGeneratorUtil.TryToGetLabelForMethodWithoutCast(
+    if (!SchemaGeneratorUtil.TryGetBulkSpanMethod(
             target.ElementType!,
-            out var label)) {
+            out var pluralLabel,
+            out var extraFormatArg)) {
       return false;
     }
 
+    var commaExtra = extraFormatArg != null ? $", {extraFormatArg}" : "";
     sw.WriteLine(
-        $"{writerName}.Write{SchemaGeneratorUtil.GetPluralLabel(label)}({spanText});");
+        $"{writerName}.Write{pluralLabel}({spanText}{commaExtra});");
     return true;
   }
 }

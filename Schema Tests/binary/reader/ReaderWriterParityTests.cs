@@ -557,5 +557,121 @@ internal class ReaderWriterParityTests {
     Assert.Throws<InvalidOperationException>(() => badByte.TryReadNew<FailsWithUnexpected>(out _));
     Assert.AreEqual(0, badByte.Position);
   }
+
+  [Test]
+  public void TestBulkFormattedAndColumnMajorRoundTrips() {
+    const int n = 300; // > stackalloc batch sizes (64, 128, 256)
+    foreach (var endianness in new[] { Endianness.LittleEndian, Endianness.BigEndian }) {
+      var bw = new SchemaBinaryWriter(endianness);
+
+      var m44s = new Matrix4x4[n];
+      var m32s = new Matrix3x2[n];
+      var v2s = new Vector2[n];
+      var v3s = new Vector3[n];
+      var v4s = new Vector4[n];
+      var quats = new Quaternion[n];
+      var floats = new float[n];
+      var doubles = new double[n];
+      var ints = new int[n];
+      var uints = new uint[n];
+      var shorts = new short[n];
+      var ushorts = new ushort[n];
+      var longs = new long[n];
+      var ulongs = new ulong[n];
+      var bytes = new byte[n];
+      var sbytes = new sbyte[n];
+
+      for (var i = 0; i < n; ++i) {
+        m44s[i] = new Matrix4x4(
+            i + 1, i + 2, i + 3, i + 4,
+            i + 5, i + 6, i + 7, i + 8,
+            i + 9, i + 10, i + 11, i + 12,
+            i + 13, i + 14, i + 15, i + 16);
+        m32s[i] = new Matrix3x2(i + 1, i + 2, i + 3, i + 4, i + 5, i + 6);
+        v2s[i] = new Vector2(i - 50, (i % 10) / 10f);
+        v3s[i] = new Vector3(0.25f, 0.5f, 0.75f);
+        v4s[i] = new Vector4(-0.5f, 0.0f, 0.5f, 1.0f);
+        quats[i] = new Quaternion(1f, 2f, -3f, 4f);
+        floats[i] = i - 100;
+        doubles[i] = (i - 100) * 0.5;
+        ints[i] = (i % 200) - 100;
+        uints[i] = (uint) (i & 0xFF);
+        shorts[i] = (short) ((i % 200) - 100);
+        ushorts[i] = (ushort) (i + 1);
+        longs[i] = (i - 100) * 1000L;
+        ulongs[i] = (ulong) i * 1000UL;
+        bytes[i] = (byte) (i & 0xFF);
+        sbytes[i] = (sbyte) ((i % 200) - 100);
+      }
+
+      bw.WriteMatrix4x4sTransposed(m44s);
+      bw.WriteMatrix3x2sTransposed(m32s);
+      bw.WriteVector2s(v2s, NumberType.Half);
+      bw.WriteVector3s(v3s, NumberType.UNorm8);
+      bw.WriteVector4s(v4s, NumberType.SNorm16);
+      bw.WriteQuaternions(quats, NumberType.Int16);
+      bw.WriteSingles(floats, NumberType.Int32);
+      bw.WriteSingles(floats, NumberType.Int64);
+      bw.WriteDoubles(doubles, NumberType.Double);
+      bw.WriteDoubles(doubles, NumberType.Single);
+      bw.WriteDoubles(doubles, NumberType.Half);
+      bw.WriteInt32s(ints, IntegerType.SByte);
+      bw.WriteInt32s(ints, IntegerType.Int16);
+      bw.WriteInt32s(ints, IntegerType.Int24);
+      bw.WriteInt32s(ints, IntegerType.Int64);
+      bw.WriteInt32s(ints, IntegerType.ZigZag32);
+      bw.WriteUInt32s(uints, IntegerType.Byte);
+      bw.WriteUInt32s(uints, IntegerType.UInt16);
+      bw.WriteUInt32s(uints, IntegerType.UInt24);
+      bw.WriteUInt32s(uints, IntegerType.ULeb128);
+      bw.WriteInt16s(shorts, IntegerType.SByte);
+      bw.WriteUInt16s(ushorts, IntegerType.UInt32);
+      bw.WriteInt64s(longs, IntegerType.Int32);
+      bw.WriteUInt64s(ulongs, IntegerType.Vlq);
+      bw.WriteBytes(bytes, IntegerType.UInt16);
+      bw.WriteSBytes(sbytes, IntegerType.Int16);
+
+      using var ms = new MemoryStream();
+      bw.CompleteAndCopyTo(ms);
+      using var br = new SchemaBinaryReader(ms.ToArray(), endianness);
+
+      CollectionAssert.AreEqual(m44s, br.ReadMatrix4x4sTransposed(n));
+      CollectionAssert.AreEqual(m32s, br.ReadMatrix3x2sTransposed(n));
+
+      var readV2 = br.ReadVector2s(n, NumberType.Half);
+      var readV3 = br.ReadVector3s(n, NumberType.UNorm8);
+      var readV4 = br.ReadVector4s(n, NumberType.SNorm16);
+      var readQuat = br.ReadQuaternions(n, NumberType.Int16);
+      for (var i = 0; i < n; ++i) {
+        Assert.AreEqual(v2s[i].X, readV2[i].X, 0.1f);
+        Assert.AreEqual(v2s[i].Y, readV2[i].Y, 0.01f);
+        Assert.AreEqual(v3s[i].X, readV3[i].X, 0.01f);
+        Assert.AreEqual(v4s[i].Z, readV4[i].Z, 0.001f);
+        Assert.AreEqual(quats[i], readQuat[i]);
+      }
+
+      CollectionAssert.AreEqual(floats, br.ReadSingles(n, NumberType.Int32));
+      CollectionAssert.AreEqual(floats, br.ReadSingles(n, NumberType.Int64));
+      CollectionAssert.AreEqual(doubles, br.ReadDoubles(n, NumberType.Double));
+      CollectionAssert.AreEqual(doubles, br.ReadDoubles(n, NumberType.Single));
+      CollectionAssert.AreEqual(doubles, br.ReadDoubles(n, NumberType.Half));
+      CollectionAssert.AreEqual(ints, br.ReadInt32s(n, IntegerType.SByte));
+      CollectionAssert.AreEqual(ints, br.ReadInt32s(n, IntegerType.Int16));
+      CollectionAssert.AreEqual(ints, br.ReadInt32s(n, IntegerType.Int24));
+      CollectionAssert.AreEqual(ints, br.ReadInt32s(n, IntegerType.Int64));
+      CollectionAssert.AreEqual(ints, br.ReadInt32s(n, IntegerType.ZigZag32));
+      CollectionAssert.AreEqual(uints, br.ReadUInt32s(n, IntegerType.Byte));
+      CollectionAssert.AreEqual(uints, br.ReadUInt32s(n, IntegerType.UInt16));
+      CollectionAssert.AreEqual(uints, br.ReadUInt32s(n, IntegerType.UInt24));
+      CollectionAssert.AreEqual(uints, br.ReadUInt32s(n, IntegerType.ULeb128));
+      CollectionAssert.AreEqual(shorts, br.ReadInt16s(n, IntegerType.SByte));
+      CollectionAssert.AreEqual(ushorts, br.ReadUInt16s(n, IntegerType.UInt32));
+      CollectionAssert.AreEqual(longs, br.ReadInt64s(n, IntegerType.Int32));
+      CollectionAssert.AreEqual(ulongs, br.ReadUInt64s(n, IntegerType.Vlq));
+      CollectionAssert.AreEqual(bytes, br.ReadBytes(n, IntegerType.UInt16));
+      CollectionAssert.AreEqual(sbytes, br.ReadSBytes(n, IntegerType.Int16));
+      Assert.True(br.Eof);
+    }
+  }
 }
 
