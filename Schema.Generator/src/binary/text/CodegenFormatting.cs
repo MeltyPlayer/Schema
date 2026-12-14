@@ -8,6 +8,9 @@ using schema.util.symbols;
 namespace schema.binary.text;
 
 internal static class CodegenFormatting {
+  public static string GetTargetPrefix(string selfAccessor)
+    => selfAccessor == "_m_" ? "_m_" : $"{selfAccessor}.";
+
   public static string FormatMemberAccess(
       string rawMemberPath,
       string targetPrefix = "this.") {

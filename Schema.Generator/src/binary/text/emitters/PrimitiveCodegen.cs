@@ -594,7 +594,7 @@ internal static class PrimitiveCodegen {
     }
 
     if (primitiveMemberType.DynamicFormatNumberChain is { } dynNumChain) {
-      var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+      var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
       var fmtExpr = CodegenFormatting.FormatMemberAccess(dynNumChain.RawPath, targetPrefix);
       return primitiveMemberType.PrimitiveType switch {
           SchemaPrimitiveType.Single     => $"{writerName}.WriteSingle({accessText}, {fmtExpr})",
@@ -623,7 +623,7 @@ internal static class PrimitiveCodegen {
       string writerName,
       string selfAccessor,
       bool isBooleanExpr = false) {
-    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+    var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
     var widthExpr = CodegenFormatting.FormatMemberAccess(
         dynInt.DynamicFormatWidthChain!.RawPath,
         targetPrefix);

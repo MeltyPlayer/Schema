@@ -58,7 +58,7 @@ internal static class KnownStructCodegen {
         SchemaGeneratorUtil.GetKnownStructName(
             knownStructMemberType.KnownStruct);
     if (knownStructMemberType.DynamicFormatNumberChain is { } dynNumChain) {
-      var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+      var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
       var fmtExpr = CodegenFormatting.FormatMemberAccess(dynNumChain.RawPath, targetPrefix);
       return $"{writerName}.Write{knownStructName}({accessText}, {fmtExpr})";
     }

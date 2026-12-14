@@ -215,6 +215,38 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
     public uint[] Indices { get; set; } = [];
   }
 
+  [BinarySchema]
+  [WEmitDeferredAtEnd("deferred")]
+  public partial class DeferredDynamicFormatPacket : IBinaryConvertible {
+    public NumberType NumFmt { get; set; }
+    public IntegerType IntWidth { get; set; }
+
+    [WElementCountOf(nameof(Values))]
+    [WElementCountOf(nameof(Indices))]
+    private byte count_;
+
+    [WPointerTo(nameof(Values), BaseQueue = "deferred")]
+    private uint valuesOffset_;
+
+    [WPointerTo(nameof(Indices), BaseQueue = "deferred")]
+    private uint indicesOffset_;
+
+    [WDeferTo("deferred")]
+    [RAtPointer(nameof(valuesOffset_))]
+    [RElementCount(nameof(count_))]
+    [NumberFormat(nameof(NumFmt))]
+    public float[] Values { get; set; } = [];
+
+    [WDeferTo("deferred")]
+    [RAtPointer(nameof(indicesOffset_))]
+    [AlignStart(2)]
+    [RElementCount(nameof(count_))]
+    [IntegerFormat(nameof(IntWidth))]
+    public uint[] Indices { get; set; } = [];
+
+    public byte Footer { get; set; }
+  }
+
   [Test]
   public async Task TestDynamicNumberFormatAndDynamicSequencesRoundTrip() {
     var halfPacket = new DynamicNumberAndSequencePacket {
@@ -306,5 +338,14 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
             Width = IntegerType.ULeb128,
             Indices = [0, 127, 128, 1000000],
         });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DeferredDynamicFormatPacket {
+            NumFmt = NumberType.Half,
+            IntWidth = IntegerType.UInt16,
+            Values = [1.5f, -2.5f],
+            Indices = [100, 60000],
+            Footer = 0xAB,
+        },
+        assertExactLength: false);
   }
 }

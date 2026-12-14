@@ -148,7 +148,7 @@ public static class SchemaGeneratorUtil {
       string selfAccessor,
       out string pluralLabel,
       out string formatArg) {
-    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+    var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
     if (memberType is IKnownStructMemberType {
             DynamicFormatNumberChain: { } dynKsNumChain
         } dynKs &&

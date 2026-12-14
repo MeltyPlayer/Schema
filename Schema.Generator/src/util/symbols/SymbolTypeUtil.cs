@@ -308,8 +308,21 @@ public static class SymbolTypeUtil {
         }
       }
 
+      var prefix = "";
+      if (namespaces.Count > 0 &&
+          namespaces.Count == referencedNamespace.Length) {
+        var rootIdentifier = namespaces[0];
+        var skipCount = referencedNamespace[0] == currentNamespace[0] ? 1 : 0;
+        if (currentNamespace.Skip(skipCount).Contains(rootIdentifier) ||
+            sourceSymbol.GetDeclaringTypesDownward()
+                        .Append(sourceSymbol)
+                        .Any(t => t.Name.EscapeKeyword() == rootIdentifier)) {
+          prefix = "global::";
+        }
+      }
+
       mergedNamespaceText = namespaces.Count > 0
-          ? $"{string.Join(".", namespaces)}."
+          ? $"{prefix}{string.Join(".", namespaces)}."
           : "";
     }
 
