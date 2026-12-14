@@ -69,30 +69,30 @@ public partial class UnionAndChunkLoopBuildTests {
   }
 
   [BinarySchema]
-  [ChunkLoop]
+  [Chunks]
   public partial class RiffLikeDocument : IBinaryConvertible {
     [StringEncoding(TextEncoding.Ascii)]
     [CharCount(4)]
     public string Magic { get; set; } = "DOC1";
 
-    [Chunk("HEAD")]
+    [ChunkCase("HEAD")]
     public PairPayload? Header { get; set; }
 
-    [Chunk("DATA")]
+    [ChunkCase("DATA")]
     public List<PairPayload> DataBlocks { get; } = [];
 
-    [Chunk("NOTE")]
+    [ChunkCase("NOTE")]
     [NullTerminated]
     public string? Note { get; set; }
   }
 
   [BinarySchema]
-  [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
+  [Chunks(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
   public partial class AlignedByteTagChunks : IBinaryConvertible {
-    [Chunk((byte) 1)]
+    [ChunkCase((byte) 1)]
     public byte? Flags { get; set; }
 
-    [Chunk((byte) 2)]
+    [ChunkCase((byte) 2)]
     public PairPayload? Pair { get; set; }
   }
 

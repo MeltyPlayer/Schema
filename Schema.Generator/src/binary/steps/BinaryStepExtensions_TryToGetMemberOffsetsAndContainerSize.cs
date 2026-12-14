@@ -264,7 +264,7 @@ public static partial class BinaryStepExtensions {
               activeCondition: activeCondition);
           break;
         }
-        case ChunkLoopBinaryStep: {
+        case ChunksBinaryStep: {
           stepOffsets.Add(new LabelledOffset {
               Text = "Chunks",
               Offset = containerSize,

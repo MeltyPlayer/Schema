@@ -409,8 +409,8 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.PopBasePositionScope();");
         break;
       }
-      case ChunkLoopBinaryStep chunkLoopStep: {
-        UnionCodegen.EmitChunkLoopRead(sw, chunkLoopStep.ChunkLoop, targetPrefix);
+      case ChunksBinaryStep chunksStep: {
+        UnionCodegen.EmitChunksRead(sw, chunksStep.Chunks, targetPrefix);
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {

@@ -237,7 +237,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       }
     }
 
-    var chunkLoop = ChunkLoopParser.Parse(
+    var chunks = ChunksParser.Parse(
         containerBetterSymbol,
         membersWithSymbols,
         hasNonContiguousChunkMembers);
@@ -263,7 +263,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     ValidateContainerAndMembers_(
         containerBetterSymbol,
         membersWithSymbols);
-    ChunkLoopValidator.ValidateContainer(containerBetterSymbol, chunkLoop);
+    ChunksValidator.ValidateContainer(containerBetterSymbol, chunks);
     ExtensionFeatureValidators.ValidateContainer(
         containerBetterSymbol,
         containerTransform,
@@ -290,7 +290,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         IsValueType: containerSymbol.IsValueType,
         ChildOfParentTypeName: parentSymbol?.ToDisplayString(
             SymbolDisplayFormat.MinimallyQualifiedFormat),
-        ChunkLoop: chunkLoop,
+        Chunks: chunks,
         Transform: containerTransform,
         AssertMethods: containerAssertMethods,
         ReadNewModel: readNewModel);
@@ -484,7 +484,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         memberTypeInfo!,
         containerTypeSymbol);
     var hasConverter = converterMember != null;
-    var hasChunk = memberBetterSymbol.HasAttribute<ChunkAttribute>();
+    var hasChunk = memberBetterSymbol.HasAttribute<ChunkCaseAttribute>();
     if (!hasConverter &&
         !hasChunk &&
         !ContainerMemberParser.ValidateConvertibilityIfContainer(

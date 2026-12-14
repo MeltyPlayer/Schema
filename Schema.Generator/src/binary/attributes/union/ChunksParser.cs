@@ -10,28 +10,28 @@ using schema.util.symbols;
 
 namespace schema.binary.attributes;
 
-internal static class ChunkLoopParser {
-  public static ChunkLoopModel? Parse(
+internal static class ChunksParser {
+  public static ChunksModel? Parse(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       IReadOnlyList<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)> membersWithSymbols,
       bool hasNonContiguousChunkMembers) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
-    var chunkLoopAttrData =
-        containerSymbol.GetAttributeData<ChunkLoopAttribute>().FirstOrDefault();
-    var chunkLoopAttr = containerBetterSymbol.GetAttribute<ChunkLoopAttribute>();
-    if (chunkLoopAttr == null || chunkLoopAttrData == null) {
+    var chunksAttrData =
+        containerSymbol.GetAttributeData<ChunksAttribute>().FirstOrDefault();
+    var chunksAttr = containerBetterSymbol.GetAttribute<ChunksAttribute>();
+    if (chunksAttr == null || chunksAttrData == null) {
       return null;
     }
 
     WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
-        chunkLoopAttrData,
+        chunksAttrData,
         out var rawTagTypeSymbol);
     var tagTypeSymbol = rawTagTypeSymbol?.AsNonNullable();
 
-    var tagIntType = chunkLoopAttr.TagIntegerType;
+    var tagIntType = chunksAttr.TagIntegerType;
     SwitchTagKind tagKind;
     if (tagTypeSymbol?.SpecialType == SpecialType.System_String ||
-        (tagTypeSymbol == null && tagIntType == IntegerType.Undefined && chunkLoopAttr.TagCharCount > 0)) {
+        (tagTypeSymbol == null && tagIntType == IntegerType.Undefined && chunksAttr.TagCharCount > 0)) {
       tagKind = SwitchTagKind.STRING;
     } else if (tagTypeSymbol?.IsEnum(out var enumUnderlying) == true) {
       tagKind = SwitchTagKind.ENUM;
@@ -51,9 +51,9 @@ internal static class ChunkLoopParser {
 
     string? endTagLiteral = null;
     var hasInvalidEndTag = false;
-    var endTagArg = chunkLoopAttrData.NamedArguments
-                                     .FirstOrDefault(na => na.Key == nameof(ChunkLoopAttribute.EndTag))
-                                     .Value;
+    var endTagArg = chunksAttrData.NamedArguments
+                                  .FirstOrDefault(na => na.Key == nameof(ChunksAttribute.EndTag))
+                                  .Value;
     if (!endTagArg.IsNull && endTagArg.Value != null) {
       var endStatus = UnionParser.ValidateTagConstant(
           endTagArg,
@@ -80,7 +80,7 @@ internal static class ChunkLoopParser {
       }
 
       var chunkAttrData =
-          memberSym.Symbol.GetAttributeData<ChunkAttribute>().FirstOrDefault();
+          memberSym.Symbol.GetAttributeData<ChunkCaseAttribute>().FirstOrDefault();
       if (chunkAttrData == null || chunkAttrData.ConstructorArguments.Length != 1) {
         continue;
       }
@@ -142,16 +142,16 @@ internal static class ChunkLoopParser {
           IsSupportedMemberType: isSupportedMemberType));
     }
 
-    return new ChunkLoopModel(
+    return new ChunksModel(
         TagKind: tagKind,
         TagIntegerType: tagIntType,
         TagQualifiedName: tagQualifiedName,
-        TagCharCount: chunkLoopAttr.TagCharCount,
-        SizeType: chunkLoopAttr.SizeType,
-        IncludedHeaderBytes: chunkLoopAttr.IncludedHeaderBytes,
+        TagCharCount: chunksAttr.TagCharCount,
+        SizeType: chunksAttr.SizeType,
+        IncludedHeaderBytes: chunksAttr.IncludedHeaderBytes,
         EndTagLiteral: endTagLiteral,
-        EndTagIncludesSize: chunkLoopAttr.EndTagIncludesSize,
-        Align: chunkLoopAttr.Align,
+        EndTagIncludesSize: chunksAttr.EndTagIncludesSize,
+        Align: chunksAttr.Align,
         HasInvalidTagType: hasInvalidTagType,
         HasInvalidEndTag: hasInvalidEndTag,
         HasNonContiguousChunkMembers: hasNonContiguousChunkMembers,

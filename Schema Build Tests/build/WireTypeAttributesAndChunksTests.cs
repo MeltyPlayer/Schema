@@ -147,12 +147,12 @@ internal partial class WireTypeAttributesAndChunksTests {
   }
 
   [BinarySchema]
-  [ChunkLoop<PacketTag>(IntegerType.UInt16, Align = 4)]
+  [Chunks<PacketTag>(IntegerType.UInt16, Align = 4)]
   public partial class GenericChunkLoopContainer : IBinaryConvertible {
-    [Chunk(PacketTag.ALPHA)]
+    [ChunkCase(PacketTag.ALPHA)]
     public AlphaPayload? Alpha { get; set; }
 
-    [Chunk(PacketTag.BETA)]
+    [ChunkCase(PacketTag.BETA)]
     public List<BetaPayload> Betas { get; } = [];
   }
 

@@ -62,13 +62,13 @@ internal class UnionAndChunkLoopTests {
 
         [BinarySchema]
         public partial class MissingChunkLoop : IBinaryDeserializable {
-          [Chunk("HEAD")]
+          [ChunkCase("HEAD")]
           public int? Header { get; set; }
         }
         """);
     Assert.That(
         missingLoop.Select(d => d.Id),
-        Does.Contain(ChunkLoopValidator.CHUNK_REQUIRES_CHUNK_LOOP_RULE.DiagnosticDescriptor.Id));
+        Does.Contain(ChunksValidator.CHUNK_CASE_REQUIRES_CHUNKS_RULE.DiagnosticDescriptor.Id));
 
     var nonContiguous = BinarySchemaTestUtil.GetAllDiagnostics(
         """
@@ -79,9 +79,9 @@ internal class UnionAndChunkLoopTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop]
+        [Chunks]
         public partial class NonContiguousChunks : IBinaryConvertible {
-          [Chunk("HEAD")]
+          [ChunkCase("HEAD")]
           public int? Header { get; set; }
 
           public uint TrailingHeaderField { get; set; }
@@ -89,7 +89,7 @@ internal class UnionAndChunkLoopTests {
         """);
     Assert.That(
         nonContiguous.Select(d => d.Id),
-        Does.Contain(ChunkLoopValidator.CHUNK_LOOP_NON_CONTIGUOUS_MEMBERS_RULE.DiagnosticDescriptor.Id));
+        Does.Contain(ChunksValidator.CHUNKS_NON_CONTIGUOUS_MEMBERS_RULE.DiagnosticDescriptor.Id));
 
     var duplicateTag = BinarySchemaTestUtil.GetAllDiagnostics(
         """
@@ -99,18 +99,18 @@ internal class UnionAndChunkLoopTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop]
+        [Chunks]
         public partial class DuplicateChunkTag : IBinaryConvertible {
-          [Chunk("HEAD")]
+          [ChunkCase("HEAD")]
           public int? A { get; set; }
 
-          [Chunk("HEAD")]
+          [ChunkCase("HEAD")]
           public int? B { get; set; }
         }
         """);
     Assert.That(
         duplicateTag.Select(d => d.Id),
-        Does.Contain(ChunkLoopValidator.CHUNK_LOOP_DUPLICATE_TAG_RULE.DiagnosticDescriptor.Id));
+        Does.Contain(ChunksValidator.CHUNKS_DUPLICATE_TAG_RULE.DiagnosticDescriptor.Id));
   }
 
   [Test]
@@ -235,15 +235,15 @@ internal class UnionAndChunkLoopTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
+        [Chunks(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
         public partial class ByteChunkDoc : IBinaryConvertible {
-          [Chunk((byte) 1)]
+          [ChunkCase((byte) 1)]
           public byte? Flags { get; set; }
 
-          [Chunk((byte) 2)]
+          [ChunkCase((byte) 2)]
           public List<Entry> Entries { get; } = [];
 
-          [Chunk((byte) 3)]
+          [ChunkCase((byte) 3)]
           [NullTerminated]
           public string? Label { get; set; }
         }
@@ -266,9 +266,9 @@ internal class UnionAndChunkLoopTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop(Align = 4, EndTag = "END ", EndTagIncludesSize = true)]
+        [Chunks(Align = 4, EndTag = "END ", EndTagIncludesSize = true)]
         public partial class StringChunkDoc : IBinaryConvertible {
-          [Chunk("HEAD")]
+          [ChunkCase("HEAD")]
           public Entry? Header { get; set; }
         }
 

@@ -578,12 +578,12 @@ internal class TypeOfAndGenericAttributeTests {
         {{usingsAndNamespace}}
 
         [BinarySchema]
-        [ChunkLoop<ItemKind>(IntegerType.UInt16, Align = 4)]
+        [Chunks<ItemKind>(IntegerType.UInt16, Align = 4)]
         public partial class EnumChunkHost : IBinaryConvertible {
-          [Chunk(ItemKind.A)]
+          [ChunkCase(ItemKind.A)]
           public LeafA? ItemA { get; set; }
 
-          [Chunk(ItemKind.B)]
+          [ChunkCase(ItemKind.B)]
           public List<LeafB> ItemBs { get; } = [];
         }
 
@@ -597,9 +597,9 @@ internal class TypeOfAndGenericAttributeTests {
         {{usingsAndNamespace}}
 
         [BinarySchema]
-        [ChunkLoop<string>(TagCharCount = 4)]
+        [Chunks<string>(TagCharCount = 4)]
         public partial class StringChunkHost : IBinaryConvertible {
-          [Chunk("LFA ")]
+          [ChunkCase("LFA ")]
           public LeafA? ItemA { get; set; }
         }
 
@@ -645,9 +645,9 @@ internal class TypeOfAndGenericAttributeTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [ChunkLoop<float>]
+        [Chunks<float>]
         public partial class BadChunkTag : IBinaryDeserializable {
-          [Chunk(1)]
+          [ChunkCase(1)]
           public Leaf? Item { get; set; }
         }
 
@@ -665,7 +665,7 @@ internal class TypeOfAndGenericAttributeTests {
 
     Assert.That(
         badGen.Select(d => d.Id),
-        Does.Contain(validators.ChunkLoopValidator.CHUNK_LOOP_INVALID_TAG_TYPE_RULE.DiagnosticDescriptor.Id));
+        Does.Contain(validators.ChunksValidator.CHUNKS_INVALID_TAG_TYPE_RULE.DiagnosticDescriptor.Id));
     Assert.That(
         badGen.Select(d => d.Id),
         Does.Contain(validators.UnionValidator.INLINE_SWITCH_INVALID_TAG_TYPE_RULE.DiagnosticDescriptor.Id));

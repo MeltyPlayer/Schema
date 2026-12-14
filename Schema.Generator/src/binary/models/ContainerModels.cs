@@ -39,7 +39,7 @@ public interface IBinarySchemaContainer {
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
   string? ChildOfParentTypeName { get; }
-  ChunkLoopModel? ChunkLoop { get; }
+  ChunksModel? Chunks { get; }
   TransformModel? Transform { get; }
   EquatableArray<AssertMethodModel> AssertMethods { get; }
   ReadNewModel? ReadNewModel { get; }
@@ -122,7 +122,7 @@ public sealed record ChunkMemberEntry(
     bool IsTagValid,
     bool IsSupportedMemberType);
 
-public sealed record ChunkLoopModel(
+public sealed record ChunksModel(
     SwitchTagKind TagKind,
     IntegerType TagIntegerType,
     string TagQualifiedName,
@@ -156,7 +156,7 @@ public sealed record BinarySchemaContainer(
     bool IsValueType = false,
     bool HasExternalMemberTrackingReference = false,
     string? ChildOfParentTypeName = null,
-    ChunkLoopModel? ChunkLoop = null,
+    ChunksModel? Chunks = null,
     TransformModel? Transform = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
     ReadNewModel? ReadNewModel = null) : IBinarySchemaContainer {

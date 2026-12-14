@@ -521,10 +521,10 @@ public class BinarySchemaWriterGenerator {
             $"{writerName}.PopAndEmitQueueScope({CodegenFormatting.FormatStringLiteral(emitQueueBinaryStep.QueueName)});");
         break;
       }
-      case ChunkLoopBinaryStep chunkLoopStep: {
-        UnionCodegen.EmitChunkLoopWrite(
+      case ChunksBinaryStep chunksStep: {
+        UnionCodegen.EmitChunksWrite(
             sw,
-            chunkLoopStep.ChunkLoop,
+            chunksStep.Chunks,
             writerName,
             selfAccessor);
         break;

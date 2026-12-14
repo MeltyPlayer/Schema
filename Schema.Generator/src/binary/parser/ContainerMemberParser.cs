@@ -14,7 +14,7 @@ internal static class ContainerMemberParser {
       bool hasSwitchOn) {
     if (!hasSwitchOn &&
         !memberBetterSymbol.Symbol.HasAttribute<BinaryConverterAttribute>() &&
-        !memberBetterSymbol.HasAttribute<ChunkAttribute>() &&
+        !memberBetterSymbol.HasAttribute<ChunkCaseAttribute>() &&
         memberTypeInfo is IContainerTypeInfo containerTypeInfo &&
         !MemberReferenceUtil.IsKnownStruct(containerTypeInfo.TypeSymbol, out _) &&
         !memberTypeInfo.TypeSymbol.IsAtLeastAsBinaryConvertibleAs(

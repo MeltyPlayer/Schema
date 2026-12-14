@@ -339,8 +339,8 @@ public static partial class BinaryStepExtensions {
       }
     }
 
-    if (container.ChunkLoop is { } chunkLoop) {
-      steps.Add(new ChunkLoopBinaryStep { ChunkLoop = chunkLoop });
+    if (container.Chunks is { } chunks) {
+      steps.Add(new ChunksBinaryStep { Chunks = chunks });
     }
 
     AddEmitQueueSteps_(container, steps);

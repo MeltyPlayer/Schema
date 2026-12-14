@@ -29,7 +29,7 @@ public static class AttributeUtil {
     var isGenericAttr =
         attributeData.AttributeClass is {
             IsGenericType: true,
-            TypeArguments.Length: 1
+            TypeArguments.Length: >= 1
         };
     var hasTypeofArg0 =
         !isGenericAttr &&
@@ -202,6 +202,10 @@ public static class AttributeUtil {
                        .Where(arg => arg.NameEquals != null)
                        .ToArray();
    foreach (var namedArg in attributeData.NamedArguments) {
+     if (namedArg.Value.Kind == TypedConstantKind.Type) {
+       continue;
+     }
+
      var value = GetNamedArgumentValue_(
          namedArg.Key,
          namedArg.Value,
@@ -211,7 +215,7 @@ public static class AttributeUtil {
      var property = attributeType.GetProperty(
          namedArg.Key,
          BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-     if (property != null && property.CanWrite) {
+     if (property != null && property.CanWrite && property.PropertyType != typeof(Type)) {
        property.SetValue(instance, value);
        continue;
      }

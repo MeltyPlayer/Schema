@@ -616,9 +616,9 @@ internal static class UnionCodegen {
     return $"{READER_}.Read{immLabel}()";
   }
 
-  public static void EmitChunkLoopRead(
+  public static void EmitChunksRead(
       ISourceWriter sw,
-      ChunkLoopModel chunkLoop,
+      ChunksModel chunkLoop,
       string targetPrefix = "this.") {
     // Initialize repeatable lists before reading
     foreach (var chunk in chunkLoop.Chunks) {
@@ -728,9 +728,9 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
-  public static void EmitChunkLoopWrite(
+  public static void EmitChunksWrite(
       ISourceWriter sw,
-      ChunkLoopModel chunkLoop,
+      ChunksModel chunkLoop,
       string writerName,
       string selfAccessor = "this") {
     void EmitSingleChunkWrite(ChunkMemberEntry chunk, string valExpr) {
