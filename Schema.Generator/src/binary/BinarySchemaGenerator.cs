@@ -172,7 +172,9 @@ public class BinarySchemaGenerator
 
   public override IEnumerable<(string fileName, string source)>
       GenerateSourcesForMappedNamedType(IBinarySchemaContainer container) {
-    if (!container.NeedsRead && !container.NeedsWrite) {
+    if (!container.NeedsRead &&
+        !container.NeedsWrite &&
+        container.Chunks?.ImplementsIChunks != true) {
       yield break;
     }
 

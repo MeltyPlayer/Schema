@@ -46,6 +46,10 @@ public class BinarySchemaWriterGenerator {
     if (container.DependsOnSchemaUtilAsserts()) {
       dependencies.Add("schema.util.asserts");
     }
+
+    if (container.Chunks != null) {
+      dependencies.Add("System.Collections.Generic");
+    }
   }
 
   internal void WriteBody(

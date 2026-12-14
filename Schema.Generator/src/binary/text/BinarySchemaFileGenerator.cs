@@ -13,6 +13,7 @@ internal sealed class BinarySchemaFileGenerator {
   private readonly BinarySchemaOffsetsGenerator offsetsImpl_ = new();
   private readonly BinarySchemaReaderGenerator readerImpl_ = new();
   private readonly BinarySchemaWriterGenerator writerImpl_ = new();
+  private readonly BinarySchemaChunksGenerator chunksImpl_ = new();
 
   public string Generate(IBinarySchemaContainer container) {
     var dependencies = new HashSet<string>(StringComparer.Ordinal);
@@ -24,16 +25,40 @@ internal sealed class BinarySchemaFileGenerator {
       this.writerImpl_.CollectUsings(container, dependencies);
     }
 
+    var emitChunks =
+        BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks);
+    if (emitChunks) {
+      this.chunksImpl_.CollectUsings(container, dependencies);
+    }
+
+    var declarationHeader = container.Type.DeclarationHeader;
+    if (emitChunks &&
+        container.Chunks is {
+            HasExplicitGenericIChunks: false,
+        } chunksModel) {
+      declarationHeader =
+          $"{declarationHeader} : IChunks<{chunksModel.TagQualifiedName}, {chunksModel.ValueBaseQualifiedName}>";
+    }
+
     return GenerateWrapped(
         container.Type,
         dependencies,
         sw => {
           this.offsetsImpl_.WriteRemarks(sw, container, out var containerSize);
-          sw.EnterBlock(container.Type.DeclarationHeader);
+          sw.EnterBlock(declarationHeader);
 
           var wroteBody = false;
           if (containerSize != null) {
             BinarySchemaOffsetsGenerator.WriteSizeConst(sw, containerSize.Value);
+            wroteBody = true;
+          }
+
+          if (emitChunks) {
+            if (wroteBody) {
+              sw.WriteLine("");
+            }
+
+            this.chunksImpl_.WriteBody(sw, container);
             wroteBody = true;
           }
 

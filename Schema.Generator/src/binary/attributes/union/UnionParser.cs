@@ -632,9 +632,13 @@ internal static class UnionParser {
     return result;
   }
 
-  private static bool IsAssignableTo_(
+  internal static bool IsAssignableTo_(
       ITypeSymbol sourceType,
       ITypeSymbol targetType) {
+    if (targetType.SpecialType == SpecialType.System_Object) {
+      return true;
+    }
+
     if (SymbolEqualityComparer.Default.Equals(sourceType, targetType)) {
       return true;
     }

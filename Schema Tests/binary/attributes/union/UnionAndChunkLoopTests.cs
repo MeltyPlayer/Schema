@@ -82,7 +82,7 @@ internal class UnionAndChunkLoopTests {
         [Chunks]
         public partial class NonContiguousChunks : IBinaryConvertible {
           [ChunkCase("HEAD")]
-          public int? Header { get; set; }
+          public partial int? Header { get; }
 
           public uint TrailingHeaderField { get; set; }
         }
@@ -102,10 +102,10 @@ internal class UnionAndChunkLoopTests {
         [Chunks]
         public partial class DuplicateChunkTag : IBinaryConvertible {
           [ChunkCase("HEAD")]
-          public int? A { get; set; }
+          public partial int? A { get; }
 
           [ChunkCase("HEAD")]
-          public int? B { get; set; }
+          public partial int? B { get; }
         }
         """);
     Assert.That(
@@ -238,14 +238,14 @@ internal class UnionAndChunkLoopTests {
         [Chunks(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
         public partial class ByteChunkDoc : IBinaryConvertible {
           [ChunkCase((byte) 1)]
-          public byte? Flags { get; set; }
+          public partial byte? Flags { get; }
 
           [ChunkCase((byte) 2)]
-          public List<Entry> Entries { get; } = [];
+          public partial IReadOnlyList<Entry> Entries { get; }
 
           [ChunkCase((byte) 3)]
           [NullTerminated]
-          public string? Label { get; set; }
+          public partial string? Label { get; }
         }
 
         [BinarySchema]
@@ -269,7 +269,7 @@ internal class UnionAndChunkLoopTests {
         [Chunks(Align = 4, EndTag = "END ", EndTagIncludesSize = true)]
         public partial class StringChunkDoc : IBinaryConvertible {
           [ChunkCase("HEAD")]
-          public Entry? Header { get; set; }
+          public partial Entry? Header { get; }
         }
 
         [BinarySchema]
@@ -277,7 +277,7 @@ internal class UnionAndChunkLoopTests {
         """);
 
     Assert.That(stringChunkLoops.Reader, Does.Contain("br.ReadString(4)"));
-    Assert.That(stringChunkLoops.Writer, Does.Contain("WriteStringWithExactCharCount(\"HEAD\", 4)"));
+    Assert.That(stringChunkLoops.Writer, Does.Contain("WriteStringWithExactCharCount(_chunkEntry.Tag, 4)"));
   }
 
   [Test]
@@ -323,6 +323,130 @@ internal class UnionAndChunkLoopTests {
         }
         """);
     Assert.IsEmpty(coveredByCasesAndEndTag.Diagnostics);
+  }
+
+  [Test]
+  public void TestOrderedChunksValidationAndInference() {
+    var orphanInterface = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class OrphanIChunks : IChunks<string, object>, IBinaryDeserializable {
+          public Type ChunkTagType => typeof(string);
+          public Type ChunkValueType => typeof(object);
+          public IReadOnlyList<ChunkMemberDescriptor> ChunkDescriptors => [];
+          public IReadOnlyList<ChunkEntry<string, object>> Chunks => [];
+          IReadOnlyList<ChunkEntry<object, object>> IChunks.Chunks => [];
+          public void AddChunk(string tag, object value) { }
+          void IChunks.AddChunk(object tag, object value) { }
+          public void AddChunks(IEnumerable<ChunkEntry<string, object>> chunks) { }
+          void IChunks.AddChunks(IEnumerable<ChunkEntry<object, object>> chunks) { }
+          public void RemoveChunkAt(int index) { }
+          public void MoveChunk(int oldIndex, int newIndex) { }
+          public void ClearChunks() { }
+        }
+        """);
+    Assert.That(
+        orphanInterface.Select(d => d.Id),
+        Does.Contain(ChunksValidator.ICHUNKS_REQUIRES_CHUNKS_ATTRIBUTE_RULE.DiagnosticDescriptor.Id));
+
+    var orderedViolations = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Chunks<byte>(EndTag = (byte) 1, ValueType = typeof(int))]
+        public partial class BadOrderedChunks : IBinaryConvertible {
+          [ChunkCase((byte) 1)]
+          public int NonNullableValue { get; set; }
+
+          [ChunkCase((byte) 2)]
+          public List<int> MutableList { get; } = [];
+
+          [ChunkCase((byte) 3)]
+          public partial string? Chunks { get; }
+        }
+        """);
+    var orderedIds = orderedViolations.Select(d => d.Id).ToArray();
+    Assert.That(orderedIds, Does.Contain(ChunksValidator.CHUNKS_END_TAG_COLLIDES_WITH_CASE_RULE.DiagnosticDescriptor.Id));
+    Assert.That(orderedIds, Does.Contain(ChunksValidator.CHUNK_MEMBER_MUST_BE_PARTIAL_READONLY_RULE.DiagnosticDescriptor.Id));
+    Assert.That(orderedIds, Does.Contain(ChunksValidator.CHUNK_SINGLETON_MUST_BE_NULLABLE_RULE.DiagnosticDescriptor.Id));
+    Assert.That(orderedIds, Does.Contain(ChunksValidator.CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE.DiagnosticDescriptor.Id));
+    Assert.That(orderedIds, Does.Contain(ChunksValidator.CHUNK_NAME_COLLIDES_WITH_CHUNKS_PROPERTY_RULE.DiagnosticDescriptor.Id));
+    Assert.That(orderedIds, Does.Contain(ChunksValidator.CHUNK_VALUE_INCOMPATIBLE_WITH_VALUE_BASE_RULE.DiagnosticDescriptor.Id));
+
+    var ifaceMismatch = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        internal interface IHidden { }
+
+        [BinarySchema]
+        [Chunks<byte>(ValueType = typeof(IHidden))]
+        public partial class BadInterfaceAndVisibility : IChunks<uint, object>, IBinaryConvertible {
+          [ChunkCase((byte) 1)]
+          public partial int? Scalar { get; }
+        }
+        """);
+    var mismatchIds = ifaceMismatch.Select(d => d.Id).ToArray();
+    Assert.That(mismatchIds, Does.Contain(ChunksValidator.CHUNKS_INTERFACE_TAG_MISMATCH_RULE.DiagnosticDescriptor.Id));
+    Assert.That(mismatchIds, Does.Contain(ChunksValidator.CHUNKS_INVALID_VALUE_TYPE_RULE.DiagnosticDescriptor.Id));
+
+    // Inferred TValueBase respects visibility bounds and resolves ties to object.
+    var visibilityFallback = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Chunks]
+        public partial class PublicHostWithInternalLeaf : IBinaryConvertible {
+          [ChunkCase("INTL")]
+          internal partial InternalLeaf? Leaf { get; }
+        }
+
+        [BinarySchema]
+        internal partial class InternalLeaf : IBinaryConvertible { public int X { get; set; } }
+        """);
+    Assert.IsEmpty(visibilityFallback.Diagnostics);
+    Assert.AreEqual("object", visibilityFallback.Chunks!.ValueBaseQualifiedName);
+
+    var tieFallback = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Chunks<byte>]
+        public partial class PrimitiveTieHost : IBinaryConvertible {
+          [ChunkCase((byte) 1)]
+          public partial int? IntVal { get; }
+
+          [ChunkCase((byte) 2)]
+          public partial float? FloatVal { get; }
+        }
+        """);
+    Assert.IsEmpty(tieFallback.Diagnostics);
+    Assert.AreEqual("object", tieFallback.Chunks!.ValueBaseQualifiedName);
   }
 }
 

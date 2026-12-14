@@ -8,11 +8,16 @@ using schema.util.symbols;
 
 namespace schema.binary.validators;
 
-public sealed class ChunksValidator : IValueMemberValidator {
+public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator {
   public static readonly Rule CHUNK_CASE_REQUIRES_CHUNKS_RULE
       = new(
           $"{nameof(ChunkCaseAttribute)} requires {nameof(ChunksAttribute)} on container",
           $"Member '{{0}}' uses {nameof(ChunkCaseAttribute)}, but its containing type does not have {nameof(ChunksAttribute)}.");
+
+  public static readonly Rule ICHUNKS_REQUIRES_CHUNKS_ATTRIBUTE_RULE
+      = new(
+          $"{nameof(IChunks)} requires {nameof(ChunksAttribute)} on container",
+          $"Container '{{0}}' implements {nameof(IChunks)}, which requires [{nameof(ChunksAttribute)}].");
 
   public static readonly Rule CHUNKS_INVALID_TAG_TYPE_RULE
       = new(
@@ -23,6 +28,11 @@ public sealed class ChunksValidator : IValueMemberValidator {
       = new(
           $"Invalid {nameof(ChunksAttribute)} EndTag",
           $"Container '{{0}}' specifies an EndTag on {nameof(ChunksAttribute)} whose type or range does not match the chunk tag type.");
+
+  public static readonly Rule CHUNKS_END_TAG_COLLIDES_WITH_CASE_RULE
+      = new(
+          $"{nameof(ChunksAttribute)} EndTag conflicts with {nameof(ChunkCaseAttribute)}",
+          $"Container '{{0}}' specifies an EndTag that is already used by a [{nameof(ChunkCaseAttribute)}] member.");
 
   public static readonly Rule CHUNKS_NON_CONTIGUOUS_MEMBERS_RULE
       = new(
@@ -42,7 +52,54 @@ public sealed class ChunksValidator : IValueMemberValidator {
   public static readonly Rule CHUNK_CASE_UNSUPPORTED_MEMBER_TYPE_RULE
       = new(
           $"Unsupported {nameof(ChunkCaseAttribute)} member type",
-          $"Member '{{0}}' uses {nameof(ChunkCaseAttribute)} with an unsupported member type. Use a singleton type (T or T?) or List<T>.");
+          $"Member '{{0}}' uses {nameof(ChunkCaseAttribute)} with an unsupported member type. Use a singleton type (T?) or IReadOnlyList<T> / List<T>.");
+
+  public static readonly Rule CHUNKS_DUPLICATE_ICHUNKS_INTERFACE_RULE
+      = new(
+          $"Duplicate {nameof(IChunks)}<TTag, TValueBase> interfaces",
+          $"Container '{{0}}' declares multiple {nameof(IChunks)}<TTag, TValueBase> interfaces.");
+
+  public static readonly Rule CHUNKS_INTERFACE_TAG_MISMATCH_RULE
+      = new(
+          $"{nameof(IChunks)}<TTag, TValueBase> tag type mismatch",
+          $"Container '{{0}}' implements {nameof(IChunks)} with a TTag argument that does not match [{nameof(ChunksAttribute)}].");
+
+  public static readonly Rule CHUNKS_INVALID_VALUE_TYPE_RULE
+      = new(
+          $"Invalid {nameof(ChunksAttribute.ValueType)} on chunk container",
+          $"Container '{{0}}' specifies an unsupported, inaccessible, or conflicting chunk base value type.");
+
+  public static readonly Rule CHUNK_MEMBER_MUST_BE_PARTIAL_READONLY_RULE
+      = new(
+          $"Ordered chunk member must be a getter-only partial property",
+          $"Member '{{0}}' belongs to an ordered [{nameof(ChunksAttribute)}] container and must be a getter-only partial property (no set, init, required, or field).");
+
+  public static readonly Rule CHUNK_SINGLETON_MUST_BE_NULLABLE_RULE
+      = new(
+          $"Ordered singleton chunk property must be nullable",
+          $"Singleton chunk member '{{0}}' belongs to an ordered [{nameof(ChunksAttribute)}] container and must have a nullable type (T?).");
+
+  public static readonly Rule CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE
+      = new(
+          $"Ordered repeatable chunk property must use IReadOnlyList<T>",
+          $"Repeatable chunk member '{{0}}' belongs to an ordered [{nameof(ChunksAttribute)}] container and must be declared as IReadOnlyList<T>.");
+
+  public static readonly Rule CHUNK_NAME_COLLIDES_WITH_CHUNKS_PROPERTY_RULE
+      = new(
+          $"Chunk member cannot be named '{nameof(IChunks.Chunks)}'",
+          $"Member '{{0}}' conflicts with the generated {nameof(IChunks.Chunks)} property.");
+
+  public static readonly Rule CHUNK_VALUE_INCOMPATIBLE_WITH_VALUE_BASE_RULE
+      = new(
+          $"Chunk payload type is not assignable to container chunk value type",
+          $"Member '{{0}}' has a payload type that is not implicitly convertible to the container's chunk value base type.");
+
+  public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
+    if (!containerSymbol.HasAttribute<ChunksAttribute>() &&
+        ChunksParser.HasIChunksInterface(containerSymbol.TypedSymbol)) {
+      containerSymbol.Report(ICHUNKS_REQUIRES_CHUNKS_ATTRIBUTE_RULE);
+    }
+  }
 
   public static void ValidateContainer(
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
@@ -59,8 +116,26 @@ public sealed class ChunksValidator : IValueMemberValidator {
       containerSymbol.Report(CHUNKS_INVALID_END_TAG_RULE);
     }
 
+    if (chunks.HasEndTagCollisionWithChunkCase) {
+      containerSymbol.Report(CHUNKS_END_TAG_COLLIDES_WITH_CASE_RULE);
+    }
+
     if (chunks.HasNonContiguousChunkMembers) {
       containerSymbol.Report(CHUNKS_NON_CONTIGUOUS_MEMBERS_RULE);
+    }
+
+    if (chunks.HasDuplicateIChunksInterfaces) {
+      containerSymbol.Report(CHUNKS_DUPLICATE_ICHUNKS_INTERFACE_RULE);
+    }
+
+    if (chunks.HasIChunksTagMismatch) {
+      containerSymbol.Report(CHUNKS_INTERFACE_TAG_MISMATCH_RULE);
+    }
+
+    if (chunks.HasInvalidValueType ||
+        chunks.HasValueTypeMismatchWithExplicitInterface ||
+        chunks.HasInaccessibleValueType) {
+      containerSymbol.Report(CHUNKS_INVALID_VALUE_TYPE_RULE);
     }
 
     var seenTags = new HashSet<string>();
@@ -97,8 +172,22 @@ public sealed class ChunksValidator : IValueMemberValidator {
       if (!entry.IsTagValid) {
         memberSymbol.Report(CHUNK_CASE_INVALID_TAG_RULE);
       }
-      if (!entry.IsSupportedMemberType) {
+      if (entry.HasNonPartialOrSetterInOrderedMode) {
+        memberSymbol.Report(CHUNK_MEMBER_MUST_BE_PARTIAL_READONLY_RULE);
+      }
+      if (entry.HasNonNullableSingletonInOrderedMode) {
+        memberSymbol.Report(CHUNK_SINGLETON_MUST_BE_NULLABLE_RULE);
+      }
+      if (entry.HasNonReadOnlyListInOrderedMode) {
+        memberSymbol.Report(CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE);
+      } else if (!entry.IsSupportedMemberType) {
         memberSymbol.Report(CHUNK_CASE_UNSUPPORTED_MEMBER_TYPE_RULE);
+      }
+      if (entry.HasChunksNameCollision) {
+        memberSymbol.Report(CHUNK_NAME_COLLIDES_WITH_CHUNKS_PROPERTY_RULE);
+      }
+      if (entry.HasIncompatibleValueBase) {
+        memberSymbol.Report(CHUNK_VALUE_INCOMPATIBLE_WITH_VALUE_BASE_RULE);
       }
     }
   }

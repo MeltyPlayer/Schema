@@ -126,10 +126,11 @@ public static class DependencyExtensions {
 
   public static bool DependsOnCollectionsImports(
       this IBinarySchemaContainer container)
-    => container
-       .Members
-       .OfType<ISchemaValueMember>()
-       .Any(
+    => container.Chunks != null ||
+       container
+           .Members
+           .OfType<ISchemaValueMember>()
+           .Any(
            member => member is {
                                    MemberType: ISequenceMemberType {
                                        LengthSourceType:

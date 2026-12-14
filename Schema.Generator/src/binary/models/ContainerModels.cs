@@ -120,7 +120,16 @@ public sealed record ChunkMemberEntry(
     bool IsElementChild,
     bool IsElementStruct,
     bool IsTagValid,
-    bool IsSupportedMemberType);
+    bool IsSupportedMemberType,
+    string MemberAccessibility = "public",
+    string DeclaredPropertyTypeQualifiedName = "",
+    bool HasNonPartialOrSetterInOrderedMode = false,
+    bool HasNonNullableSingletonInOrderedMode = false,
+    bool HasNonReadOnlyListInOrderedMode = false,
+    bool HasChunksNameCollision = false,
+    bool HasIncompatibleValueBase = false,
+    bool HasChunkEntryOnChunkCase = false,
+    bool HasDisallowedByteArrayWithoutSize = false);
 
 public sealed record ChunksModel(
     SwitchTagKind TagKind,
@@ -135,7 +144,16 @@ public sealed record ChunksModel(
     bool HasInvalidTagType = false,
     bool HasInvalidEndTag = false,
     bool HasNonContiguousChunkMembers = false,
-    EquatableArray<ChunkMemberEntry> Chunks = default);
+    EquatableArray<ChunkMemberEntry> Chunks = default,
+    bool ImplementsIChunks = false,
+    bool HasExplicitGenericIChunks = false,
+    string ValueBaseQualifiedName = "object",
+    bool HasDuplicateIChunksInterfaces = false,
+    bool HasIChunksTagMismatch = false,
+    bool HasInvalidValueType = false,
+    bool HasValueTypeMismatchWithExplicitInterface = false,
+    bool HasInaccessibleValueType = false,
+    bool HasEndTagCollisionWithChunkCase = false);
 
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,

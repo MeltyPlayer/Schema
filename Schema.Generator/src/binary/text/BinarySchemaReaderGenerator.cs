@@ -96,7 +96,6 @@ public class BinarySchemaReaderGenerator {
     ProvideCodegen.WriteInjectAssignments(sw, container, READER, "_m_");
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
     EmitCapturedPositionDeclarations_(sw, steps);
-    HandleSteps_(sw, steps, false, "_m_");
 
     var ctorArgs = string.Join(
         ", ",
@@ -109,26 +108,47 @@ public class BinarySchemaReaderGenerator {
       }
     }
     var hasProvides = container.HasAnyProvides;
-    var needsResultVar = hasContainerAsserts || hasProvides;
+    var hasOrderedChunks =
+        BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks);
+    var needsResultVar = hasContainerAsserts || hasProvides || hasOrderedChunks;
 
     var createExpr = $"new {container.Type.FullTypeKey}({ctorArgs})";
-    if (readNew.InitializerMemberNames.Count == 0) {
-      if (needsResultVar) {
-        sw.WriteLine($"var _result = {createExpr};");
+    void EmitCreateResult(ISourceWriter writer, bool forceVar) {
+      if (readNew.InitializerMemberNames.Count == 0) {
+        if (forceVar) {
+          writer.WriteLine($"var _result = {createExpr};");
+        } else {
+          writer.WriteLine($"return {createExpr};");
+        }
       } else {
-        sw.WriteLine($"return {createExpr};");
+        var prefix = forceVar ? "var _result = " : "return ";
+        writer.EnterBlock($"{prefix}{createExpr}");
+        foreach (var initName in readNew.InitializerMemberNames) {
+          writer.WriteLine($"{initName.EscapeKeyword()} = _m_{initName.TrimStart('@')},");
+        }
+        writer.ExitBlock(";");
       }
-    } else {
-      var targetPrefix = needsResultVar ? "var _result = " : "return ";
-      sw.EnterBlock($"{targetPrefix}{createExpr}");
-      foreach (var initName in readNew.InitializerMemberNames) {
-        sw.WriteLine($"{initName.EscapeKeyword()} = _m_{initName.TrimStart('@')},");
-      }
-      sw.ExitBlock(";");
+    }
+
+    var constructedBeforeChunks = false;
+    HandleSteps_(
+        sw,
+        steps,
+        false,
+        "_m_",
+        hasOrderedChunks
+            ? writer => {
+                EmitCreateResult(writer, forceVar: true);
+                constructedBeforeChunks = true;
+              }
+            : null);
+
+    if (!constructedBeforeChunks) {
+      EmitCreateResult(sw, forceVar: needsResultVar);
     }
 
     ValidationCodegen.EmitContainerValidations(sw, container, "_result");
-    if (needsResultVar) {
+    if (needsResultVar || constructedBeforeChunks) {
       sw.WriteLine("return _result;");
     }
     ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
@@ -162,7 +182,9 @@ public class BinarySchemaReaderGenerator {
       if (string.IsNullOrEmpty(vm.MemberTypeQualifiedName)) {
         continue;
       }
-      if (vm.IsPosition && vm.MemberType.IsReadOnly) {
+      if ((vm.IsPosition && vm.MemberType.IsReadOnly) ||
+          (vm.IsChunkMember &&
+           BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks))) {
         continue;
       }
 
@@ -208,9 +230,10 @@ public class BinarySchemaReaderGenerator {
       ISourceWriter sw,
       IEnumerable<IBinaryStep> steps,
       bool inBlock,
-      string targetPrefix = "this.") {
+      string targetPrefix = "this.",
+      Action<ISourceWriter>? onBeforeOrderedChunks = null) {
     foreach (var step in steps) {
-      HandleStep_(sw, step, inBlock, targetPrefix);
+      HandleStep_(sw, step, inBlock, targetPrefix, onBeforeOrderedChunks);
     }
   }
 
@@ -218,7 +241,8 @@ public class BinarySchemaReaderGenerator {
       ISourceWriter sw,
       IBinaryStep step,
       bool inBlock,
-      string targetPrefix = "this.") {
+      string targetPrefix = "this.",
+      Action<ISourceWriter>? onBeforeOrderedChunks = null) {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
@@ -405,12 +429,18 @@ public class BinarySchemaReaderGenerator {
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
         sw.WriteLine($"{READER}.PushBasePositionScope();");
-        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock, targetPrefix);
+        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks);
         sw.WriteLine($"{READER}.PopBasePositionScope();");
         break;
       }
       case ChunksBinaryStep chunksStep: {
-        UnionCodegen.EmitChunksRead(sw, chunksStep.Chunks, targetPrefix);
+        var effectivePrefix = targetPrefix;
+        if (onBeforeOrderedChunks != null &&
+            BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(chunksStep.Chunks)) {
+          onBeforeOrderedChunks(sw);
+          effectivePrefix = "_result.";
+        }
+        UnionCodegen.EmitChunksRead(sw, chunksStep.Chunks, effectivePrefix);
         break;
       }
       case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
@@ -426,7 +456,7 @@ public class BinarySchemaReaderGenerator {
           sw.WriteLine(
               $"{READER}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
         }
-        HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock, targetPrefix);
+        HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }

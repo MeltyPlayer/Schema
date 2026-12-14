@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.parser;
 using schema.binary.text;
@@ -11,6 +14,10 @@ using schema.util.symbols;
 namespace schema.binary.attributes;
 
 internal static class ChunksParser {
+  public static bool HasIChunksInterface(INamedTypeSymbol containerSymbol)
+    => containerSymbol.AllInterfaces.Any(
+        i => IsGenericIChunks_(i) || IsNonGenericIChunks_(i));
+
   public static ChunksModel? Parse(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       IReadOnlyList<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)> membersWithSymbols,
@@ -49,6 +56,67 @@ internal static class ChunksParser {
             ? "string"
             : SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
 
+    // Inspect explicit IChunks / IChunks<TTag, TValueBase> interfaces on the container.
+    var genericIChunksInterfaces = containerSymbol
+                                   .AllInterfaces
+                                   .Where(IsGenericIChunks_)
+                                   .ToList();
+    var hasNonGenericIChunksInterface = containerSymbol
+                                       .AllInterfaces
+                                       .Any(IsNonGenericIChunks_);
+    var hasDuplicateIChunksInterfaces = genericIChunksInterfaces.Count > 1;
+    var explicitGenericIChunks =
+        genericIChunksInterfaces.Count == 1 ? genericIChunksInterfaces[0] : null;
+    var hasExplicitGenericIChunks = containerSymbol.Interfaces.Any(IsGenericIChunks_);
+
+    // Inspect explicit ValueType from [Chunks<TTag, TValueBase>] or [Chunks(..., ValueType = typeof(...))].
+    ITypeSymbol? attrValueTypeSymbol = null;
+    if (chunksAttrData.AttributeClass is { IsGenericType: true, TypeArguments.Length: 2 }) {
+      attrValueTypeSymbol = chunksAttrData.AttributeClass.TypeArguments[1];
+    } else {
+      var vtArg = chunksAttrData.NamedArguments
+                                .FirstOrDefault(na => na.Key == nameof(ChunksAttribute.ValueType))
+                                .Value;
+      if (!vtArg.IsNull && vtArg.Value is ITypeSymbol vtSym) {
+        attrValueTypeSymbol = vtSym;
+      }
+    }
+
+    var preserveOrder = chunksAttr.PreserveOrder;
+    var hasPartialReadOnlyChunkMember = membersWithSymbols.Any(
+        pair => pair.Member is ISchemaValueMember { IsChunkMember: true } &&
+                pair.BetterSymbol.Symbol is IPropertySymbol prop &&
+                IsPartialProperty_(prop) &&
+                prop.SetMethod == null);
+    var implementsIChunks =
+        containerSymbol.IsBinarySerializable() ||
+        hasNonGenericIChunksInterface ||
+        genericIChunksInterfaces.Count > 0 ||
+        attrValueTypeSymbol != null ||
+        preserveOrder ||
+        hasPartialReadOnlyChunkMember;
+
+    // Validate TTag match with explicit IChunks<TTag, TValueBase>.
+    var hasIChunksTagMismatch = false;
+    ITypeSymbol? explicitIfaceValueType = null;
+    if (explicitGenericIChunks != null) {
+      var ifaceTagType = explicitGenericIChunks.TypeArguments[0];
+      explicitIfaceValueType = explicitGenericIChunks.TypeArguments[1];
+      if (!hasInvalidTagType &&
+          !DoesTagMatchInterfaceType_(tagKind, tagIntType, tagTypeSymbol, ifaceTagType)) {
+        hasIChunksTagMismatch = true;
+      }
+    }
+
+    var hasValueTypeMismatchWithExplicitInterface = false;
+    if (explicitIfaceValueType != null &&
+        attrValueTypeSymbol != null &&
+        !SymbolEqualityComparer.Default.Equals(
+            explicitIfaceValueType.WithNullableAnnotation(NullableAnnotation.None),
+            attrValueTypeSymbol.WithNullableAnnotation(NullableAnnotation.None))) {
+      hasValueTypeMismatchWithExplicitInterface = true;
+    }
+
     string? endTagLiteral = null;
     var hasInvalidEndTag = false;
     var endTagArg = chunksAttrData.NamedArguments
@@ -72,7 +140,26 @@ internal static class ChunksParser {
       }
     }
 
-    var chunkEntries = new List<ChunkMemberEntry>();
+    // Pre-parse chunk case members so we know all payload element symbols for ValueBase inference.
+    var rawParsedMembers = new List<(
+        ISchemaValueMember ValueMember,
+        IBetterSymbol MemberSym,
+        ITypeInfo TypeInfo,
+        AttributeData ChunkAttrData,
+        UnionTagValidationStatus TagStatus,
+        string TagLiteral,
+        bool IsRepeatableList,
+        ITypeSymbol ElementTypeSymbol,
+        ITypeSymbol ElementNonNullableSymbol,
+        IMemberType ChunkValueType,
+        (ITypeSymbol? TargetType, string QualifiedName, bool IsChild, bool IsStruct, bool IsValid, IMemberType? InlineMemberType) ParsedTarget,
+        bool IsSupportedMemberType,
+        bool IsPartialGetterOnly,
+        bool IsExactIReadOnlyList,
+        bool HasNonNullableSingleton,
+        string DeclaredPropertyTypeQualifiedName,
+        string MemberAccessibility)>();
+
     foreach (var (member, memberSym, memberTypeInfo, _) in membersWithSymbols) {
       if (member is not ISchemaValueMember { IsChunkMember: true } valueMember ||
           memberTypeInfo == null) {
@@ -99,11 +186,17 @@ internal static class ChunksParser {
           containerSymbol);
 
       var isRepeatableList = false;
+      var isExactIReadOnlyList = false;
       ITypeSymbol elementTypeSymbol;
       IMemberType chunkValueType;
       if (valueMember.MemberType is ISequenceMemberType seqType &&
           memberTypeInfo is ISequenceTypeInfo seqInfo) {
-        isRepeatableList = seqType.SequenceType == SequenceType.MUTABLE_LIST;
+        isExactIReadOnlyList =
+            seqType.SequenceType == SequenceType.READ_ONLY_LIST &&
+            IsExactIReadOnlyListSymbol_(memberTypeInfo.TypeSymbol);
+        isRepeatableList = implementsIChunks
+            ? isExactIReadOnlyList
+            : seqType.SequenceType == SequenceType.MUTABLE_LIST;
         elementTypeSymbol = seqInfo.ElementTypeInfo.TypeSymbol;
         chunkValueType = seqType.ElementType;
       } else {
@@ -111,9 +204,10 @@ internal static class ChunksParser {
         chunkValueType = valueMember.MemberType;
       }
 
+      var elementNonNullableSymbol = elementTypeSymbol.AsNonNullable();
       var parsedTarget = UnionParser.ParseTargetType_(
           elementTypeSymbol,
-          elementTypeSymbol.AsNonNullable(),
+          elementNonNullableSymbol,
           declaredIsObject: true,
           memberSym,
           containerSymbol);
@@ -122,24 +216,135 @@ internal static class ChunksParser {
           parsedTarget.IsValid &&
           !valueMember.IsSkipped;
 
+      var isPartialGetterOnly = false;
+      var hasNonNullableSingleton = false;
+      var declaredPropTypeQualified = "";
+      if (memberSym.Symbol is IPropertySymbol propSym) {
+        isPartialGetterOnly =
+            IsPartialProperty_(propSym) &&
+            propSym.GetMethod != null &&
+            propSym.SetMethod == null &&
+            !propSym.IsRequired;
+
+        declaredPropTypeQualified =
+            containerSymbol.GetQualifiedNameFromCurrentSymbol(propSym.Type);
+        if (propSym.Type is IArrayTypeSymbol &&
+            propSym.Type.NullableAnnotation == NullableAnnotation.Annotated &&
+            !declaredPropTypeQualified.EndsWith("?", StringComparison.Ordinal)) {
+          declaredPropTypeQualified += "?";
+        }
+
+        if (valueMember.MemberType is not ISequenceMemberType) {
+          hasNonNullableSingleton = elementTypeSymbol.IsValueType
+              ? propSym.Type.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T
+              : propSym.Type.NullableAnnotation == NullableAnnotation.NotAnnotated;
+        }
+      }
+
+      var memberAcc = SymbolTypeUtil.AccessibilityToModifier(
+          memberSym.Symbol.DeclaredAccessibility);
+      if (string.IsNullOrEmpty(memberAcc)) {
+        memberAcc = "public";
+      }
+
+      rawParsedMembers.Add((
+          valueMember,
+          memberSym,
+          memberTypeInfo,
+          chunkAttrData,
+          tagStatus,
+          tagLiteral,
+          isRepeatableList,
+          elementTypeSymbol,
+          elementNonNullableSymbol,
+          chunkValueType,
+          parsedTarget,
+          isSupportedMemberType,
+          isPartialGetterOnly,
+          isExactIReadOnlyList,
+          hasNonNullableSingleton,
+          declaredPropTypeQualified,
+          memberAcc));
+    }
+
+    // Resolve TValueBase (Explicit IChunks<,> > [Chunks] ValueType > Inferred).
+    var explicitValueType = explicitIfaceValueType ?? attrValueTypeSymbol;
+    var hasInvalidValueType =
+        explicitValueType != null && !IsValidValueBaseType_(explicitValueType);
+    var hasInaccessibleValueType =
+        explicitValueType != null &&
+        !hasInvalidValueType &&
+        !IsAtLeastAsAccessibleAs_(explicitValueType, containerSymbol);
+
+    ITypeSymbol? resolvedValueBaseSymbol = null;
+    if (explicitValueType != null && !hasInvalidValueType) {
+      resolvedValueBaseSymbol = explicitValueType;
+    } else if (implementsIChunks) {
+      var payloadTypes = rawParsedMembers
+                         .Where(m => m.IsSupportedMemberType)
+                         .Select(m => m.ElementNonNullableSymbol)
+                         .ToList();
+      resolvedValueBaseSymbol = InferCommonValueBaseSymbol_(
+          containerSymbol,
+          payloadTypes);
+    }
+
+    var valueBaseQualifiedName = resolvedValueBaseSymbol != null
+        ? containerSymbol.GetQualifiedNameFromCurrentSymbol(resolvedValueBaseSymbol)
+        : "object";
+
+    var chunkEntries = new List<ChunkMemberEntry>();
+    var hasEndTagCollisionWithChunkCase = false;
+    foreach (var m in rawParsedMembers) {
+      var hasNonPartialOrSetter = implementsIChunks && !m.IsPartialGetterOnly;
+      var hasNonReadOnlyList =
+          implementsIChunks &&
+          m.ValueMember.MemberType is ISequenceMemberType &&
+          !m.IsExactIReadOnlyList;
+      var hasNonNullableSingleton = implementsIChunks && m.HasNonNullableSingleton;
+      var hasChunksNameCollision =
+          implementsIChunks && m.ValueMember.Name == nameof(IChunks.Chunks);
+      var hasIncompatibleValueBase =
+          implementsIChunks &&
+          m.IsSupportedMemberType &&
+          resolvedValueBaseSymbol != null &&
+          !hasInvalidValueType &&
+          !UnionParser.IsAssignableTo_(
+              m.ElementNonNullableSymbol,
+              resolvedValueBaseSymbol);
+
+      if (endTagLiteral != null &&
+          m.TagStatus == UnionTagValidationStatus.VALID &&
+          m.TagLiteral == endTagLiteral) {
+        hasEndTagCollisionWithChunkCase = true;
+      }
+
       var effectiveValueType =
-          chunkValueType is IStringType { LengthSourceType: not StringCountType.Unspecified }
+          m.ChunkValueType is IStringType { LengthSourceType: not StringCountType.Unspecified }
               or IIntegerMemberType { UseAltFormat: true }
               or IKnownStructMemberType { IsColumnMajor: true }
-              ? chunkValueType
-              : parsedTarget.InlineMemberType ?? chunkValueType;
+              ? m.ChunkValueType
+              : m.ParsedTarget.InlineMemberType ?? m.ChunkValueType;
+
       chunkEntries.Add(new ChunkMemberEntry(
-          MemberName: valueMember.Name,
-          TagLiteral: tagLiteral,
-          IsRepeatableList: isRepeatableList,
-          IsNullable: valueMember.MemberType.IsNullable,
-          IsReadOnly: valueMember.MemberType.IsReadOnly,
+          MemberName: m.ValueMember.Name,
+          TagLiteral: m.TagLiteral,
+          IsRepeatableList: m.IsRepeatableList,
+          IsNullable: m.ValueMember.MemberType.IsNullable,
+          IsReadOnly: m.ValueMember.MemberType.IsReadOnly,
           ChunkValueType: effectiveValueType,
-          NonNullableElementQualifiedName: parsedTarget.QualifiedName,
-          IsElementChild: parsedTarget.IsChild,
-          IsElementStruct: parsedTarget.IsStruct,
-          IsTagValid: tagStatus == UnionTagValidationStatus.VALID,
-          IsSupportedMemberType: isSupportedMemberType));
+          NonNullableElementQualifiedName: m.ParsedTarget.QualifiedName,
+          IsElementChild: m.ParsedTarget.IsChild,
+          IsElementStruct: m.ParsedTarget.IsStruct,
+          IsTagValid: m.TagStatus == UnionTagValidationStatus.VALID,
+          IsSupportedMemberType: m.IsSupportedMemberType,
+          MemberAccessibility: m.MemberAccessibility,
+          DeclaredPropertyTypeQualifiedName: m.DeclaredPropertyTypeQualifiedName,
+          HasNonPartialOrSetterInOrderedMode: hasNonPartialOrSetter,
+          HasNonNullableSingletonInOrderedMode: hasNonNullableSingleton,
+          HasNonReadOnlyListInOrderedMode: hasNonReadOnlyList,
+          HasChunksNameCollision: hasChunksNameCollision,
+          HasIncompatibleValueBase: hasIncompatibleValueBase));
     }
 
     return new ChunksModel(
@@ -155,6 +360,188 @@ internal static class ChunksParser {
         HasInvalidTagType: hasInvalidTagType,
         HasInvalidEndTag: hasInvalidEndTag,
         HasNonContiguousChunkMembers: hasNonContiguousChunkMembers,
-        Chunks: chunkEntries.ToEquatableArray());
+        Chunks: chunkEntries.ToEquatableArray(),
+        ImplementsIChunks: implementsIChunks,
+        HasExplicitGenericIChunks: hasExplicitGenericIChunks,
+        ValueBaseQualifiedName: valueBaseQualifiedName,
+        HasDuplicateIChunksInterfaces: hasDuplicateIChunksInterfaces,
+        HasIChunksTagMismatch: hasIChunksTagMismatch,
+        HasInvalidValueType: hasInvalidValueType,
+        HasValueTypeMismatchWithExplicitInterface: hasValueTypeMismatchWithExplicitInterface,
+        HasInaccessibleValueType: hasInaccessibleValueType,
+        HasEndTagCollisionWithChunkCase: hasEndTagCollisionWithChunkCase);
+  }
+
+  private static bool IsNonGenericIChunks_(INamedTypeSymbol iface)
+    => iface.Arity == 0 &&
+       iface.Name == nameof(IChunks) &&
+       IsSchemaBinaryNamespace_(iface);
+
+  private static bool IsGenericIChunks_(INamedTypeSymbol iface)
+    => iface.IsGenericType &&
+       iface.Arity == 2 &&
+       iface.Name == nameof(IChunks) &&
+       IsSchemaBinaryNamespace_(iface);
+
+  private static bool IsSchemaBinaryNamespace_(INamedTypeSymbol symbol)
+    => symbol.ContainingNamespace is {
+        Name: "binary",
+        ContainingNamespace: {
+            Name: "schema",
+            ContainingNamespace.IsGlobalNamespace: true
+        }
+    };
+
+  private static bool IsExactIReadOnlyListSymbol_(ITypeSymbol symbol)
+    => symbol is INamedTypeSymbol { IsGenericType: true } named &&
+       named.OriginalDefinition.ToDisplayString() ==
+       "System.Collections.Generic.IReadOnlyList<T>";
+
+  private static bool IsPartialProperty_(IPropertySymbol propSymbol)
+    => propSymbol.DeclaringSyntaxReferences.Any(
+        r => r.GetSyntax() is PropertyDeclarationSyntax propDecl &&
+             propDecl.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)));
+
+  private static bool DoesTagMatchInterfaceType_(
+      SwitchTagKind tagKind,
+      IntegerType tagIntType,
+      ITypeSymbol? attrTagTypeSymbol,
+      ITypeSymbol ifaceTagType) {
+    if (tagKind == SwitchTagKind.STRING) {
+      return ifaceTagType.SpecialType == SpecialType.System_String;
+    }
+
+    if (tagKind == SwitchTagKind.ENUM) {
+      return attrTagTypeSymbol != null &&
+             SymbolEqualityComparer.Default.Equals(
+                 attrTagTypeSymbol.AsNonNullable(),
+                 ifaceTagType.AsNonNullable());
+    }
+
+    return WireTypeSymbolConverter.TryToIntegerType(ifaceTagType, out var ifaceIntType) &&
+           ifaceIntType == tagIntType;
+  }
+
+  private static bool IsValidValueBaseType_(ITypeSymbol typeSymbol)
+    => !typeSymbol.IsRefLikeType &&
+       typeSymbol.TypeKind is not (TypeKind.Pointer or TypeKind.Error) &&
+       typeSymbol.SpecialType != SpecialType.System_Void &&
+       typeSymbol is not INamedTypeSymbol { IsUnboundGenericType: true };
+
+  private static ITypeSymbol? InferCommonValueBaseSymbol_(
+      INamedTypeSymbol containerSymbol,
+      IReadOnlyList<ITypeSymbol> payloadTypes) {
+    var distinct = new List<ITypeSymbol>();
+    foreach (var t in payloadTypes) {
+      if (!distinct.Any(d => SymbolEqualityComparer.Default.Equals(d, t))) {
+        distinct.Add(t);
+      }
+    }
+
+    if (distinct.Count == 0) {
+      return null;
+    }
+
+    if (distinct.Count == 1) {
+      return IsAtLeastAsAccessibleAs_(distinct[0], containerSymbol)
+          ? distinct[0]
+          : null;
+    }
+
+    // 1. Check deepest non-trivial shared base class.
+    var first = distinct[0];
+    if (first.TypeKind == TypeKind.Class) {
+      var current = first;
+      while (current != null &&
+             current.SpecialType != SpecialType.System_Object) {
+        if (IsAtLeastAsAccessibleAs_(current, containerSymbol) &&
+            distinct.All(t => UnionParser.IsAssignableTo_(t, current))) {
+          return current;
+        }
+        current = current.BaseType!;
+      }
+    }
+
+    // 2. Find interfaces implemented by ALL payload types (including self if payload is an interface).
+    var commonInterfaces = GetInterfacesIncludingSelf_(first)
+                           .Where(i => IsAtLeastAsAccessibleAs_(i, containerSymbol) &&
+                                       distinct.All(t => UnionParser.IsAssignableTo_(t, i)))
+                           .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
+                           .ToList();
+
+    if (commonInterfaces.Count > 0) {
+      var maximalInterfaces = commonInterfaces
+                              .Where(candidate =>
+                                         !commonInterfaces.Any(
+                                             other =>
+                                                 !SymbolEqualityComparer.Default.Equals(
+                                                     other,
+                                                     candidate) &&
+                                                 other.AllInterfaces.Any(
+                                                     oi => SymbolEqualityComparer.Default.Equals(
+                                                         oi,
+                                                         candidate))))
+                              .ToList();
+      if (maximalInterfaces.Count == 1) {
+        return maximalInterfaces[0];
+      }
+    }
+
+    return null;
+  }
+
+  private static IEnumerable<INamedTypeSymbol> GetInterfacesIncludingSelf_(
+      ITypeSymbol type) {
+    if (type is INamedTypeSymbol { TypeKind: TypeKind.Interface } iface) {
+      yield return iface;
+    }
+    foreach (var implemented in type.AllInterfaces) {
+      yield return implemented;
+    }
+  }
+
+  private static bool IsAtLeastAsAccessibleAs_(
+      ITypeSymbol candidate,
+      INamedTypeSymbol container)
+    => GetEffectiveAccessibilityRank_(candidate) >=
+       GetEffectiveAccessibilityRank_(container);
+
+  private static int GetEffectiveAccessibilityRank_(ITypeSymbol symbol) {
+    if (symbol is IArrayTypeSymbol array) {
+      return GetEffectiveAccessibilityRank_(array.ElementType);
+    }
+
+    if (symbol.SpecialType != SpecialType.None) {
+      return 5;
+    }
+
+    var min = 5;
+    var current = symbol;
+    while (current != null && current.Kind != SymbolKind.Namespace) {
+      var rank = current.DeclaredAccessibility switch {
+          Accessibility.Public               => 5,
+          Accessibility.ProtectedOrInternal  => 4,
+          Accessibility.Internal             => 3,
+          Accessibility.Protected            => 2,
+          Accessibility.ProtectedAndInternal => 1,
+          Accessibility.NotApplicable        => 5,
+          _                                  => 0,
+      };
+      if (rank < min) {
+        min = rank;
+      }
+      current = current.ContainingType;
+    }
+
+    if (symbol is INamedTypeSymbol named) {
+      foreach (var typeArg in named.TypeArguments) {
+        var argRank = GetEffectiveAccessibilityRank_(typeArg);
+        if (argRank < min) {
+          min = argRank;
+        }
+      }
+    }
+
+    return min;
   }
 }

@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 
@@ -76,24 +78,24 @@ public partial class UnionAndChunkLoopBuildTests {
     public string Magic { get; set; } = "DOC1";
 
     [ChunkCase("HEAD")]
-    public PairPayload? Header { get; set; }
+    public partial PairPayload? Header { get; }
 
     [ChunkCase("DATA")]
-    public List<PairPayload> DataBlocks { get; } = [];
+    public partial IReadOnlyList<PairPayload> DataBlocks { get; }
 
     [ChunkCase("NOTE")]
     [NullTerminated]
-    public string? Note { get; set; }
+    public partial string? Note { get; }
   }
 
   [BinarySchema]
   [Chunks(IntegerType.Byte, SizeType = IntegerType.UInt16, Align = 2, EndTag = (byte) 0)]
   public partial class AlignedByteTagChunks : IBinaryConvertible {
     [ChunkCase((byte) 1)]
-    public byte? Flags { get; set; }
+    public partial byte? Flags { get; }
 
     [ChunkCase((byte) 2)]
-    public PairPayload? Pair { get; set; }
+    public partial PairPayload? Pair { get; }
   }
 
   [Test]
@@ -157,13 +159,11 @@ public partial class UnionAndChunkLoopBuildTests {
 
   [Test]
   public async Task TestChunkLoopReadWriteAndSkipUnknown() {
-    var src = new RiffLikeDocument {
-        Magic = "DOC1",
-        Header = new PairPayload { Left = 1, Right = 2 },
-        Note = "hello chunk",
-    };
-    src.DataBlocks.Add(new PairPayload { Left = 10, Right = 20 });
-    src.DataBlocks.Add(new PairPayload { Left = 30, Right = 40 });
+    var src = new RiffLikeDocument { Magic = "DOC1" };
+    src.SetHeader(new PairPayload { Left = 1, Right = 2 });
+    src.SetNote("hello chunk");
+    src.AddDataBlocks(new PairPayload { Left = 10, Right = 20 });
+    src.AddDataBlocks(new PairPayload { Left = 30, Right = 40 });
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
 
     // Manually encode chunks in reverse order with an unknown "UNKN" chunk in the middle
@@ -194,15 +194,276 @@ public partial class UnionAndChunkLoopBuildTests {
     Assert.AreEqual(1, dst.DataBlocks.Count);
     Assert.AreEqual(new PairPayload { Left = 5, Right = 6 }, dst.DataBlocks[0]);
     Assert.IsNull(dst.Note);
+    Assert.AreEqual(2, dst.Chunks.Count);
+    Assert.AreEqual("DATA", dst.Chunks[0].Tag);
+    Assert.AreEqual("HEAD", dst.Chunks[1].Tag);
   }
 
   [Test]
   public async Task TestAlignedByteTagChunkLoopRoundTrip() {
-    await BinarySchemaAssert.WritesAndReadsIdentically(
-        new AlignedByteTagChunks {
-            Flags = 0x5A,
-            Pair = new PairPayload { Left = 3, Right = 7 },
-        });
+    var src = new AlignedByteTagChunks();
+    src.AddChunk((byte) 0x5A);
+    src.AddChunk(new PairPayload { Left = 3, Right = 7 });
+    await BinarySchemaAssert.WritesAndReadsIdentically(src);
+  }
+
+  public interface ICustomChunkPayload : IBinaryConvertible {
+    int KindMarker { get; }
+  }
+
+  [BinarySchema]
+  public partial class BlockPayloadA : ICustomChunkPayload {
+    public int Value { get; set; }
+    [schema.binary.attributes.Ignore]
+    public int KindMarker => 1;
+  }
+
+  [BinarySchema]
+  public partial class BlockPayloadB : ICustomChunkPayload {
+    public short Value { get; set; }
+    [schema.binary.attributes.Ignore]
+    public int KindMarker => 2;
+  }
+
+  public enum CustomBlockTag : uint {
+    ONE = 1,
+    TWO = 2,
+    THREE = 3,
+  }
+
+  [BinarySchema]
+  [Chunks<CustomBlockTag>(IntegerType.UInt32)]
+  public partial class InferredInterfaceDoc : IBinaryConvertible {
+    [ChunkCase(CustomBlockTag.ONE)]
+    public partial BlockPayloadA? First { get; }
+
+    [ChunkCase(CustomBlockTag.TWO)]
+    public partial IReadOnlyList<BlockPayloadB> Seconds { get; }
+
+    [ChunkCase(CustomBlockTag.THREE)]
+    public partial BlockPayloadB? SharedSecond { get; }
+  }
+
+  [BinarySchema]
+  [Chunks<byte>(IntegerType.UInt16)]
+  public partial struct StructChunksDoc : IBinaryConvertible {
+    [ChunkCase((byte) 10)]
+    public partial int? Scalar { get; }
+
+    [ChunkCase((byte) 20)]
+    public partial IReadOnlyList<PairPayload> Items { get; }
+  }
+
+  [BinarySchema]
+  [Chunks]
+  public partial class ReadNewHeaderChunksDoc(uint headerMagic)
+      : IBinaryDeserializable<ReadNewHeaderChunksDoc> {
+    public uint HeaderMagic { get; } = headerMagic;
+
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<PairPayload> Items { get; }
+  }
+
+  [BinarySchema]
+  [Chunks]
+  public partial class PlainDeserializeOnlyChunksDoc : IBinaryDeserializable {
+    [ChunkCase("HEAD")]
+    public PairPayload? Header { get; set; }
+
+    [ChunkCase("DATA")]
+    public List<PairPayload> DataBlocks { get; } = [];
+  }
+
+  [BinarySchema]
+  [Chunks(PreserveOrder = true)]
+  public partial class OrderedDeserializeOnlyChunksDoc : IBinaryDeserializable {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<PairPayload> DataBlocks { get; }
+  }
+
+  [Test]
+  public async Task TestInterleavedChunkOrderPreservationAndMutators() {
+    var doc = new RiffLikeDocument { Magic = "DOC1" };
+    var p1 = new PairPayload { Left = 1, Right = 2 };
+    var p2 = new PairPayload { Left = 3, Right = 4 };
+    var p3 = new PairPayload { Left = 5, Right = 6 };
+    doc.AddDataBlocks(p1);
+    doc.SetHeader(p2);
+    doc.AddDataBlocks(p3);
+    doc.AddDataBlocks(p1);
+    doc.SetNote("tail");
+
+    // Replacing singleton updates its existing slot in-place (index 1, after first DATA).
+    var replacedHeader = new PairPayload { Left = 9, Right = 10 };
+    doc.SetHeader(replacedHeader);
+    CollectionAssert.AreEqual(
+        new[] { "DATA", "HEAD", "DATA", "DATA", "NOTE" },
+        doc.Chunks.Select(c => c.Tag).ToArray());
+    Assert.AreSame(replacedHeader, doc.Chunks[1].Value);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc);
+
+    // MoveChunk and RemoveChunkAt keep Chunks and typed IReadOnlyList in sync,
+    // even with duplicate object references.
+    doc.MoveChunk(3, 0);
+    CollectionAssert.AreEqual(
+        new[] { "DATA", "DATA", "HEAD", "DATA", "NOTE" },
+        doc.Chunks.Select(c => c.Tag).ToArray());
+    Assert.AreEqual(3, doc.DataBlocks.Count);
+    Assert.AreSame(p1, doc.DataBlocks[0]);
+    Assert.AreSame(p1, doc.DataBlocks[1]);
+    Assert.AreSame(p3, doc.DataBlocks[2]);
+
+    doc.RemoveChunkAt(1);
+    Assert.AreEqual(2, doc.DataBlocks.Count);
+    Assert.AreSame(p1, doc.DataBlocks[0]);
+    Assert.AreSame(p3, doc.DataBlocks[1]);
+
+    // Removing singleton via Set*(null) removes it cleanly from Chunks.
+    doc.SetHeader(null);
+    Assert.IsNull(doc.Header);
+    CollectionAssert.AreEqual(
+        new[] { "DATA", "DATA", "NOTE" },
+        doc.Chunks.Select(c => c.Tag).ToArray());
+
+    // Duplicate singleton tag during Read updates slot in-place.
+    var bw = new SchemaBinaryWriter();
+    bw.WriteStringWithExactCharCount("DOC1", 4);
+    bw.WriteStringWithExactCharCount("HEAD", 4);
+    bw.WriteUInt32(4);
+    bw.WriteInt16(11);
+    bw.WriteInt16(12);
+    bw.WriteStringWithExactCharCount("DATA", 4);
+    bw.WriteUInt32(4);
+    bw.WriteInt16(13);
+    bw.WriteInt16(14);
+    bw.WriteStringWithExactCharCount("HEAD", 4);
+    bw.WriteUInt32(4);
+    bw.WriteInt16(21);
+    bw.WriteInt16(22);
+
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    using var br = new SchemaBinaryReader(ms.ToArray());
+    var dupRead = br.ReadNew<RiffLikeDocument>();
+    CollectionAssert.AreEqual(
+        new[] { "HEAD", "DATA" },
+        dupRead.Chunks.Select(c => c.Tag).ToArray());
+    Assert.AreEqual(new PairPayload { Left = 21, Right = 22 }, dupRead.Header);
+  }
+
+  [Test]
+  public async Task TestNonGenericUiIChunksAndInferredInterface() {
+    var doc = new InferredInterfaceDoc();
+    Assert.IsInstanceOf<IChunks<CustomBlockTag, ICustomChunkPayload>>(doc);
+
+    IChunks uiChunks = doc;
+    Assert.AreEqual(typeof(CustomBlockTag), uiChunks.ChunkTagType);
+    Assert.AreEqual(typeof(ICustomChunkPayload), uiChunks.ChunkValueType);
+    Assert.AreEqual(3, uiChunks.ChunkDescriptors.Count);
+    Assert.AreEqual("First", uiChunks.ChunkDescriptors[0].MemberName);
+    Assert.IsFalse(uiChunks.ChunkDescriptors[0].IsRepeatable);
+    Assert.IsTrue(uiChunks.ChunkDescriptors[1].IsRepeatable);
+
+    // First has a unique payload type -> 1-arg AddChunk works.
+    doc.AddChunk(new BlockPayloadA { Value = 42 });
+    // Shared type BlockPayloadB must use per-member mutator or 2-arg AddChunk(tag, val).
+    uiChunks.AddChunk(CustomBlockTag.TWO, new BlockPayloadB { Value = 7 });
+    doc.SetSharedSecond(new BlockPayloadB { Value = 9 });
+    Assert.AreEqual(3, uiChunks.Chunks.Count);
+    Assert.AreEqual(CustomBlockTag.ONE, uiChunks.Chunks[0].Tag);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc);
+
+    Assert.Throws<ArgumentException>(() => doc.AddChunk(CustomBlockTag.ONE, new BlockPayloadB()));
+    Assert.Throws<ArgumentOutOfRangeException>(() => doc.AddChunk((CustomBlockTag) 99, new BlockPayloadA()));
+    Assert.Throws<ArgumentException>(() => uiChunks.AddChunk("WRONG_TAG", new BlockPayloadA()));
+    Assert.Throws<ArgumentException>(() => uiChunks.AddChunk(CustomBlockTag.ONE, "WRONG_VAL"));
+
+    var copy = new InferredInterfaceDoc();
+    ((IChunks) copy).AddChunks(uiChunks.Chunks);
+    Assert.AreEqual(3, copy.Chunks.Count);
+
+    copy.ClearChunks();
+    Assert.AreEqual(0, copy.Chunks.Count);
+    Assert.IsNull(copy.First);
+    Assert.AreEqual(0, copy.Seconds.Count);
+    Assert.IsNull(copy.SharedSecond);
+  }
+
+  [Test]
+  public async Task TestStructReadNewAndDeserializeOnlyOrderedModes() {
+    StructChunksDoc emptyStruct = default;
+    Assert.AreEqual(0, emptyStruct.Chunks.Count);
+    Assert.AreEqual(0, emptyStruct.Items.Count);
+    emptyStruct.ClearChunks();
+
+    emptyStruct.AddItems(new PairPayload { Left = 4, Right = 5 });
+    emptyStruct.SetScalar(123);
+    Assert.AreEqual(2, emptyStruct.Chunks.Count);
+    Assert.AreEqual(123, emptyStruct.Chunks[1].Value);
+    await BinarySchemaAssert.WritesAndReadsIdentically(emptyStruct);
+
+    // ReadNew primary constructor + ordered chunks
+    var bw = new SchemaBinaryWriter();
+    bw.WriteUInt32(0xCAFEBABE);
+    bw.WriteStringWithExactCharCount("DATA", 4);
+    bw.WriteUInt32(4);
+    bw.WriteInt16(1);
+    bw.WriteInt16(2);
+    bw.WriteStringWithExactCharCount("HEAD", 4);
+    bw.WriteUInt32(4);
+    bw.WriteInt16(3);
+    bw.WriteInt16(4);
+
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    var bytes = ms.ToArray();
+
+    using (var br = new SchemaBinaryReader(bytes)) {
+      var readNewDoc = ReadNewHeaderChunksDoc.ReadNew(br);
+      Assert.AreEqual(0xCAFEBABEu, readNewDoc.HeaderMagic);
+      CollectionAssert.AreEqual(
+          new[] { "DATA", "HEAD" },
+          readNewDoc.Chunks.Select(c => c.Tag).ToArray());
+      Assert.AreEqual(new PairPayload { Left = 3, Right = 4 }, readNewDoc.Header);
+      Assert.AreEqual(1, readNewDoc.Items.Count);
+    }
+
+    // Plain IBinaryDeserializable-only vs PreserveOrder = true
+    var bw2 = new SchemaBinaryWriter();
+    bw2.WriteStringWithExactCharCount("DATA", 4);
+    bw2.WriteUInt32(4);
+    bw2.WriteInt16(8);
+    bw2.WriteInt16(9);
+    bw2.WriteStringWithExactCharCount("HEAD", 4);
+    bw2.WriteUInt32(4);
+    bw2.WriteInt16(10);
+    bw2.WriteInt16(11);
+    using var ms2 = new MemoryStream();
+    bw2.CompleteAndCopyTo(ms2);
+    var deserBytes = ms2.ToArray();
+
+    using (var br = new SchemaBinaryReader(deserBytes)) {
+      var plain = br.ReadNew<PlainDeserializeOnlyChunksDoc>();
+      Assert.IsFalse(plain is IChunks);
+      Assert.AreEqual(1, plain.DataBlocks.Count);
+      Assert.AreEqual(new PairPayload { Left = 10, Right = 11 }, plain.Header);
+    }
+
+    using (var br = new SchemaBinaryReader(deserBytes)) {
+      var ordered = br.ReadNew<OrderedDeserializeOnlyChunksDoc>();
+      Assert.IsInstanceOf<IChunks<string, PairPayload>>(ordered);
+      CollectionAssert.AreEqual(
+          new[] { "DATA", "HEAD" },
+          ordered.Chunks.Select(c => c.Tag).ToArray());
+    }
   }
 }
 

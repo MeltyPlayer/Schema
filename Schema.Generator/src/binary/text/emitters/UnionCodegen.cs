@@ -620,16 +620,21 @@ internal static class UnionCodegen {
       ISourceWriter sw,
       ChunksModel chunkLoop,
       string targetPrefix = "this.") {
-    // Initialize repeatable lists before reading
-    foreach (var chunk in chunkLoop.Chunks) {
-      var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
-      if (chunk.IsRepeatableList) {
-        if (chunk.IsNullable || targetPrefix != "this.") {
-          sw.WriteLine($"{memAccess} ??= new();");
+    var usesOrderedChunks = BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(chunkLoop);
+    if (usesOrderedChunks) {
+      sw.WriteLine($"{targetPrefix}ClearChunks();");
+    } else {
+      // Initialize repeatable lists before reading
+      foreach (var chunk in chunkLoop.Chunks) {
+        var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
+        if (chunk.IsRepeatableList) {
+          if (chunk.IsNullable || targetPrefix != "this.") {
+            sw.WriteLine($"{memAccess} ??= new();");
+          }
+          sw.WriteLine($"{memAccess}.Clear();");
+        } else if (chunk.IsNullable) {
+          sw.WriteLine($"{memAccess} = null;");
         }
-        sw.WriteLine($"{memAccess}.Clear();");
-      } else if (chunk.IsNullable) {
-        sw.WriteLine($"{memAccess} = null;");
       }
     }
 
@@ -690,9 +695,16 @@ internal static class UnionCodegen {
           InlineMemberType: chunkContainer != null ? null : chunk.ChunkValueType,
           ImplementsInstanceRead: chunkContainer?.ImplementsInstanceRead ?? true,
           HasStaticReadNew: chunkContainer?.HasStaticReadNew ?? false);
+      var selfExpr = targetPrefix == "this."
+          ? "this"
+          : targetPrefix.TrimEnd('.');
       sw.WriteLine($"{chunk.NonNullableElementQualifiedName} {tempVar};");
-      EmitReadCasePayload(sw, fakeCase, tempVar);
-      if (chunk.IsRepeatableList) {
+      EmitReadCasePayload(sw, fakeCase, tempVar, selfExpr);
+      if (usesOrderedChunks) {
+        var cleanName = chunk.MemberName.TrimStart('@');
+        var mutator = chunk.IsRepeatableList ? $"Add{cleanName}" : $"Set{cleanName}";
+        sw.WriteLine($"{targetPrefix}{mutator}({tempVar});");
+      } else if (chunk.IsRepeatableList) {
         sw.WriteLine($"{memAccess}.Add({tempVar});");
       } else {
         sw.WriteLine($"{memAccess} = {tempVar};");
@@ -768,34 +780,95 @@ internal static class UnionCodegen {
       }
     }
 
-    foreach (var chunk in chunkLoop.Chunks) {
-      if (!chunk.IsTagValid || !chunk.IsSupportedMemberType) {
-        continue;
+    if (BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(chunkLoop)) {
+      sw.EnterBlock($"foreach (var _chunkEntry in {selfAccessor}.Chunks)");
+      EmitWriteSwitchTag(
+          sw,
+          chunkLoop.TagKind,
+          chunkLoop.TagIntegerType,
+          chunkLoop.TagCharCount,
+          "_chunkEntry.Tag",
+          writerName);
+      if (chunkLoop.SizeType != IntegerType.Undefined) {
+        sw.WriteLine(
+            $"var _chunkSizePatch = {writerName}.ReservePatch(IntegerType.{chunkLoop.SizeType});");
+        sw.WriteLine($"var _chunkStart = {writerName}.GetAbsolutePosition();");
       }
 
-      var memName = chunk.MemberName.EscapeKeyword();
-      var accessExpr = $"{selfAccessor}.{memName}";
-      if (chunk.IsRepeatableList) {
-        if (chunk.IsNullable) {
-          sw.EnterBlock($"if ({accessExpr} != null)");
+      sw.EnterBlock("switch (_chunkEntry.Tag)");
+      foreach (var chunk in chunkLoop.Chunks) {
+        if (!chunk.IsTagValid ||
+            !chunk.IsSupportedMemberType ||
+            chunk.HasNonPartialOrSetterInOrderedMode ||
+            chunk.HasNonReadOnlyListInOrderedMode ||
+            chunk.HasChunksNameCollision ||
+            chunk.HasIncompatibleValueBase) {
+          continue;
         }
-        sw.EnterBlock($"foreach (var _chunkElem in {accessExpr})");
-        EmitSingleChunkWrite(chunk, "_chunkElem");
+
+        var fakeCase = new UnionCaseModel(
+            chunk.TagLiteral,
+            false,
+            chunk.NonNullableElementQualifiedName,
+            chunk.IsElementChild,
+            chunk.IsElementStruct,
+            true,
+            InlineMemberType: chunk.ChunkValueType is IContainerMemberType ? null : chunk.ChunkValueType);
+        sw.EnterBlock($"case {chunk.TagLiteral}:");
+        sw.WriteLine(
+            $"var _typedChunkVal = ({chunk.NonNullableElementQualifiedName}) _chunkEntry.Value!;");
+        EmitWriteCasePayload(sw, fakeCase, "_typedChunkVal", writerName, selfAccessor);
+        sw.WriteLine("break;");
         sw.ExitBlock();
-        if (chunk.IsNullable) {
-          sw.ExitBlock();
+      }
+      sw.EnterBlock("default:");
+      sw.WriteLine(
+          "throw new InvalidOperationException(\"Unsupported chunk tag '\" + _chunkEntry.Tag + \"'.\");");
+      sw.ExitBlock();
+      sw.ExitBlock();
+
+      if (chunkLoop.SizeType != IntegerType.Undefined) {
+        sw.WriteLine($"var _chunkPayloadSize = {writerName}.GetAbsolutePosition() - _chunkStart;");
+        var resolvedExpr = chunkLoop.IncludedHeaderBytes == 0
+            ? "_chunkPayloadSize"
+            : $"_chunkPayloadSize + ({chunkLoop.IncludedHeaderBytes})";
+        sw.WriteLine($"{writerName}.ResolvePatch(_chunkSizePatch, {resolvedExpr});");
+      }
+
+      if (chunkLoop.Align > 1) {
+        sw.WriteLine($"{writerName}.Align({chunkLoop.Align});");
+      }
+      sw.ExitBlock();
+    } else {
+      foreach (var chunk in chunkLoop.Chunks) {
+        if (!chunk.IsTagValid || !chunk.IsSupportedMemberType) {
+          continue;
         }
-      } else {
-        var valVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
-        if (chunk.IsNullable) {
-          sw.EnterBlock($"if ({accessExpr} is {{ }} {valVar})");
-          EmitSingleChunkWrite(chunk, valVar);
+
+        var memName = chunk.MemberName.EscapeKeyword();
+        var accessExpr = $"{selfAccessor}.{memName}";
+        if (chunk.IsRepeatableList) {
+          if (chunk.IsNullable) {
+            sw.EnterBlock($"if ({accessExpr} != null)");
+          }
+          sw.EnterBlock($"foreach (var _chunkElem in {accessExpr})");
+          EmitSingleChunkWrite(chunk, "_chunkElem");
           sw.ExitBlock();
+          if (chunk.IsNullable) {
+            sw.ExitBlock();
+          }
         } else {
-          sw.EnterBlock();
-          sw.WriteLine($"var {valVar} = {accessExpr};");
-          EmitSingleChunkWrite(chunk, valVar);
-          sw.ExitBlock();
+          var valVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
+          if (chunk.IsNullable) {
+            sw.EnterBlock($"if ({accessExpr} is {{ }} {valVar})");
+            EmitSingleChunkWrite(chunk, valVar);
+            sw.ExitBlock();
+          } else {
+            sw.EnterBlock();
+            sw.WriteLine($"var {valVar} = {accessExpr};");
+            EmitSingleChunkWrite(chunk, valVar);
+            sw.ExitBlock();
+          }
         }
       }
     }

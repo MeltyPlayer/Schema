@@ -150,10 +150,10 @@ internal partial class WireTypeAttributesAndChunksTests {
   [Chunks<PacketTag>(IntegerType.UInt16, Align = 4)]
   public partial class GenericChunkLoopContainer : IBinaryConvertible {
     [ChunkCase(PacketTag.ALPHA)]
-    public AlphaPayload? Alpha { get; set; }
+    public partial AlphaPayload? Alpha { get; }
 
     [ChunkCase(PacketTag.BETA)]
-    public List<BetaPayload> Betas { get; } = [];
+    public partial IReadOnlyList<BetaPayload> Betas { get; }
   }
 
   [BinarySchema]
@@ -178,10 +178,10 @@ internal partial class WireTypeAttributesAndChunksTests {
 
   [Test]
   public async Task TestChunkLoopSwitchOnElementsAndInnerGenericAttributesRoundTrip() {
-    var chunkContainer = new GenericChunkLoopContainer {
-        Alpha = new AlphaPayload { Value = 0x11223344 },
-        Betas = { new BetaPayload { ByteVal = 7 }, new BetaPayload { ByteVal = 9 } },
-    };
+    var chunkContainer = new GenericChunkLoopContainer();
+    chunkContainer.AddChunk(new AlphaPayload { Value = 0x11223344 });
+    chunkContainer.AddChunk(new BetaPayload { ByteVal = 7 });
+    chunkContainer.AddChunk(new BetaPayload { ByteVal = 9 });
     await BinarySchemaAssert.WritesAndReadsIdentically(chunkContainer);
 
     var host = new GenericSwitchAndInnerHost {

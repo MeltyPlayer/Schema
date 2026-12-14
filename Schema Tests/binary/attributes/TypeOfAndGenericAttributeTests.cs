@@ -581,10 +581,10 @@ internal class TypeOfAndGenericAttributeTests {
         [Chunks<ItemKind>(IntegerType.UInt16, Align = 4)]
         public partial class EnumChunkHost : IBinaryConvertible {
           [ChunkCase(ItemKind.A)]
-          public LeafA? ItemA { get; set; }
+          public partial LeafA? ItemA { get; }
 
           [ChunkCase(ItemKind.B)]
-          public List<LeafB> ItemBs { get; } = [];
+          public partial IReadOnlyList<LeafB> ItemBs { get; }
         }
 
         {{commonTypes}}
@@ -600,7 +600,7 @@ internal class TypeOfAndGenericAttributeTests {
         [Chunks<string>(TagCharCount = 4)]
         public partial class StringChunkHost : IBinaryConvertible {
           [ChunkCase("LFA ")]
-          public LeafA? ItemA { get; set; }
+          public partial LeafA? ItemA { get; }
         }
 
         {{commonTypes}}
