@@ -554,14 +554,18 @@ public static partial class BinaryReaderExtensions {
       return array;
     }
 
+    var sbr = (SchemaBinaryReader) br;
     var list = new System.Collections.Generic.List<T>();
-    while (!br.Eof) {
+    while (!sbr.Eof) {
+      if (!sbr.EnsureBufferedForPeek_(sizeof(T))) {
+        break;
+      }
       var item = default(T);
       var itemBytes = new Span<byte>(&item, sizeof(T));
       if (componentStride <= 1) {
-        br.ReadBytes(itemBytes);
+        sbr.ReadBytes(itemBytes);
       } else {
-        br.FillBuffer(itemBytes, componentStride);
+        sbr.FillBuffer(itemBytes, componentStride);
       }
       list.Add(item);
     }

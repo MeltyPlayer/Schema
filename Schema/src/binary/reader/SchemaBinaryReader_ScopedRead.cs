@@ -36,7 +36,11 @@ public partial class SchemaBinaryReader {
       Dictionary<(long AbsolutePosition, Type TargetType), object>? prevSharedObjects,
       ISeekableReadableStream? subStream,
       MemoryStream? ownedStream,
-      PooledByteBufferWriter? ownedPooledWriter) {
+      PooledByteBufferWriter? ownedPooledWriter,
+      Endianness currentEndianness,
+      bool isOppositeEndianness,
+      Stack<(EndiannessSource Source, Endianness Endianness)?>? endiannessStack,
+      (EndiannessSource Source, Endianness Endianness)? currentEndiannessFrame) {
     public ISeekableReadableStream? BaseStream { get; } = baseStream;
     public Stream? RawStream { get; } = rawStream;
     public bool IsSeekable { get; } = isSeekable;
@@ -62,6 +66,10 @@ public partial class SchemaBinaryReader {
     public ISeekableReadableStream? SubStream { get; } = subStream;
     public MemoryStream? OwnedStream { get; } = ownedStream;
     public PooledByteBufferWriter? OwnedPooledWriter { get; } = ownedPooledWriter;
+    public Endianness CurrentEndianness { get; } = currentEndianness;
+    public bool IsOppositeEndianness { get; } = isOppositeEndianness;
+    public Stack<(EndiannessSource Source, Endianness Endianness)?>? EndiannessStack { get; } = endiannessStack;
+    public (EndiannessSource Source, Endianness Endianness)? CurrentEndiannessFrame { get; } = currentEndiannessFrame;
   }
 
   private const int MAX_POOLED_TRANSFORM_WRITER_BYTES_ = 1024 * 1024;
@@ -207,6 +215,10 @@ public partial class SchemaBinaryReader {
     this.currentScopeMinPositionStackCount_ = frame.CurrentScopeMinPositionStackCount;
     this.positionStack_ = frame.PositionStack;
     this.scopedReadStack_ = frame.ScopedReadStack;
+    this.currentEndianness_ = frame.CurrentEndianness;
+    this.isOppositeEndianness_ = frame.IsOppositeEndianness;
+    this.endiannessStack_ = frame.EndiannessStack;
+    this.currentEndiannessFrame_ = frame.CurrentEndiannessFrame;
 
     frame.SubStream?.Dispose();
     frame.OwnedStream?.Dispose();
@@ -263,13 +275,18 @@ public partial class SchemaBinaryReader {
         prevSharedObjects,
         subStream,
         ownedStream,
-        ownedPooledWriter));
+        ownedPooledWriter,
+        this.currentEndianness_,
+        this.isOppositeEndianness_,
+        this.endiannessStack_,
+        this.currentEndiannessFrame_));
 
     this.readAheadBuf_ = null;
     this.directMemory_ = default;
     this.hasDirectMemory_ = false;
     this.positionStack_ = null;
     this.scopedReadStack_ = null;
+    this.endiannessStack_ = null;
     this.positionStackCount_ = 1;
     this.currentScopeMinPositionStackCount_ = 1;
   }
@@ -393,7 +410,7 @@ public partial class SchemaBinaryReader {
   public long BeginScopedRead(long len) {
     var basePos = this.Position;
     this.PushScopedReadAbsolute_(this.currentBaseOffset_ + basePos, len);
-    return basePos + len;
+    return this.currentScopeEnd_ - this.currentBaseOffset_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

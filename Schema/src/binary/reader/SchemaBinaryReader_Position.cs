@@ -61,11 +61,11 @@ public sealed partial class SchemaBinaryReader {
       }
 
       var skip = targetAbsolute - (this.windowBaseAbsPos_ + this.windowValidEnd_);
+      this.windowBaseAbsPos_ += this.windowValidEnd_;
       this.windowStartIndex_ = 0;
       this.windowPos_ = 0;
       this.windowValidEnd_ = 0;
       this.windowAvailableEnd_ = 0;
-      this.windowBaseAbsPos_ = targetAbsolute;
 
       var buf = this.readAheadBuf_ ??=
           ArrayPool<byte>.Shared.Rent(READ_AHEAD_BUFFER_SIZE_);
@@ -75,6 +75,7 @@ public sealed partial class SchemaBinaryReader {
         if (read <= 0) {
           throw new EndOfStreamException();
         }
+        this.windowBaseAbsPos_ += read;
         skip -= read;
       }
       return;

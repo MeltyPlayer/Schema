@@ -449,4 +449,98 @@ internal class ScopedReadTests {
       CollectionAssert.AreEqual(new byte[] { 0x77, 0x88 }, br.ReadToEnd());
     }
   }
+
+  [Test]
+  public void TestSlice4MemoryStreamDisposeAndNonSeekableAndTransformFixes() {
+    // 1. Exportable MemoryStream with leaveOpen: false MUST dispose the MemoryStream
+    var ownedMs = new MemoryStream([1, 2, 3, 4]);
+    using (var ownedBr = new SchemaBinaryReader(ownedMs, leaveOpen: false)) {
+      Assert.AreEqual(1, ownedBr.ReadByte());
+    }
+    Assert.IsFalse(ownedMs.CanRead);
+    Assert.Throws<ObjectDisposedException>(() => _ = ownedMs.Length);
+
+    // 2. BeginScopedRead(len) and ScopedReadGuard clamp len to parent scope
+    using (var br = new SchemaBinaryReader([1, 2, 3, 4, 5])) {
+      br.Position = 2;
+      var clampedEnd = br.BeginScopedRead(100);
+      Assert.AreEqual(5, clampedEnd);
+      Assert.AreEqual(5, br.Length);
+      Assert.AreEqual(3, br.Length - br.Position);
+      br.EndScopedRead();
+
+      br.Position = 1;
+      using (var guard = br.EnterScopedRead(100)) {
+        Assert.AreEqual(5, br.Length);
+        Assert.AreEqual(4, br.Length - br.Position);
+      }
+      Assert.AreEqual(5, br.Position);
+    }
+
+    // 3. TransformReadFrame isolates endianness mutations inside transform scope
+    using (var br = new SchemaBinaryReader([0x12, 0x34, 0x56, 0x78], Endianness.BigEndian)) {
+      br.ScopedRead(2, () => {
+        br.ScopedRead(
+            static (src, dst) => {
+              var s = dst.GetSpan(src.Length);
+              src.CopyTo(s);
+              dst.Advance(src.Length);
+            },
+            () => {
+              br.PushContainerEndianness(Endianness.LittleEndian);
+              Assert.AreEqual(Endianness.LittleEndian, br.Endianness);
+              Assert.AreEqual(0x3412, br.ReadUInt16());
+            });
+      });
+      Assert.AreEqual(Endianness.BigEndian, br.Endianness);
+      Assert.AreEqual(0x5678, br.ReadUInt16());
+    }
+
+    // 4. Non-seekable forward skip hitting EOF records actual bytes skipped, not targetAbsolute
+    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream([1, 2, 3]))) {
+      Assert.Throws<EndOfStreamException>(() => br.Position = 10);
+      Assert.AreEqual(3, br.Position);
+    }
+
+    // 5. Non-seekable >4KB TryPeekBytes, ReadUpTo across chunk boundaries, ReadChars(UTF8), and trailing ReadUnmanagedStructsUntilEof
+    var largeNonSeek = new byte[5000];
+    for (var i = 0; i < largeNonSeek.Length; ++i) {
+      largeNonSeek[i] = (byte) (i & 0xFF);
+    }
+    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(largeNonSeek))) {
+      var peek5000 = new byte[5000];
+      Assert.IsTrue(br.TryPeekBytes(peek5000));
+      CollectionAssert.AreEqual(largeNonSeek, peek5000);
+      Assert.AreEqual(0, br.Position);
+    }
+
+    // ReadUpTo(string[]) partial match across 4096 read-ahead boundary on non-seekable stream
+    var textBuf = new byte[4110];
+    Array.Fill(textBuf, (byte) 'a');
+    textBuf[4095] = (byte) '\r';
+    textBuf[4096] = (byte) 'x'; // partial match of "\r\n" crossing boundary!
+    textBuf[4097] = (byte) 'E';
+    textBuf[4098] = (byte) 'N';
+    textBuf[4099] = (byte) 'D';
+    textBuf[4100] = (byte) 'z';
+    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(textBuf))) {
+      br.ReadBytes(4090);
+      var line = br.ReadUpTo(["\r\n", "END"]);
+      Assert.AreEqual("aaaaa\rx", line);
+      Assert.AreEqual((byte) 'z', br.ReadByte());
+    }
+
+    // Non-seekable ReadChars(UTF8) near boundary & ReadUnmanagedStructsUntilEof with trailing partial bytes
+    var utf8NonSeek = Encoding.UTF8.GetBytes("héllo_utf8");
+    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(utf8NonSeek))) {
+      var chars = br.ReadChars(Encoding.UTF8, 5);
+      Assert.AreEqual("héllo", new string(chars));
+    }
+
+    byte[] structWithTail = [1, 0, 0, 0, 2, 0, 0, 0, 0xAA, 0xBB, 0xCC];
+    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(structWithTail), Endianness.LittleEndian)) {
+      var ints = br.ReadUnmanagedStructsUntilEof<int>(0);
+      CollectionAssert.AreEqual(new[] { 1, 2 }, ints);
+    }
+  }
 }

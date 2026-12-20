@@ -183,9 +183,12 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var maxByteCount = encoding.GetMaxByteCount(dst.Length);
+    if (!this.isSeekable_) {
+      this.EnsureBufferedForPeek_(maxByteCount);
+    }
     var basePosition = this.Position;
     var remaining = this.RemainingInCurrentScopeOrMax_;
-    var maxByteCount = encoding.GetMaxByteCount(dst.Length);
 
     byte[]? rented = null;
     Span<byte> buffer = maxByteCount <= MAX_STACKALLOC_COUNT_
@@ -202,7 +205,7 @@ public sealed partial class SchemaBinaryReader {
         return;
       }
 
-      var atStreamEnd = bytesRead == remaining;
+      var atStreamEnd = bytesRead == remaining || bytesRead < buffer.Length;
       var nonFlushLen = IsUtf32Encoding_(encoding) ? (bytesRead & ~3) : bytesRead;
       var decoder = this.GetCachedDecoder_(encoding);
       fixed (byte* bufferPtr = buffer)
@@ -287,7 +290,7 @@ public sealed partial class SchemaBinaryReader {
         return 0;
       }
 
-      var isAtStreamEnd = bytesRead == remaining;
+      var isAtStreamEnd = bytesRead == remaining || bytesRead < buffer.Length;
       var decoder = this.GetCachedDecoder_(encoding);
       fixed (byte* bufferPtr = buffer)
       fixed (char* dstPtr = dst) {
@@ -655,8 +658,18 @@ public sealed partial class SchemaBinaryReader {
   }
 
   public string ReadUpTo(ReadOnlySpan<string> endTokens) {
+    var maxTokenLen = 0;
+    foreach (var t in endTokens) {
+      if (t.Length > maxTokenLen) {
+        maxTokenLen = t.Length;
+      }
+    }
+
     using var sb = new ValueStringBuilder(stackalloc char[256]);
     while (!this.Eof) {
+      if (!this.isSeekable_ && maxTokenLen > 1) {
+        this.EnsureBufferedForPeek_(maxTokenLen);
+      }
       var firstC = this.ReadChar();
       var originalOffset = this.Position;
 
@@ -690,11 +703,25 @@ public sealed partial class SchemaBinaryReader {
     => this.ReadUpTo(encodingType.GetEncoding(this.Endianness), endTokens);
 
   public string ReadUpTo(Encoding encoding, ReadOnlySpan<string> endTokens) {
+    var maxTokenLen = 0;
+    foreach (var t in endTokens) {
+      if (t.Length > maxTokenLen) {
+        maxTokenLen = t.Length;
+      }
+    }
+    var maxTokenBytes = maxTokenLen > 1 ? encoding.GetMaxByteCount(maxTokenLen) : 0;
+
     using var sb = new ValueStringBuilder(stackalloc char[256]);
     Span<char> scalar = stackalloc char[2];
     Span<char> nextScalar = stackalloc char[2];
     int count;
-    while (!this.Eof && (count = this.ReadNextScalarChars_(encoding, scalar)) > 0) {
+    while (!this.Eof) {
+      if (!this.isSeekable_ && maxTokenBytes > 0) {
+        this.EnsureBufferedForPeek_(maxTokenBytes);
+      }
+      if ((count = this.ReadNextScalarChars_(encoding, scalar)) <= 0) {
+        break;
+      }
       var originalOffset = this.Position;
 
       foreach (var endToken in endTokens) {
@@ -1244,13 +1271,22 @@ public sealed partial class SchemaBinaryReader {
       if (nullIdx >= 0) {
         byteSpan = byteSpan.Slice(0, nullIdx);
       }
-      if (padChar != '\0' && padChar <= 0x7F) {
+      if (padChar != '\0') {
+        byte padByte;
+        if (padChar <= 0x7F) {
+          padByte = (byte) padChar;
+        } else {
+          Span<char> padCharBuf = stackalloc char[1];
+          padCharBuf[0] = padChar;
+          Span<byte> padUnitBuf = stackalloc byte[4];
+          encoding.GetBytes(padCharBuf, padUnitBuf);
+          padByte = padUnitBuf[0];
+        }
 #if NET8_0_OR_GREATER
-        byteSpan = byteSpan.TrimEnd((byte) padChar);
+        byteSpan = byteSpan.TrimEnd(padByte);
 #else
         var end = byteSpan.Length;
-        var pb = (byte) padChar;
-        while (end > 0 && byteSpan[end - 1] == pb) {
+        while (end > 0 && byteSpan[end - 1] == padByte) {
           --end;
         }
         byteSpan = byteSpan.Slice(0, end);

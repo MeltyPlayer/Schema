@@ -18,7 +18,7 @@ public sealed partial class SchemaBinaryReader {
     }
 
     if (this.IsUnboundedNonSeekableScope_) {
-      return byteCount <= READ_AHEAD_BUFFER_SIZE_ &&
+      return byteCount <= int.MaxValue &&
              this.EnsureBufferedForPeek_((int) byteCount);
     }
 
@@ -652,17 +652,23 @@ public sealed partial class SchemaBinaryReader {
   }
 
   public bool TryReadULeb128(out ulong value) {
-    if (!this.isSeekable_) {
-      this.EnsureBufferedForPeek_(10);
+    if (!this.TryGetVarIntPeekSpan_(out var span)) {
+      value = default;
+      return false;
     }
 
-    var pos = this.Position;
     ulong result = 0;
     var shift = 0;
-    while (!this.Eof && shift < 64) {
-      var b = this.ReadByte();
+    for (var i = 0; i < span.Length && shift < 64; ++i) {
+      var b = span[i];
+      if (shift >= 63 && b > 0x01) {
+        value = default;
+        return false;
+      }
+
       result |= ((ulong) (b & 0x7F)) << shift;
       if ((b & 0x80) == 0) {
+        this.windowPos_ += i + 1;
         value = result;
         return true;
       }
@@ -670,74 +676,126 @@ public sealed partial class SchemaBinaryReader {
       shift += 7;
     }
 
-    this.Position = pos;
     value = default;
     return false;
   }
 
   public bool TryReadSLeb128(out long value) {
-    if (!this.isSeekable_) {
-      this.EnsureBufferedForPeek_(10);
+    if (!this.TryGetVarIntPeekSpan_(out var span)) {
+      value = default;
+      return false;
     }
 
-    var pos = this.Position;
     long result = 0;
     var shift = 0;
-    while (!this.Eof && shift < 64) {
-      var b = this.ReadByte();
+    for (var i = 0; i < span.Length && shift < 64; ++i) {
+      var b = span[i];
+      if (shift >= 63 && b != 0x00 && b != 0x7F) {
+        value = default;
+        return false;
+      }
+
       result |= ((long) (b & 0x7F)) << shift;
       shift += 7;
       if ((b & 0x80) == 0) {
         if (shift < 64 && (b & 0x40) != 0) {
           result |= -1L << shift;
         }
+        this.windowPos_ += i + 1;
         value = result;
         return true;
       }
     }
 
-    this.Position = pos;
     value = default;
     return false;
   }
 
   public bool TryReadVlq(out ulong value) {
-    if (!this.isSeekable_) {
-      this.EnsureBufferedForPeek_(10);
-    }
-
-    var pos = this.Position;
-    ulong result = 0;
-    var byteCount = 0;
-    while (!this.Eof) {
-      if (result > (ulong.MaxValue >> 7)) {
-        break;
-      }
-      var b = this.ReadByte();
-      result = (result << 7) | (ulong) (b & 0x7F);
-      if ((b & 0x80) == 0) {
-        value = result;
-        return true;
-      }
-      if (++byteCount >= 10) {
-        break;
-      }
-    }
-
-    this.Position = pos;
-    value = default;
-    return false;
-  }
-
-  public bool TryReadZigZag32(out int value) {
-    if (!this.TryReadULeb128(out var raw) || raw > uint.MaxValue) {
+    if (!this.TryGetVarIntPeekSpan_(out var span)) {
       value = default;
       return false;
     }
 
-    var u = (uint) raw;
-    value = unchecked((int) ((u >> 1) ^ (uint) -(int) (u & 1u)));
+    ulong result = 0;
+    var byteCount = 0;
+    for (var i = 0; i < span.Length; ++i) {
+      if (result > (ulong.MaxValue >> 7)) {
+        value = default;
+        return false;
+      }
+      var b = span[i];
+      result = (result << 7) | (ulong) (b & 0x7F);
+      if ((b & 0x80) == 0) {
+        this.windowPos_ += i + 1;
+        value = result;
+        return true;
+      }
+      if (++byteCount >= 10) {
+        value = default;
+        return false;
+      }
+    }
+
+    value = default;
+    return false;
+  }
+
+  private bool TryGetVarIntPeekSpan_(out ReadOnlySpan<byte> span) {
+    if (this.hasDirectMemory_) {
+      var rem = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + this.windowPos_);
+      if (rem <= 0) {
+        span = default;
+        return false;
+      }
+      span = this.directMemory_.Span.Slice(this.windowPos_, (int) Math.Min(rem, 10L));
+      return true;
+    }
+
+    if (this.windowAvailableEnd_ - this.windowPos_ < 10) {
+      this.EnsureBufferedForPeek_(10);
+    }
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail <= 0) {
+      span = default;
+      return false;
+    }
+    span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, Math.Min(avail, 10));
     return true;
+  }
+
+  public bool TryReadZigZag32(out int value) {
+    if (!this.TryGetVarIntPeekSpan_(out var span)) {
+      value = default;
+      return false;
+    }
+
+    ulong raw = 0;
+    var shift = 0;
+    for (var i = 0; i < span.Length && shift < 64; ++i) {
+      var b = span[i];
+      if (shift >= 63 && b > 0x01) {
+        value = default;
+        return false;
+      }
+
+      raw |= ((ulong) (b & 0x7F)) << shift;
+      if ((b & 0x80) == 0) {
+        if (raw > uint.MaxValue) {
+          value = default;
+          return false;
+        }
+        this.windowPos_ += i + 1;
+        var u = (uint) raw;
+        value = unchecked((int) ((u >> 1) ^ (uint) -(int) (u & 1u)));
+        return true;
+      }
+
+      shift += 7;
+    }
+
+    value = default;
+    return false;
   }
 
   public bool TryReadZigZag64(out long value) {

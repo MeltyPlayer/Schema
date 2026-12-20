@@ -99,5 +99,20 @@ internal sealed class StringFastPathParityTests {
     CollectionAssert.AreEqual(new[] { 1.5f, 2.5f, -3.25f }, singles);
     Assert.That(tr.ReadWord(), Is.EqualTo("next"));
   }
+
+  [Test]
+  public void TestLatin1ExtendedPadCharTrimAndSpanElementReverserGuards() {
+    using var bw = new SchemaBinaryWriter();
+    bw.WriteStringWithExactByteCount(TextEncoding.Latin1, "hi", 6, '\u00FF');
+    using var br = new SchemaBinaryReader(bw.ToArray());
+    Assert.That(
+        br.ReadStringWithExactByteCount(TextEncoding.Latin1, 6, '\u00FF', trimPadding: true),
+        Is.EqualTo("hi"));
+
+    var reverser = new SpanElementReverser();
+    byte[] threeBytes = [1, 2, 3];
+    Assert.Throws<ArgumentOutOfRangeException>(() => reverser.ReverseElements(threeBytes, 0));
+    Assert.Throws<ArgumentOutOfRangeException>(() => reverser.ReverseElements(threeBytes, 2));
+  }
 }
 

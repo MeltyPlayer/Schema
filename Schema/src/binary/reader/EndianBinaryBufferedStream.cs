@@ -25,6 +25,12 @@ public class SpanElementReverser : ISpanElementReverser {
     => ReverseElementsStatic(bytes, stride);
 
   internal static void ReverseElementsStatic(Span<byte> bytes, int stride) {
+    if (stride <= 0 || (bytes.Length % stride) != 0) {
+      throw new ArgumentOutOfRangeException(nameof(stride));
+    }
+    if (stride == 1) {
+      return;
+    }
 #if NET8_0_OR_GREATER
     if (stride == 2) {
       var shorts = bytes.Cast<byte, short>();

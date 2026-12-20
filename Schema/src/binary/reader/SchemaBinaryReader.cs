@@ -343,10 +343,13 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       byte[] array,
       int startOffset,
       int count,
-      long initialAbsPos) {
-    this.baseStream_ = null;
-    this.rawStream_ = null;
-    this.leaveOpen_ = false;
+      long initialAbsPos,
+      bool preserveStreamState = false) {
+    if (!preserveStreamState) {
+      this.baseStream_ = null;
+      this.rawStream_ = null;
+      this.leaveOpen_ = false;
+    }
     this.isSeekable_ = true;
     this.isArrayBacked_ = true;
     this.hasDirectMemory_ = false;
@@ -373,7 +376,12 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
         stream is MemoryStream ms &&
         ms.TryGetBuffer(out var seg) &&
         seg.Array != null) {
-      this.InitArrayWindow_(seg.Array, seg.Offset, seg.Count, initPos);
+      this.InitArrayWindow_(
+          seg.Array,
+          seg.Offset,
+          seg.Count,
+          initPos,
+          preserveStreamState: true);
       return;
     }
 
@@ -408,7 +416,12 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
         rawStream is MemoryStream ms &&
         ms.TryGetBuffer(out var seg) &&
         seg.Array != null) {
-      this.InitArrayWindow_(seg.Array, seg.Offset, seg.Count, initPos);
+      this.InitArrayWindow_(
+          seg.Array,
+          seg.Offset,
+          seg.Count,
+          initPos,
+          preserveStreamState: true);
       return;
     }
 
@@ -526,9 +539,9 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     var buf = this.readAheadBuf_ ??=
         ArrayPool<byte>.Shared.Rent(READ_AHEAD_BUFFER_SIZE_);
     var toRead = this.totalLength_ == long.MaxValue
-        ? READ_AHEAD_BUFFER_SIZE_
+        ? buf.Length
         : (int) Math.Min(
-            READ_AHEAD_BUFFER_SIZE_,
+            buf.Length,
             Math.Max(0L, this.totalLength_ - curAbs));
 
     this.windowArray_ = buf;
@@ -543,6 +556,10 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
   [MethodImpl(MethodImplOptions.NoInlining)]
   internal bool EnsureBufferedForPeek_(int neededBytes) {
+    if (neededBytes <= 0) {
+      return true;
+    }
+
     var avail = this.windowAvailableEnd_ - this.windowPos_;
     if (avail >= neededBytes) {
       return true;
@@ -550,16 +567,18 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
     if ((this.baseStream_ == null && this.rawStream_ == null) ||
         this.isArrayBacked_ ||
-        this.hasDirectMemory_ ||
-        neededBytes > READ_AHEAD_BUFFER_SIZE_) {
+        this.hasDirectMemory_) {
       return false;
     }
 
     var curAbs = this.AbsolutePositionInternal_;
-    var buf = this.readAheadBuf_ ??=
-        ArrayPool<byte>.Shared.Rent(READ_AHEAD_BUFFER_SIZE_);
+    var oldBuf = this.readAheadBuf_;
+    var minCap = Math.Max(READ_AHEAD_BUFFER_SIZE_, neededBytes);
+    var buf = oldBuf != null && oldBuf.Length >= minCap
+        ? oldBuf
+        : ArrayPool<byte>.Shared.Rent(minCap);
 
-    // Compact any unread buffered bytes to the front of readAheadBuf_ before topping up.
+    // Compact any unread buffered bytes to the front before topping up.
     var tailCount = Math.Max(0, this.windowValidEnd_ - this.windowPos_);
     if (tailCount > 0 && this.windowArray_.Length > 0) {
       Buffer.BlockCopy(
@@ -570,6 +589,11 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
           tailCount);
     }
 
+    if (oldBuf != null && !ReferenceEquals(oldBuf, buf)) {
+      ArrayPool<byte>.Shared.Return(oldBuf);
+    }
+    this.readAheadBuf_ = buf;
+
     this.windowArray_ = buf;
     this.windowStartIndex_ = 0;
     this.windowBaseAbsPos_ = curAbs;
@@ -577,8 +601,8 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     this.windowValidEnd_ = tailCount;
 
     var maxPossible = this.currentScopeEnd_ == long.MaxValue
-        ? READ_AHEAD_BUFFER_SIZE_
-        : (int) Math.Min(READ_AHEAD_BUFFER_SIZE_, Math.Max(0L, this.currentScopeEnd_ - curAbs));
+        ? buf.Length
+        : (int) Math.Min(buf.Length, Math.Max(0L, this.currentScopeEnd_ - curAbs));
 
     if (this.windowValidEnd_ < neededBytes &&
         this.windowValidEnd_ < maxPossible) {
@@ -815,8 +839,24 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public int TryToReadIntoBuffer(Span<byte> dst) {
+    if (dst.Length == 0) {
+      return 0;
+    }
+
+    if (this.IsUnboundedNonSeekableScope_) {
+      this.EnsureBufferedForPeek_(dst.Length);
+      var avail = this.windowAvailableEnd_ - this.windowPos_;
+      if (avail <= 0) {
+        return 0;
+      }
+      var toCopy = Math.Min(dst.Length, avail);
+      new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, toCopy).CopyTo(dst);
+      this.windowPos_ += toCopy;
+      return toCopy;
+    }
+
     var remaining = this.currentScopeEnd_ - this.AbsolutePositionInternal_;
-    if (remaining <= 0 || dst.Length == 0) {
+    if (remaining <= 0) {
       return 0;
     }
 
