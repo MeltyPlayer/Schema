@@ -41,6 +41,8 @@ internal sealed class ProvidedStack {
     this.head_ = this.head_!.Next;
   }
 
+  public void Clear() => this.head_ = null;
+
   public bool TryGet<T>(out T? value) {
     for (var node = this.head_; node != null; node = node.Next) {
       if (node.ExportedType != null &&

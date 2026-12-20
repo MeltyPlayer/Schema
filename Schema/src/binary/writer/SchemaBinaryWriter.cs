@@ -8,21 +8,36 @@ namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
   private DelayedContentOutputStream impl_;
-  private WriteContext context_;
+  private WriteContext? context_;
 
   private bool disposed_;
 
   public SchemaBinaryWriter() {
     this.impl_ = new DelayedContentOutputStream(null);
-    this.context_ = new WriteContext();
   }
 
   public SchemaBinaryWriter(Endianness endianness) {
     this.impl_ = new DelayedContentOutputStream(endianness);
-    this.context_ = new WriteContext();
   }
 
-  public bool IsCurrentScopeTracked => this.context_.IsCurrentScopeTracked;
+  private WriteContext Context_ {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => this.context_ ??= new WriteContext();
+  }
+
+  public void Reset(Endianness? endianness = null) {
+    while (this.transformWriteStack_ is { Count: > 0 }) {
+      this.AbortTransformWrite();
+    }
+
+    this.impl_.Reset(endianness);
+    this.context_?.Reset();
+    this.pooledTransformEncodedWriter_?.Reset();
+    this.disposed_ = false;
+  }
+
+  public bool IsCurrentScopeTracked =>
+      this.context_?.IsCurrentScopeTracked ?? true;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt) => this.Align(amt, 0);
@@ -37,7 +52,9 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
       return;
     }
 
-    var localPos = this.context_.GetLocalPosition(this.impl_.Position);
+    var localPos = this.context_ != null
+        ? this.context_.GetLocalPosition(this.impl_.Position)
+        : this.impl_.Position;
     if ((amt & (amt - 1)) == 0) {
       var delta = (uint) ((-localPos) & (amt - 1));
       if (delta != 0) {

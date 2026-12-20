@@ -91,4 +91,10 @@ internal sealed class SharedObjectRegistry(WriterLabelTable labels) {
 
   public int GetScopeNodeId(int sharedEntryId)
     => this.entries_![sharedEntryId].ScopeNodeId;
+
+  public void Reset() {
+    this.sharedObjectIds_?.Clear();
+    this.entries_?.Clear();
+    this.activeEntryIds_?.Clear();
+  }
 }

@@ -26,8 +26,8 @@ internal sealed class WriteContext {
   private Stack<(bool Tracked, bool Cascaded)>? deepScopeTrackStack_;
   private int cascadeTrackDepth_;
   private int memberTrackOverflow_;
-  private List<(int ContainerNodeId, string RemainingPath)>? pendingTrackedPaths_;
-  private List<(int MemberNodeId, string RemainingPath)>? pendingMemberContainerPaths_;
+  private List<(int ContainerNodeId, string FullPath, int Offset)>? pendingTrackedPaths_;
+  private List<(int MemberNodeId, string FullPath, int Offset)>? pendingMemberContainerPaths_;
 
   public bool HasProvided => this.provided_ != null;
   internal ProvidedStack? RawProvided => this.provided_;
@@ -45,7 +45,7 @@ internal sealed class WriteContext {
     this.pendingTrackedPaths_?.Clear();
     this.pendingMemberContainerPaths_?.Clear();
     this.labels_?.Reset();
-    this.sharedObjects_ = null;
+    this.sharedObjects_?.Reset();
     this.scopes_?.Reset();
     this.queues_?.Reset();
     this.fixups_?.Reset();
@@ -198,12 +198,12 @@ internal sealed class WriteContext {
 
     var memberNodeId = scopes.CurrentNodeId;
     for (var i = 0; i < paths.Count; ++i) {
-      var (containerNodeId, remainingPath) = paths[i];
+      var (containerNodeId, fullPath, offset) = paths[i];
       if (containerNodeId == containerIdBefore &&
-          TryConsumePathSegment_(remainingPath, memberName, out var rest) &&
-          rest.Length > 0) {
+          TryConsumePathSegment_(fullPath, offset, memberName, out var nextOffset) &&
+          nextOffset < fullPath.Length) {
         var memberPaths = this.pendingMemberContainerPaths_ ??= new();
-        var entry = (memberNodeId, rest);
+        var entry = (memberNodeId, fullPath, nextOffset);
         if (!memberPaths.Contains(entry)) {
           memberPaths.Add(entry);
         }
@@ -232,7 +232,7 @@ internal sealed class WriteContext {
         this.GetOrCreateScopes_().ResolveContainerScope(parentScopeHops);
     if (memberPath.IndexOf('.') >= 0) {
       var paths = this.pendingTrackedPaths_ ??= new();
-      var entry = (targetContainerId, memberPath);
+      var entry = (targetContainerId, memberPath, 0);
       if (!paths.Contains(entry)) {
         paths.Add(entry);
       }
@@ -265,10 +265,10 @@ internal sealed class WriteContext {
       int newContainerId) {
     if (this.pendingMemberContainerPaths_ is { Count: > 0 } memberPaths) {
       for (var i = 0; i < memberPaths.Count; ++i) {
-        var (memberNodeId, remainingPath) = memberPaths[i];
+        var (memberNodeId, fullPath, offset) = memberPaths[i];
         if (memberNodeId == parentNodeId) {
           var paths = this.pendingTrackedPaths_ ??= new();
-          var entry = (newContainerId, remainingPath);
+          var entry = (newContainerId, fullPath, offset);
           if (!paths.Contains(entry)) {
             paths.Add(entry);
           }
@@ -279,9 +279,9 @@ internal sealed class WriteContext {
     if (this.pendingTrackedPaths_ is { Count: > 0 } trackedPaths) {
       var count = trackedPaths.Count;
       for (var i = 0; i < count; ++i) {
-        var (containerNodeId, remainingPath) = trackedPaths[i];
+        var (containerNodeId, fullPath, offset) = trackedPaths[i];
         if (containerNodeId == parentNodeId) {
-          var entry = (newContainerId, remainingPath);
+          var entry = (newContainerId, fullPath, offset);
           if (!trackedPaths.Contains(entry)) {
             trackedPaths.Add(entry);
           }
@@ -291,20 +291,22 @@ internal sealed class WriteContext {
   }
 
   private static bool TryConsumePathSegment_(
-      string path,
+      string fullPath,
+      int offset,
       string segment,
-      out string rest) {
-    var dotIndex = path.IndexOf('.');
+      out int nextOffset) {
+    var dotIndex = fullPath.IndexOf('.', offset);
     if (dotIndex < 0) {
-      rest = string.Empty;
+      nextOffset = fullPath.Length;
       return false;
     }
-    if (!path.AsSpan(0, dotIndex).Equals(segment.AsSpan(), StringComparison.Ordinal)) {
-      rest = string.Empty;
+    if (!fullPath.AsSpan(offset, dotIndex - offset)
+                 .Equals(segment.AsSpan(), StringComparison.Ordinal)) {
+      nextOffset = fullPath.Length;
       return false;
     }
 
-    rest = path.Substring(dotIndex + 1);
+    nextOffset = dotIndex + 1;
     return true;
   }
 

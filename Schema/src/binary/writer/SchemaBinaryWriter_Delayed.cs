@@ -18,27 +18,31 @@ public sealed partial class SchemaBinaryWriter {
   public long ScopedWrite(Action scopedWrite)
     => this.impl_.ScopedWrite(scopedWrite);
 
-  private Stack<(DelayedContentOutputStream Impl, WriteContext Context)>?
+  private Stack<(DelayedContentOutputStream Impl, WriteContext? Context)>?
       transformWriteStack_;
-  private (DelayedContentOutputStream Impl, WriteContext Context)?
+  private (DelayedContentOutputStream Impl, WriteContext? Context)?
       pooledTransformChild_;
   private PooledByteBufferWriter? pooledTransformEncodedWriter_;
 
   public void BeginTransformWrite() {
     this.transformWriteStack_ ??=
-        new Stack<(DelayedContentOutputStream, WriteContext)>();
+        new Stack<(DelayedContentOutputStream, WriteContext?)>();
     this.transformWriteStack_.Push((this.impl_, this.context_));
     var endianness = this.impl_.Endianness;
-    var provided = this.context_.RawProvided;
+    var provided = this.context_?.RawProvided;
     if (this.pooledTransformChild_ is { } cached) {
       this.pooledTransformChild_ = null;
       cached.Impl.Reset(endianness);
-      cached.Context.Reset(provided);
+      if (cached.Context != null) {
+        cached.Context.Reset(provided);
+      } else if (provided != null) {
+        cached = (cached.Impl, new WriteContext(provided));
+      }
       this.impl_ = cached.Impl;
       this.context_ = cached.Context;
     } else {
       this.impl_ = new DelayedContentOutputStream(endianness);
-      this.context_ = new WriteContext(provided);
+      this.context_ = provided != null ? new WriteContext(provided) : null;
     }
   }
 
@@ -58,7 +62,7 @@ public sealed partial class SchemaBinaryWriter {
     encodedWriter.Reset();
     var returnChildToPool = false;
     try {
-      childContext.ResolveAll(childImpl);
+      childContext?.ResolveAll(childImpl);
       returnChildToPool = this.pooledTransformChild_ == null;
       childImpl.CompleteToTransformWriter(
           transform,
@@ -90,7 +94,7 @@ public sealed partial class SchemaBinaryWriter {
     this.context_ = prevContext;
     if (this.pooledTransformChild_ == null) {
       childImpl.Reset(prevImpl.Endianness);
-      childContext.Reset(null);
+      childContext?.Reset(null);
       this.pooledTransformChild_ = (childImpl, childContext);
     } else {
       childImpl.Dispose();
@@ -129,14 +133,15 @@ public sealed partial class SchemaBinaryWriter {
     }
 
     var childImpl = new DelayedContentOutputStream(this.impl_.Endianness);
-    var childContext = new WriteContext(this.context_.RawProvided);
+    var provided = this.context_?.RawProvided;
+    var childContext = provided != null ? new WriteContext(provided) : null;
     var prevImpl = this.impl_;
     var prevContext = this.context_;
     try {
       this.impl_ = childImpl;
       this.context_ = childContext;
       scopedWrite();
-      childContext.ResolveAll(childImpl);
+      this.context_?.ResolveAll(childImpl);
       childImpl.CompleteAndCopyToStream(transformedStream);
     } finally {
       this.impl_ = prevImpl;
@@ -147,11 +152,11 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetLocalPosition()
-    => this.context_.GetLocalPosition(this.impl_.Position);
+    => this.context_?.GetLocalPosition(this.impl_.Position) ?? this.impl_.Position;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetLocalPosition(long absolutePosition)
-    => this.context_.GetLocalPosition(absolutePosition);
+    => this.context_?.GetLocalPosition(absolutePosition) ?? absolutePosition;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetAbsolutePosition() => this.impl_.Position;
@@ -167,11 +172,11 @@ public sealed partial class SchemaBinaryWriter {
     => this.impl_.PatchIntegerSlot(patch, value);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public WriterLabel CreateLabel() => this.context_.CreateLabel();
+  public WriterLabel CreateLabel() => this.Context_.CreateLabel();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkLabel(WriterLabel label)
-    => this.context_.MarkLabel(label, this.impl_.Position);
+    => this.Context_.MarkLabel(label, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabel(
@@ -181,7 +186,7 @@ public sealed partial class SchemaBinaryWriter {
       long offsetBias = 0,
       long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddLabelPointerFixup(patch, label, bytesPerUnit, offsetBias, subtractBase);
+    this.Context_.AddLabelPointerFixup(patch, label, bytesPerUnit, offsetBias, subtractBase);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -193,7 +198,7 @@ public sealed partial class SchemaBinaryWriter {
       long subtractBase = 0) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
-    this.context_.AddLabelPointerRelativeToSelfFixup(
+    this.Context_.AddLabelPointerRelativeToSelfFixup(
         patch,
         label,
         pointerAbsPos,
@@ -212,7 +217,7 @@ public sealed partial class SchemaBinaryWriter {
       long offsetBias = 0,
       long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddLabelPointerRelativeToMemberFixup(
+    this.Context_.AddLabelPointerRelativeToMemberFixup(
         patch,
         label,
         baseMemberPath,
@@ -231,7 +236,7 @@ public sealed partial class SchemaBinaryWriter {
       long offsetBias = 0,
       long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddLabelPointerRelativeToQueueFixup(
+    this.Context_.AddLabelPointerRelativeToQueueFixup(
         patch,
         label,
         queueName,
@@ -247,7 +252,7 @@ public sealed partial class SchemaBinaryWriter {
       WriterLabel endLabel,
       ComputedFixupHandler computeValue) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddComputedFixup(patch, startLabel, endLabel, computeValue);
+    this.Context_.AddComputedFixup(patch, startLabel, endLabel, computeValue);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -259,7 +264,7 @@ public sealed partial class SchemaBinaryWriter {
       string? endMemberPath = null,
       int endParentScopeHops = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberComputedFixup(
+    this.Context_.AddMemberComputedFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
@@ -277,7 +282,7 @@ public sealed partial class SchemaBinaryWriter {
       throw new ArgumentException("Stream must be writable.", nameof(stream));
     }
 
-    this.context_.ResolveAll(this.impl_);
+    this.context_?.ResolveAll(this.impl_);
     this.impl_.CompleteAndCopyToStream(stream);
   }
 
@@ -287,18 +292,18 @@ public sealed partial class SchemaBinaryWriter {
       throw new ArgumentNullException(nameof(destination));
     }
 
-    this.context_.ResolveAll(this.impl_);
+    this.context_?.ResolveAll(this.impl_);
     this.impl_.CompleteAndCopyTo(destination);
   }
 
   public byte[] ToArray() {
-    this.context_.ResolveAll(this.impl_);
+    this.context_?.ResolveAll(this.impl_);
     return this.impl_.ToArray();
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void CompleteAndCopyTo(ISizedWritableStream stream) {
-    this.context_.ResolveAll(this.impl_);
+    this.context_?.ResolveAll(this.impl_);
     this.impl_.CompleteAndCopyTo(stream);
   }
 
@@ -309,7 +314,7 @@ public sealed partial class SchemaBinaryWriter {
       Stream stream,
       CancellationToken cancellationToken) {
     cancellationToken.ThrowIfCancellationRequested();
-    this.context_.ResolveAll(this.impl_);
+    this.context_?.ResolveAll(this.impl_);
     return this.impl_.CompleteAndCopyToAsync(stream, cancellationToken);
   }
 

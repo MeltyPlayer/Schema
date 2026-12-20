@@ -99,13 +99,13 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
   private static readonly NoopSpanElementReverser NOOP_SPAN_ELEMENT_REVERSER_ =
       new();
 
-  private readonly EndiannessStackImpl endiannessImpl_;
+  private EndiannessStackCore endiannessImpl_;
 
   private bool isCurrentlyOppositeEndianness_;
   private ISpanElementReverser reverserImpl_;
 
   public EndianBinaryBufferedStream(Endianness? endianness) {
-    this.endiannessImpl_ = new EndiannessStackImpl(endianness);
+    this.endiannessImpl_.Init(endianness);
     this.UpdateSpanElementReverser_();
   }
 

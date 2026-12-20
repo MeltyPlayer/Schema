@@ -9,7 +9,7 @@ public partial class SchemaTextReader {
   private int cachedLineNumber_;
   private int cachedIndexInLine_;
 
-  public int TabWidth { get; } = 4;
+  public int TabWidth { get; private set; } = 4;
 
   public int LineNumber {
     get {

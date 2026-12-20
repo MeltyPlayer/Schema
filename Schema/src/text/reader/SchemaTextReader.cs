@@ -25,6 +25,25 @@ public sealed partial class SchemaTextReader : ITextReader {
     this.TabWidth = tabWidth;
   }
 
+  public void Reset(string text, int tabWidth = 4) {
+    this.TabWidth = tabWidth;
+    this.cachedLinePos_ = -1;
+    this.cachedLineNumber_ = 0;
+    this.cachedIndexInLine_ = 0;
+    this.impl_.Reset(text);
+  }
+
+  public void Reset(
+      Stream baseStream,
+      Encoding? fallbackEncoding = null,
+      int tabWidth = 4) {
+    this.TabWidth = tabWidth;
+    this.cachedLinePos_ = -1;
+    this.cachedLineNumber_ = 0;
+    this.cachedIndexInLine_ = 0;
+    this.impl_.Reset(baseStream, fallbackEncoding);
+  }
+
   public void Dispose() => this.ReleaseUnmanagedResources_();
 
   private void ReleaseUnmanagedResources_() => this.impl_.Dispose();

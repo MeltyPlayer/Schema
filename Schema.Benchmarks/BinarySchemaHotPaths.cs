@@ -48,6 +48,9 @@ public partial class BinarySchemaHotPaths {
   private ReadOnlyMemory<byte> nonArrayFloatPacketMemory_;
   private SchemaTypesPacket schemaTypesReuseTarget_ = new();
   private RefClassArrayPacket refClassArrayReuseTarget_ = new();
+  private SchemaBinaryReader? pooledReader_;
+  private SchemaBinaryWriter? pooledWriter_;
+  private SchemaTextReader? pooledTextReader_;
 
   [BinarySchema]
   public sealed partial class FloatArrayPacket : IBinaryConvertible {
@@ -255,6 +258,11 @@ public partial class BinarySchemaHotPaths {
         this.refClassArrayPacketBytes_.AsSpan(),
         this.refClassArrayReuseTarget_,
         Endianness.LittleEndian);
+    this.pooledReader_ = new SchemaBinaryReader(
+        this.floatArrayPacketBytes_,
+        Endianness.LittleEndian);
+    this.pooledWriter_ = new SchemaBinaryWriter(Endianness.LittleEndian);
+    this.pooledTextReader_ = new SchemaTextReader(this.textSinglesPayload_);
     }
 
     {
@@ -285,6 +293,9 @@ public partial class BinarySchemaHotPaths {
   public void Cleanup() {
     ((IDisposable?) this.nonArrayMemoryOwner_)?.Dispose();
     this.nonArrayMemoryOwner_ = null;
+    this.pooledReader_?.Dispose();
+    this.pooledWriter_?.Dispose();
+    this.pooledTextReader_?.Dispose();
   }
 
   private static byte[] Serialize_<T>(T value) where T : IBinarySerializable {
@@ -498,6 +509,11 @@ public partial class BinarySchemaHotPaths {
         this.refClassArrayPacketBytes_.AsSpan(),
         this.refClassArrayReuseTarget_,
         Endianness.LittleEndian);
+    this.pooledReader_ = new SchemaBinaryReader(
+        this.floatArrayPacketBytes_,
+        Endianness.LittleEndian);
+    this.pooledWriter_ = new SchemaBinaryWriter(Endianness.LittleEndian);
+    this.pooledTextReader_ = new SchemaTextReader(this.textSinglesPayload_);
     return this.refClassArrayReuseTarget_.Items.Length +
            this.refClassArrayReuseTarget_.ListItems.Count;
   }
@@ -510,5 +526,29 @@ public partial class BinarySchemaHotPaths {
     return val.Values.Length;
   }
 #endif
+
+  [Benchmark]
+  public long WriteBinarySchemaVertices_Reset() {
+    var bw = this.pooledWriter_!;
+    bw.Reset(Endianness.LittleEndian);
+    this.meshToWrite_.Write(bw);
+    return bw.ToArray().Length;
+  }
+
+  [Benchmark]
+  public float ReadSinglesBulk_ByteArray_Reset() {
+    var br = this.pooledReader_!;
+    br.Reset(this.scalarBytes_, Endianness.BigEndian);
+    br.ReadSingles(this.floatDst_);
+    return this.floatDst_[0];
+  }
+
+  [Benchmark]
+  public float ReadTextSinglesArray_Reset() {
+    var tr = this.pooledTextReader_!;
+    tr.Reset(this.textSinglesPayload_);
+    var values = tr.ReadSingles(" ", "\n");
+    return values[0];
+  }
 }
 

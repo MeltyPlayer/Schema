@@ -73,7 +73,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     public int Count = 0;
   }
 
-  private readonly EndiannessStackImpl endiannessImpl_;
+  private EndiannessStackCore endiannessImpl_;
   private ByteChunk firstChunk_;
   private bool hasFirstChunk_;
   private List<ByteChunk>? overflowChunks_;
@@ -90,7 +90,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   private bool isDisposed_ = false;
 
   public DelayedContentOutputStream(Endianness? endianness) {
-    this.endiannessImpl_ = new EndiannessStackImpl(endianness);
+    this.endiannessImpl_.Init(endianness);
     this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
   }
 

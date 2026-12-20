@@ -20,12 +20,12 @@ internal sealed class BufferedTextSource : IDisposable {
   private const int CHAR_BUFFER_SIZE_ = 8192;
   private const int BYTE_BUFFER_SIZE_ = 8192;
 
-  private readonly string? directText_;
-  private readonly Stream? baseStream_;
-  private readonly long baseOffset_;
-  private readonly long totalByteLength_;
-  private readonly Decoder? decoder_;
-  private readonly int streamFixedBytesPerChar_;
+  private string? directText_;
+  private Stream? baseStream_;
+  private long baseOffset_;
+  private long totalByteLength_;
+  private Decoder? decoder_;
+  private int streamFixedBytesPerChar_;
 
   private byte[]? rawBuf_;
   private int rawStart_;
@@ -41,27 +41,72 @@ internal sealed class BufferedTextSource : IDisposable {
   private int chunkFixedStride_;
   private bool isDisposed_;
 
-  public Encoding Encoding { get; }
+  public Encoding Encoding { get; private set; }
 
   public BufferedTextSource(string text) {
-    this.directText_ = text ?? throw new ArgumentNullException(nameof(text));
     this.Encoding = Encoding.Unicode;
-    this.totalByteLength_ = (long) text.Length * 2L;
-    this.streamFixedBytesPerChar_ = 2;
-    this.chunkFixedStride_ = 2;
-    this.charLen_ = text.Length;
-    this.chunkByteStart_ = 0;
-    this.chunkByteEnd_ = this.totalByteLength_;
+    this.Reset(text);
   }
 
   public BufferedTextSource(Stream baseStream, Encoding? fallbackEncoding) {
-    this.baseStream_ = baseStream ??
-                       throw new ArgumentNullException(nameof(baseStream));
-    this.Encoding = DetectEncoding_(baseStream, fallbackEncoding);
+    this.Encoding = UTF8_NO_BOM_ENCODING_;
+    this.Reset(baseStream, fallbackEncoding);
+  }
+
+  public void Reset(string text) {
+    if (text == null) {
+      throw new ArgumentNullException(nameof(text));
+    }
+
+    this.baseStream_?.Dispose();
+    this.baseStream_ = null;
+    this.directText_ = text;
+    this.Encoding = Encoding.Unicode;
+    this.baseOffset_ = 0;
+    this.totalByteLength_ = (long) text.Length * 2L;
+    this.streamFixedBytesPerChar_ = 2;
+    this.chunkFixedStride_ = 2;
+    this.rawStart_ = 0;
+    this.rawEnd_ = 0;
+    this.rawStreamRelPos_ = 0;
+    this.charPos_ = 0;
+    this.charLen_ = text.Length;
+    this.chunkByteStart_ = 0;
+    this.chunkByteEnd_ = this.totalByteLength_;
+    this.isDisposed_ = false;
+  }
+
+  public void Reset(Stream baseStream, Encoding? fallbackEncoding) {
+    if (baseStream == null) {
+      throw new ArgumentNullException(nameof(baseStream));
+    }
+
+    if (this.baseStream_ != null &&
+        !ReferenceEquals(this.baseStream_, baseStream)) {
+      this.baseStream_.Dispose();
+    }
+
+    this.directText_ = null;
+    this.baseStream_ = baseStream;
+    var detected = DetectEncoding_(baseStream, fallbackEncoding);
+    if (!ReferenceEquals(this.Encoding, detected) || this.decoder_ == null) {
+      this.Encoding = detected;
+      this.decoder_ = detected.GetDecoder();
+    } else {
+      this.decoder_.Reset();
+    }
+
     this.baseOffset_ = baseStream.Position;
     this.totalByteLength_ = baseStream.Length - this.baseOffset_;
+    this.rawStart_ = 0;
+    this.rawEnd_ = 0;
     this.rawStreamRelPos_ = 0;
-    this.decoder_ = this.Encoding.GetDecoder();
+    this.charPos_ = 0;
+    this.charLen_ = 0;
+    this.chunkByteStart_ = 0;
+    this.chunkByteEnd_ = 0;
+    this.chunkFixedStride_ = 0;
+    this.isDisposed_ = false;
 
     if (this.Encoding.IsSingleByte) {
       this.streamFixedBytesPerChar_ = 1;

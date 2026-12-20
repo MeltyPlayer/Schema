@@ -4,12 +4,12 @@ using System.Runtime.CompilerServices;
 
 namespace schema.binary;
 
-public class EndiannessStackImpl : IEndiannessStack {
+internal struct EndiannessStackCore {
   private (EndiannessSource Source, Endianness Endianness)? currentFrame_;
   private Stack<(EndiannessSource Source, Endianness Endianness)?>?
       endiannessStack_;
 
-  public EndiannessStackImpl(Endianness? streamEndianness) {
+  public void Init(Endianness? streamEndianness) {
     this.currentFrame_ = streamEndianness != null
         ? (EndiannessSource.Stream, streamEndianness.Value)
         : null;
@@ -23,11 +23,6 @@ public class EndiannessStackImpl : IEndiannessStack {
 
   public bool IsOppositeEndiannessOfSystem { get; private set; }
 
-  /// <summary>
-  ///   Pushes a container's endianness. This will override the reader/writer
-  ///   endianness, but will be overwritten by the field endianness if those
-  ///   were already pushed.
-  /// </summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushContainerEndianness(Endianness endianness) {
     var prev = this.currentFrame_;
@@ -38,11 +33,6 @@ public class EndiannessStackImpl : IEndiannessStack {
     this.UpdateReverse_();
   }
 
-  /// <summary>
-  ///   Pushes a field's endianness. This will override any other
-  ///   endiannesses that were previously pushed.
-  /// </summary>
-  /// <param name="endianness"></param>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushMemberEndianness(Endianness endianness) {
     (this.endiannessStack_ ??= new()).Push(this.currentFrame_);
@@ -57,18 +47,18 @@ public class EndiannessStackImpl : IEndiannessStack {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  internal (EndiannessSource Source, Endianness Endianness)? PeekFrame()
+  public (EndiannessSource Source, Endianness Endianness)? PeekFrame()
     => this.currentFrame_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  internal void PushFrame(
+  public void PushFrame(
       (EndiannessSource Source, Endianness Endianness)? frame) {
     (this.endiannessStack_ ??= new()).Push(this.currentFrame_);
     this.currentFrame_ = frame;
     this.UpdateReverse_();
   }
 
-  internal void Reset(Endianness? streamEndianness) {
+  public void Reset(Endianness? streamEndianness) {
     this.endiannessStack_?.Clear();
     this.currentFrame_ = streamEndianness != null
         ? (EndiannessSource.Stream, streamEndianness.Value)
@@ -78,7 +68,7 @@ public class EndiannessStackImpl : IEndiannessStack {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private void UpdateReverse_()
-    => IsOppositeEndiannessOfSystem = !this.Endianness.MatchesSystem();
+    => this.IsOppositeEndiannessOfSystem = !this.Endianness.MatchesSystem();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private static (EndiannessSource, Endianness)? PickSuperior_(
@@ -96,5 +86,53 @@ public class EndiannessStackImpl : IEndiannessStack {
 
     return prev;
   }
+}
+
+public class EndiannessStackImpl : IEndiannessStack {
+  private EndiannessStackCore core_;
+
+  public EndiannessStackImpl(Endianness? streamEndianness)
+    => this.core_.Init(streamEndianness);
+
+  public Endianness Endianness {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => this.core_.Endianness;
+  }
+
+  public bool IsOppositeEndiannessOfSystem =>
+      this.core_.IsOppositeEndiannessOfSystem;
+
+  /// <summary>
+  ///   Pushes a container's endianness. This will override the reader/writer
+  ///   endianness, but will be overwritten by the field endianness if those
+  ///   were already pushed.
+  /// </summary>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void PushContainerEndianness(Endianness endianness)
+    => this.core_.PushContainerEndianness(endianness);
+
+  /// <summary>
+  ///   Pushes a field's endianness. This will override any other
+  ///   endiannesses that were previously pushed.
+  /// </summary>
+  /// <param name="endianness"></param>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void PushMemberEndianness(Endianness endianness)
+    => this.core_.PushMemberEndianness(endianness);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void PopEndianness() => this.core_.PopEndianness();
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal (EndiannessSource Source, Endianness Endianness)? PeekFrame()
+    => this.core_.PeekFrame();
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void PushFrame(
+      (EndiannessSource Source, Endianness Endianness)? frame)
+    => this.core_.PushFrame(frame);
+
+  internal void Reset(Endianness? streamEndianness)
+    => this.core_.Reset(streamEndianness);
 }
 

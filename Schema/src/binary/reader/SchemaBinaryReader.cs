@@ -123,17 +123,134 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
         segment.Array != null) {
       this.InitArrayWindow_(segment.Array, segment.Offset, segment.Count, 0);
     } else {
-      this.directMemory_ = data;
-      this.hasDirectMemory_ = true;
-      this.windowArray_ = Array.Empty<byte>();
-      this.windowStartIndex_ = 0;
-      this.windowBaseAbsPos_ = 0;
-      this.windowPos_ = 0;
-      this.windowValidEnd_ = 0;
-      this.windowAvailableEnd_ = 0;
-      this.totalLength_ = data.Length;
-      this.currentScopeEnd_ = data.Length;
+      this.InitDirectMemory_(data);
     }
+  }
+
+  private void InitDirectMemory_(ReadOnlyMemory<byte> data) {
+    this.baseStream_ = null;
+    this.rawStream_ = null;
+    this.leaveOpen_ = false;
+    this.isSeekable_ = true;
+    this.isArrayBacked_ = false;
+    this.directMemory_ = data;
+    this.hasDirectMemory_ = true;
+    this.windowArray_ = Array.Empty<byte>();
+    this.windowStartIndex_ = 0;
+    this.windowBaseAbsPos_ = 0;
+    this.windowPos_ = 0;
+    this.windowValidEnd_ = 0;
+    this.windowAvailableEnd_ = 0;
+    this.totalLength_ = data.Length;
+    this.currentBaseOffset_ = 0;
+    this.currentScopeOffset_ = 0;
+    this.currentScopeEnd_ = data.Length;
+  }
+
+  public void Reset(
+      byte[] data,
+      Endianness? endianness = null,
+      SchemaValidationOptions? validationOptions = null) {
+    if (data == null) {
+      throw new ArgumentNullException(nameof(data));
+    }
+
+    this.ResetCore_(endianness, validationOptions);
+    this.InitArrayWindow_(data, 0, data.Length, 0);
+  }
+
+  public void Reset(
+      ReadOnlyMemory<byte> data,
+      Endianness? endianness = null,
+      SchemaValidationOptions? validationOptions = null) {
+    this.ResetCore_(endianness, validationOptions);
+    if (MemoryMarshal.TryGetArray(data, out var segment) &&
+        segment.Array != null) {
+      this.InitArrayWindow_(segment.Array, segment.Offset, segment.Count, 0);
+    } else {
+      this.InitDirectMemory_(data);
+    }
+  }
+
+  public void Reset(
+      Stream baseStream,
+      Endianness? endianness = null,
+      bool leaveOpen = false,
+      SchemaValidationOptions? validationOptions = null) {
+    if (baseStream == null) {
+      throw new ArgumentNullException(nameof(baseStream));
+    }
+    if (!baseStream.CanRead) {
+      throw new ArgumentException("Stream must be readable.", nameof(baseStream));
+    }
+
+    this.ResetCore_(endianness, validationOptions, baseStream);
+    this.leaveOpen_ = leaveOpen;
+    this.InitFromRawStream_(baseStream);
+  }
+
+  public void Reset(
+      ISeekableReadableStream baseStream,
+      Endianness? endianness = null,
+      SchemaValidationOptions? validationOptions = null) {
+    if (baseStream == null) {
+      throw new ArgumentNullException(nameof(baseStream));
+    }
+
+    this.ResetCore_(endianness, validationOptions, nextReadable: baseStream);
+    this.InitFromReadableStream_(
+        baseStream,
+        (baseStream as ReadableStream)?.Impl);
+  }
+
+  private void ResetCore_(
+      Endianness? endianness,
+      SchemaValidationOptions? validationOptions,
+      Stream? nextRawStream = null,
+      ISeekableReadableStream? nextReadable = null) {
+    while (this.transformReadStack_ is { Count: > 0 }) {
+      this.EndTransformRead();
+    }
+
+    if (!this.disposed_) {
+      var curAbs = this.AbsolutePositionInternal_;
+      if (this.leaveOpen_ && this.isSeekable_) {
+        if (this.rawStream_ != null &&
+            !ReferenceEquals(this.rawStream_, nextRawStream)) {
+          this.rawStream_.Position = curAbs;
+        } else if (this.baseStream_ != null &&
+                   !ReferenceEquals(this.baseStream_, nextReadable)) {
+          this.baseStream_.Position = curAbs;
+        }
+      }
+
+      if (!this.leaveOpen_ &&
+          this.rawStream_ != null &&
+          !ReferenceEquals(this.rawStream_, nextRawStream)) {
+        this.rawStream_.Dispose();
+      }
+      if (this.baseStream_ != null &&
+          !ReferenceEquals(this.baseStream_, nextReadable)) {
+        this.baseStream_.Dispose();
+      }
+    }
+
+    this.rawStream_ = null;
+    this.baseStream_ = null;
+    this.leaveOpen_ = false;
+    this.directMemory_ = default;
+    this.hasDirectMemory_ = false;
+    this.disposed_ = false;
+    this.positionStack_?.Clear();
+    this.scopedReadStack_?.Clear();
+    this.positionStackCount_ = 1;
+    this.currentScopeMinPositionStackCount_ = 1;
+    this.endiannessStack_?.Clear();
+    this.currentEndiannessFrame_ = null;
+    this.InitEndianness_(endianness);
+    this.validationOptions_ = validationOptions ?? SchemaValidationOptions.Default;
+    this.context_?.Reset();
+    this.cachedDecoder_?.Reset();
   }
 
   public SchemaBinaryReader(Stream baseStream)
@@ -223,6 +340,9 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       int startOffset,
       int count,
       long initialAbsPos) {
+    this.baseStream_ = null;
+    this.rawStream_ = null;
+    this.leaveOpen_ = false;
     this.isSeekable_ = true;
     this.isArrayBacked_ = true;
     this.hasDirectMemory_ = false;

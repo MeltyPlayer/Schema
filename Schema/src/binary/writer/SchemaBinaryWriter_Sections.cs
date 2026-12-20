@@ -9,11 +9,11 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushQueueScope(string queueName)
-    => this.context_.PushQueueScope(queueName);
+    => this.Context_.PushQueueScope(queueName);
 
   public void DeferToQueue(string queueName, Action<IBinaryWriter> write) {
     var frame = this.impl_.PeekEndiannessFrame();
-    this.context_.DeferToQueue(queueName, write, frame);
+    this.Context_.DeferToQueue(queueName, write, frame);
   }
 
   public void DeferToQueue<TState>(
@@ -21,7 +21,7 @@ public sealed partial class SchemaBinaryWriter {
       TState state,
       Action<IBinaryWriter, TState> write) {
     var frame = this.impl_.PeekEndiannessFrame();
-    this.context_.DeferToQueue(queueName, state, write, frame);
+    this.Context_.DeferToQueue(queueName, state, write, frame);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -29,7 +29,7 @@ public sealed partial class SchemaBinaryWriter {
     => this.DeferToQueue(queueName, write, static (_, a) => a());
 
   public void PopAndEmitQueueScope(string queueName)
-    => this.context_.PopAndEmitQueueScope(
+    => this.Context_.PopAndEmitQueueScope(
         queueName,
         this,
         this.impl_.Position,

@@ -35,4 +35,9 @@ internal sealed class ReadContext {
 
   public void SetShared<T>(long absolutePosition, T value) where T : class
     => (this.sharedObjects_ ??= new())[(absolutePosition, typeof(T))] = value;
+
+  public void Reset() {
+    this.sharedObjects_?.Clear();
+    this.provided_?.Clear();
+  }
 }

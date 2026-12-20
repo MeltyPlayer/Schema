@@ -10,7 +10,7 @@ public sealed partial class SchemaBinaryWriter {
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddStreamLengthFixup(patch, bytesPerUnit, includedHeaderBytes);
+    this.Context_.AddStreamLengthFixup(patch, bytesPerUnit, includedHeaderBytes);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -19,7 +19,7 @@ public sealed partial class SchemaBinaryWriter {
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddBasePositionScopeSizeFixup(patch, bytesPerUnit, includedHeaderBytes);
+    this.Context_.AddBasePositionScopeSizeFixup(patch, bytesPerUnit, includedHeaderBytes);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -30,7 +30,7 @@ public sealed partial class SchemaBinaryWriter {
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberSizeFixup(
+    this.Context_.AddMemberSizeFixup(
         patch,
         memberPath,
         parentScopeHops,
@@ -47,7 +47,7 @@ public sealed partial class SchemaBinaryWriter {
       long offsetBias = 0,
       long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberPointerFixup(
+    this.Context_.AddMemberPointerFixup(
         patch,
         memberPath,
         parentScopeHops,
@@ -66,7 +66,7 @@ public sealed partial class SchemaBinaryWriter {
       long subtractBase = 0) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberPointerRelativeToSelfFixup(
+    this.Context_.AddMemberPointerRelativeToSelfFixup(
         patch,
         memberPath,
         parentScopeHops,
@@ -87,7 +87,7 @@ public sealed partial class SchemaBinaryWriter {
       long offsetBias = 0,
       long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberPointerRelativeToMemberFixup(
+    this.Context_.AddMemberPointerRelativeToMemberFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
@@ -108,7 +108,7 @@ public sealed partial class SchemaBinaryWriter {
       long offsetBias = 0,
       long subtractBase = 0) {
     var patch = this.ReservePatch(integerType);
-    this.context_.AddMemberPointerRelativeToQueueFixup(
+    this.Context_.AddMemberPointerRelativeToQueueFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
@@ -119,64 +119,64 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushContainerScope() => this.context_.PushContainerScope();
+  public void PushContainerScope() => this.Context_.PushContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushTrackedContainerScope(bool cascadeToChildren = false)
-    => this.context_.PushTrackedContainerScope(cascadeToChildren);
+    => this.Context_.PushTrackedContainerScope(cascadeToChildren);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopContainerScope() => this.context_.PopContainerScope();
+  public void PopContainerScope() => this.Context_.PopContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkStartOfMember(string memberName)
-    => this.context_.MarkStartOfMember(memberName, this.impl_.Position);
+    => this.Context_.MarkStartOfMember(memberName, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkStartOfTrackedMember(string memberName)
-    => this.context_.MarkStartOfTrackedMember(memberName, this.impl_.Position);
+    => this.Context_.MarkStartOfTrackedMember(memberName, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkEndOfMember()
-    => this.context_.MarkEndOfMember(this.impl_.Position);
+    => this.Context_.MarkEndOfMember(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkEndOfTrackedMember()
-    => this.context_.MarkEndOfTrackedMember(this.impl_.Position);
+    => this.Context_.MarkEndOfTrackedMember(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushMemberScope() => this.context_.PushTrackedContainerScope();
+  public void PushMemberScope() => this.Context_.PushTrackedContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopMemberScope() => this.context_.PopContainerScope();
+  public void PopMemberScope() => this.Context_.PopContainerScope();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle)
-    => this.context_.TryBeginSharedWrite(instance, out handle);
+    => this.Context_.TryBeginSharedWrite(instance, out handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void BeginSharedWrite(SharedWriteHandle handle)
-    => this.context_.BeginSharedWrite(handle, this.impl_.Position);
+    => this.Context_.BeginSharedWrite(handle, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void EndSharedWrite(SharedWriteHandle handle)
-    => this.context_.EndSharedWrite(handle, this.impl_.Position);
+    => this.Context_.EndSharedWrite(handle, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkSharedMember(string memberName, SharedWriteHandle handle)
-    => this.context_.MarkSharedMember(memberName, handle);
+    => this.Context_.MarkSharedMember(memberName, handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AliasLabelToSharedStart(
       WriterLabel label,
       SharedWriteHandle handle)
-    => this.context_.AliasLabelToSharedStart(label, handle);
+    => this.Context_.AliasLabelToSharedStart(label, handle);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushBasePositionScope()
-    => this.context_.PushBasePositionScope(this.impl_.Position);
+    => this.Context_.PushBasePositionScope(this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopBasePositionScope()
-    => this.context_.PopBasePositionScope(this.impl_.Position);
+    => this.Context_.PopBasePositionScope(this.impl_.Position);
 }
