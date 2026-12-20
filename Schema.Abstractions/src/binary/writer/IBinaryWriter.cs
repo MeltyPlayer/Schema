@@ -17,6 +17,7 @@ public interface IBinaryWriter
   void WriteRepeated(byte value, uint count);
 
   void WriteBytes(ReadOnlySpan<byte> values);
+  void WriteBytesAndFlip(ReadOnlySpan<byte> values, int stride);
 
   void WriteSBytes(ReadOnlySpan<sbyte> values);
 

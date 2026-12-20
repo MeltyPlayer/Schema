@@ -636,12 +636,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            this.Field = new FixedStruct[(br.Length - br.Position) >> 1];
-            for (var i = 0; i < this.Field.Length; ++i) {
-              var e = new FixedStruct();
-              e.Read(br);
-              this.Field[i] = e;
-            }
+            this.Field = br.ReadUnmanagedStructsUntilEof<FixedStruct>(2);
           }
         }
 
@@ -654,9 +649,7 @@ internal class RUntilEofAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            foreach (var e in this.Field) {
-              e.Write(bw);
-            }
+            bw.WriteUnmanagedStructs(this.Field.AsSpan(), 2);
           }
         }
 

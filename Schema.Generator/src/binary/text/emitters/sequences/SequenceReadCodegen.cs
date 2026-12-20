@@ -218,6 +218,23 @@ internal static class SequenceReadCodegen {
           sw.WriteLine(
               $"{memberAccessor} = {READER_}.Read{pluralLabel}({readCountAccessor}{commaExtra});");
         }
+      } else if (target.ElementType is IContainerMemberType {
+                     BulkStructKind: parser.BulkStructKind.BYTE_ONLY or parser.BulkStructKind.UNIFORM_WIDTH,
+                     BulkFixedEndianness: null,
+                     IsNullable: false,
+                     IsChild: false,
+                     IsIndexed: false,
+                 } bulkUntil &&
+                 !target.ElementType.IsReadOnly &&
+                 (isMutableArray || isImmutableArray)) {
+        var callText =
+            $"{READER_}.ReadUnmanagedStructsUntilEof<{qualifiedElementName}>({bulkUntil.BulkComponentStride})";
+        if (isImmutableArray) {
+          sw.WriteLine(
+              $"{memberAccessor} = SequencesUtil.MoveToImmutableArray({callText});");
+        } else {
+          sw.WriteLine($"{memberAccessor} = {callText};");
+        }
       } else {
         var useTempArr = isImmutableArray || isMemory;
         var tempArrTarget = useTempArr ? "_arr" : memberAccessor;
@@ -714,6 +731,38 @@ internal static class SequenceReadCodegen {
             out var pluralLabel,
             out var extraFormatArg,
             target.SelfAccessor)) {
+      if (elementType is IContainerMemberType {
+              BulkStructKind: not parser.BulkStructKind.NONE,
+              IsNullable: false,
+              IsChild: false,
+              IsIndexed: false,
+          } bulkElement) {
+        var spanArg = target.HasExplicitTarget || target.Kind == SequenceType.MUTABLE_ARRAY
+            ? $"{spanText}.AsSpan()"
+            : spanText;
+        if (bulkElement.BulkStructKind == parser.BulkStructKind.MIXED_WIDTH) {
+          sw.EnterBlock($"if (!{READER_}.IsOppositeEndiannessOfSystem)");
+          sw.WriteLine($"{READER_}.ReadUnmanagedStructs({spanArg}, 1);");
+          sw.ExitBlock();
+          sw.EnterBlock("else");
+          sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+          sw.WriteLine($"ref var e = ref {target.ReadIndexTarget}[i];");
+          ElementCodegen.EmitReadExistingContainer(sw, bulkElement, "e", indexExpr: null);
+          sw.ExitBlock();
+          sw.ExitBlock();
+          return true;
+        }
+
+        if (bulkElement.BulkFixedEndianness is { } fixedEndian) {
+          sw.WriteLine(
+              $"{READER_}.ReadFixedEndianUnmanagedStructs({spanArg}, {bulkElement.BulkComponentStride}, {SchemaGeneratorUtil.GetEndiannessName(fixedEndian)});");
+        } else {
+          sw.WriteLine(
+              $"{READER_}.ReadUnmanagedStructs({spanArg}, {bulkElement.BulkComponentStride});");
+        }
+        return true;
+      }
+
       return false;
     }
 

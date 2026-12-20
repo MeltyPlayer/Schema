@@ -838,9 +838,15 @@ public sealed partial class SchemaBinaryReader {
   private static string FormatFixedString_(
       ReadOnlySpan<char> chars,
       char padChar,
+      bool trimPadding)
+    => TrimFixedString_(chars, padChar, trimPadding).ToString();
+
+  private static ReadOnlySpan<char> TrimFixedString_(
+      ReadOnlySpan<char> chars,
+      char padChar,
       bool trimPadding) {
     if (!trimPadding) {
-      return chars.ToString();
+      return chars;
     }
 
     var nullIdx = chars.IndexOf('\0');
@@ -856,7 +862,7 @@ public sealed partial class SchemaBinaryReader {
       chars = chars.Slice(0, end);
     }
 
-    return chars.ToString();
+    return chars;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -945,12 +951,84 @@ public sealed partial class SchemaBinaryReader {
       string expectedValue,
       char padChar = '\0',
       bool trimPadding = true) {
-    var actual = this.ReadStringWithExactByteCount(
-        encoding,
-        byteCount,
-        padChar,
-        trimPadding);
-    SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), actual.AsSpan());
+    if (byteCount < 0) {
+      throw new ArgumentOutOfRangeException(nameof(byteCount));
+    }
+
+    if (byteCount == 0) {
+      SchemaBinaryReader.AssertStrings_(
+          expectedValue.AsSpan(),
+          ReadOnlySpan<char>.Empty);
+      return;
+    }
+
+    var intBytes = checked((int) byteCount);
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= intBytes) {
+      var rawSpan = new ReadOnlySpan<byte>(this.windowArray_, pos, intBytes);
+      this.windowPos_ = pos + intBytes;
+      AssertStringWithExactByteCountFromSpan_(
+          encoding,
+          rawSpan,
+          expectedValue,
+          padChar,
+          trimPadding);
+      return;
+    }
+
+    this.AssertCanReadElements_(byteCount, 1);
+    if (intBytes <= MAX_STACKALLOC_COUNT_) {
+      Span<byte> buf = stackalloc byte[intBytes];
+      this.ReadBytesCore_(buf);
+      AssertStringWithExactByteCountFromSpan_(
+          encoding,
+          buf,
+          expectedValue,
+          padChar,
+          trimPadding);
+      return;
+    }
+
+    var rentedBytes = ArrayPool<byte>.Shared.Rent(intBytes);
+    try {
+      var buf = rentedBytes.AsSpan(0, intBytes);
+      this.ReadBytesCore_(buf);
+      AssertStringWithExactByteCountFromSpan_(
+          encoding,
+          buf,
+          expectedValue,
+          padChar,
+          trimPadding);
+    } finally {
+      ArrayPool<byte>.Shared.Return(rentedBytes);
+    }
+  }
+
+  private static void AssertStringWithExactByteCountFromSpan_(
+      Encoding encoding,
+      ReadOnlySpan<byte> byteSpan,
+      string expectedValue,
+      char padChar,
+      bool trimPadding) {
+    var maxChars = encoding.GetMaxCharCount(byteSpan.Length);
+    char[]? rentedChars = null;
+    Span<char> charBuffer = maxChars <= MAX_STACKALLOC_COUNT_
+        ? stackalloc char[maxChars]
+        : (rentedChars = ArrayPool<char>.Shared.Rent(maxChars))
+          .AsSpan(0, maxChars);
+
+    try {
+      var charCount = encoding.GetChars(byteSpan, charBuffer);
+      var actual = TrimFixedString_(
+          charBuffer.Slice(0, charCount),
+          padChar,
+          trimPadding);
+      SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), actual);
+    } finally {
+      if (rentedChars != null) {
+        ArrayPool<char>.Shared.Return(rentedChars);
+      }
+    }
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

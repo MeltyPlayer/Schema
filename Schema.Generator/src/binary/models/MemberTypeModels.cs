@@ -61,6 +61,11 @@ public interface IContainerMemberType : IMemberType {
   int? StaticSizeInBytes { get; }
   bool ImplementsInstanceRead { get; }
   bool HasStaticReadNew { get; }
+  parser.BulkStructKind BulkStructKind { get; }
+  int BulkComponentStride { get; }
+  Endianness? BulkFixedEndianness { get; }
+  IntegerType? BitFieldBackingType { get; }
+  bool IsSpanFastPathEligible { get; }
 }
 
 public enum KnownStruct {
@@ -288,7 +293,12 @@ public sealed record ContainerMemberType(
     string NonNullableQualifiedName,
     int? StaticSizeInBytes,
     bool ImplementsInstanceRead = true,
-    bool HasStaticReadNew = false) : IContainerMemberType;
+    bool HasStaticReadNew = false,
+    parser.BulkStructKind BulkStructKind = parser.BulkStructKind.NONE,
+    int BulkComponentStride = 0,
+    Endianness? BulkFixedEndianness = null,
+    IntegerType? BitFieldBackingType = null,
+    bool IsSpanFastPathEligible = false) : IContainerMemberType;
 
 public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }

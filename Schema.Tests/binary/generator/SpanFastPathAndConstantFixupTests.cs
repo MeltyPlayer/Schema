@@ -1,0 +1,152 @@
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+using NUnit.Framework;
+
+namespace schema.binary.generator;
+
+internal class SpanFastPathAndConstantFixupTests {
+  private static string GenerateAllSources_(string source) {
+    var syntaxTree = CSharpSyntaxTree.ParseText(source);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone()
+                                          .AddSyntaxTrees(syntaxTree);
+    var driver = CSharpGeneratorDriver.Create(
+        new BinarySchemaGenerator().AsSourceGenerator());
+    var result = driver.RunGenerators(compilation).GetRunResult();
+    Assert.IsEmpty(result.Diagnostics);
+    return string.Join("\n", result.GeneratedTrees.Select(t => t.ToString()));
+  }
+
+  [Test]
+  public void TestSpanFastPathGeneratedForContiguousScalarAndMagicContainer() {
+    var generated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Magic("TEST")]
+        public partial class Packet : IBinaryConvertible {
+          public uint A { get; set; }
+          public uint B { get; set; }
+          public ushort C { get; set; }
+          public byte D { get; set; }
+        }
+        """);
+
+    StringAssert.Contains("#if NET8_0_OR_GREATER", generated);
+    StringAssert.Contains("ISchemaSpanFastMutableReadable", generated);
+    StringAssert.Contains("ISchemaSpanFastWritable", generated);
+    StringAssert.Contains("FastStaticByteSize => 15;", generated);
+    StringAssert.Contains("sr.TryAssertBytes(\"TEST\"u8)", generated);
+    StringAssert.Contains("sr.TryConsumeSpan(11, out var _rs0)", generated);
+    StringAssert.Contains("sw.AllocateSpan(11)", generated);
+    StringAssert.Contains("SchemaSpanReader.ReadUInt32", generated);
+    StringAssert.Contains("sw.WriteBytes(\"TEST\"u8)", generated);
+  }
+
+  [Test]
+  public void TestSpanFastPathExcludedForUnsupportedFeatures() {
+    var generated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class PositionedPacket : IBinaryConvertible {
+          [WPointerTo(nameof(Value))]
+          public uint Offset { get; set; }
+
+          public byte HeaderByte { get; set; }
+
+          [RAtPointer(nameof(Offset))]
+          public byte Value { get; set; }
+        }
+        """);
+
+    StringAssert.DoesNotContain("ISchemaSpanFastMutableReadable", generated);
+  }
+
+  [Test]
+  public void TestBulkStructClassifierPackedVsPadded() {
+    var (_, packedReader, packedWriter) = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Container : IBinaryConvertible {
+          [ElementCount(IntegerType.Int32)]
+          public PackedStruct[] Items { get; set; }
+        }
+
+        [BinarySchema]
+        public partial struct PackedStruct : IBinaryConvertible {
+          public uint A { get; set; }
+          public ushort B { get; set; }
+          public ushort C { get; set; }
+        }
+        """);
+    StringAssert.Contains("ReadUnmanagedStructs(this.Items.AsSpan(), 1)", packedReader);
+    StringAssert.Contains("WriteUnmanagedStructs(this.Items.AsSpan(), 1)", packedWriter);
+
+    var (_, paddedReader, paddedWriter) = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class Container : IBinaryConvertible {
+          [ElementCount(IntegerType.Int32)]
+          public PaddedStruct[] Items { get; set; }
+        }
+
+        [BinarySchema]
+        public partial struct PaddedStruct : IBinaryConvertible {
+          public uint A { get; set; }
+          public byte B { get; set; }
+        }
+        """);
+    StringAssert.DoesNotContain("ReadUnmanagedStructs", paddedReader);
+    StringAssert.DoesNotContain("WriteUnmanagedStructs", paddedWriter);
+  }
+
+  [Test]
+  public void TestConstantFoldedSelfRelativeAndBaseOffsetPointersOmitScope() {
+    var (_, _, writer) = BinarySchemaTestUtil.GenerateAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ConstPtrPacket : IBinaryConvertible {
+          [RPosition]
+          public long StartPos { get; set; }
+
+          [WPointerTo(nameof(Data), SelfRelative = true)]
+          public uint SelfRel { get; set; }
+
+          [WPointerTo(nameof(Data), Base = nameof(StartPos))]
+          public uint BaseRel { get; set; }
+
+          public uint Data { get; set; }
+        }
+        """);
+    StringAssert.DoesNotContain("PushTrackedContainerScope", writer);
+    StringAssert.DoesNotContain("MarkStartOfMember", writer);
+    StringAssert.Contains("bw.WriteUInt32(8u);", writer);
+  }
+}
+

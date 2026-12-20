@@ -915,7 +915,6 @@ internal static class SchemaTypeGraphExtractor {
     targetMemberName = "";
 
     var currentType = containerSymbol;
-    scopeTrackedTypeKeys?.Add(currentType.GetFullyQualifiedKey());
     var segments = path.Split('.');
     for (var i = 0; i < segments.Length; ++i) {
       var seg = segments[i];
@@ -957,7 +956,9 @@ internal static class SchemaTypeGraphExtractor {
             (!hasSetter && !isMutableInPlace);
         targetTypeKey = currentType.GetFullyQualifiedKey();
         targetMemberName = foundMember.Name;
-        scopeTrackedTypeKeys?.Add(targetTypeKey);
+        if (i > 0) {
+          scopeTrackedTypeKeys?.Add(targetTypeKey);
+        }
         return;
       }
 

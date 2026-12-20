@@ -75,7 +75,7 @@ internal class BasePositionScopeAndSizeTests {
           public void Write(IBinaryWriter bw) {
             bw.PushBasePositionScope();
             bw.WriteUInt32(this.Magic);
-            bw.WriteSizeOfBasePositionScope(IntegerType.UInt32, bytesPerUnit: 4, includedHeaderBytes: -8);
+            bw.WriteUInt32(1u);
             bw.WriteByte(this.Payload);
             bw.Align(4);
             bw.PopBasePositionScope();

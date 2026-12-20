@@ -288,6 +288,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ContainerExpectations: containerExpectations,
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
         IsValueType: containerSymbol.IsValueType,
+        IsAbstract: containerSymbol.IsAbstract,
+        IsGeneric: containerSymbol.IsGenericType,
+        HasBaseBinarySchema: containerSymbol.BaseType is { } baseType &&
+                             (baseType.HasAttribute<BinarySchemaAttribute>() ||
+                              baseType.Implements<IBinary>()),
         HasTrackMemberScopesAttribute:
             containerBetterSymbol.Symbol.HasAttribute<TrackMemberScopesAttribute>(),
         ChildOfParentTypeName: parentSymbol?.ToDisplayString(

@@ -253,6 +253,56 @@ public static partial class BinaryWriterExtensions {
 #endif
 
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteUnmanagedStructs<T>(
+      this IBinaryWriter bw,
+      ReadOnlySpan<T> src,
+      int componentStride)
+      where T : unmanaged {
+    if (src.IsEmpty) {
+      return;
+    }
+
+    var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(src);
+    if (componentStride <= 1) {
+      bw.WriteBytes(bytes);
+    } else {
+      bw.WriteBytesAndFlip(bytes, componentStride);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteFixedEndianUnmanagedStructs<T>(
+      this IBinaryWriter bw,
+      ReadOnlySpan<T> src,
+      int componentStride,
+      Endianness fixedEndianness)
+      where T : unmanaged {
+    if (src.IsEmpty) {
+      return;
+    }
+
+    var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(src);
+    if (componentStride <= 1 ||
+        fixedEndianness == (BitConverter.IsLittleEndian ? Endianness.LittleEndian : Endianness.BigEndian)) {
+      bw.WriteBytes(bytes);
+    } else if (bw is SchemaBinaryWriter sbw) {
+      sbw.WriteBytesAndFlipUnconditional(bytes, componentStride);
+    } else {
+      var pushed = bw.Endianness != fixedEndianness;
+      if (pushed) {
+        bw.PushMemberEndianness(fixedEndianness);
+      }
+      try {
+        bw.WriteBytesAndFlip(bytes, componentStride);
+      } finally {
+        if (pushed) {
+          bw.PopEndianness();
+        }
+      }
+    }
+  }
+
 #if NET7_0_OR_GREATER
   public static void WriteUInt128(this IBinaryWriter bw, UInt128 value) {
     if (bw.Endianness == Endianness.BigEndian) {

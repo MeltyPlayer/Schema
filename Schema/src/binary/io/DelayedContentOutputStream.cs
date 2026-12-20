@@ -317,6 +317,25 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       return;
     }
 
+    this.WriteBytesAndFlipUnconditional(values, size);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteBytesAndFlipUnconditional(ReadOnlySpan<byte> values, int size) {
+    if (size <= 0) {
+      throw new ArgumentOutOfRangeException(nameof(size));
+    }
+
+    if (values.IsEmpty) {
+      this.AssertNotCompleted_();
+      return;
+    }
+
+    if (size == 1) {
+      this.WriteBytes(values);
+      return;
+    }
+
     this.AssertNotCompleted_();
     if (values.Length % size != 0) {
       throw new ArgumentException(
@@ -431,6 +450,54 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     var span = new Span<T>(ptr, 1);
     this.WriteAndFlip<T>(span);
   }
+
+#if NET8_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryGetWriteSpan(int byteCount, out Span<byte> span) {
+    if (this.isCompleted_ ||
+        (uint) byteCount > (uint) (this.tailLength_ - this.tailCount_)) {
+      span = default;
+      return false;
+    }
+
+    span = this.tailBytes_!.AsSpan(this.tailCount_, byteCount);
+    return true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AdvanceWriteSpan(int byteCount) {
+    this.tailCount_ += byteCount;
+    this.totalBytesWritten_ += byteCount;
+  }
+
+  internal IBufferWriter<byte> AsBufferWriter() => new TailBufferWriter_(this);
+
+  private sealed class TailBufferWriter_(DelayedContentOutputStream owner)
+      : IBufferWriter<byte> {
+    public void Advance(int count) {
+      owner.tailCount_ += count;
+      owner.totalBytesWritten_ += count;
+    }
+
+    public Memory<byte> GetMemory(int sizeHint = 0) {
+      owner.AssertNotCompleted_();
+      var needed = Math.Max(1, sizeHint);
+      if (owner.tailLength_ - owner.tailCount_ < needed) {
+        owner.AllocateChunk_(needed);
+      }
+      return owner.tailBytes_!.AsMemory(owner.tailCount_);
+    }
+
+    public Span<byte> GetSpan(int sizeHint = 0) {
+      owner.AssertNotCompleted_();
+      var needed = Math.Max(1, sizeHint);
+      if (owner.tailLength_ - owner.tailCount_ < needed) {
+        owner.AllocateChunk_(needed);
+      }
+      return owner.tailBytes_!.AsSpan(owner.tailCount_);
+    }
+  }
+#endif
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public unsafe void WriteAndFlip<T>(ReadOnlySpan<T> values)

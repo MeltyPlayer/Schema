@@ -1,4 +1,5 @@
 using schema.binary.attributes;
+using schema.binary.parser;
 using schema.util.asserts;
 using schema.util.symbols;
 using schema.util.text;
@@ -17,7 +18,12 @@ internal static class SequenceCodegen {
       elementType = genericElementType.ConstraintType;
     }
 
-    return elementType is IPrimitiveMemberType or IKnownStructMemberType;
+    return elementType is IPrimitiveMemberType or IKnownStructMemberType or IContainerMemberType {
+               BulkStructKind: not BulkStructKind.NONE,
+               IsNullable: false,
+               IsChild: false,
+               IsIndexed: false,
+           };
   }
 
   public static void EmitResizeArray(
@@ -91,6 +97,15 @@ internal static class SequenceCodegen {
     }
 
     if (elementType is IPrimitiveMemberType or IKnownStructMemberType or IStringType) {
+      return true;
+    }
+
+    if (elementType is IContainerMemberType {
+            BulkStructKind: not parser.BulkStructKind.NONE,
+            IsNullable: false,
+            IsChild: false,
+            IsIndexed: false,
+        }) {
       return true;
     }
 

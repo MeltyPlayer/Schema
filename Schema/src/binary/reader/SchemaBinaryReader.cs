@@ -684,4 +684,48 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     this.ReadBytesCore_(dst.Slice(0, maxReadCount));
     return maxReadCount;
   }
+
+#if NET8_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryReadFixedSpan(int byteCount, out ReadOnlySpan<byte> span) {
+    var pos = this.windowPos_;
+    if ((uint) byteCount <= (uint) (this.windowAvailableEnd_ - pos)) {
+      span = new ReadOnlySpan<byte>(this.windowArray_, pos, byteCount);
+      this.windowPos_ = pos + byteCount;
+      return true;
+    }
+
+    span = default;
+    return false;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal bool TryGetRemainingContiguousSpan(out ReadOnlySpan<byte> remaining) {
+    if (this.hasDirectMemory_) {
+      var scopeRem = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + this.windowPos_);
+      if (scopeRem <= 0) {
+        remaining = ReadOnlySpan<byte>.Empty;
+        return true;
+      }
+
+      var clamped = (int) Math.Min(scopeRem, int.MaxValue);
+      remaining = this.directMemory_.Span.Slice(this.windowPos_, clamped);
+      return true;
+    }
+
+    if (this.windowBaseAbsPos_ + this.windowAvailableEnd_ >= this.currentScopeEnd_) {
+      var avail = this.windowAvailableEnd_ - this.windowPos_;
+      remaining = avail > 0
+          ? new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail)
+          : ReadOnlySpan<byte>.Empty;
+      return true;
+    }
+
+    remaining = default;
+    return false;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal void AdvanceContiguousSpan(int consumed) => this.windowPos_ += consumed;
+#endif
 }

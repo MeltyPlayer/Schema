@@ -11,6 +11,21 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public T ReadNew<T>() where T : IBinaryDeserializable, new() {
     var value = new T();
+#if NET8_0_OR_GREATER
+    if (!typeof(T).IsValueType &&
+        value is ISchemaSpanFastMutableReadable fast &&
+        this.TryGetRemainingContiguousSpan(out var remaining)) {
+      var sr = new SchemaSpanReader(
+          remaining,
+          this.currentEndianness_,
+          this.isOppositeEndianness_);
+      if (fast.TryReadFast(ref sr)) {
+        this.AdvanceContiguousSpan(sr.Position);
+        return value;
+      }
+      value = new T();
+    }
+#endif
     value.Read(this);
     return value;
   }
@@ -50,6 +65,31 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ReadNews<T>(Span<T> dst)
       where T : IBinaryDeserializable, new() {
+#if NET8_0_OR_GREATER
+    if (!dst.IsEmpty &&
+        !typeof(T).IsValueType &&
+        typeof(ISchemaSpanFastMutableReadable).IsAssignableFrom(typeof(T))) {
+      if (this.TryGetRemainingContiguousSpan(out var remaining)) {
+        var sr = new SchemaSpanReader(
+            remaining,
+            this.currentEndianness_,
+            this.isOppositeEndianness_);
+        var ok = true;
+        for (var i = 0; i < dst.Length; ++i) {
+          var elem = new T();
+          if (!((ISchemaSpanFastMutableReadable) elem).TryReadFast(ref sr)) {
+            ok = false;
+            break;
+          }
+          dst[i] = elem;
+        }
+        if (ok) {
+          this.AdvanceContiguousSpan(sr.Position);
+          return;
+        }
+      }
+    }
+#endif
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] = this.ReadNew<T>();
     }

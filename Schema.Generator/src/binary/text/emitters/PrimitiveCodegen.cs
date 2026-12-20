@@ -32,7 +32,8 @@ internal static class PrimitiveCodegen {
       ISourceWriter sw,
       ISchemaValueMember member,
       string writerName,
-      string selfAccessor = "this") {
+      string selfAccessor = "this",
+      long? constantFixupValue = null) {
     var primitiveMemberType = member.MemberType as IPrimitiveMemberType;
     if (primitiveMemberType == null) {
       Asserts.Fail();
@@ -184,6 +185,24 @@ internal static class PrimitiveCodegen {
           var writeIntType = writeType.AsIntegerType();
           var accessChainToSizeOf = integerMemberType?.AccessChainToSizeOf;
           var pointerToAttribute = integerMemberType?.PointerToAttribute;
+          if (constantFixupValue is { } foldedConstValue) {
+            var foldedCall =
+                $"{ConstantFixupResolver.FormatConstantWriteCall(writeIntType, foldedConstValue, writerName)};";
+            if (pointerToAttribute?.NullValue is { } nullVal) {
+              var escapedRawPath = CodegenFormatting.FormatEscapedMemberPath(
+                  pointerToAttribute.AccessChainToOtherMember.RawPath);
+              sw.EnterBlock($"if ({selfAccessor}.{escapedRawPath} == null)");
+              sw.WriteLine(
+                  $"{GetNullWritePrimitiveText(writeIntType, nullVal, writerName)};");
+              sw.ExitBlock();
+              sw.EnterBlock("else");
+              sw.WriteLine(foldedCall);
+              sw.ExitBlock();
+            } else {
+              sw.WriteLine(foldedCall);
+            }
+            return;
+          }
           if (integerMemberType?.Checksum is {
                   HasInvalidCompute: false,
                   HasInvalidTarget: false
@@ -290,42 +309,158 @@ internal static class PrimitiveCodegen {
           }
   }
 
+  public static bool TryGetExpectationRawBytes(
+      FixedExpectationModel exp,
+      out byte[] rawBytes,
+      out string? utf8Literal) {
+    utf8Literal = null;
+    if (exp.Kind == FixedExpectationKind.BYTES) {
+      rawBytes = exp.ExpectedBytes.ToArray();
+      return true;
+    }
+
+    var text = exp.MagicValue ?? "";
+    var nullTerm = exp.MagicNullTerminated;
+    switch (exp.MagicEncoding) {
+      case TextEncoding.Ascii: {
+        foreach (var ch in text) {
+          if (ch > 0x7F) {
+            rawBytes = [];
+            return false;
+          }
+        }
+        rawBytes = new byte[text.Length + (nullTerm ? 1 : 0)];
+        for (var i = 0; i < text.Length; ++i) {
+          rawBytes[i] = (byte) text[i];
+        }
+        if (TryFormatUtf8Literal_(text, nullTerm, out utf8Literal)) {
+          return true;
+        }
+        return true;
+      }
+      case TextEncoding.Utf8: {
+        var encoded = System.Text.Encoding.UTF8.GetBytes(text);
+        if (nullTerm) {
+          rawBytes = new byte[encoded.Length + 1];
+          Array.Copy(encoded, rawBytes, encoded.Length);
+        } else {
+          rawBytes = encoded;
+        }
+        TryFormatUtf8Literal_(text, nullTerm, out utf8Literal);
+        return true;
+      }
+      case TextEncoding.Latin1: {
+        foreach (var ch in text) {
+          if (ch > 0xFF) {
+            rawBytes = [];
+            return false;
+          }
+        }
+        rawBytes = new byte[text.Length + (nullTerm ? 1 : 0)];
+        for (var i = 0; i < text.Length; ++i) {
+          rawBytes[i] = (byte) chAt(text, i);
+        }
+        TryFormatUtf8Literal_(text, nullTerm, out utf8Literal);
+        return true;
+
+        static char chAt(string s, int idx) => s[idx];
+      }
+      case TextEncoding.Windows1252: {
+        foreach (var ch in text) {
+          if (ch > 0x7F) {
+            rawBytes = [];
+            return false;
+          }
+        }
+        rawBytes = new byte[text.Length + (nullTerm ? 1 : 0)];
+        for (var i = 0; i < text.Length; ++i) {
+          rawBytes[i] = (byte) text[i];
+        }
+        TryFormatUtf8Literal_(text, nullTerm, out utf8Literal);
+        return true;
+      }
+      default:
+        rawBytes = [];
+        return false;
+    }
+  }
+
+  private static bool TryFormatUtf8Literal_(
+      string text,
+      bool nullTerm,
+      out string? utf8Literal) {
+    foreach (var ch in text) {
+      if (ch is < (char) 0x20 or > (char) 0x7E) {
+        if (ch is not ('\0' or '\t' or '\r' or '\n')) {
+          utf8Literal = null;
+          return false;
+        }
+      }
+    }
+
+    var rawWithNull = nullTerm ? text + '\0' : text;
+    utf8Literal = $"{CodegenFormatting.FormatStringLiteral(rawWithNull)}u8";
+    return true;
+  }
+
   public static void EmitReadExpectation(
       ISourceWriter sw,
       FixedExpectationModel exp,
       string readerName) {
-    if (exp.Kind == FixedExpectationKind.MAGIC_STRING) {
-      var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
-      var (_, encodingWithComma) =
-          CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
-      var method = exp.MagicNullTerminated
-          ? "AssertNullTerminatedString"
-          : "AssertString";
-      sw.WriteLine($"{readerName}.{method}({encodingWithComma}{strLit});");
-    } else {
-      foreach (var b in exp.ExpectedBytes) {
-        sw.WriteLine($"{readerName}.AssertByte(0x{b:X2});");
+    if (TryGetExpectationRawBytes(exp, out var rawBytes, out var utf8Literal)) {
+      if (rawBytes.Length == 0) {
+        return;
       }
+      if (rawBytes.Length == 1 && exp.Kind == FixedExpectationKind.BYTES) {
+        sw.WriteLine($"{readerName}.AssertByte(0x{rawBytes[0]:X2});");
+        return;
+      }
+      if (utf8Literal != null) {
+        sw.WriteLine($"{readerName}.AssertBytes({utf8Literal});");
+        return;
+      }
+      var listText = string.Join(", ", rawBytes.Select(b => $"0x{b:X2}"));
+      sw.WriteLine($"{readerName}.AssertBytes([{listText}]);");
+      return;
     }
+
+    var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
+    var (_, encodingWithComma) =
+        CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
+    var method = exp.MagicNullTerminated
+        ? "AssertNullTerminatedString"
+        : "AssertString";
+    sw.WriteLine($"{readerName}.{method}({encodingWithComma}{strLit});");
   }
 
   public static void EmitWriteExpectation(
       ISourceWriter sw,
       FixedExpectationModel exp,
       string writerName) {
-    if (exp.Kind == FixedExpectationKind.MAGIC_STRING) {
-      var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
-      var (_, encodingWithComma) =
-          CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
-      var method = exp.MagicNullTerminated
-          ? "WriteNullTerminatedString"
-          : "WriteString";
-      sw.WriteLine($"{writerName}.{method}({encodingWithComma}{strLit});");
-    } else {
-      foreach (var b in exp.ExpectedBytes) {
-        sw.WriteLine($"{writerName}.WriteByte(0x{b:X2});");
+    if (TryGetExpectationRawBytes(exp, out var rawBytes, out var utf8Literal)) {
+      if (rawBytes.Length == 0) {
+        return;
       }
+      if (rawBytes.Length == 1 && exp.Kind == FixedExpectationKind.BYTES) {
+        sw.WriteLine($"{writerName}.WriteByte(0x{rawBytes[0]:X2});");
+        return;
+      }
+      if (utf8Literal != null) {
+        sw.WriteLine($"{writerName}.WriteBytes({utf8Literal});");
+        return;
+      }
+      var listText = string.Join(", ", rawBytes.Select(b => $"0x{b:X2}"));
+      sw.WriteLine($"{writerName}.WriteBytes([{listText}]);");
+      return;
     }
+
+    var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
+    var (_, encodingWithComma) =
+        CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
+    var method = exp.MagicNullTerminated
+        ? "WriteNullTerminatedString"
+        : "WriteString";
+    sw.WriteLine($"{writerName}.{method}({encodingWithComma}{strLit});");
   }
 
   public static string GetReadOneViaMethodText(

@@ -380,6 +380,42 @@ internal static class SequenceWriteCodegen {
             out var pluralLabel,
             out var extraFormatArg,
             target.SelfAccessor)) {
+      if (target.ElementType is IContainerMemberType {
+              BulkStructKind: not parser.BulkStructKind.NONE,
+              IsNullable: false,
+              IsChild: false,
+              IsIndexed: false,
+          } bulkElement &&
+          target.Kind is SequenceType.MUTABLE_ARRAY
+                      or SequenceType.IMMUTABLE_ARRAY
+                      or SequenceType.MUTABLE_LIST
+                      or SequenceType.MEMORY
+                      or SequenceType.READ_ONLY_MEMORY) {
+        var spanArg = target.Kind == SequenceType.MUTABLE_ARRAY
+            ? $"{spanText}.AsSpan()"
+            : spanText;
+        if (bulkElement.BulkStructKind == parser.BulkStructKind.MIXED_WIDTH) {
+          sw.EnterBlock($"if (!{writerName}.IsOppositeEndiannessOfSystem)");
+          sw.WriteLine($"{writerName}.WriteUnmanagedStructs({spanArg}, 1);");
+          sw.ExitBlock();
+          sw.EnterBlock("else");
+          sw.EnterBlock($"foreach (var e in {target.Target})");
+          sw.WriteLine($"e.Write({writerName});");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          return true;
+        }
+
+        if (bulkElement.BulkFixedEndianness is { } fixedEndian) {
+          sw.WriteLine(
+              $"{writerName}.WriteFixedEndianUnmanagedStructs({spanArg}, {bulkElement.BulkComponentStride}, {SchemaGeneratorUtil.GetEndiannessName(fixedEndian)});");
+        } else {
+          sw.WriteLine(
+              $"{writerName}.WriteUnmanagedStructs({spanArg}, {bulkElement.BulkComponentStride});");
+        }
+        return true;
+      }
+
       return false;
     }
 

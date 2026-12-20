@@ -59,6 +59,8 @@ public interface IBinaryReader
 
   new byte ReadByte();
 
+  void AssertBytes(ReadOnlySpan<byte> expectedBytes);
+
   byte[] ReadBytes(long count);
   void ReadBytes(Span<byte> dst);
 

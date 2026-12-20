@@ -59,18 +59,8 @@ internal class SizeOfMemberGeneratorTests {
 
         public partial class SizeWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("FooSize");
-              bw.WriteSizeOfMemberRelativeToScope(IntegerType.UInt32, "Foo");
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Foo");
-              bw.WriteByte(this.Foo);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(1u);
+            bw.WriteByte(this.Foo);
           }
         }
 

@@ -51,10 +51,9 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         public partial class ChunkHeader {
           public void Read(IBinaryReader br) {
-            br.AssertString("RIFF");
-            br.AssertByte(0x01);
-            br.AssertByte(0xFE);
-            br.AssertNullTerminatedString("END!");
+            br.AssertBytes("RIFF"u8);
+            br.AssertBytes([0x01, 0xFE]);
+            br.AssertBytes("END!\0"u8);
             this.Size = br.ReadUInt32();
           }
         }
@@ -68,10 +67,9 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         public partial class ChunkHeader {
           public void Write(IBinaryWriter bw) {
-            bw.WriteString("RIFF");
-            bw.WriteByte(0x01);
-            bw.WriteByte(0xFE);
-            bw.WriteNullTerminatedString("END!");
+            bw.WriteBytes("RIFF"u8);
+            bw.WriteBytes([0x01, 0xFE]);
+            bw.WriteBytes("END!\0"u8);
             bw.WriteUInt32(this.Size);
           }
         }

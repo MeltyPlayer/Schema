@@ -57,6 +57,35 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Close() => this.Dispose();
 
+#if NET8_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteValue<T>(T value) where T : IBinarySerializable {
+    if (value is ISchemaSpanFastWritable fast) {
+      if (fast.FastStaticByteSize is { } staticSize &&
+          this.impl_.TryGetWriteSpan(staticSize, out var span)) {
+        var sw = new SchemaSpanWriter(
+            span,
+            this.impl_.Endianness,
+            this.impl_.IsOppositeEndiannessOfSystem);
+        fast.WriteFast(ref sw);
+        this.impl_.AdvanceWriteSpan(sw.BytesWritten);
+        return;
+      }
+
+      var bw = new SchemaSpanWriter(
+          this.impl_.AsBufferWriter(),
+          this.impl_.Endianness,
+          this.impl_.IsOppositeEndiannessOfSystem,
+          fast.FastStaticByteSize ?? 256);
+      fast.WriteFast(ref bw);
+      bw.Flush();
+      return;
+    }
+
+    value.Write(this);
+  }
+#endif
+
   public void Dispose() {
     if (this.disposed_) {
       return;

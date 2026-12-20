@@ -479,6 +479,74 @@ public static partial class BinaryReaderExtensions {
 #endif
 
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadUnmanagedStructs<T>(
+      this IBinaryReader br,
+      Span<T> dst,
+      int componentStride)
+      where T : unmanaged {
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(dst);
+    if (componentStride <= 1) {
+      br.ReadBytes(bytes);
+    } else {
+      br.FillBuffer(bytes, componentStride);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadFixedEndianUnmanagedStructs<T>(
+      this IBinaryReader br,
+      Span<T> dst,
+      int componentStride,
+      Endianness fixedEndianness)
+      where T : unmanaged {
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(dst);
+    br.ReadBytes(bytes);
+    if (componentStride > 1 &&
+        fixedEndianness != (BitConverter.IsLittleEndian ? Endianness.LittleEndian : Endianness.BigEndian)) {
+      SpanElementReverser.ReverseElementsStatic(bytes, componentStride);
+    }
+  }
+
+  public static unsafe T[] ReadUnmanagedStructsUntilEof<T>(
+      this IBinaryReader br,
+      int componentStride)
+      where T : unmanaged {
+    if (br is not SchemaBinaryReader { IsUnboundedNonSeekableScope_: true }) {
+      var elemSize = sizeof(T);
+      var count = (br.Length - br.Position) / elemSize;
+      if (count <= 0) {
+        return Array.Empty<T>();
+      }
+
+      var array = SequencesUtil.AllocateUninitializedArray<T>(checked((int) count));
+      br.ReadUnmanagedStructs<T>(array, componentStride);
+      return array;
+    }
+
+    var list = new System.Collections.Generic.List<T>();
+    while (!br.Eof) {
+      var item = default(T);
+      var itemBytes = new Span<byte>(&item, sizeof(T));
+      if (componentStride <= 1) {
+        br.ReadBytes(itemBytes);
+      } else {
+        br.FillBuffer(itemBytes, componentStride);
+      }
+      list.Add(item);
+    }
+
+    return list.ToArray();
+  }
+
 #if NET7_0_OR_GREATER
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void AssertUInt128(this IBinaryReader br, UInt128 expectedValue) {

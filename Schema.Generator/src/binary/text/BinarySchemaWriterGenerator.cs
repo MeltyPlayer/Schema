@@ -68,9 +68,12 @@ public class BinarySchemaWriterGenerator {
       }
     }
 
+    var constantFixups = ConstantFixupResolver.ComputeConstantFixups(container, steps);
+
     CollectScopeTrackingInfo_(
         container,
         steps,
+        constantFixups,
         out var emitMemberScopes,
         out var needsTrackedContainerScope,
         out var targetedChildMembers);
@@ -78,7 +81,8 @@ public class BinarySchemaWriterGenerator {
     var writeContext = new WriteEmissionContext(
         IsValueType: container.IsValueType,
         EmitMemberScopes: emitMemberScopes,
-        TargetedChildMembers: targetedChildMembers);
+        TargetedChildMembers: targetedChildMembers,
+        ConstantFixupValues: constantFixups);
 
     if (emitMemberScopes) {
       var pushScopeMethod = needsTrackedContainerScope
@@ -122,12 +126,14 @@ public class BinarySchemaWriterGenerator {
       bool IsValueType,
       bool EmitMemberScopes,
       HashSet<string> TargetedChildMembers,
+      IReadOnlyDictionary<string, long> ConstantFixupValues,
       int TransformDepth = 0,
       int ScopedSizeDepth = 0);
 
   private static void CollectScopeTrackingInfo_(
       IBinarySchemaContainer container,
       EquatableArray<IBinaryStep> steps,
+      IReadOnlyDictionary<string, long> constantFixups,
       out bool emitMemberScopes,
       out bool needsTrackedContainerScope,
       out HashSet<string> targetedChildMembers) {
@@ -139,9 +145,10 @@ public class BinarySchemaWriterGenerator {
       foreach (var s in list) {
         switch (s) {
           case MemberBinaryStep { Member: ISchemaValueMember vm }: {
+            var isConstantFolded = constantFixups.ContainsKey(vm.Name);
             var mt = vm.MemberType is IGenericMemberType g ? g.ConstraintType : vm.MemberType;
             if (mt is IIntegerMemberType intType) {
-              if (intType.AccessChainToSizeOf is { } sizeChain) {
+              if (!isConstantFolded && intType.AccessChainToSizeOf is { } sizeChain) {
                 hasLocalMemberRefs = true;
                 if (sizeChain.ParentScopeHops > 0) {
                   hasUpwardParentRefs = true;
@@ -150,7 +157,7 @@ public class BinarySchemaWriterGenerator {
                 }
               }
 
-              if (intType.PointerToAttribute is { } ptrAttr) {
+              if (!isConstantFolded && intType.PointerToAttribute is { } ptrAttr) {
                 hasLocalMemberRefs = true;
                 var targetChain = ptrAttr.AccessChainToOtherMember;
                 if (targetChain.ParentScopeHops > 0) {
@@ -589,7 +596,14 @@ public class BinarySchemaWriterGenerator {
       }
       case MemberBinaryStep memberBinaryStep: {
         if (memberBinaryStep.Member is ISchemaValueMember valueMember) {
-          WriteValueMember_(sw, valueMember, writerName, selfAccessor);
+          WriteValueMember_(
+              sw,
+              valueMember,
+              writerName,
+              selfAccessor,
+              ctx.ConstantFixupValues.TryGetValue(valueMember.Name, out var cf)
+                  ? cf
+                  : null);
         } else if (memberBinaryStep.Member is ISchemaMethodMember {
                        IsWriteLogic: true
                    }) {
@@ -610,7 +624,8 @@ public class BinarySchemaWriterGenerator {
       ISourceWriter sw,
       ISchemaValueMember member,
       string writerName,
-      string selfAccessor) {
+      string selfAccessor,
+      long? constantFixupValue = null) {
     if (member.IsSkipped || member.IsPosition) {
       return;
     }
@@ -622,7 +637,12 @@ public class BinarySchemaWriterGenerator {
 
     switch (memberType) {
       case IPrimitiveMemberType: {
-        PrimitiveCodegen.EmitWriteMember(sw, member, writerName, selfAccessor);
+        PrimitiveCodegen.EmitWriteMember(
+            sw,
+            member,
+            writerName,
+            selfAccessor,
+            constantFixupValue);
         break;
       }
       case IStringType: {

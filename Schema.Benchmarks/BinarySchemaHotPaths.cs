@@ -36,6 +36,8 @@ public partial class BinarySchemaHotPaths {
   private string[] expectedNodeNames_ = [];
 
   private VertexMeshPacket meshToWrite_ = new();
+  private FloatArrayPacket floatArrayToWrite_ = new();
+  private RefClassArrayPacket refClassArrayToWrite_ = new();
   private SchemaTypesPacket schemaTypesToWrite_ = new();
   private byte[] schemaTypesPacketBytes_ = [];
   private ChunkedDocument chunksDocToWrite_ = new();
@@ -187,6 +189,7 @@ public partial class BinarySchemaHotPaths {
       for (var i = 0; i < N_SCALARS_; ++i) {
         packet.Values[i] = i;
       }
+      this.floatArrayToWrite_ = packet;
       this.floatArrayPacketBytes_ = Serialize_(packet);
     }
 
@@ -197,10 +200,11 @@ public partial class BinarySchemaHotPaths {
         items[i] = new RefElement { A = i, B = i * 1.5f };
         listItems.Add(new RefElement { A = i, B = i * 1.5f });
       }
-      this.refClassArrayPacketBytes_ = Serialize_(new RefClassArrayPacket {
+      this.refClassArrayToWrite_ = new RefClassArrayPacket {
           Items = items,
           ListItems = listItems,
-      });
+      };
+      this.refClassArrayPacketBytes_ = Serialize_(this.refClassArrayToWrite_);
       this.pointersPacketBytes_ = Serialize_(new PointersPacket {
           Items = items,
       });
@@ -435,5 +439,45 @@ public partial class BinarySchemaHotPaths {
     }
     return ms.Length;
   }
+
+#if NET8_0_OR_GREATER
+  [Benchmark]
+  public int SpanDeserializeRefClassArray() {
+    var val = SchemaSerializer.Deserialize<RefClassArrayPacket>(
+        this.refClassArrayPacketBytes_.AsSpan(),
+        Endianness.LittleEndian);
+    return val.Items.Length + val.ListItems.Count;
+  }
+
+  [Benchmark]
+  public long SpanToArrayRefClassArray() {
+    return SchemaSerializer.ToArray(
+        this.refClassArrayToWrite_,
+        Endianness.LittleEndian).Length;
+  }
+
+  [Benchmark]
+  public int SpanDeserializeSchemaTypes() {
+    var val = SchemaSerializer.Deserialize<SchemaTypesPacket>(
+        this.schemaTypesPacketBytes_.AsSpan(),
+        Endianness.LittleEndian);
+    return val.Matrices.Length + val.Colors.Length + val.Indices.Length;
+  }
+
+  [Benchmark]
+  public long SpanToArraySchemaTypes() {
+    return SchemaSerializer.ToArray(
+        this.schemaTypesToWrite_,
+        Endianness.LittleEndian).Length;
+  }
+
+  [Benchmark]
+  public int SpanDeserializeFloatArray() {
+    var val = SchemaSerializer.Deserialize<FloatArrayPacket>(
+        this.floatArrayPacketBytes_.AsSpan(),
+        Endianness.LittleEndian);
+    return val.Values.Length;
+  }
+#endif
 }
 

@@ -6,6 +6,7 @@ using System.Numerics;
 using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
+using schema.binary.text;
 using schema.util.asserts;
 using schema.util.generators;
 using schema.util.symbols;
@@ -104,6 +105,15 @@ internal static class MemberReferenceUtil {
              (nonNullableTypeSymbol.HasAttribute<BinarySchemaAttribute>() ||
               nonNullableTypeSymbol.ImplementsGenericBinaryDeserializable()));
 
+        var bulk = namedContainer != null && containerTypeInfo.TypeSymbol.IsStruct()
+            ? BulkStructClassifier.Classify(namedContainer, symbolCache)
+            : default;
+        var isSpanFastPathEligible =
+            namedContainer != null &&
+            SpanFastPathClassifier.IsNestedSymbolEligible(
+                namedContainer,
+                bulk);
+
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,
             IsNullable: containerTypeInfo.IsNullable,
@@ -113,7 +123,12 @@ internal static class MemberReferenceUtil {
             NonNullableQualifiedName: nonNullableQualifiedName,
             StaticSizeInBytes: staticSizeInBytes,
             ImplementsInstanceRead: !usesReadNewOnly,
-            HasStaticReadNew: hasStaticReadNew);
+            HasStaticReadNew: hasStaticReadNew,
+            BulkStructKind: bulk.Kind,
+            BulkComponentStride: bulk.ComponentStride,
+            BulkFixedEndianness: bulk.FixedEndianness,
+            BitFieldBackingType: bulk.BitFieldBackingType,
+            IsSpanFastPathEligible: isSpanFastPathEligible);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;

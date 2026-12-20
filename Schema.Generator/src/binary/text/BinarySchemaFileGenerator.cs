@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
+using schema.binary.steps;
+using schema.binary.text.emitters;
 using schema.util.generators;
 using schema.util.text;
 
@@ -31,6 +34,21 @@ internal sealed class BinarySchemaFileGenerator {
       this.chunksImpl_.CollectUsings(container, dependencies);
     }
 
+    var steps = container.ToBinarySteps();
+    var constantFixups = ConstantFixupResolver.ComputeConstantFixups(container, steps);
+    SpanFastPathClassifier.EvaluateContainer(
+        container,
+        steps,
+        constantFixups,
+        out var eligibleSpanRead,
+        out var eligibleSpanWrite);
+
+    if (eligibleSpanRead &&
+        container.Members.OfType<ISchemaValueMember>().Any(
+            m => m.MemberType is ISequenceMemberType)) {
+      dependencies.Add("schema.util.sequences");
+    }
+
     var declarationHeader = container.Type.DeclarationHeader;
     if (emitChunks &&
         container.Chunks is {
@@ -40,11 +58,25 @@ internal sealed class BinarySchemaFileGenerator {
           $"{declarationHeader} : IChunks<{chunksModel.TagQualifiedName}, {chunksModel.ValueBaseQualifiedName}>";
     }
 
+    var spanInterfaceSuffix = "";
+    if (eligibleSpanRead || eligibleSpanWrite) {
+      BinarySchemaSpanGenerator.AppendInterfaceImplementations(
+          ref spanInterfaceSuffix,
+          container,
+          eligibleSpanRead,
+          eligibleSpanWrite);
+    }
+
     return GenerateWrapped(
         container.Type,
         dependencies,
         sw => {
           this.offsetsImpl_.WriteRemarks(sw, container, out var containerSize);
+          if (!string.IsNullOrEmpty(spanInterfaceSuffix)) {
+            sw.WriteLine("#if NET8_0_OR_GREATER");
+            sw.WriteLine($"{container.Type.DeclarationHeader}{spanInterfaceSuffix};");
+            sw.WriteLine("#endif");
+          }
           sw.EnterBlock(declarationHeader);
 
           var wroteBody = false;
@@ -95,6 +127,24 @@ internal sealed class BinarySchemaFileGenerator {
             }
 
             this.writerImpl_.WriteBody(sw, container);
+            wroteBody = true;
+          }
+
+          if (eligibleSpanRead || eligibleSpanWrite) {
+            if (wroteBody) {
+              sw.WriteLine("");
+            }
+
+            sw.WriteLine("#if NET8_0_OR_GREATER");
+            BinarySchemaSpanGenerator.EmitSpanMembers(
+                sw,
+                container,
+                steps,
+                containerSize,
+                eligibleSpanRead,
+                eligibleSpanWrite,
+                constantFixups);
+            sw.WriteLine("#endif");
           }
 
           sw.ExitBlock();

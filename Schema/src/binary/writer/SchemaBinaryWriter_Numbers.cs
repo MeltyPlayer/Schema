@@ -13,6 +13,24 @@ public sealed partial class SchemaBinaryWriter {
     => this.impl_.WriteBytes(values);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteBytesAndFlip(ReadOnlySpan<byte> values, int stride)
+    => this.impl_.WriteBytesAndFlip(values, stride);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteBytesAndFlipUnconditional(ReadOnlySpan<byte> values, int stride)
+    => this.impl_.WriteBytesAndFlipUnconditional(values, stride);
+
+#if NET8_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryGetWriteSpan(int byteCount, out Span<byte> span)
+    => this.impl_.TryGetWriteSpan(byteCount, out span);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void AdvanceWriteSpan(int byteCount)
+    => this.impl_.AdvanceWriteSpan(byteCount);
+#endif
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteZeros(uint count) => this.WriteRepeated(0, count);
 
   public void WriteRepeated(byte value, uint count) {
