@@ -217,5 +217,125 @@ internal class SchemaSpanReaderWriterTests {
     var shortStructSr = new SchemaSpanReader([1, 2, 3]);
     Assert.IsFalse(shortStructSr.TryReadFixedEndianUnmanagedStructs(tooMany, 2, Endianness.BigEndian));
   }
+
+  private sealed class BrokenZeroSpanBufferWriter(int spanLen) : IBufferWriter<byte> {
+    public void Advance(int count) { }
+    public Memory<byte> GetMemory(int sizeHint = 0) => new byte[spanLen];
+    public Span<byte> GetSpan(int sizeHint = 0) => new byte[spanLen];
+  }
+
+  [Test]
+  public void TestGuardsNegativeArgsBadStrideBadAlignmentAndEmptyBufferWriter() {
+    ReadOnlySpan<byte> fourBytes = [1, 2, 3, 4];
+    var sr = new SchemaSpanReader(fourBytes);
+    sr.Position = 4;
+    Assert.IsTrue(sr.Eof);
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var s = new SchemaSpanReader([1, 2, 3, 4]);
+      s.Position = -1;
+    });
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var s = new SchemaSpanReader([1, 2, 3, 4]);
+      s.Position = 5;
+    });
+
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var w = new SchemaSpanWriter(new byte[8]);
+      w.AllocateSpan(-1);
+    });
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var w = new SchemaSpanWriter(new byte[8]);
+      w.WriteStringWithExactByteCount("a", -1, TextEncoding.Ascii, '\0');
+    });
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var s = new SchemaSpanReader([1, 2, 3, 4]);
+      s.TryReadStringWithExactByteCount(-1, TextEncoding.Ascii, '\0', true, out _);
+    });
+
+    // Large and zero alignment
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var s = new SchemaSpanReader([1, 2, 3, 4]);
+      s.TryAlign(0);
+    });
+    var alignSr = new SchemaSpanReader([1, 2, 3, 4, 5, 6], basePosition: 1);
+    Assert.IsTrue(alignSr.TryAlign(3)); // absPos 1 -> 3 => skip 2 bytes
+    Assert.AreEqual(2, alignSr.Position);
+    Assert.IsFalse(alignSr.TryAlign(0x8000_0001u)); // does not overflow signed int
+
+    // Stride validation & 3-byte custom stride reversal
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      Span<ushort> dst = stackalloc ushort[2];
+      var s = new SchemaSpanReader([1, 2, 3, 4]);
+      s.TryReadUnmanagedStructs(dst, componentStride: 0, reverse: true);
+    });
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      Span<ushort> dst = stackalloc ushort[2];
+      var s = new SchemaSpanReader([1, 2, 3, 4]);
+      s.TryReadFixedEndianUnmanagedStructs(dst, componentStride: -1, Endianness.BigEndian);
+    });
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      ReadOnlySpan<ushort> src = [1, 2];
+      var w = new SchemaSpanWriter(new byte[8]);
+      w.WriteUnmanagedStructs(src, componentStride: 0, reverse: false);
+    });
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      Span<byte> oddDst = stackalloc byte[3];
+      var s = new SchemaSpanReader([1, 2, 3]);
+      s.TryReadUnmanagedStructs(oddDst, componentStride: 2, reverse: true);
+    });
+    {
+      Span<byte> threeDst = stackalloc byte[6];
+      var s = new SchemaSpanReader([1, 2, 3, 4, 5, 6]);
+      Assert.IsTrue(s.TryReadUnmanagedStructs(threeDst, componentStride: 3, reverse: true));
+      CollectionAssert.AreEqual(new byte[] { 3, 2, 1, 6, 5, 4 }, threeDst.ToArray());
+    }
+
+    // Broken IBufferWriter returning empty or sub-stride spans fails loudly instead of looping forever
+    Assert.Throws<InvalidOperationException>(() => {
+      var w = new SchemaSpanWriter(new BrokenZeroSpanBufferWriter(0), initialSizeHint: 0);
+      w.WriteBytes([1, 2, 3]);
+    });
+    Assert.Throws<InvalidOperationException>(() => {
+      var w = new SchemaSpanWriter(new BrokenZeroSpanBufferWriter(0), initialSizeHint: 0);
+      w.WriteRepeated(0xAA, 4);
+    });
+    Assert.Throws<InvalidOperationException>(() => {
+      var w = new SchemaSpanWriter(new BrokenZeroSpanBufferWriter(1), initialSizeHint: 1);
+      w.WriteUnmanagedStructs<ushort>([1, 2], componentStride: 2, reverse: true);
+    });
+  }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public void TestUtf16Utf32AndExtendedPadCharParity(Endianness endianness) {
+    var abw = new ArrayBufferWriter<byte>();
+    var sw = new SchemaSpanWriter(abw, endianness);
+    sw.WriteNullTerminatedString(null, TextEncoding.Ascii);
+    sw.WriteNullTerminatedString("héllo", TextEncoding.Utf16);
+    sw.WriteNullTerminatedString("hi!", TextEncoding.Utf32);
+    sw.WriteStringWithExactByteCount("hi", 6, TextEncoding.Latin1, '\u00FF');
+    sw.WriteStringWithExactByteCount("a", 5, TextEncoding.Utf8, 'é');
+    sw.WriteStringWithExactByteCount("ok", 8, TextEncoding.Utf16, '_');
+    sw.WriteStringWithExactByteCount("Z", 12, TextEncoding.Utf32, '!');
+    sw.Flush();
+
+    var sr = new SchemaSpanReader(abw.WrittenSpan, endianness);
+    Assert.IsTrue(sr.TryReadNullTerminatedString(TextEncoding.Ascii, out var emptyStr));
+    Assert.AreEqual(string.Empty, emptyStr);
+    Assert.IsTrue(sr.TryReadNullTerminatedString(TextEncoding.Utf16, out var u16));
+    Assert.AreEqual("héllo", u16);
+    Assert.IsTrue(sr.TryReadNullTerminatedString(TextEncoding.Utf32, out var u32));
+    Assert.AreEqual("hi!", u32);
+    Assert.IsTrue(sr.TryReadStringWithExactByteCount(6, TextEncoding.Latin1, '\u00FF', true, out var l1));
+    Assert.AreEqual("hi", l1);
+    Assert.IsTrue(sr.TryReadStringWithExactByteCount(5, TextEncoding.Utf8, 'é', true, out var u8));
+    Assert.AreEqual("a", u8);
+    Assert.IsTrue(sr.TryReadStringWithExactByteCount(8, TextEncoding.Utf16, '_', true, out var fx16));
+    Assert.AreEqual("ok", fx16);
+    Assert.IsTrue(sr.TryReadStringWithExactByteCount(12, TextEncoding.Utf32, '!', true, out var fx32));
+    Assert.AreEqual("Z", fx32);
+    Assert.IsTrue(sr.Eof);
+  }
 }
 #endif

@@ -161,10 +161,15 @@ public static class SchemaSerializer {
       return false;
     }
 
-    var sw = new SchemaSpanWriter(destination, endianness);
-    value.WriteFast(ref sw);
-    bytesWritten = sw.BytesWritten;
-    return true;
+    try {
+      var sw = new SchemaSpanWriter(destination, endianness);
+      value.WriteFast(ref sw);
+      bytesWritten = sw.BytesWritten;
+      return true;
+    } catch (SpanDestinationTooSmallException) {
+      bytesWritten = 0;
+      return false;
+    }
   }
 
   public static byte[] ToArray<T>(

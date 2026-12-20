@@ -10,6 +10,9 @@ using System.Text.Unicode;
 
 namespace schema.binary;
 
+public sealed class SpanDestinationTooSmallException(string message)
+    : InvalidOperationException(message);
+
 public ref struct SchemaSpanWriter {
   private Span<byte> span_;
   private int pos_;
@@ -109,22 +112,22 @@ public ref struct SchemaSpanWriter {
     }
 
     var pos = this.basePosition_ + this.BytesWritten;
-    int delta;
+    ulong delta;
     if ((amt & (amt - 1)) == 0) {
-      delta = (int) ((-pos) & (amt - 1));
+      delta = unchecked((ulong) (-pos)) & (amt - 1);
     } else {
       var rem = pos % amt;
       if (rem < 0) {
         rem += amt;
       }
-      delta = rem != 0 ? checked((int) (amt - rem)) : 0;
+      delta = rem != 0 ? (ulong) (amt - rem) : 0UL;
     }
 
     if (delta == 0) {
       return;
     }
 
-    var dst = this.AllocateSpan(delta);
+    var dst = this.AllocateSpan(checked((int) delta));
     if (fillByte == 0) {
       dst.Clear();
     } else {
@@ -160,6 +163,7 @@ public ref struct SchemaSpanWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public Span<byte> AllocateSpan(int byteCount) {
+    ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
     var pos = this.pos_;
     if ((uint) byteCount <= (uint) (this.span_.Length - pos)) {
       var slice = MemoryMarshal.CreateSpan(
@@ -176,7 +180,7 @@ public ref struct SchemaSpanWriter {
   private Span<byte> GrowAndAllocateSpan_(int byteCount) {
     var writer = this.bufferWriter_;
     if (writer == null) {
-      throw new InvalidOperationException(
+      throw new SpanDestinationTooSmallException(
           $"Destination span exhausted while trying to write {byteCount} byte(s).");
     }
 
@@ -363,7 +367,7 @@ public ref struct SchemaSpanWriter {
   [MethodImpl(MethodImplOptions.NoInlining)]
   private void WriteBytesSlow_(ReadOnlySpan<byte> bytes) {
     if (this.bufferWriter_ == null) {
-      throw new InvalidOperationException(
+      throw new SpanDestinationTooSmallException(
           $"Destination span exhausted while writing {bytes.Length} byte(s).");
     }
 
@@ -374,8 +378,13 @@ public ref struct SchemaSpanWriter {
         this.bufferWriter_.Advance(this.pos_);
         this.committedBytes_ += this.pos_;
         this.pos_ = 0;
-        this.span_ = this.bufferWriter_.GetSpan(Math.Max(bytes.Length - offset, 256));
+        var hint = Math.Max(bytes.Length - offset, 256);
+        this.span_ = this.bufferWriter_.GetSpan(hint);
         avail = this.span_.Length;
+        if (avail <= 0) {
+          throw new InvalidOperationException(
+              $"IBufferWriter<byte>.GetSpan({hint}) returned an empty span.");
+        }
       }
 
       var chunk = Math.Min(bytes.Length - offset, avail);
@@ -395,13 +404,18 @@ public ref struct SchemaSpanWriter {
       var avail = this.span_.Length - this.pos_;
       if (avail <= 0) {
         if (this.bufferWriter_ == null) {
-          throw new InvalidOperationException("Destination span exhausted.");
+          throw new SpanDestinationTooSmallException("Destination span exhausted.");
         }
         this.bufferWriter_.Advance(this.pos_);
         this.committedBytes_ += this.pos_;
         this.pos_ = 0;
-        this.span_ = this.bufferWriter_.GetSpan(Math.Max(remaining, 256));
+        var hint = Math.Max(remaining, 256);
+        this.span_ = this.bufferWriter_.GetSpan(hint);
         avail = this.span_.Length;
+        if (avail <= 0) {
+          throw new InvalidOperationException(
+              $"IBufferWriter<byte>.GetSpan({hint}) returned an empty span.");
+        }
       }
 
       var chunk = Math.Min(remaining, avail);
@@ -430,6 +444,7 @@ public ref struct SchemaSpanWriter {
       int componentStride,
       bool reverse)
       where T : unmanaged {
+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(componentStride);
     if (values.IsEmpty) {
       return;
     }
@@ -448,6 +463,7 @@ public ref struct SchemaSpanWriter {
       int componentStride,
       Endianness fixedEndianness)
       where T : unmanaged {
+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(componentStride);
     if (values.IsEmpty) {
       return;
     }
@@ -471,13 +487,18 @@ public ref struct SchemaSpanWriter {
       var avail = this.span_.Length - this.pos_;
       if (avail < stride) {
         if (this.bufferWriter_ == null) {
-          throw new InvalidOperationException("Destination span exhausted.");
+          throw new SpanDestinationTooSmallException("Destination span exhausted.");
         }
         this.bufferWriter_.Advance(this.pos_);
         this.committedBytes_ += this.pos_;
         this.pos_ = 0;
-        this.span_ = this.bufferWriter_.GetSpan(Math.Max(remaining, Math.Max(256, stride)));
+        var hint = Math.Max(remaining, Math.Max(256, stride));
+        this.span_ = this.bufferWriter_.GetSpan(hint);
         avail = this.span_.Length;
+        if (avail < stride) {
+          throw new InvalidOperationException(
+              $"IBufferWriter<byte>.GetSpan({hint}) returned only {avail} byte(s), fewer than stride {stride}.");
+        }
       }
 
       var chunk = Math.Min(remaining, (avail / stride) * stride);
@@ -544,30 +565,36 @@ public ref struct SchemaSpanWriter {
     v.TryWriteBytes(dst, bigEndian: this.endianness_ == Endianness.BigEndian, out _);
   }
 
-  public void WriteNullTerminatedString(string value, TextEncoding encodingType) {
+  public void WriteNullTerminatedString(string? value, TextEncoding encodingType) {
+    var nulByteLen = encodingType switch {
+        TextEncoding.Utf16 => 2,
+        TextEncoding.Utf32 => 4,
+        _                  => 1,
+    };
+    var encoding = SchemaSpanReader.GetEncoding(encodingType, this.endianness_);
     if (string.IsNullOrEmpty(value)) {
-      this.WriteByte(0);
+      this.AllocateSpan(nulByteLen).Clear();
       return;
     }
 
-    var encoding = GetEncoding_(encodingType);
     var byteCount = encoding.GetByteCount(value);
-    var dst = this.AllocateSpan(byteCount + 1);
+    var dst = this.AllocateSpan(byteCount + nulByteLen);
     encoding.GetBytes(value.AsSpan(), dst);
-    dst[byteCount] = 0;
+    dst.Slice(byteCount, nulByteLen).Clear();
   }
 
   public void WriteStringWithExactByteCount(
-      string value,
+      string? value,
       int byteCount,
       TextEncoding encodingType,
       char padChar) {
-    if (byteCount <= 0) {
+    ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
+    if (byteCount == 0) {
       return;
     }
 
+    var encoding = SchemaSpanReader.GetEncoding(encodingType, this.endianness_);
     var dst = this.AllocateSpan(byteCount);
-    var encoding = GetEncoding_(encodingType);
     var src = (value ?? string.Empty).AsSpan();
     var written = 0;
     if (!src.IsEmpty) {
@@ -576,7 +603,7 @@ public ref struct SchemaSpanWriter {
         written = encoding.GetBytes(src, dst);
       } else if (encodingType == TextEncoding.Utf8) {
         Utf8.FromUtf16(src, dst, out _, out written, replaceInvalidSequences: true);
-      } else if (encodingType is TextEncoding.Ascii or TextEncoding.Latin1) {
+      } else if (encodingType is TextEncoding.Ascii or TextEncoding.Latin1 or TextEncoding.Windows1252) {
         written = encoding.GetBytes(src.Slice(0, byteCount), dst);
       } else {
         encoding.GetEncoder().Convert(src, dst, flush: true, out _, out written, out _);
@@ -584,16 +611,29 @@ public ref struct SchemaSpanWriter {
     }
 
     if (written < byteCount) {
-      dst.Slice(written).Fill((byte) padChar);
+      var tail = dst.Slice(written);
+      if (padChar == '\0') {
+        tail.Clear();
+      } else {
+        Span<char> padCharBuf = [padChar];
+        Span<byte> padUnitBuf = stackalloc byte[8];
+        var padUnitLen = encoding.GetBytes(padCharBuf, padUnitBuf);
+        var padUnit = padUnitBuf.Slice(0, padUnitLen);
+        if (padUnitLen == 1) {
+          tail.Fill(padUnit[0]);
+        } else {
+          var offset = 0;
+          while (offset + padUnitLen <= tail.Length) {
+            padUnit.CopyTo(tail.Slice(offset));
+            offset += padUnitLen;
+          }
+          if (offset < tail.Length) {
+            tail.Slice(offset).Clear();
+          }
+        }
+      }
     }
   }
-
-  private static Encoding GetEncoding_(TextEncoding encodingType)
-    => encodingType switch {
-        TextEncoding.Utf8   => Encoding.UTF8,
-        TextEncoding.Latin1 => Encoding.Latin1,
-        _                   => Encoding.ASCII,
-    };
 }
 #endif
 

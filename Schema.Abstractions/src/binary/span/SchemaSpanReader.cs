@@ -44,11 +44,45 @@ public ref struct SchemaSpanReader {
     this.isOppositeEndianness_ = isOppositeEndianness;
   }
 
+  private static readonly Encoding BIG_ENDIAN_UTF32_ =
+      new UTF32Encoding(bigEndian: true, byteOrderMark: false);
+
+  internal static Encoding GetEncoding(
+      TextEncoding encodingType,
+      Endianness endianness)
+    => encodingType switch {
+        TextEncoding.Ascii       => Encoding.ASCII,
+        TextEncoding.Latin1      => Encoding.Latin1,
+        TextEncoding.Windows1252 => Encoding.GetEncoding(1252),
+        TextEncoding.Utf8        => Encoding.UTF8,
+        TextEncoding.Utf16       => endianness == Endianness.BigEndian
+            ? Encoding.BigEndianUnicode
+            : Encoding.Unicode,
+        TextEncoding.Utf32 => endianness == Endianness.BigEndian
+            ? BIG_ENDIAN_UTF32_
+            : Encoding.UTF32,
+        TextEncoding.ShiftJis => Encoding.GetEncoding(932),
+        _ => throw new ArgumentOutOfRangeException(nameof(encodingType), encodingType, null),
+    };
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowPositionOutOfRange_()
+    => throw new ArgumentOutOfRangeException("value", "Position cannot be negative or beyond span length.");
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowByteCountNegative_()
+    => throw new ArgumentOutOfRangeException("byteCount", "Byte count cannot be negative.");
+
   public int Position {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     readonly get => this.pos_;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    set => this.pos_ = value;
+    set {
+      if ((uint) value > (uint) this.span_.Length) {
+        ThrowPositionOutOfRange_();
+      }
+      this.pos_ = value;
+    }
   }
 
   public readonly long StreamPosition {
@@ -126,17 +160,24 @@ public ref struct SchemaSpanReader {
     }
 
     var pos = this.basePosition_ + this.pos_;
-    int delta;
+    ulong delta;
     if ((amt & (amt - 1)) == 0) {
-      delta = (int) ((-pos) & (amt - 1));
+      delta = unchecked((ulong) (-pos)) & (amt - 1);
     } else {
       var rem = pos % amt;
       if (rem < 0) {
         rem += amt;
       }
-      delta = rem != 0 ? checked((int) (amt - rem)) : 0;
+      delta = rem != 0 ? (ulong) (amt - rem) : 0UL;
     }
-    return delta == 0 || this.TrySkip(delta);
+    if (delta == 0) {
+      return true;
+    }
+    if (delta > (ulong) (this.span_.Length - this.pos_)) {
+      return false;
+    }
+    this.pos_ += (int) delta;
+    return true;
   }
 
   [MethodImpl(MethodImplOptions.NoInlining)]
@@ -395,6 +436,12 @@ public ref struct SchemaSpanReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   internal static void ReverseSpanElements(Span<byte> bytes, int stride) {
+    if (stride <= 0 || (bytes.Length % stride) != 0) {
+      throw new ArgumentOutOfRangeException(nameof(stride));
+    }
+    if (stride == 1) {
+      return;
+    }
     if (stride == 2) {
       var shorts = MemoryMarshal.Cast<byte, short>(bytes);
       BinaryPrimitives.ReverseEndianness(shorts, shorts);
@@ -421,6 +468,9 @@ public ref struct SchemaSpanReader {
       Span<byte> dst,
       int stride,
       bool reverse) {
+    if (stride > 1 && (src.Length % stride) != 0) {
+      throw new ArgumentOutOfRangeException(nameof(stride));
+    }
     if (!reverse || stride <= 1) {
       src.CopyTo(dst);
       return;
@@ -482,6 +532,9 @@ public ref struct SchemaSpanReader {
       int componentStride,
       bool reverse)
       where T : unmanaged {
+    if (componentStride <= 0) {
+      throw new ArgumentOutOfRangeException(nameof(componentStride));
+    }
     if (dst.IsEmpty) {
       return true;
     }
@@ -501,6 +554,9 @@ public ref struct SchemaSpanReader {
       int componentStride,
       Endianness fixedEndianness)
       where T : unmanaged {
+    if (componentStride <= 0) {
+      throw new ArgumentOutOfRangeException(nameof(componentStride));
+    }
     if (dst.IsEmpty) {
       return true;
     }
@@ -597,31 +653,58 @@ public ref struct SchemaSpanReader {
       char padChar,
       bool trimPadding,
       out string value) {
+    if (byteCount < 0) {
+      ThrowByteCountNegative_();
+    }
     if (byteCount == 0) {
       value = string.Empty;
       return true;
     }
 
+    var encoding = GetEncoding(encodingType, this.endianness_);
     if (!this.TryConsumeSpan(byteCount, out var src)) {
       value = string.Empty;
       return false;
     }
 
     if (trimPadding) {
-      var nullIdx = src.IndexOf((byte) 0);
-      if (nullIdx >= 0) {
-        src = src.Slice(0, nullIdx);
+      if (encodingType == TextEncoding.Utf16) {
+        for (var i = 0; i + 1 < src.Length; i += 2) {
+          if (src[i] == 0 && src[i + 1] == 0) {
+            src = src.Slice(0, i);
+            break;
+          }
+        }
+      } else if (encodingType == TextEncoding.Utf32) {
+        for (var i = 0; i + 3 < src.Length; i += 4) {
+          if (src[i] == 0 && src[i + 1] == 0 && src[i + 2] == 0 && src[i + 3] == 0) {
+            src = src.Slice(0, i);
+            break;
+          }
+        }
+      } else {
+        var nullIdx = src.IndexOf((byte) 0);
+        if (nullIdx >= 0) {
+          src = src.Slice(0, nullIdx);
+        }
       }
-      if (padChar != '\0' && padChar < 0x80) {
-        src = src.TrimEnd((byte) padChar);
+
+      if (padChar != '\0') {
+        Span<char> padCharBuf = [padChar];
+        Span<byte> padUnitBuf = stackalloc byte[8];
+        var padUnitLen = encoding.GetBytes(padCharBuf, padUnitBuf);
+        var padUnit = padUnitBuf.Slice(0, padUnitLen);
+        if (padUnitLen == 1) {
+          src = src.TrimEnd(padUnit[0]);
+        } else if (padUnitLen > 1) {
+          while (src.Length >= padUnitLen &&
+                 src.Slice(src.Length - padUnitLen).SequenceEqual(padUnit)) {
+            src = src.Slice(0, src.Length - padUnitLen);
+          }
+        }
       }
     }
 
-    var encoding = encodingType switch {
-        TextEncoding.Utf8   => Encoding.UTF8,
-        TextEncoding.Latin1 => Encoding.Latin1,
-        _                   => Encoding.ASCII,
-    };
     value = src.Length == 0 ? string.Empty : encoding.GetString(src);
     return true;
   }
@@ -629,22 +712,41 @@ public ref struct SchemaSpanReader {
   public bool TryReadNullTerminatedString(
       TextEncoding encodingType,
       out string value) {
+    var encoding = GetEncoding(encodingType, this.endianness_);
     var rem = this.span_.Slice(this.pos_);
-    var nullIdx = rem.IndexOf((byte) 0);
+    int nullIdx;
+    int termLen;
+    if (encodingType == TextEncoding.Utf16) {
+      nullIdx = -1;
+      termLen = 2;
+      for (var i = 0; i + 1 < rem.Length; i += 2) {
+        if (rem[i] == 0 && rem[i + 1] == 0) {
+          nullIdx = i;
+          break;
+        }
+      }
+    } else if (encodingType == TextEncoding.Utf32) {
+      nullIdx = -1;
+      termLen = 4;
+      for (var i = 0; i + 3 < rem.Length; i += 4) {
+        if (rem[i] == 0 && rem[i + 1] == 0 && rem[i + 2] == 0 && rem[i + 3] == 0) {
+          nullIdx = i;
+          break;
+        }
+      }
+    } else {
+      nullIdx = rem.IndexOf((byte) 0);
+      termLen = 1;
+    }
+
     if (nullIdx < 0) {
       value = string.Empty;
       return false;
     }
 
     var raw = rem.Slice(0, nullIdx);
-    this.pos_ += nullIdx + 1;
-    value = raw.Length == 0
-        ? string.Empty
-        : encodingType switch {
-            TextEncoding.Utf8   => Encoding.UTF8.GetString(raw),
-            TextEncoding.Latin1 => Encoding.Latin1.GetString(raw),
-            _                   => Encoding.ASCII.GetString(raw),
-        };
+    this.pos_ += nullIdx + termLen;
+    value = raw.Length == 0 ? string.Empty : encoding.GetString(raw);
     return true;
   }
 }

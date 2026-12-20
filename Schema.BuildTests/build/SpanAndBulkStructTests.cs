@@ -711,6 +711,27 @@ internal partial class SpanAndBulkStructTests {
     Assert.That(
         SchemaSerializer.TryDeserializeFast<OtherMemberByteLengthPacket>(badDivisible, out _),
         Is.False);
+
+    // Variable-size TrySerializeFast returns false on undersized destination instead of throwing
+    var varSized = new MixedWidthAndExplicitSizeContainer {
+        MemItems = new[] { new MixedWidthItem { A = 1, B = 2 } },
+        RoMemItems = new[] { new MixedWidthItem { A = 3, B = 4 } },
+        SizedItems = [new ExplicitSizePaddedStruct { X = 5, Y = 6 }],
+    };
+    Assert.That(varSized.FastStaticByteSize, Is.Null);
+    var tinyDest = new byte[4];
+    Assert.That(
+        SchemaSerializer.TrySerializeFast(varSized, tinyDest, out var varWritten, endianness),
+        Is.False);
+    Assert.That(varWritten, Is.EqualTo(0));
+
+    var exactBuf = SchemaSerializer.ToArray(varSized, endianness);
+    var fitDest = new byte[exactBuf.Length];
+    Assert.That(
+        SchemaSerializer.TrySerializeFast(varSized, fitDest, out var fitWritten, endianness),
+        Is.True);
+    Assert.That(fitWritten, Is.EqualTo(exactBuf.Length));
+    CollectionAssert.AreEqual(exactBuf, fitDest);
   }
 #endif
 }
