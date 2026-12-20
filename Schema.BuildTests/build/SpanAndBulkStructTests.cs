@@ -515,6 +515,108 @@ internal partial class SpanAndBulkStructTests {
     Assert.That(targetUnknown.Data, Is.SameAs(origBuf));
     CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, targetUnknown.Data);
   }
+
+  [BinarySchema]
+  public partial class SpanOptionalChild : IBinaryConvertible {
+    public uint Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class SpanFastPathAllPrimitivesAndKnownStructs : IBinaryConvertible {
+    [PadStart(2, FillByte = 0xAA)]
+    [PadEnd(1, FillByte = 0xBB)]
+    public byte Tag { get; set; }
+
+    [If(IntegerType.UInt16)]
+    public SpanOptionalChild? OptionalChild { get; set; }
+
+    public System.Numerics.Vector2 Vec2 { get; set; }
+    public System.Numerics.Vector3 Vec3 { get; set; }
+    public System.Numerics.Vector4 Vec4 { get; set; }
+    public System.Numerics.Quaternion Quat { get; set; }
+    public System.Numerics.Matrix3x2 Mat3x2 { get; set; }
+    public System.Numerics.Matrix4x4 Mat4x4 { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class SpanEmptyFallbackPacket : IBinaryConvertible {
+    [RUntilEof]
+    public byte[] Tail { get; set; } = [];
+  }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public async Task TestSpanFastPathKnownStructsPadIfAndFailureBoundaries(
+      Endianness endianness) {
+    Assert.That(new SpanFastPathAllPrimitivesAndKnownStructs(), Is.InstanceOf<ISchemaSpanFastWritable>());
+    Assert.That(new SpanFastPathAllPrimitivesAndKnownStructs(), Is.InstanceOf<ISchemaSpanFastMutableReadable>());
+
+    foreach (var child in new[] { new SpanOptionalChild { Value = 0x12345678 }, null }) {
+      var expected = new SpanFastPathAllPrimitivesAndKnownStructs {
+          Tag = 0x5E,
+          OptionalChild = child,
+          Vec2 = new(1f, -2f),
+          Vec3 = new(3f, 4f, -5f),
+          Vec4 = new(1f, 2f, 3f, 4f),
+          Quat = new(0.25f, -0.5f, 0.75f, 1f),
+          Mat3x2 = new(1, 2, 3, 4, 5, 6),
+          Mat4x4 = new(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
+      };
+
+      var spanBytes = SchemaSerializer.ToArray(expected, endianness);
+      var abw = new ArrayBufferWriter<byte>();
+      SchemaSerializer.Serialize(expected, abw, endianness);
+      CollectionAssert.AreEqual(spanBytes, abw.WrittenSpan.ToArray());
+
+      using var bw = new SchemaBinaryWriter(endianness);
+      expected.Write(bw);
+      var streamBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      CollectionAssert.AreEqual(streamBytes, spanBytes);
+
+      var spanDecoded = SchemaSerializer.Deserialize<SpanFastPathAllPrimitivesAndKnownStructs>(
+          spanBytes.AsSpan(),
+          endianness);
+      Assert.That(spanDecoded.Tag, Is.EqualTo(expected.Tag));
+      Assert.That(spanDecoded.OptionalChild?.Value, Is.EqualTo(expected.OptionalChild?.Value));
+      Assert.That(spanDecoded.Vec2, Is.EqualTo(expected.Vec2));
+      Assert.That(spanDecoded.Vec3, Is.EqualTo(expected.Vec3));
+      Assert.That(spanDecoded.Vec4, Is.EqualTo(expected.Vec4));
+      Assert.That(spanDecoded.Quat, Is.EqualTo(expected.Quat));
+      Assert.That(spanDecoded.Mat3x2, Is.EqualTo(expected.Mat3x2));
+      Assert.That(spanDecoded.Mat4x4, Is.EqualTo(expected.Mat4x4));
+
+      Assert.That(
+          SchemaSerializer.TryDeserializeFast<SpanFastPathAllPrimitivesAndKnownStructs>(
+              spanBytes.AsSpan(0, spanBytes.Length - 1),
+              out _,
+              endianness),
+          Is.False);
+
+      var target = new SpanFastPathAllPrimitivesAndKnownStructs();
+      SchemaSerializer.DeserializeInto((ReadOnlyMemory<byte>) spanBytes.AsMemory(), target, endianness);
+      Assert.That(target.Mat3x2, Is.EqualTo(expected.Mat3x2));
+      Assert.That(target.Quat, Is.EqualTo(expected.Quat));
+    }
+
+    // TrySerializeFast returns false on undersized buffer for static-size schemas
+    var header = new SpanHeaderClass { Version = 1, Flags = 2, Mode = 3, Scale = 1f, Tail = 4 };
+    var tooSmall = new byte[SpanHeaderClass.SCHEMA_SIZE - 1];
+    Assert.That(
+        SchemaSerializer.TrySerializeFast(header, tooSmall, out var written, endianness),
+        Is.False);
+    Assert.That(written, Is.EqualTo(0));
+
+    // Empty span fallback path in SchemaSerializer.Deserialize / DeserializeInto
+    var emptyDecoded = SchemaSerializer.Deserialize<SpanEmptyFallbackPacket>(
+        ReadOnlySpan<byte>.Empty,
+        endianness);
+    Assert.That(emptyDecoded.Tail.Length, Is.EqualTo(0));
+
+    var emptyTarget = new SpanEmptyFallbackPacket { Tail = [1, 2] };
+    SchemaSerializer.DeserializeInto(ReadOnlySpan<byte>.Empty, emptyTarget, endianness);
+    Assert.That(emptyTarget.Tail.Length, Is.EqualTo(0));
+  }
 #endif
 }
 

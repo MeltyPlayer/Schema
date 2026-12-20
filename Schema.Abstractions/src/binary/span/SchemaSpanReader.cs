@@ -421,11 +421,11 @@ public ref struct SchemaSpanReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool TryReadPrimitives<T>(Span<T> dst) where T : unmanaged
+  public bool TryReadPrimitives<T>(scoped Span<T> dst) where T : unmanaged
     => this.TryReadPrimitives(dst, this.isOppositeEndianness_);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool TryReadPrimitives<T>(Span<T> dst, bool reverse)
+  public bool TryReadPrimitives<T>(scoped Span<T> dst, bool reverse)
       where T : unmanaged {
     if (dst.IsEmpty) {
       return true;
@@ -441,13 +441,13 @@ public ref struct SchemaSpanReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool TryReadUnmanagedStructs<T>(Span<T> dst, int componentStride)
+  public bool TryReadUnmanagedStructs<T>(scoped Span<T> dst, int componentStride)
       where T : unmanaged
     => this.TryReadUnmanagedStructs(dst, componentStride, this.isOppositeEndianness_);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryReadUnmanagedStructs<T>(
-      Span<T> dst,
+      scoped Span<T> dst,
       int componentStride,
       bool reverse)
       where T : unmanaged {
@@ -466,7 +466,7 @@ public ref struct SchemaSpanReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryReadFixedEndianUnmanagedStructs<T>(
-      Span<T> dst,
+      scoped Span<T> dst,
       int componentStride,
       Endianness fixedEndianness)
       where T : unmanaged {
