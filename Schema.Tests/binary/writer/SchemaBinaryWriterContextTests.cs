@@ -552,4 +552,63 @@ public sealed class SchemaBinaryWriterContextTests {
         new byte[] { 7, 0, 0, 0, 0x11, 0x22, 0x33, 0x44, 0x55 },
         bytes);
   }
+
+  [Test]
+  public async Task TestWriterRelativeLabelQueueAndSizeFixupsAndUnemittedQueueThrows() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteSizeOfStream(IntegerType.UInt32);
+    bw.WriteUInt32(0xAAAAAAAAu); // prefix = 8 bytes total before BasePositionScope
+
+    bw.PushBasePositionScope();
+    bw.PushQueueScope("Q");
+    bw.WriteSizeOfBasePositionScope(IntegerType.UInt16);
+
+    var targetLabel = bw.CreateLabel();
+    bw.WritePointerToLabelRelativeToSelf(IntegerType.Int16, targetLabel);
+    bw.MarkStartOfMember("Anchor");
+    bw.WriteByte(0x11);
+    bw.MarkEndOfMember();
+
+    bw.WritePointerToLabelRelativeToMember(IntegerType.UInt16, targetLabel, "Anchor");
+    bw.WritePointerToLabelRelativeToQueue(IntegerType.UInt16, targetLabel, "Q");
+    bw.WritePointerToMemberRelativeToQueue(IntegerType.UInt16, "QueuedTarget", 0, "Q");
+
+    bw.DeferToQueue("Q", qBw => {
+      qBw.WriteByte(0x77);
+      qBw.MarkLabel(targetLabel);
+      qBw.MarkStartOfMember("QueuedTarget");
+      qBw.WriteByte(0x88);
+      qBw.MarkEndOfMember();
+    });
+    bw.PopAndEmitQueueScope("Q");
+    bw.PopBasePositionScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
+
+    Assert.AreEqual((uint) bytes.Length, br.ReadUInt32());
+    Assert.AreEqual(0xAAAAAAAAu, br.ReadUInt32());
+    Assert.AreEqual((ushort) (bytes.Length - 8), br.ReadUInt16());
+
+    var relSelf = br.ReadInt16();
+    Assert.AreEqual(0x11, br.ReadByte()); // Anchor at abs 12
+    var relAnchor = br.ReadUInt16();
+    var relQueueLabel = br.ReadUInt16();
+    var relQueueTarget = br.ReadUInt16();
+    Assert.AreEqual(0x77, br.ReadByte()); // queue start at abs 19
+    var labelPos = br.Position;           // targetLabel & QueuedTarget at abs 20
+    Assert.AreEqual(0x88, br.ReadByte());
+    Assert.True(br.Eof);
+
+    Assert.AreEqual(labelPos - 10, relSelf);       // 20 - 10 = 10
+    Assert.AreEqual(labelPos - 12, relAnchor);     // 20 - 12 = 8
+    Assert.AreEqual(labelPos - 19, relQueueLabel); // 20 - 19 = 1
+    Assert.AreEqual(labelPos - 19, relQueueTarget);
+
+    // Unemitted queue throws on completion via AssertAllQueuesEmitted
+    var badBw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    badBw.PushQueueScope("Leaked");
+    badBw.DeferToQueue("Leaked", w => w.WriteByte(1));
+    Assert.Throws<InvalidOperationException>(() => _ = badBw.ToArray());
+  }
 }

@@ -704,5 +704,103 @@ internal class ReaderWriterParityTests {
       Assert.True(br.Eof);
     }
   }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public void TestBomAssertsPeeksVarintAssertsFixedStringAndFlipUnconditional(
+      Endianness endianness) {
+    var bomBytes = endianness == Endianness.BigEndian
+        ? new byte[] { 0xFE, 0xFF, 0x12, 0x34 }
+        : new byte[] { 0xFF, 0xFE, 0x34, 0x12 };
+    using (var bomBr = new SchemaBinaryReader(bomBytes, endianness.GetOpposite())) {
+      bomBr.AssertBom(endianness);
+      bomBr.Position = 0;
+      Assert.AreEqual(endianness, bomBr.ReadBom());
+      var expectedRawCustomBom = endianness == Endianness.BigEndian
+          ? (ushort) 0x1234
+          : (ushort) 0x3412;
+      Assert.AreEqual(expectedRawCustomBom, bomBr.ReadBomUInt16(0x1234));
+      bomBr.Position = 2;
+      bomBr.AssertBomUInt16(expectedRawCustomBom, 0x1234);
+    }
+
+    using (var mismatchBr = new SchemaBinaryReader([0xFE, 0xFF], Endianness.LittleEndian)) {
+      Assert.Catch<Exception>(() => mismatchBr.AssertBom(Endianness.LittleEndian));
+      mismatchBr.Position = 0;
+      Assert.Catch<Exception>(() => mismatchBr.AssertBomUInt16(0xFFFE, 0xFEFF));
+    }
+
+    using (var badBomBr = new SchemaBinaryReader([0x00, 0x01])) {
+      Assert.Throws<InvalidDataException>(() => badBomBr.ReadBomUInt16());
+    }
+
+    var bw = new SchemaBinaryWriter(endianness);
+    bw.WriteULeb128(300UL);
+    bw.WriteSLeb128(-300L);
+    bw.WriteVlq(16385UL);
+    bw.WriteZigZag32(-123456);
+    bw.WriteZigZag64(-987654321012L);
+    bw.WriteDecimal(9876.54321m);
+    bw.WriteUNorm8(1f);
+    bw.WriteSNorm8(-1f);
+    bw.WriteUNorm16(0.5f);
+    bw.WriteSNorm16(-0.5f);
+    bw.WriteStringWithExactByteCount(TextEncoding.Ascii, "ok", 5, '_');
+    bw.WriteStringWithExactByteCount(TextEncoding.Utf8, "hé", 5, ' ');
+    bw.WriteStringWithExactByteCount(Encoding.Latin1, "café", 6, '\0');
+    bw.WriteBytesAndFlipUnconditional(new byte[] { 0x01, 0x02, 0x03, 0x04 }, 2);
+
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    var data = ms.ToArray();
+
+    using var br = new SchemaBinaryReader(data, endianness);
+    br.AssertULeb128(300UL);
+    Assert.True(br.TryPeekSLeb128(out var pSleb) && pSleb == -300L);
+    br.AssertSLeb128(-300L);
+    Assert.AreEqual(16385UL, br.PeekVlq());
+    br.AssertVlq(16385UL);
+    Assert.AreEqual(-123456, br.ReadZigZag32());
+    Assert.AreEqual(-987654321012L, br.ReadZigZag64());
+    Assert.AreEqual(9876.54321m, br.PeekDecimal());
+    br.AssertDecimal(9876.54321m);
+    Assert.True(br.TryPeekUNorm8(out var pun8));
+    Assert.AreEqual(1f, pun8, 1e-3f);
+    Assert.AreEqual(1f, br.ReadUNorm8(), 1e-3f);
+    Assert.True(br.TryPeekSNorm8(out var psn8));
+    Assert.AreEqual(-1f, psn8, 1e-3f);
+    Assert.AreEqual(-1f, br.ReadSNorm8(), 1e-3f);
+    Assert.AreEqual(0.5f, br.PeekUNorm16(), 1e-3f);
+    Assert.AreEqual(0.5f, br.ReadUNorm16(), 1e-3f);
+    Assert.True(br.TryPeekSNorm16(out var psn16));
+    Assert.AreEqual(-0.5f, psn16, 1e-3f);
+    Assert.AreEqual(-0.5f, br.ReadSNorm16(), 1e-3f);
+
+    var strPos = br.Position;
+    br.AssertStringWithExactByteCount(5, "ok", '_');
+    br.AssertStringWithExactByteCount(TextEncoding.Utf8, 5, "hé", ' ');
+    br.AssertStringWithExactByteCount(Encoding.Latin1, 6, "café", '\0');
+    CollectionAssert.AreEqual(new byte[] { 0x02, 0x01, 0x04, 0x03 }, br.ReadBytes(4));
+    Assert.True(br.Eof);
+
+    // TryPeek at EOF returns false without throwing
+    Assert.False(br.TryPeekSLeb128(out _));
+    Assert.False(br.TryPeekUNorm8(out _));
+    Assert.False(br.TryPeekSNorm8(out _));
+    Assert.False(br.TryPeekSNorm16(out _));
+
+    // AssertStringWithExactByteCount mismatch throws
+    br.Position = strPos;
+    Assert.Catch<Exception>(() => br.AssertStringWithExactByteCount(5, "no", '_'));
+
+#if NET8_0_OR_GREATER
+    using var spanBr = new SchemaBinaryReader(new byte[] { 10, 20, 30, 40 }.AsMemory());
+    Assert.True(spanBr.TryReadFixedSpan(2, out var s1));
+    CollectionAssert.AreEqual(new byte[] { 10, 20 }, s1.ToArray());
+    Assert.False(spanBr.TryReadFixedSpan(5, out _));
+    Assert.AreEqual(2, spanBr.Position);
+#endif
+  }
 }
 
