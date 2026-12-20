@@ -678,14 +678,9 @@ internal static class SchemaTypeGraphExtractor {
       if (attrData.ConstructorArguments.Length >= 2 &&
           attrData.ConstructorArguments[1].Value is string startPath &&
           !string.IsNullOrWhiteSpace(startPath)) {
-        ResolveMemberPathForRw_(
+        MemberPathResolver.WalkMemberPathForRw(
             containerSymbol,
             startPath,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
             scopeTrackedTypeKeys);
       }
 
@@ -694,76 +689,15 @@ internal static class SchemaTypeGraphExtractor {
           attrData,
           nameof(WChecksumAttribute.EndMember));
       if (!string.IsNullOrWhiteSpace(endPath)) {
-        ResolveMemberPathForRw_(
+        MemberPathResolver.WalkMemberPathForRw(
             containerSymbol,
             endPath!,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
             scopeTrackedTypeKeys);
       }
       return;
     }
 
-    RwRoleKind? role = null;
-    string attrDisplayName;
-    if (attrClass.IsType<RElementCountAttribute>()) {
-      role = RwRoleKind.R_SEQUENCE_LENGTH;
-      attrDisplayName = "RElementCount";
-    } else if (attrClass.IsType<WElementCountOfAttribute>()) {
-      role = RwRoleKind.W_LENGTH_OF_SEQUENCE;
-      attrDisplayName = "WElementCountOf";
-    } else if (attrClass.IsType<RSequenceByteCountAttribute>()) {
-      role = RwRoleKind.R_BYTE_LENGTH;
-      attrDisplayName = "RSequenceByteCount";
-    } else if (attrClass.IsType<WSequenceByteCountOfAttribute>()) {
-      role = RwRoleKind.W_BYTE_LENGTH_OF;
-      attrDisplayName = "WSequenceByteCountOf";
-    } else if (attrClass.IsType<RCharCountAttribute>()) {
-      role = RwRoleKind.R_STRING_LENGTH;
-      attrDisplayName = "RCharCount";
-    } else if (attrClass.IsType<WCharCountOfAttribute>()) {
-      role = RwRoleKind.W_LENGTH_OF_STRING;
-      attrDisplayName = "WCharCountOf";
-    } else if (attrClass.IsType<RStringByteCountAttribute>()) {
-      role = RwRoleKind.R_STRING_BYTE_LENGTH;
-      attrDisplayName = "RStringByteCount";
-    } else if (attrClass.IsType<WStringByteCountOfAttribute>()) {
-      role = RwRoleKind.W_STRING_BYTE_COUNT_OF;
-      attrDisplayName = "WStringByteCountOf";
-    } else if (attrClass.IsType<RAtPointerAttribute>()) {
-      role = RwRoleKind.R_AT_POSITION;
-      attrDisplayName = "RAtPointer";
-    } else if (attrClass.IsType<WPointerToAttribute>()) {
-      role = RwRoleKind.W_POINTER_TO;
-      attrDisplayName = "WPointerTo";
-    } else if (attrClass.IsType<RAtPointerOrNullAttribute>()) {
-      role = RwRoleKind.R_AT_POSITION_OR_NULL;
-      attrDisplayName = "RAtPointerOrNull";
-    } else if (attrClass.IsType<WPointerToOrNullAttribute>()) {
-      role = RwRoleKind.W_POINTER_TO_OR_NULL;
-      attrDisplayName = "WPointerToOrNull";
-    } else if (attrClass.IsType<RScopedSizeAttribute>()) {
-      role = RwRoleKind.R_SCOPED_SIZE;
-      attrDisplayName = "RScopedSize";
-    } else if (attrClass.IsType<WSizeOfMemberAttribute>()) {
-      role = RwRoleKind.W_SIZE_OF_MEMBER;
-      attrDisplayName = "WSizeOfMember";
-    } else if (attrClass.IsAttribute<RPointersToElementsAttribute>()) {
-      role = RwRoleKind.R_POINTERS_TO_ELEMENTS;
-      attrDisplayName = "RPointersToElements";
-    } else if (attrClass.IsAttribute<RPointersToElementsOrNullAttribute>()) {
-      role = RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL;
-      attrDisplayName = "RPointersToElementsOrNull";
-    } else if (attrClass.IsType<RIfAttribute>()) {
-      role = RwRoleKind.R_IF;
-      attrDisplayName = "RIf";
-    } else if (attrClass.IsType<WHasValueAttribute>()) {
-      role = RwRoleKind.W_HAS_VALUE;
-      attrDisplayName = "WHasValue";
-    } else {
+    if (!SchemaAttributeCatalog.TryGetRwRoleSpec(attrClass, out var spec)) {
       return;
     }
 
@@ -771,12 +705,11 @@ internal static class SchemaTypeGraphExtractor {
         attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
         memberSymbol.Locations.FirstOrDefault());
 
-    if (role is RwRoleKind.R_POINTERS_TO_ELEMENTS
-            or RwRoleKind.R_POINTERS_TO_ELEMENTS_OR_NULL) {
+    if (!spec.HasTargetPath) {
       target.Add(new RwRoleEntry {
           MemberName = memberSymbol.Name,
-          Role = role.Value,
-          AttributeDisplayName = attrDisplayName,
+          Role = spec.Role,
+          AttributeDisplayName = spec.DisplayName,
           IsTargetResolved = false,
           IsViaInject = false,
           IsTargetReadOnlyOrIgnored = false,
@@ -792,47 +725,33 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
-    ResolveMemberPathForRw_(
+    var walk = MemberPathResolver.WalkMemberPathForRw(
         containerSymbol,
         targetPath!,
-        out var resolved,
-        out var isViaInject,
-        out var isTargetReadOnlyOrIgnored,
-        out var targetTypeKey,
-        out var targetMemberName,
-        role is RwRoleKind.W_POINTER_TO
-             or RwRoleKind.W_POINTER_TO_OR_NULL
-             or RwRoleKind.W_SIZE_OF_MEMBER
-            ? scopeTrackedTypeKeys
-            : null);
+        spec.TrackTargetScopes ? scopeTrackedTypeKeys : null);
 
-    if (role is RwRoleKind.W_POINTER_TO or RwRoleKind.W_POINTER_TO_OR_NULL) {
+    if (spec.SecondaryPathProperty is { } secondaryProp) {
       var basePath = GetNamedStringMemberPathArg_(
           containerSymbol,
           attrData,
-          nameof(IWPointerToAttribute.Base));
+          secondaryProp);
       if (!string.IsNullOrWhiteSpace(basePath)) {
-        ResolveMemberPathForRw_(
+        MemberPathResolver.WalkMemberPathForRw(
             containerSymbol,
             basePath!,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
             scopeTrackedTypeKeys);
       }
     }
 
     target.Add(new RwRoleEntry {
         MemberName = memberSymbol.Name,
-        Role = role.Value,
-        AttributeDisplayName = attrDisplayName,
-        IsTargetResolved = resolved,
-        IsViaInject = isViaInject,
-        IsTargetReadOnlyOrIgnored = isTargetReadOnlyOrIgnored,
-        TargetTypeKey = targetTypeKey,
-        TargetMemberName = targetMemberName,
+        Role = spec.Role,
+        AttributeDisplayName = spec.DisplayName,
+        IsTargetResolved = walk.Resolved,
+        IsViaInject = walk.IsViaInject,
+        IsTargetReadOnlyOrIgnored = walk.IsTargetReadOnlyOrIgnored,
+        TargetTypeKey = walk.TargetTypeKey,
+        TargetMemberName = walk.TargetMemberName,
         Location = memberLoc,
     });
   }
@@ -897,110 +816,6 @@ internal static class SchemaTypeGraphExtractor {
     }
 
     return rawString;
-  }
-
-  private static void ResolveMemberPathForRw_(
-      INamedTypeSymbol containerSymbol,
-      string path,
-      out bool resolved,
-      out bool isViaInject,
-      out bool isTargetReadOnlyOrIgnored,
-      out string targetTypeKey,
-      out string targetMemberName,
-      HashSet<string>? scopeTrackedTypeKeys = null) {
-    resolved = false;
-    isViaInject = false;
-    isTargetReadOnlyOrIgnored = false;
-    targetTypeKey = "";
-    targetMemberName = "";
-
-    var currentType = containerSymbol;
-    var segments = path.Split('.');
-    for (var i = 0; i < segments.Length; ++i) {
-      var seg = segments[i];
-      ISymbol? foundMember = null;
-      foreach (var m in currentType.GetInstanceMembers()) {
-        if (m is (IFieldSymbol or IPropertySymbol) && m.Name == seg) {
-          foundMember = m;
-        }
-      }
-
-      if (foundMember == null) {
-        return;
-      }
-
-      if (foundMember.HasAttribute(typeof(InjectFromContextAttribute))) {
-        isViaInject = true;
-      }
-
-      var memberType = foundMember switch {
-          IFieldSymbol f => f.Type,
-          IPropertySymbol p => p.Type,
-          _ => null,
-      };
-      if (memberType == null) {
-        return;
-      }
-
-      if (i == segments.Length - 1) {
-        resolved = true;
-        var hasSetter = foundMember switch {
-            IFieldSymbol f => !f.IsReadOnly,
-            IPropertySymbol p => p.SetMethod is { IsInitOnly: false },
-            _ => false,
-        };
-        var isMutableInPlace =
-            !hasSetter && IsMutableInPlaceReferenceType_(memberType);
-        isTargetReadOnlyOrIgnored =
-            foundMember.HasAttribute(typeof(IgnoreAttribute)) ||
-            (!hasSetter && !isMutableInPlace);
-        targetTypeKey = currentType.GetFullyQualifiedKey();
-        targetMemberName = foundMember.Name;
-        if (i > 0) {
-          scopeTrackedTypeKeys?.Add(targetTypeKey);
-        }
-        return;
-      }
-
-      var unwrapped = memberType.WithNullableAnnotation(NullableAnnotation.None);
-      if (unwrapped is not INamedTypeSymbol nextNamed) {
-        return;
-      }
-
-      if (scopeTrackedTypeKeys != null) {
-        scopeTrackedTypeKeys.Add(nextNamed.GetFullyQualifiedKey());
-        if (nextNamed.IsGenericType) {
-          scopeTrackedTypeKeys.Add(nextNamed.ConstructedFrom.GetFullyQualifiedKey());
-        }
-      }
-      currentType = nextNamed;
-    }
-  }
-
-  private static bool IsMutableInPlaceReferenceType_(ITypeSymbol typeSymbol) {
-    var unwrapped = typeSymbol.WithNullableAnnotation(NullableAnnotation.None);
-    if (unwrapped.SpecialType == SpecialType.System_String ||
-        unwrapped is IArrayTypeSymbol ||
-        unwrapped.IsValueType) {
-      return false;
-    }
-
-    if (unwrapped is INamedTypeSymbol named) {
-      if (named.IsSequence(out _, out var sequenceType)) {
-        return !sequenceType.IsConstLength();
-      }
-
-      if (named.OriginalDefinition.ToDisplayString() ==
-          "System.Collections.Generic.IReadOnlyCollection<T>") {
-        return false;
-      }
-
-      if (named.TypeKind is TypeKind.Class or TypeKind.Interface) {
-        return true;
-      }
-    }
-
-    return false;
   }
 
   private static bool IsCollectionLikeNamedType_(INamedTypeSymbol unwrapped)

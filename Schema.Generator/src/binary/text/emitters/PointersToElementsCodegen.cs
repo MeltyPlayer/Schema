@@ -38,55 +38,7 @@ internal static class PointersToElementsCodegen {
       sw.ExitBlock();
     }
 
-    string targetPosExpr;
-    if (pointersToElements.AddressMask != 0 ||
-        pointersToElements.SubtractBase != 0 ||
-        pointersToElements.OffsetBias != 0 ||
-        pointersToElements.FromEnd) {
-      var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
-          ? (target.SelfAccessor == "_m_"
-              ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
-              : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}")
-          : null;
-      targetPosExpr = CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
-          "ptr",
-          pointersToElements.BytesPerUnit,
-          pointersToElements.AddressMask,
-          pointersToElements.SubtractBase,
-          pointersToElements.OffsetBias,
-          pointersToElements.FromEnd,
-          pointersToElements.SelfRelative,
-          "_ptrPos",
-          explicitBaseExpr,
-          READER_);
-    } else {
-      string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
-          ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
-          : "ptr";
-      if (pointersToElements.PointerType == IntegerType.UInt64 &&
-          pointersToElements.BytesPerUnit <= 1 &&
-          (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
-        scaledPtrExpr = $"(long) {scaledPtrExpr}";
-      }
-
-      if (pointersToElements.SelfRelative) {
-        targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
-      } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
-        var baseAccess = target.SelfAccessor == "_m_"
-            ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
-            : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}";
-        targetPosExpr = $"{baseAccess} + {scaledPtrExpr}";
-      } else {
-        targetPosExpr = scaledPtrExpr;
-      }
-
-      if (pointersToElements.PointerType == IntegerType.UInt64 &&
-          pointersToElements.BytesPerUnit <= 1 &&
-          !pointersToElements.SelfRelative &&
-          pointersToElements.BaseChain == null) {
-        targetPosExpr = $"(long) ({targetPosExpr})";
-      }
-    }
+    var targetPosExpr = ComputeReadTargetPosExpr_(pointersToElements, target);
 
     var targetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
     if (target.NeedsSpanSafeDeferredPointerAssign) {
@@ -209,57 +161,23 @@ internal static class PointersToElementsCodegen {
   private static string ComputeReadTargetPosExpr_(
       PointersToElementsModel pointersToElements,
       SequenceTarget target) {
-    if (pointersToElements.AddressMask != 0 ||
-        pointersToElements.SubtractBase != 0 ||
-        pointersToElements.OffsetBias != 0 ||
-        pointersToElements.FromEnd) {
-      var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
-          ? (target.SelfAccessor == "_m_"
-              ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
-              : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}")
-          : null;
-      return CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
-          "ptr",
-          pointersToElements.BytesPerUnit,
-          pointersToElements.AddressMask,
-          pointersToElements.SubtractBase,
-          pointersToElements.OffsetBias,
-          pointersToElements.FromEnd,
-          pointersToElements.SelfRelative,
-          "_ptrPos",
-          explicitBaseExpr,
-          READER_);
-    }
-
-    string scaledPtrExpr = pointersToElements.BytesPerUnit > 1
-        ? CodegenFormatting.FormatScaledBytes("ptr", pointersToElements.BytesPerUnit)
-        : "ptr";
-    if (pointersToElements.PointerType == IntegerType.UInt64 &&
-        pointersToElements.BytesPerUnit <= 1 &&
-        (pointersToElements.SelfRelative || pointersToElements.BaseChain != null)) {
-      scaledPtrExpr = $"(long) {scaledPtrExpr}";
-    }
-
-    string targetPosExpr;
-    if (pointersToElements.SelfRelative) {
-      targetPosExpr = $"_ptrPos + {scaledPtrExpr}";
-    } else if (pointersToElements.BaseChain is { } ptrsBaseChain) {
-      var baseAccess = target.SelfAccessor == "_m_"
-          ? CodegenFormatting.FormatMemberAccess(ptrsBaseChain.RawPath, "_m_")
-          : $"this.{CodegenFormatting.FormatEscapedMemberPath(ptrsBaseChain.RawPath)}";
-      targetPosExpr = $"{baseAccess} + {scaledPtrExpr}";
-    } else {
-      targetPosExpr = scaledPtrExpr;
-    }
-
-    if (pointersToElements.PointerType == IntegerType.UInt64 &&
-        pointersToElements.BytesPerUnit <= 1 &&
-        !pointersToElements.SelfRelative &&
-        pointersToElements.BaseChain == null) {
-      targetPosExpr = $"(long) ({targetPosExpr})";
-    }
-
-    return targetPosExpr;
+    var access = new MemberAccessContext(target.SelfAccessor);
+    var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
+        ? access.FormatMember(ptrsBaseChain.RawPath)
+        : null;
+    return CodegenFormatting.FormatPointerTargetPositionExpr(
+        "ptr",
+        pointersToElements.PointerType,
+        pointersToElements.BytesPerUnit,
+        pointersToElements.AddressMask,
+        pointersToElements.SubtractBase,
+        pointersToElements.OffsetBias,
+        pointersToElements.FromEnd,
+        pointersToElements.SelfRelative,
+        "_ptrPos",
+        explicitBaseExpr,
+        READER_,
+        wrapAdditionInParens: false);
   }
 
   private static void EmitReadElementWithIndex_(

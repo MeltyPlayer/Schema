@@ -148,22 +148,13 @@ public class BinarySchemaReaderGenerator {
     var needsResultVar =
         hasContainerAsserts || hasProvides || hasOrderedChunks || hasReadOnlyPositions;
 
-    var createExpr = $"new {container.Type.FullTypeKey}({ctorArgs})";
+    var createPrefix = needsResultVar ? "var _result = " : "return ";
     void EmitCreateResult(ISourceWriter writer, bool forceVar) {
-      if (readNew.InitializerMemberNames.Count == 0) {
-        if (forceVar) {
-          writer.WriteLine($"var _result = {createExpr};");
-        } else {
-          writer.WriteLine($"return {createExpr};");
-        }
-      } else {
-        var prefix = forceVar ? "var _result = " : "return ";
-        writer.EnterBlock($"{prefix}{createExpr}");
-        foreach (var initName in readNew.InitializerMemberNames) {
-          writer.WriteLine($"{initName.EscapeKeyword()} = _m_{initName.TrimStart('@')},");
-        }
-        writer.ExitBlock(";");
-      }
+      SharedCodegenHelpers.EmitReadNewObjectCreation(
+          writer,
+          container,
+          readNew,
+          forceVar ? "var _result = " : "return ");
     }
 
     var constructedBeforeChunks = false;
@@ -210,44 +201,11 @@ public class BinarySchemaReaderGenerator {
 
   private static void EmitReadNewLocalDeclarations_(
       ISourceWriter sw,
-      IBinarySchemaContainer container) {
-    foreach (var inject in container.InjectedMembers) {
-      if (!inject.CanAssignInReadNew) {
-        continue;
-      }
-      var nullableSuffix = inject.IsNullable && !inject.QualifiedTypeName.EndsWith("?")
-          ? "?"
-          : "";
-      sw.WriteLine(
-          $"{inject.QualifiedTypeName}{nullableSuffix} _m_{inject.Name.TrimStart('@')} = default!;");
-    }
-
-    foreach (var member in container.Members) {
-      if (member is not ISchemaValueMember { IsSkipped: false } vm) {
-        continue;
-      }
-      if (string.IsNullOrEmpty(vm.MemberTypeQualifiedName)) {
-        continue;
-      }
-      if (vm.IsChunkMember &&
-          BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks)) {
-        continue;
-      }
-      if (vm.IsPosition && vm.MemberType.IsReadOnly) {
-        sw.WriteLine($"long? _posAssert_{vm.Name.TrimStart('@')} = null;");
-        continue;
-      }
-
-      var initExpr = vm.MemberType is ISequenceMemberType {
-                         SequenceType: SequenceType.MUTABLE_LIST,
-                         IsNullable: false,
-                     } listSeq
-          ? $"new {listSeq.NonNullableQualifiedName}()"
-          : "default!";
-      sw.WriteLine(
-          $"{vm.MemberTypeQualifiedName} _m_{vm.Name.TrimStart('@')} = {initExpr};");
-    }
-  }
+      IBinarySchemaContainer container)
+    => SharedCodegenHelpers.EmitReadNewLocalDeclarations(
+        sw,
+        container,
+        includeInjectedMembers: true);
 
   private static void EmitCapturedPositionDeclarations_(
       ISourceWriter sw,
@@ -345,59 +303,26 @@ public class BinarySchemaReaderGenerator {
           conditions.Add($"{offsetExpr} != {nullValueExpr}");
         }
 
-        string targetPositionExpr;
-        if (offset.AddressMask != 0 ||
-            offset.SubtractBase != 0 ||
-            offset.OffsetBias != 0 ||
-            offset.FromEnd) {
-          var selfBaseExpr = offset.SelfRelative
-              ? offset.OffsetMemberName is { } selfOffName
-                  ? $"_pos_{selfOffName.TrimStart('@')}"
-                  : "tempLocation"
-              : null;
-          var explicitBaseExpr = offset.BaseChain is { } baseChain
-              ? CodegenFormatting.FormatMemberAccess(baseChain.RawPath, targetPrefix)
-              : null;
-          targetPositionExpr =
-              CodegenFormatting.FormatExtendedPointerTargetPositionExpr(
-                  offsetExpr,
-                  offset.BytesPerUnit,
-                  offset.AddressMask,
-                  offset.SubtractBase,
-                  offset.OffsetBias,
-                  offset.FromEnd,
-                  offset.SelfRelative,
-                  selfBaseExpr,
-                  explicitBaseExpr,
-                  READER);
-        } else {
-          string scaledOffsetExpr = offset.BytesPerUnit > 1
-              ? CodegenFormatting.FormatScaledBytes(offsetExpr, offset.BytesPerUnit)
-              : offsetExpr;
-          if (offset.OffsetMemberType == IntegerType.UInt64 &&
-              offset.BytesPerUnit <= 1 &&
-              (offset.SelfRelative || offset.BaseChain != null)) {
-            scaledOffsetExpr = $"(long) {scaledOffsetExpr}";
-          }
-
-          if (offset.SelfRelative) {
-            targetPositionExpr = offset.OffsetMemberName is { } selfOffsetName
-                ? $"(_pos_{selfOffsetName.TrimStart('@')} + {scaledOffsetExpr})"
-                : $"(tempLocation + {scaledOffsetExpr})";
-          } else if (offset.BaseChain is { } baseChain) {
-            var baseAccess = CodegenFormatting.FormatMemberAccess(baseChain.RawPath, targetPrefix);
-            targetPositionExpr = $"({baseAccess} + {scaledOffsetExpr})";
-          } else {
-            targetPositionExpr = scaledOffsetExpr;
-          }
-
-          if (offset.OffsetMemberType == IntegerType.UInt64 &&
-              offset.BytesPerUnit <= 1 &&
-              !offset.SelfRelative &&
-              offset.BaseChain == null) {
-            targetPositionExpr = $"(long) {targetPositionExpr}";
-          }
-        }
+        var selfBaseExpr = offset.SelfRelative
+            ? offset.OffsetMemberName is { } selfOffName
+                ? $"_pos_{selfOffName.TrimStart('@')}"
+                : "tempLocation"
+            : null;
+        var explicitBaseExpr = offset.BaseChain is { } baseChain
+            ? CodegenFormatting.FormatMemberAccess(baseChain.RawPath, targetPrefix)
+            : null;
+        var targetPositionExpr = CodegenFormatting.FormatPointerTargetPositionExpr(
+            offsetExpr,
+            offset.OffsetMemberType,
+            offset.BytesPerUnit,
+            offset.AddressMask,
+            offset.SubtractBase,
+            offset.OffsetBias,
+            offset.FromEnd,
+            offset.SelfRelative,
+            selfBaseExpr,
+            explicitBaseExpr,
+            READER);
 
         HandleMaybeIfBlock_(
             sw,
@@ -606,13 +531,10 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case TransformBinaryStep transformStep: {
-        var txTargetExpr = transformStep.Transform.InstantiationKind switch {
-            StatelessInstantiationKind.STATIC_SINGLETON =>
-                transformStep.Transform.SingletonFieldName!,
-            StatelessInstantiationKind.DEFAULT_STRUCT =>
-                $"default({transformStep.Transform.TransformQualifiedName})",
-            _ => $"new {transformStep.Transform.TransformQualifiedName}()",
-        };
+        var txTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+            transformStep.Transform.InstantiationKind,
+            transformStep.Transform.SingletonFieldName,
+            transformStep.Transform.TransformQualifiedName);
         sw.WriteLine(
             $"{READER}.BeginTransformRead(static (_raw, _out) => {txTargetExpr}.Decode(_raw, _out));");
         sw.EnterBlock("try");
@@ -643,47 +565,10 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case ClearMemberBinaryStep clearMemberBinaryStep: {
-        var member = clearMemberBinaryStep.Member;
-        var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
-
-        if (member.MemberType.IsNullable) {
-          sw.WriteLine($"{targetExpr} = null;");
-        } else {
-          switch (member.MemberType) {
-            case IPrimitiveMemberType: {
-              sw.WriteLine($"{targetExpr} = default;");
-              break;
-            }
-            case IStringType stringType: {
-              var defaultValue = stringType.IsNullable ? "null" : "\"\"";
-              sw.WriteLine($"{targetExpr} = {defaultValue};");
-              break;
-            }
-            case IContainerMemberType or IKnownStructMemberType or IGenericMemberType: {
-              sw.WriteLine($"{targetExpr} = default;");
-              break;
-            }
-            case ISequenceMemberType clearSeqType: {
-              if (clearSeqType.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
-                sw.WriteLine(
-                    $"{targetExpr} = System.Collections.Immutable.ImmutableArray<{clearSeqType.ElementQualifiedName}>.Empty;");
-              } else if (clearSeqType.SequenceType == SequenceType.MEMORY) {
-                sw.WriteLine(
-                    $"{targetExpr} = Memory<{clearSeqType.ElementQualifiedName}>.Empty;");
-              } else if (clearSeqType.SequenceType == SequenceType.READ_ONLY_MEMORY) {
-                sw.WriteLine(
-                    $"{targetExpr} = ReadOnlyMemory<{clearSeqType.ElementQualifiedName}>.Empty;");
-              } else {
-                SequenceCodegen.EmitResizeArray(
-                    sw,
-                    member,
-                    "0",
-                    targetPrefix == "_m_" ? targetExpr : null);
-              }
-              break;
-            }
-          }
-        }
+        SharedCodegenHelpers.EmitClearMember(
+            sw,
+            clearMemberBinaryStep.Member,
+            targetPrefix);
         break;
       }
       default: throw new ArgumentOutOfRangeException(nameof(step));
@@ -756,13 +641,10 @@ public class BinarySchemaReaderGenerator {
       }
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
-          var convTargetExpr = converterMemberType.InstantiationKind switch {
-              StatelessInstantiationKind.STATIC_SINGLETON =>
-                  converterMemberType.SingletonFieldName!,
-              StatelessInstantiationKind.DEFAULT_STRUCT =>
-                  $"default({converterMemberType.ConverterQualifiedName})",
-              _ => $"new {converterMemberType.ConverterQualifiedName}()",
-          };
+          var convTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+              converterMemberType.InstantiationKind,
+              converterMemberType.SingletonFieldName,
+              converterMemberType.ConverterQualifiedName);
           sw.WriteLine(
               $"{targetExpr} = {convTargetExpr}.Read({READER});");
         }

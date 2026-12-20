@@ -239,6 +239,68 @@ internal static class CodegenFormatting {
     };
   }
 
+  public static string FormatPointerTargetPositionExpr(
+      string rawOffsetExpr,
+      IntegerType? offsetMemberType,
+      uint bytesPerUnit,
+      ulong addressMask,
+      long subtractBase,
+      long offsetBias,
+      bool fromEnd,
+      bool selfRelative,
+      string? selfBasePosExpr,
+      string? explicitBaseMemberExpr,
+      string readerName,
+      bool wrapAdditionInParens = true) {
+    if (addressMask != 0 ||
+        subtractBase != 0 ||
+        offsetBias != 0 ||
+        fromEnd) {
+      return FormatExtendedPointerTargetPositionExpr(
+          rawOffsetExpr,
+          bytesPerUnit,
+          addressMask,
+          subtractBase,
+          offsetBias,
+          fromEnd,
+          selfRelative,
+          selfBasePosExpr,
+          explicitBaseMemberExpr,
+          readerName);
+    }
+
+    var scaledOffsetExpr = bytesPerUnit > 1
+        ? FormatScaledBytes(rawOffsetExpr, bytesPerUnit)
+        : rawOffsetExpr;
+    if (offsetMemberType == IntegerType.UInt64 &&
+        bytesPerUnit <= 1 &&
+        (selfRelative || explicitBaseMemberExpr != null)) {
+      scaledOffsetExpr = $"(long) {scaledOffsetExpr}";
+    }
+
+    string targetPositionExpr;
+    if (selfRelative) {
+      var core = $"{selfBasePosExpr} + {scaledOffsetExpr}";
+      targetPositionExpr = wrapAdditionInParens ? $"({core})" : core;
+    } else if (explicitBaseMemberExpr != null) {
+      var core = $"{explicitBaseMemberExpr} + {scaledOffsetExpr}";
+      targetPositionExpr = wrapAdditionInParens ? $"({core})" : core;
+    } else {
+      targetPositionExpr = scaledOffsetExpr;
+    }
+
+    if (offsetMemberType == IntegerType.UInt64 &&
+        bytesPerUnit <= 1 &&
+        !selfRelative &&
+        explicitBaseMemberExpr == null) {
+      targetPositionExpr = wrapAdditionInParens
+          ? $"(long) {targetPositionExpr}"
+          : $"(long) ({targetPositionExpr})";
+    }
+
+    return targetPositionExpr;
+  }
+
   public static string FormatExtendedPointerTargetPositionExpr(
       string rawOffsetExpr,
       uint bytesPerUnit,

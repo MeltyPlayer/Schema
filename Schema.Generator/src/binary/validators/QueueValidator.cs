@@ -131,21 +131,10 @@ public sealed class QueueValidator
         }
       }
 
-      if (memberBetter.TryGetAttribute<WDeferToAttribute>(out var deferAttr)) {
-        CheckUsedQueue(deferAttr.Name);
-      }
-
-      if (memberBetter.GetAttribute<WPointerToAttribute>() is { } p1) {
-        CheckUsedQueue(p1.BaseQueue);
-      }
-      if (memberBetter.GetAttribute<WPointerToOrNullAttribute>() is { } p2) {
-        CheckUsedQueue(p2.BaseQueue);
-      }
-      if (memberBetter.GetAttribute<PointersToElementsAttribute>() is { } p3) {
-        CheckUsedQueue(p3.BaseQueue);
-      }
-      if (memberBetter.GetAttribute<PointersToElementsOrNullAttribute>() is { } p4) {
-        CheckUsedQueue(p4.BaseQueue);
+      foreach (var attrData in member.GetAttributes()) {
+        if (SchemaAttributeCatalog.TryGetQueueReference(attrData, out var qName)) {
+          CheckUsedQueue(qName);
+        }
       }
     }
   }

@@ -345,5 +345,43 @@ internal class SpanFastPathAndConstantFixupTests {
     StringAssert.Contains("bw.WriteSizeOfBasePositionScope(IntegerType.UInt32);", generated);
     StringAssert.Contains("bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, \"Tail\");", generated);
   }
+
+  [Test]
+  public void TestMutableReadOnlyRPositionAndNestedRSequenceByteCountSpanEligibility() {
+    var generated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class MutableWithReadOnlyPos : IBinaryConvertible {
+          public ushort Magic { get; set; }
+
+          [RPosition]
+          public long AfterMagicPos { get; } = 2;
+
+          public uint Value { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ChildByteCountSeq : IBinaryConvertible {
+          [WSequenceByteCountOf(nameof(Values))]
+          public int ByteLen { get; private set; }
+
+          [RSequenceByteCount(nameof(ByteLen))]
+          public int[] Values { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class ParentWithByteCountChild : IBinaryConvertible {
+          public ChildByteCountSeq Nested { get; } = new();
+        }
+        """);
+
+    StringAssert.Contains("if (sr.StreamPosition != this.AfterMagicPos)", generated);
+    StringAssert.Contains("class ParentWithByteCountChild : ISchemaSpanFast", generated);
+  }
 }
 

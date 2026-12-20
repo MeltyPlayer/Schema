@@ -668,6 +668,31 @@ internal partial class SpanAndBulkStructTests {
     public uint[] Values { get; set; } = [];
   }
 
+  [BinarySchema]
+  public partial class MutableReadOnlyPosSpanPacket : IBinaryConvertible {
+    public ushort Header { get; set; }
+
+    [RPosition]
+    public long ExpectedAfterHeaderPos { get; } = 2;
+
+    public uint Payload { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ChildByteCountSpanSeq : IBinaryConvertible {
+    [WSequenceByteCountOf(nameof(Ints))]
+    public byte ByteLen { get; private set; }
+
+    [RSequenceByteCount(nameof(ByteLen))]
+    public int[] Ints { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class ParentWithByteCountChildSpan : IBinaryConvertible {
+    public byte Prefix { get; set; }
+    public ChildByteCountSpanSeq Child { get; } = new();
+  }
+
   [Test]
   [TestCase(Endianness.LittleEndian)]
   [TestCase(Endianness.BigEndian)]
@@ -732,6 +757,33 @@ internal partial class SpanAndBulkStructTests {
         Is.True);
     Assert.That(fitWritten, Is.EqualTo(exactBuf.Length));
     CollectionAssert.AreEqual(exactBuf, fitDest);
+
+    // Mutable class with read-only [RPosition] compiles cleanly and validates position in TryReadFast
+    var roPosObj = new MutableReadOnlyPosSpanPacket { Header = 0x1234, Payload = 0x89ABCDEFu };
+    var roPosBytes = SchemaSerializer.ToArray(roPosObj, Endianness.LittleEndian);
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<MutableReadOnlyPosSpanPacket>(
+            roPosBytes,
+            out var decodedRoPos,
+            Endianness.LittleEndian),
+        Is.True);
+    Assert.That(decodedRoPos.Header, Is.EqualTo(0x1234));
+    Assert.That(decodedRoPos.Payload, Is.EqualTo(0x89ABCDEFu));
+
+    // Nested child with [RSequenceByteCount(nameof(ByteLen))] keeps parent Span fast-path eligible
+    var parentByteCount = new ParentWithByteCountChildSpan {
+        Prefix = 0x7A,
+        Child = { Ints = [10, 20, 30] },
+    };
+    var parentBytes = SchemaSerializer.ToArray(parentByteCount, Endianness.LittleEndian);
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<ParentWithByteCountChildSpan>(
+            parentBytes,
+            out var decodedParentByteCount,
+            Endianness.LittleEndian),
+        Is.True);
+    Assert.That(decodedParentByteCount.Prefix, Is.EqualTo(0x7A));
+    CollectionAssert.AreEqual(new[] { 10, 20, 30 }, decodedParentByteCount.Child.Ints);
   }
 #endif
 }

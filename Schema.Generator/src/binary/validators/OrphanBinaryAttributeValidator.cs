@@ -210,22 +210,16 @@ public sealed class OrphanBinaryAttributeValidator : IValidator {
     => symbol.HasAttribute(typeof(BitFieldSchemaAttribute));
 
   private static bool IsBitFieldOnlyAttribute_(INamedTypeSymbol attrClass)
-    => attrClass.IsType<BitsAttribute>() || attrClass.IsType<PadBitsAttribute>();
+    => SchemaAttributeCatalog.IsBitFieldOnlyAttribute(attrClass);
 
   private static bool IsAllowedOnBitFieldType_(INamedTypeSymbol attrClass)
-    => attrClass.IsAttribute<BitFieldSchemaAttribute>() ||
-       attrClass.IsAttribute<EndiannessAttribute>() ||
-       attrClass.IsType<BomEndiannessAttribute>();
+    => SchemaAttributeCatalog.IsAllowedOnBitFieldType(attrClass);
 
   private static bool IsAllowedOnBitFieldMember_(INamedTypeSymbol attrClass)
-    => IsBitFieldOnlyAttribute_(attrClass) ||
-       attrClass.IsType<FixedPointAttribute>() ||
-       attrClass.IsType<IgnoreAttribute>();
+    => SchemaAttributeCatalog.IsAllowedOnBitFieldMember(attrClass);
 
   private static bool IsBinarySchemaOnlyAttribute_(INamedTypeSymbol? attrClass)
-    => attrClass?.ContainingAssembly?.Name == ABSTRACTIONS_ASSEMBLY_NAME_ &&
-       attrClass.GetFullyQualifiedNamespace()
-                .StartsWith("schema.binary.attributes");
+    => SchemaAttributeCatalog.IsSchemaAttribute(attrClass);
 
   private static string FormatAttrName_(INamedTypeSymbol attrClass) {
     var name = attrClass.Name;

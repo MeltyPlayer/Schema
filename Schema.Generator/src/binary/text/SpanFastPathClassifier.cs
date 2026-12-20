@@ -70,19 +70,7 @@ internal static class SpanFastPathClassifier {
       }
 
       foreach (var attr in cur.GetAttributes()) {
-        var name = attr.AttributeClass?.Name;
-        if (name is nameof(ChunksAttribute)
-                 or nameof(BasePositionScopeAttribute)
-                 or nameof(BomEndiannessAttribute)
-                 or nameof(TransformAttribute)
-                 or nameof(ProvideToContextAttribute)
-                 or nameof(ScopedSizeAttribute)
-                 or nameof(WEmitDeferredAtEndAttribute)
-                 or nameof(AssertAttribute)) {
-          return false;
-        }
-        if (name == nameof(EndiannessAttribute) &&
-            attr.ConstructorArguments.Any(a => a.Value is string)) {
+        if (SchemaAttributeCatalog.IsSpanNestedContainerAttributeDisqualified(attr)) {
           return false;
         }
       }
@@ -109,71 +97,38 @@ internal static class SpanFastPathClassifier {
         int wElemCountOfCount = 0;
         int wSeqByteCountOfCount = 0;
         bool hasCharCount = false;
+        bool hasRSequenceByteCount = false;
         TextEncoding? stringEnc = null;
         foreach (var attr in member.GetAttributes()) {
-          var name = attr.AttributeClass?.Name;
-          if (name is nameof(RAtPointerAttribute)
-                   or nameof(RAtPointerOrNullAttribute)
-                   or nameof(WPointerToAttribute)
-                   or nameof(WPointerToOrNullAttribute)
-                   or nameof(PointersToElementsAttribute)
-                   or nameof(PointersToElementsOrNullAttribute)
-                   or nameof(RPointersToElementsAttribute)
-                   or nameof(RPointersToElementsOrNullAttribute)
-                   or nameof(WSizeOfMemberAttribute)
-                   or nameof(WSizeOfStreamAttribute)
-                   or nameof(WSizeOfBasePositionScopeAttribute)
-                   or nameof(WChecksumAttribute)
-                   or nameof(WDeferToAttribute)
-                   or nameof(WEmitDeferredAtAttribute)
-                   or nameof(ElementAlignStartAttribute)
-                   or nameof(ElementAlignEndAttribute)
-                   or nameof(ScopedSizeAttribute)
-                   or nameof(RScopedSizeAttribute)
-                   or nameof(RScopedToNextOffsetAttribute)
-                   or nameof(TransformAttribute)
-                   or nameof(ProvideToContextAttribute)
-                   or nameof(InjectFromContextAttribute)
-                   or nameof(SharedReferenceAttribute)
-                   or nameof(BinaryConverterAttribute)
-                   or nameof(SwitchOnAttribute)
-                   or nameof(SwitchOnElementsAttribute)
-                   or nameof(ChunkCaseAttribute)
-                   or nameof(ChunkDefaultAttribute)
-                   or nameof(ValidateRangeAttribute)
-                   or nameof(AssertAttribute)
-                   or nameof(BomEndiannessAttribute)
-                   or nameof(RLogicAttribute)
-                   or nameof(WLogicAttribute)
-                   or nameof(NumberFormatAttribute)
-                   or nameof(IntegerFormatAttribute)
-                   or nameof(FixedPointAttribute)
-                   or nameof(UntilSentinelAttribute)
-                   or nameof(UntilPredicateAttribute)
-                   or nameof(TerminatedByAttribute)
-                   or nameof(ColumnMajorAttribute)
-                   or nameof(RCharCountAttribute)
-                   or nameof(WCharCountOfAttribute)
-                   or nameof(WStringByteCountOfAttribute)
-                   or nameof(StringByteCountAttribute)
-                   or nameof(RStringByteCountAttribute)
-                   or nameof(RSequenceByteCountAttribute)) {
+          if (SchemaAttributeCatalog.IsSpanNestedMemberAttributeDisqualified(
+                  attr,
+                  forRead)) {
             return false;
           }
 
-          if (name == nameof(WHasValueAttribute) && ++wHasValueCount > 1) {
-            return false;
-          }
-          if (name == nameof(WElementCountOfAttribute) && ++wElemCountOfCount > 1) {
-            return false;
-          }
-          if (name == nameof(WSequenceByteCountOfAttribute) && ++wSeqByteCountOfCount > 1) {
-            return false;
+          var name = attr.AttributeClass?.Name;
+          if (!forRead) {
+            if (name == nameof(WHasValueAttribute) && ++wHasValueCount > 1) {
+              return false;
+            }
+            if (name == nameof(WElementCountOfAttribute) && ++wElemCountOfCount > 1) {
+              return false;
+            }
+            if (name == nameof(WSequenceByteCountOfAttribute) && ++wSeqByteCountOfCount > 1) {
+              return false;
+            }
           }
 
           if (name == nameof(EndiannessAttribute) &&
               attr.ConstructorArguments.Any(a => a.Value is string)) {
             return false;
+          }
+
+          if (name == nameof(RSequenceByteCountAttribute)) {
+            hasRSequenceByteCount = true;
+            if (attr.ConstructorArguments.Any(a => a.Value is string s && s.Contains('.'))) {
+              return false;
+            }
           }
 
           if (name is nameof(ElementCountAttribute) or nameof(SequenceByteCountAttribute)) {
@@ -241,6 +196,11 @@ internal static class SpanFastPathClassifier {
         }
 
         if (memberType is INamedTypeSymbol namedMember) {
+          if (hasRSequenceByteCount &&
+              namedMember.SpecialType == SpecialType.System_String) {
+            return false;
+          }
+
           if (namedMember.SpecialType is SpecialType.System_Byte
                                       or SpecialType.System_SByte
                                       or SpecialType.System_Int16

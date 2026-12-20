@@ -2,11 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Reflection;
 
 using Microsoft.CodeAnalysis;
-
-using schema.util.types;
 
 namespace schema.binary.validators;
 
@@ -14,45 +11,273 @@ public static class ValidatorManager {
   public static IReadOnlyList<Type> AllValidatorTypes { get; }
   public static IReadOnlyList<IValidator> AllValidators { get; }
 
-  public static IReadOnlyList<IContainerValidator> AllContainerValidators {
-    get;
-  }
-
+  public static IReadOnlyList<IContainerValidator> AllContainerValidators { get; }
   public static IReadOnlyList<IValueMemberValidator> AllValueMemberValidators { get; }
   public static IReadOnlyList<IMethodMemberValidator> AllMethodMemberValidators { get; }
 
-  public static ImmutableArray<DiagnosticDescriptor> AllDiagnosticDescriptors {
-    get;
-  }
+  public static ImmutableArray<DiagnosticDescriptor> AllDiagnosticDescriptors { get; }
 
   static ValidatorManager() {
-    AllValidatorTypes = [.. IValidator.AllImplementations()];
-    AllValidators = [
-        .. AllValidatorTypes
-            .Select(t => (IValidator) t.GetConstructor([]).Invoke([]))
+    IValidator[] validators = [
+        new BitFieldValidator(),
+        new ChunksValidator(),
+        new ConditionalAttributeValidator(),
+        new EndiannessValidator(),
+        new ExtensionFeatureValidators(),
+        new FloatAttributesCanOnlyBeUsedOnFloatsValidator(),
+        new GeneratedSchemaTypeMustBePartialValidator(),
+        new IfNeedsNullableValidator(),
+        new InjectValidator(),
+        new IntegerAttributesCanOnlyBeUsedOnIntegersValidator(),
+        new KnownStructCannotBeReadOnlyValidator(),
+        new OrphanBinaryAttributeValidator(),
+        new PointerBaseAndSharedValidator(),
+        new PointersToElementsValidator(),
+        new ProvideValidator(),
+        new QueueValidator(),
+        new ReadLogicValidator(),
+        new RequiredIntegerFormatAttributeValidator(),
+        new RequiredSequenceAttributeValidator(),
+        new RequiredStringAttributeValidator(),
+        new RLengthMustPointToAnIntegerValidator(),
+        new RUntilEofCannotBeUsedOnTypeWithSize0Validator(),
+        new RwCounterpartValidator(),
+        new ScalingAndByteLengthValidator(),
+        new ScopedSizeValidator(),
+        new ScopedToNextOffsetValidator(),
+        new SequenceAttributesCanOnlyBeUsedOnSequencesValidator(),
+        new StringAttributesCanOnlyBeUsedOnStringsValidator(),
+        new UnionValidator(),
+        new UntilValidator(),
+        new WireTypeValidator(),
+        new WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator(),
+        new WLengthOfMustPointToTheCorrectTypeValidator(),
+        new WPointerToCanOnlyBeUsedOnIntegersValidator(),
+        new WPointerToNeedsToBeUsedOnRightNullabilityValidator(),
+        new WriteLogicValidator(),
     ];
-    AllContainerValidators = [.. AllValidators.OfType<IContainerValidator>()];
-    AllValueMemberValidators = [.. AllValidators.OfType<IValueMemberValidator>()];
-    AllMethodMemberValidators = [.. AllValidators.OfType<IMethodMemberValidator>()];
 
-    AllDiagnosticDescriptors
-        = ValidatorManager
-          .AllValidatorTypes
-          .SelectMany(t => t.GetFields(
-                                BindingFlags.Static |
-                                BindingFlags.Public |
-                                BindingFlags.NonPublic)
-                            .Where(f => f.FieldType ==
-                                        typeof(Rule)))
-          .OrderBy(f => f.Name)
-          .Select(f => (Rule) f.GetValue(null))
-          .Select(rule => {
-                    rule.InitDescriptor();
-                    return rule.DiagnosticDescriptor;
-                  })
-          .ToImmutableArray();
+    AllValidators = validators;
+    AllValidatorTypes = validators.Select(v => v.GetType()).ToArray();
+    AllContainerValidators = validators.OfType<IContainerValidator>().ToArray();
+    AllValueMemberValidators = validators.OfType<IValueMemberValidator>().ToArray();
+    AllMethodMemberValidators = validators.OfType<IMethodMemberValidator>().ToArray();
+
+    // Preserves alphabetical order by Rule field name so SCHxxx IDs stay stable
+    // without assembly reflection.
+    Rule[] rules = [
+        ScalingAndByteLengthValidator.ALIGN_MUST_BE_POSITIVE_RULE,
+        ExtensionFeatureValidators.ASSERT_INVALID_METHOD_RULE,
+        PointerBaseAndSharedValidator.AT_POINTER_OFFSET_MUST_BE_INTEGER_RULE,
+        PointerBaseAndSharedValidator.AT_POSITION_BASE_MUST_BE_INTEGER_RULE,
+        ExtensionFeatureValidators.BINARY_CONVERTER_INVALID_TYPE_RULE,
+        OrphanBinaryAttributeValidator.BINARY_SCHEMA_ATTRIBUTE_NOT_ALLOWED_ON_BITFIELD_RULE,
+        OrphanBinaryAttributeValidator.BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE,
+        BitFieldValidator.BITFIELD_BACKING_TYPE_INVALID_RULE,
+        BitFieldValidator.BITFIELD_BITS_OVERLAP_RULE,
+        BitFieldValidator.BITFIELD_BOOL_MUST_BE_ONE_BIT_RULE,
+        BitFieldValidator.BITFIELD_CANNOT_BE_READONLY_RULE,
+        BitFieldValidator.BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE,
+        BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE,
+        BitFieldValidator.BITFIELD_FIXED_POINT_BIT_COUNT_MISMATCH_RULE,
+        BitFieldValidator.BITFIELD_FIXED_POINT_REQUIRES_FLOAT_RULE,
+        BitFieldValidator.BITFIELD_MEMBER_MUST_BE_PARTIAL_PROPERTY_RULE,
+        BitFieldValidator.BITFIELD_PAD_BITS_CANNOT_COMBINE_WITH_EXPLICIT_OFFSET_RULE,
+        BitFieldValidator.BITFIELD_PROPERTY_MUST_HAVE_BITS_ATTRIBUTE_RULE,
+        BitFieldValidator.BITFIELD_REQUIRES_PARTIAL_STRUCT_RULE,
+        EndiannessValidator.BITFIELD_REQUIRES_STATIC_ENDIANNESS_RULE,
+        BitFieldValidator.BITFIELD_RESERVED_MEMBER_NAME_RULE,
+        BitFieldValidator.BITFIELD_SIGNED_MUST_BE_AT_LEAST_TWO_BITS_RULE,
+        BitFieldValidator.BITFIELD_SNORM_MUST_BE_AT_LEAST_TWO_BITS_RULE,
+        BitFieldValidator.BITFIELD_UNSUPPORTED_MEMBER_TYPE_RULE,
+        BitFieldValidator.BITFIELD_UNUSED_BITS_RULE,
+        BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE,
+        EndiannessValidator.BOM_CANNOT_COMBINE_WITH_FORMAT_OR_WRITE_RULE,
+        EndiannessValidator.BOM_INVALID_MEMBER_TYPE_RULE,
+        EndiannessValidator.BOM_INVALID_VALUE_RULE,
+        RequiredIntegerFormatAttributeValidator.BOOLEAN_NEEDS_INTEGER_FORMAT_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.BYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        ScalingAndByteLengthValidator.BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE,
+        ScalingAndByteLengthValidator.BYTES_PER_UNIT_MUST_BE_POSITIVE_RULE,
+        PointerBaseAndSharedValidator.CANNOT_COMBINE_AT_POINTER_ATTRIBUTES_RULE,
+        PointerBaseAndSharedValidator.CANNOT_COMBINE_POINTER_BASE_MODES_RULE,
+        PointersToElementsValidator.CANNOT_HAVE_BOTH_POINTERS_TO_ELEMENTS_ATTRIBUTES_RULE,
+        ScopedSizeValidator.CANNOT_HAVE_BOTH_SCOPED_SIZE_ATTRIBUTES_RULE,
+        ChunksValidator.CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE,
+        ChunksValidator.CHUNK_CANNOT_COMBINE_CASE_AND_DEFAULT_RULE,
+        ChunksValidator.CHUNK_CASE_INVALID_TAG_RULE,
+        ChunksValidator.CHUNK_CASE_REQUIRES_CHUNKS_RULE,
+        ChunksValidator.CHUNK_CASE_UNSUPPORTED_MEMBER_TYPE_RULE,
+        ChunksValidator.CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE,
+        ChunksValidator.CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE,
+        ChunksValidator.CHUNK_MEMBER_MUST_BE_PARTIAL_READONLY_RULE,
+        ChunksValidator.CHUNK_NAME_COLLIDES_WITH_CHUNKS_PROPERTY_RULE,
+        ChunksValidator.CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE,
+        ChunksValidator.CHUNK_SINGLETON_MUST_BE_NULLABLE_RULE,
+        ChunksValidator.CHUNK_VALUE_INCOMPATIBLE_WITH_VALUE_BASE_RULE,
+        ChunksValidator.CHUNKS_DUPLICATE_ICHUNKS_INTERFACE_RULE,
+        ChunksValidator.CHUNKS_DUPLICATE_TAG_RULE,
+        ChunksValidator.CHUNKS_END_TAG_COLLIDES_WITH_CASE_RULE,
+        ChunksValidator.CHUNKS_INTERFACE_TAG_MISMATCH_RULE,
+        ChunksValidator.CHUNKS_INVALID_END_TAG_RULE,
+        ChunksValidator.CHUNKS_INVALID_TAG_TYPE_RULE,
+        ChunksValidator.CHUNKS_INVALID_VALUE_TYPE_RULE,
+        ChunksValidator.CHUNKS_MULTIPLE_DEFAULTS_RULE,
+        ChunksValidator.CHUNKS_NON_CONTIGUOUS_MEMBERS_RULE,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.COLUMN_MAJOR_CAN_ONLY_BE_USED_ON_MATRICES_RULE,
+        ConditionalAttributeValidator.CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE,
+        EndiannessValidator.CONFLICTING_ENDIANNESS_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.CONFLICTING_WRITE_ATTRIBUTES_RULE,
+        ScalingAndByteLengthValidator.CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE,
+        RequiredSequenceAttributeValidator.CONST_LENGTH_SEQUENCE_CANNOT_HAVE_LENGTH_ATTRIBUTE_RULE,
+        QueueValidator.DEFERRED_AFTER_EMIT_RULE,
+        QueueValidator.DUPLICATE_EMIT_QUEUE_RULE,
+        EndiannessValidator.DYNAMIC_ENDIANNESS_INVALID_TARGET_RULE,
+        EndiannessValidator.DYNAMIC_ENDIANNESS_SELF_ORDER_RULE,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.DYNAMIC_NUMBER_FORMAT_CANNOT_USE_FIXED_POINT_RULE,
+        RequiredIntegerFormatAttributeValidator.DYNAMIC_WIDTH_CANNOT_USE_FIXUP_RULE,
+        ScalingAndByteLengthValidator.ELEMENT_ALIGN_REQUIRES_SEQUENCE_RULE,
+        QueueValidator.EMIT_AT_INVALID_MEMBER_RULE,
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.FIXED_POINT_CAN_ONLY_BE_USED_ON_FLOATS_RULE,
+        ChunksValidator.ICHUNKS_REQUIRES_CHUNKS_ATTRIBUTE_RULE,
+        ConditionalAttributeValidator.IF_CONDITION_VALUE_INVALID_RULE,
+        IfNeedsNullableValidator.IF_NEEDS_NULLABLE_TYPE,
+        ConditionalAttributeValidator.IF_ORDERED_COMPARE_ON_BOOL_RULE,
+        ConditionalAttributeValidator.IF_TARGET_NOT_BOOL_RULE,
+        ConditionalAttributeValidator.IF_TARGET_NOT_COMPARABLE_RULE,
+        ConditionalAttributeValidator.IF_TARGET_NOT_FLAGGABLE_RULE,
+        ScalingAndByteLengthValidator.IMMEDIATE_INTEGER_TYPE_UNDEFINED_RULE,
+        InjectValidator.INJECT_CANNOT_TARGET_MARKER_TYPE_RULE,
+        InjectValidator.INJECT_CONFLICTS_WITH_OTHER_ATTRIBUTES_RULE,
+        InjectValidator.INJECT_MEMBER_MUST_BE_MUTABLE_RULE,
+        UnionValidator.INLINE_SWITCH_CANNOT_COMBINE_WITH_SWITCH_ON_RULE,
+        UnionValidator.INLINE_SWITCH_INVALID_END_TAG_RULE,
+        UnionValidator.INLINE_SWITCH_INVALID_TAG_TYPE_RULE,
+        UnionValidator.INLINE_SWITCH_REQUIRES_SEQUENCE_RULE,
+        IntegerAttributesCanOnlyBeUsedOnIntegersValidator.INTEGER_FORMAT_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.INVALID_DYNAMIC_NUMBER_FORMAT_MEMBER_RULE,
+        RequiredSequenceAttributeValidator.INVALID_DYNAMIC_SEQUENCE_WIDTH_RULE,
+        RequiredIntegerFormatAttributeValidator.INVALID_DYNAMIC_WIDTH_MEMBER_RULE,
+        RequiredIntegerFormatAttributeValidator.INVALID_INTEGER_FORMAT_RULE,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.INVALID_NUMBER_FORMAT_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.MISSING_BASE_POSITION_SCOPE_FOR_WSIZE_RULE,
+        QueueValidator.MISSING_EMIT_QUEUE_RULE,
+        ProvideValidator.MISSING_PROVIDE_RULE,
+        RwCounterpartValidator.MISSING_R_COUNTERPART_RULE,
+        RwCounterpartValidator.MISSING_W_COUNTERPART_RULE,
+        ConditionalAttributeValidator.MULTIPLE_IF_ATTRIBUTES_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.NULL_TERMINATED_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_END_OF_STREAM_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_CANNOT_BE_UNTIL_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_CANNOT_COMBINE_WITH_SCOPED_TO_NEXT_OFFSET_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_NESTED_SEQUENCE_NOT_SUPPORTED_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_NOT_SUPPORTED_ON_ISEQUENCE_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_NULL_EQUALS_SENTINEL_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_NULL_VALUE_REQUIRES_NULLABLE_ELEMENT_RULE,
+        PointersToElementsValidator.POINTERS_TO_ELEMENTS_UNTIL_INCLUDE_TERMINATOR_NOT_SUPPORTED_RULE,
+        ProvideValidator.PROVIDE_CANNOT_BE_COMBINED_WITH_ADD_TO_SECTION_RULE,
+        ProvideValidator.PROVIDE_CANNOT_BE_ON_READABLE_STRUCT_RULE,
+        ProvideValidator.PROVIDE_CANNOT_EXPORT_MARKER_TYPE_RULE,
+        ProvideValidator.PROVIDE_EXPORTED_TYPE_NOT_ASSIGNABLE_RULE,
+        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE,
+        RwCounterpartValidator.R_POINTERS_TO_ELEMENTS_NOT_ALLOWED_ON_CONVERTIBLE_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.RBYTE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        ReadLogicValidator.READ_LOGIC_MUST_BE_USED_ON_A_METHOD_WITH_CORRECT_ARG,
+        ExtensionFeatureValidators.READ_NEW_CANNOT_ASSIGN_CHILD_PARENT_RULE,
+        ExtensionFeatureValidators.READ_NEW_CANNOT_RUN_INSTANCE_RLOGIC_RULE,
+        ExtensionFeatureValidators.READ_NEW_CANNOT_SELF_PROVIDE_RULE,
+        ExtensionFeatureValidators.READ_NEW_MISSING_CONSTRUCTOR_RULE,
+        ExtensionFeatureValidators.READ_NEW_REQUIRES_STATIC_METHOD_RULE,
+        KnownStructCannotBeReadOnlyValidator.READ_ONLY_KNOWN_STRUCT_NOT_SUPPORTED_RULE,
+        RequiredStringAttributeValidator.READONLY_STRING_CANNOT_HAVE_EXACT_LENGTH_ATTRIBUTE_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.RSEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        RLengthMustPointToAnIntegerValidator.RSEQUENCE_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.RSTRING_BYTE_COUNT_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.RSTRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        RLengthMustPointToAnIntegerValidator.RSTRING_LENGTH_MUST_POINT_TO_AN_INTEGER_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.RUNTIL_EOF_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        RUntilEofCannotBeUsedOnTypeWithSize0Validator.RUNTIL_EOF_CANNOT_BE_USED_WITH_EMPTY_ELEMENTS,
+        GeneratedSchemaTypeMustBePartialValidator.SCHEMA_TYPE_MUST_BE_PARTIAL_RULE,
+        ScalingAndByteLengthValidator.SCOPED_SIZE_CONST_CANNOT_SCALE_OR_BIAS_RULE,
+        ScopedSizeValidator.SCOPED_SIZE_MUST_POINT_TO_INTEGER_RULE,
+        ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_CANNOT_COMBINE_END_MODES_RULE,
+        ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_INCOMPATIBLE_ATTRIBUTES_RULE,
+        ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_INVALID_END_MEMBER_RULE,
+        ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_INVALID_OFFSETS_MEMBER_RULE,
+        ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_REQUIRES_SEQUENCE_RULE,
+        ScopedToNextOffsetValidator.SCOPED_TO_NEXT_OFFSET_UNSUPPORTED_SEQUENCE_RULE,
+        PointerBaseAndSharedValidator.SELF_RELATIVE_OFFSET_MUST_BE_LOCAL_RULE,
+        PointerBaseAndSharedValidator.SELF_RELATIVE_OFFSET_MUST_BE_SERIALIZED_RULE,
+        RequiredSequenceAttributeValidator.SEQUENCE_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.SEQUENCE_LENGTH_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        RequiredSequenceAttributeValidator.SEQUENCE_REQUIRES_ATTRIBUTE_RULE,
+        PointerBaseAndSharedValidator.SHARED_REQUIRES_POINTER_OR_POSITION_RULE,
+        PointerBaseAndSharedValidator.SHARED_REQUIRES_REFERENCE_TYPE_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.STRING_BYTE_COUNT_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        RequiredStringAttributeValidator.STRING_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.STRING_ENCODING_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.STRING_LENGTH_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        RequiredStringAttributeValidator.STRING_REQUIRES_ATTRIBUTE_RULE,
+        UnionValidator.SWITCH_ON_REQUIRES_UNION_CASE_RULE,
+        StringAttributesCanOnlyBeUsedOnStringsValidator.TERMINATED_BY_CAN_ONLY_BE_USED_ON_STRINGS_RULE,
+        ExtensionFeatureValidators.TRANSFORM_INVALID_TYPE_RULE,
+        UnionValidator.UNION_CASE_REQUIRES_SWITCH_ON_RULE,
+        UnionValidator.UNION_CASE_TAG_OUT_OF_RANGE_RULE,
+        UnionValidator.UNION_CASE_TAG_TYPE_MISMATCH_RULE,
+        UnionValidator.UNION_CASE_TARGET_TYPE_INVALID_RULE,
+        UnionValidator.UNION_DUPLICATE_TAG_RULE,
+        UnionValidator.UNION_MISSING_CASE_RULE,
+        UnionValidator.UNION_NULL_CASE_REQUIRES_NULLABLE_MEMBER_RULE,
+        UnionValidator.UNION_TAG_MUST_BE_WRITABLE_FOR_WRITE_RULE,
+        WireTypeValidator.UNSUPPORTED_INTEGER_WIRE_TYPE_RULE,
+        WireTypeValidator.UNSUPPORTED_NUMBER_WIRE_TYPE_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.UNSUPPORTED_SEQUENCE_TYPE_FOR_LENGTH_RULE,
+        SequenceAttributesCanOnlyBeUsedOnSequencesValidator.UNTIL_CAN_ONLY_BE_USED_ON_SEQUENCES_RULE,
+        UntilValidator.UNTIL_NOT_SUPPORTED_ON_ISEQUENCE_RULE,
+        UntilValidator.UNTIL_NOT_SUPPORTED_ON_READONLY_SEQUENCE_RULE,
+        UntilValidator.UNTIL_PREDICATE_INVALID_SIGNATURE_RULE,
+        UntilValidator.UNTIL_PREDICATE_NOT_FOUND_RULE,
+        UntilValidator.UNTIL_PREDICATE_REQUIRES_TERMINATOR_FOR_WRITE_RULE,
+        UntilValidator.UNTIL_SENTINEL_INVALID_VALUE_RULE,
+        UntilValidator.UNTIL_SENTINEL_OUT_OF_RANGE_RULE,
+        UntilValidator.UNTIL_SENTINEL_UNSUPPORTED_ELEMENT_TYPE_RULE,
+        UntilValidator.UNTIL_TERMINATOR_INVALID_RULE,
+        UntilValidator.UNTIL_TERMINATOR_NOT_ALLOWED_WITH_INCLUDE_TERMINATOR_RULE,
+        ExtensionFeatureValidators.VALIDATE_RANGE_INVALID_RULE,
+        ScalingAndByteLengthValidator.VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE,
+        FloatAttributesCanOnlyBeUsedOnFloatsValidator.VECTOR_NUMBER_FORMAT_CANNOT_BE_VARIABLE_WIDTH_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfMustPointToTheCorrectTypeValidator.WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WCHECKSUM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        ExtensionFeatureValidators.WCHECKSUM_INVALID_METHOD_RULE,
+        ExtensionFeatureValidators.WCHECKSUM_INVALID_TARGET_RULE,
+        ConditionalAttributeValidator.WHASVALUE_REQUIRES_BOOL_OR_INTEGER_RULE,
+        ConditionalAttributeValidator.WHASVALUE_TARGET_NOT_NULLABLE_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WLENGTH_OF_SEQUENCE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfMustPointToTheCorrectTypeValidator.WLENGTH_OF_SEQUENCE_MUST_POINT_TO_A_SEQUENCE_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WLENGTH_OF_STRING_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfMustPointToTheCorrectTypeValidator.WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE,
+        WPointerToCanOnlyBeUsedOnIntegersValidator.WPOINTER_TO_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WPointerToNeedsToBeUsedOnRightNullabilityValidator.WPOINTER_TO_CAN_ONLY_BE_USED_ON_NON_NULLABLE_RULE,
+        WPointerToCanOnlyBeUsedOnIntegersValidator.WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WPointerToNeedsToBeUsedOnRightNullabilityValidator.WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_NULLABLE_RULE,
+        GeneratedSchemaTypeMustBePartialValidator.WRAPPING_TYPE_MUST_BE_PARTIAL_RULE,
+        WriteLogicValidator.WRITE_LOGIC_MUST_BE_USED_ON_A_METHOD_WITH_CORRECT_ARG,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WSIZE_OF_BASE_POSITION_SCOPE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WSIZE_OF_MEMBER_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WSIZE_OF_STREAM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator.WSTRING_BYTE_COUNT_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE,
+        WLengthOfMustPointToTheCorrectTypeValidator.WSTRING_BYTE_COUNT_OF_MUST_POINT_TO_A_STRING_RULE,
+    ];
+
+    AllDiagnosticDescriptors = rules.Select(rule => {
+                                      rule.InitDescriptor();
+                                      return rule.DiagnosticDescriptor;
+                                    })
+                                    .ToImmutableArray();
   }
-
 
   public static void EnsureInitialized() { }
 }

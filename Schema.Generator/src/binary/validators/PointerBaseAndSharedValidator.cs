@@ -225,37 +225,11 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       IBetterSymbol memberSymbol,
       string rawPath,
       out IBetterSymbol resolvedSymbol,
-      out ITypeInfo? resolvedTypeInfo) {
-    resolvedSymbol = null!;
-    resolvedTypeInfo = null;
-    var currentType = memberSymbol.Symbol.ContainingType;
-    var typeInfoParser = new TypeInfoParser();
-    var segments = rawPath.Split('.');
-    for (var i = 0; i < segments.Length; ++i) {
-      if (currentType == null) {
-        return false;
-      }
-
-      if (!memberSymbol.SymbolCache
-                       .FromType(currentType)
-                       .TryGetMember(segments[i], out var segMemberSymbol)) {
-        return false;
-      }
-
-      typeInfoParser.ParseMember(segMemberSymbol.Symbol,
-                                 out var segTypeSymbol,
-                                 out var segTypeInfo);
-
-      if (i == segments.Length - 1) {
-        resolvedSymbol = segMemberSymbol;
-        resolvedTypeInfo = segTypeInfo;
-        return true;
-      }
-
-      currentType = segTypeSymbol as Microsoft.CodeAnalysis.INamedTypeSymbol;
-    }
-
-    return false;
-  }
+      out ITypeInfo? resolvedTypeInfo)
+    => MemberPathResolver.TryResolveMemberPath(
+        memberSymbol,
+        rawPath,
+        out resolvedSymbol,
+        out resolvedTypeInfo);
 }
 

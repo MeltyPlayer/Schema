@@ -574,13 +574,10 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"var {txOkVar} = false;");
         sw.EnterBlock("try");
         HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
-        var txTargetExpr = transformStep.Transform.InstantiationKind switch {
-            StatelessInstantiationKind.STATIC_SINGLETON =>
-                transformStep.Transform.SingletonFieldName!,
-            StatelessInstantiationKind.DEFAULT_STRUCT =>
-                $"default({transformStep.Transform.TransformQualifiedName})",
-            _ => $"new {transformStep.Transform.TransformQualifiedName}()",
-        };
+        var txTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+            transformStep.Transform.InstantiationKind,
+            transformStep.Transform.SingletonFieldName,
+            transformStep.Transform.TransformQualifiedName);
         sw.WriteLine(
             $"{writerName}.EndTransformWrite(static (_raw, _out) => {txTargetExpr}.Encode(_raw, _out));");
         sw.WriteLine($"{txOkVar} = true;");
@@ -690,13 +687,10 @@ public class BinarySchemaWriterGenerator {
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
           var memberName = member.Name.EscapeKeyword();
-          var convTargetExpr = converterMemberType.InstantiationKind switch {
-              StatelessInstantiationKind.STATIC_SINGLETON =>
-                  converterMemberType.SingletonFieldName!,
-              StatelessInstantiationKind.DEFAULT_STRUCT =>
-                  $"default({converterMemberType.ConverterQualifiedName})",
-              _ => $"new {converterMemberType.ConverterQualifiedName}()",
-          };
+          var convTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+              converterMemberType.InstantiationKind,
+              converterMemberType.SingletonFieldName,
+              converterMemberType.ConverterQualifiedName);
           sw.WriteLine(
               $"{convTargetExpr}.Write({writerName}, {selfAccessor}.{memberName});");
         }
