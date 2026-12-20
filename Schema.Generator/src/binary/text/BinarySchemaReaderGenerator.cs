@@ -63,9 +63,10 @@ public class BinarySchemaReaderGenerator {
   internal void WriteBody(
       ISourceWriter sw,
       IBinarySchemaContainer container,
-      schema.util.generators.EquatableArray<IBinaryStep> steps) {
+      schema.util.generators.EquatableArray<IBinaryStep> steps,
+      bool emitSpanFastRead = false) {
     if (container.ReadNewModel is { UsesReadNewConstruction: true }) {
-      this.WriteReadNewBody(sw, container, steps);
+      this.WriteReadNewBody(sw, container, steps, emitSpanFastRead);
       return;
     }
 
@@ -81,13 +82,31 @@ public class BinarySchemaReaderGenerator {
 
   internal void WriteMutableReadNewWrapper(
       ISourceWriter sw,
-      IBinarySchemaContainer container) {
+      IBinarySchemaContainer container,
+      bool emitSpanFastRead = false) {
     sw.EnterBlock(
         $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
+    if (emitSpanFastRead) {
+      EmitReadNewSpanFastPathCheck_(sw);
+    }
     sw.WriteLine($"var _result = new {container.Type.FullTypeKey}();");
     sw.WriteLine($"_result.Read({READER});");
     sw.WriteLine("return _result;");
     sw.ExitBlock();
+  }
+
+  private static void EmitReadNewSpanFastPathCheck_(ISourceWriter sw) {
+    sw.WriteLine("#if NET8_0_OR_GREATER");
+    sw.EnterBlock(
+        $"if ({READER} is ISchemaSpanReaderSource {{ CanUseSpanFastPath: true }} _srs && _srs.TryGetRemainingContiguousSpan(out var _span))");
+    sw.WriteLine(
+        "var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);");
+    sw.EnterBlock("if (TryReadFast(ref _sr, out var _fastVal))");
+    sw.WriteLine("_srs.AdvanceContiguousSpan(_sr.Position);");
+    sw.WriteLine("return _fastVal;");
+    sw.ExitBlock();
+    sw.ExitBlock();
+    sw.WriteLine("#endif");
   }
 
   internal void WriteReadNewBody(
@@ -98,10 +117,14 @@ public class BinarySchemaReaderGenerator {
   internal void WriteReadNewBody(
       ISourceWriter sw,
       IBinarySchemaContainer container,
-      schema.util.generators.EquatableArray<IBinaryStep> steps) {
+      schema.util.generators.EquatableArray<IBinaryStep> steps,
+      bool emitSpanFastRead = false) {
     var readNew = container.ReadNewModel!;
     sw.EnterBlock(
         $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
+    if (emitSpanFastRead) {
+      EmitReadNewSpanFastPathCheck_(sw);
+    }
     EmitReadNewLocalDeclarations_(sw, container);
     ProvideCodegen.WriteInjectAssignments(sw, container, READER, "_m_");
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);

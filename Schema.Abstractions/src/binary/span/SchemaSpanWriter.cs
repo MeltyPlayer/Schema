@@ -14,15 +14,20 @@ public ref struct SchemaSpanWriter {
   private Span<byte> span_;
   private int pos_;
   private int committedBytes_;
+  private readonly long basePosition_;
   private IBufferWriter<byte>? bufferWriter_;
   private readonly Endianness endianness_;
   private readonly bool isOppositeEndianness_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public SchemaSpanWriter(Span<byte> destination, Endianness? endianness = null) {
+  public SchemaSpanWriter(
+      Span<byte> destination,
+      Endianness? endianness = null,
+      long basePosition = 0) {
     this.span_ = destination;
     this.pos_ = 0;
     this.committedBytes_ = 0;
+    this.basePosition_ = basePosition;
     this.bufferWriter_ = null;
     var hostEndian = BitConverter.IsLittleEndian
         ? Endianness.LittleEndian
@@ -35,10 +40,12 @@ public ref struct SchemaSpanWriter {
   public SchemaSpanWriter(
       Span<byte> destination,
       Endianness endianness,
-      bool isOppositeEndianness) {
+      bool isOppositeEndianness,
+      long basePosition = 0) {
     this.span_ = destination;
     this.pos_ = 0;
     this.committedBytes_ = 0;
+    this.basePosition_ = basePosition;
     this.bufferWriter_ = null;
     this.endianness_ = endianness;
     this.isOppositeEndianness_ = isOppositeEndianness;
@@ -48,11 +55,13 @@ public ref struct SchemaSpanWriter {
   public SchemaSpanWriter(
       IBufferWriter<byte> destination,
       Endianness? endianness = null,
-      int initialSizeHint = 256) {
+      int initialSizeHint = 256,
+      long basePosition = 0) {
     this.bufferWriter_ = destination ?? throw new ArgumentNullException(nameof(destination));
     this.span_ = destination.GetSpan(initialSizeHint);
     this.pos_ = 0;
     this.committedBytes_ = 0;
+    this.basePosition_ = basePosition;
     var hostEndian = BitConverter.IsLittleEndian
         ? Endianness.LittleEndian
         : Endianness.BigEndian;
@@ -65,11 +74,13 @@ public ref struct SchemaSpanWriter {
       IBufferWriter<byte> destination,
       Endianness endianness,
       bool isOppositeEndianness,
-      int initialSizeHint) {
+      int initialSizeHint,
+      long basePosition = 0) {
     this.bufferWriter_ = destination ?? throw new ArgumentNullException(nameof(destination));
     this.span_ = destination.GetSpan(initialSizeHint);
     this.pos_ = 0;
     this.committedBytes_ = 0;
+    this.basePosition_ = basePosition;
     this.endianness_ = endianness;
     this.isOppositeEndianness_ = isOppositeEndianness;
   }
@@ -77,6 +88,55 @@ public ref struct SchemaSpanWriter {
   public readonly int BytesWritten {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get => this.committedBytes_ + this.pos_;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void Align(uint amt, byte fillByte = 0) {
+    if (amt == 0) {
+      ThrowAlignZero_();
+    }
+    if (amt == 1) {
+      return;
+    }
+
+    var pos = this.basePosition_ + this.BytesWritten;
+    int delta;
+    if ((amt & (amt - 1)) == 0) {
+      delta = (int) ((-pos) & (amt - 1));
+    } else {
+      var rem = pos % amt;
+      if (rem < 0) {
+        rem += amt;
+      }
+      delta = rem != 0 ? checked((int) (amt - rem)) : 0;
+    }
+
+    if (delta == 0) {
+      return;
+    }
+
+    var dst = this.AllocateSpan(delta);
+    if (fillByte == 0) {
+      dst.Clear();
+    } else {
+      dst.Fill(fillByte);
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowAlignZero_()
+    => throw new ArgumentOutOfRangeException("amt", "Alignment must be positive.");
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteBools(scoped ReadOnlySpan<bool> src) {
+    if (src.IsEmpty) {
+      return;
+    }
+
+    var dst = this.AllocateSpan(src.Length);
+    for (var i = 0; i < src.Length; ++i) {
+      dst[i] = (byte) (src[i] ? 1 : 0);
+    }
   }
 
   public readonly Endianness Endianness {

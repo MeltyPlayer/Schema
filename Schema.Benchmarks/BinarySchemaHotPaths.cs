@@ -54,6 +54,51 @@ public partial class BinarySchemaHotPaths {
   private SchemaBinaryWriter? pooledWriter_;
   private SchemaTextReader? pooledTextReader_;
 
+  public enum BenchMode : ushort { None = 0, Normal = 1, Fast = 2, Max = 3 }
+
+  [BitFieldSchema(IntegerType.UInt16)]
+  [BigEndian]
+  public partial struct BenchBitFlags : IBinaryConvertible {
+    [Bits(1)]
+    public partial bool Enabled { get; set; }
+    [Bits(7)]
+    public partial byte Channel { get; set; }
+    [Bits(8)]
+    public partial byte Priority { get; set; }
+  }
+
+  [BinarySchema]
+  [AlignEnd(4)]
+  public partial class AlignedEnumBitFieldPacket : IBinaryConvertible {
+    [RPosition]
+    public long Pos { get; set; }
+
+    public byte Header { get; set; }
+
+    [AlignStart(4)]
+    [ElementCount(IntegerType.Int32)]
+    [IntegerFormat(IntegerType.UInt16)]
+    public BenchMode[] Modes { get; set; } = [];
+
+    [ElementCount(IntegerType.Int32)]
+    [IntegerFormat(IntegerType.Byte)]
+    public bool[] Flags { get; set; } = [];
+
+    [ElementCount(IntegerType.Int32)]
+    public BenchBitFlags[] BitFields { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public readonly partial record struct StaticBenchItem(
+      uint Id,
+      ushort Tag,
+      BenchBitFlags Flags) : IBinaryConvertible<StaticBenchItem>;
+
+  private byte[] alignedEnumBitFieldBytes_ = [];
+  private AlignedEnumBitFieldPacket alignedEnumBitFieldTarget_ = new();
+  private byte[] staticRecordsBytes_ = [];
+  private StaticBenchItem[] staticRecordsDst_ = new StaticBenchItem[N_ITEMS_];
+
   [BinarySchema]
   public sealed partial class FloatArrayPacket : IBinaryConvertible {
     [ElementCount(IntegerType.Int32)]
@@ -297,6 +342,34 @@ public partial class BinarySchemaHotPaths {
       }
       this.nonArrayMixedMemoryOwner_ = new PinnedByteMemoryManager(bw.ToArray());
       this.nonArrayMixedMemory_ = this.nonArrayMixedMemoryOwner_.Memory;
+    }
+
+    {
+      var aligned = new AlignedEnumBitFieldPacket {
+          Header = 7,
+          Modes = new BenchMode[N_ITEMS_],
+          Flags = new bool[N_ITEMS_],
+          BitFields = new BenchBitFlags[N_ITEMS_],
+      };
+      for (var i = 0; i < N_ITEMS_; ++i) {
+        aligned.Modes[i] = (BenchMode) (i & 3);
+        aligned.Flags[i] = (i & 1) == 0;
+        aligned.BitFields[i] = new BenchBitFlags {
+            Enabled = (i & 1) == 0,
+            Channel = (byte) (i & 0x7F),
+            Priority = (byte) i,
+        };
+      }
+      this.alignedEnumBitFieldBytes_ = SchemaSerializer.ToArray(aligned, Endianness.LittleEndian);
+
+      using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+      for (var i = 0; i < N_ITEMS_; ++i) {
+        bw.WriteValue(new StaticBenchItem(
+            (uint) i,
+            (ushort) (i * 3),
+            aligned.BitFields[i]));
+      }
+      this.staticRecordsBytes_ = bw.ToArray();
     }
   }
 
@@ -594,6 +667,24 @@ public partial class BinarySchemaHotPaths {
     tr.Reset(this.textSinglesPayload_);
     var values = tr.ReadSingles(" ", "\n");
     return values[0];
+  }
+
+  [Benchmark]
+  public int SpanDeserializeAlignedEnumsAndBitFields() {
+    SchemaSerializer.DeserializeInto(
+        this.alignedEnumBitFieldBytes_.AsSpan(),
+        this.alignedEnumBitFieldTarget_,
+        Endianness.LittleEndian);
+    return this.alignedEnumBitFieldTarget_.Modes.Length +
+           this.alignedEnumBitFieldTarget_.BitFields.Length;
+  }
+
+  [Benchmark]
+  public uint ReadStaticRecordsSpan() {
+    var br = this.pooledReader_!;
+    br.Reset(this.staticRecordsBytes_, Endianness.LittleEndian);
+    br.ReadNewsStatic<StaticBenchItem>(this.staticRecordsDst_);
+    return this.staticRecordsDst_[0].Id;
   }
 }
 

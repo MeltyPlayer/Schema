@@ -41,7 +41,16 @@ public class UnknownChunk : IBinaryConvertible {
         this.includedHeaderBytes_);
     var useSize = checked((int) ((long) this.size_ - this.includedHeaderBytes_));
     try {
-      this.Data = br.ReadBytes(useSize);
+      if (useSize == 0) {
+        if (this.Data.Length != 0) {
+          this.Data = Array.Empty<byte>();
+        }
+      } else if (this.Data is { Length: int existingLen } existing &&
+                 existingLen == useSize) {
+        br.ReadBytes(existing);
+      } else {
+        this.Data = br.ReadBytes(useSize);
+      }
     } finally {
       ChunkIoHelper.EndChunkScopedRead(br, scopedEnd);
     }

@@ -9,6 +9,7 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
   private DelayedContentOutputStream impl_;
   private WriteContext? context_;
+  private int pendingUntrackedPushDepth_;
 
   private bool disposed_;
 
@@ -22,7 +23,19 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
 
   private WriteContext Context_ {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.context_ ??= new WriteContext();
+    get => this.context_ ?? this.CreateAndReplayContext_();
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private WriteContext CreateAndReplayContext_() {
+    var ctx = new WriteContext();
+    var pending = this.pendingUntrackedPushDepth_;
+    this.pendingUntrackedPushDepth_ = 0;
+    for (var i = 0; i < pending; ++i) {
+      ctx.PushContainerScope();
+    }
+    this.context_ = ctx;
+    return ctx;
   }
 
   public void Reset(Endianness? endianness = null) {
@@ -32,12 +45,15 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
 
     this.impl_.Reset(endianness);
     this.context_?.Reset();
+    this.pendingUntrackedPushDepth_ = 0;
     this.pooledTransformEncodedWriter_?.Reset();
     this.disposed_ = false;
   }
 
-  public bool IsCurrentScopeTracked =>
-      this.context_?.IsCurrentScopeTracked ?? true;
+  public bool IsCurrentScopeTracked
+    => this.context_ != null
+        ? this.context_.IsCurrentScopeTracked
+        : this.pendingUntrackedPushDepth_ == 0;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt) => this.Align(amt, 0);
@@ -80,12 +96,16 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteValue<T>(T value) where T : IBinarySerializable {
     if (value is ISchemaSpanFastWritable fast) {
+      var localPos = this.context_ != null
+          ? this.context_.GetLocalPosition(this.impl_.Position)
+          : this.impl_.Position;
       if (fast.FastStaticByteSize is { } staticSize &&
           this.impl_.TryGetWriteSpan(staticSize, out var span)) {
         var sw = new SchemaSpanWriter(
             span,
             this.impl_.Endianness,
-            this.impl_.IsOppositeEndiannessOfSystem);
+            this.impl_.IsOppositeEndiannessOfSystem,
+            localPos);
         fast.WriteFast(ref sw);
         this.impl_.AdvanceWriteSpan(sw.BytesWritten);
         return;
@@ -95,7 +115,8 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
           this.impl_.AsBufferWriter(),
           this.impl_.Endianness,
           this.impl_.IsOppositeEndiannessOfSystem,
-          fast.FastStaticByteSize ?? 256);
+          fast.FastStaticByteSize ?? 256,
+          localPos);
       fast.WriteFast(ref bw);
       bw.Flush();
       return;

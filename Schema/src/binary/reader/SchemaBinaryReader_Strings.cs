@@ -822,6 +822,33 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= count) {
+      var raw = new ReadOnlySpan<byte>(this.windowArray_, pos, count);
+      if (raw.IndexOf((byte) 0) < 0 &&
+          expectedValue.AsSpan().IndexOf('\0') < 0) {
+#if NET8_0_OR_GREATER
+        if (Ascii.Equals(raw, expectedValue.AsSpan())) {
+          this.windowPos_ = pos + count;
+          return;
+        }
+#else
+        var allMatch = true;
+        for (var i = 0; i < count; ++i) {
+          var b = raw[i];
+          if (b > 0x7F || (char) b != expectedValue[i]) {
+            allMatch = false;
+            break;
+          }
+        }
+        if (allMatch) {
+          this.windowPos_ = pos + count;
+          return;
+        }
+#endif
+      }
+    }
+
     this.AssertCanReadElements_(count, 1);
     char[]? rented = null;
     Span<char> buffer = count <= MAX_STACKALLOC_COUNT_

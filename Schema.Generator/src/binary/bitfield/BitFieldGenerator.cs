@@ -76,6 +76,24 @@ public sealed class BitFieldGenerator
     sw.WriteNamespaceAndParentTypeBlocks(
         container.Type,
         () => {
+          if (container.NeedsRead || container.NeedsWrite) {
+            var spanIfaces = new System.Collections.Generic.List<string>(4);
+            if (container.NeedsRead) {
+              spanIfaces.Add(
+                  container.NeedsWrite
+                      ? $"IBinaryConvertible<{container.Type.FullTypeKey}>"
+                      : $"IBinaryDeserializable<{container.Type.FullTypeKey}>");
+              spanIfaces.Add("ISchemaSpanFastMutableReadable");
+              spanIfaces.Add($"ISchemaSpanFastReadable<{container.Type.FullTypeKey}>");
+            }
+            if (container.NeedsWrite) {
+              spanIfaces.Add("ISchemaSpanFastWritable");
+            }
+            sw.WriteLine("#if NET8_0_OR_GREATER");
+            sw.WriteLine(
+                $"{container.Type.DeclarationHeader} : {string.Join(", ", spanIfaces)};");
+            sw.WriteLine("#endif");
+          }
           WriteStructRemarks_(sw, container, hexDigits);
           sw.EnterBlock(container.Type.DeclarationHeader);
           sw.WriteLine(
@@ -126,6 +144,74 @@ public sealed class BitFieldGenerator
                   $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(this.RawValue);");
             }
             sw.ExitBlock();
+          }
+
+          if (container.NeedsRead || container.NeedsWrite) {
+            sw.WriteLine("");
+            sw.WriteLine("#if NET8_0_OR_GREATER");
+            if (container.NeedsRead) {
+              var readRevExpr = container.Endianness is { } re
+                  ? (re == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
+                  : "sr.IsOppositeEndiannessOfSystem";
+              var readRevArg = container.BackingByteSize > 1 ? $", {readRevExpr}" : "";
+
+              sw.EnterBlock(
+                  $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {BinarySchemaReaderGenerator.READER})");
+              sw.EnterBlock(
+                  $"if ({BinarySchemaReaderGenerator.READER} is ISchemaSpanReaderSource {{ CanUseSpanFastPath: true }} _srs && _srs.TryGetRemainingContiguousSpan(out var _span))");
+              sw.WriteLine(
+                  "var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);");
+              sw.EnterBlock("if (TryReadFast(ref _sr, out var _fastVal))");
+              sw.WriteLine("_srs.AdvanceContiguousSpan(_sr.Position);");
+              sw.WriteLine("return _fastVal;");
+              sw.ExitBlock();
+              sw.ExitBlock();
+              sw.WriteLine($"var _result = new {container.Type.FullTypeKey}();");
+              sw.WriteLine($"_result.Read({BinarySchemaReaderGenerator.READER});");
+              sw.WriteLine("return _result;");
+              sw.ExitBlock();
+              sw.WriteLine("");
+
+              sw.EnterBlock("public bool TryReadFast(ref SchemaSpanReader sr)");
+              sw.EnterBlock($"if (!sr.TryConsumeSpan({container.BackingByteSize}, out var _s))");
+              sw.WriteLine("return false;");
+              sw.ExitBlock();
+              sw.WriteLine($"this.RawValue = SchemaSpanReader.Read{methodLabel}(_s, 0{readRevArg});");
+              sw.WriteLine("return true;");
+              sw.ExitBlock();
+              sw.WriteLine("");
+
+              sw.EnterBlock(
+                  $"public static bool TryReadFast(ref SchemaSpanReader sr, out {container.Type.FullTypeKey} value)");
+              sw.EnterBlock($"if (!sr.TryConsumeSpan({container.BackingByteSize}, out var _s))");
+              sw.WriteLine("value = default;");
+              sw.WriteLine("return false;");
+              sw.ExitBlock();
+              sw.WriteLine(
+                  $"value = new {container.Type.FullTypeKey} {{ RawValue = SchemaSpanReader.Read{methodLabel}(_s, 0{readRevArg}) }};");
+              sw.WriteLine("return true;");
+              sw.ExitBlock();
+            }
+
+            if (container.NeedsWrite) {
+              if (container.NeedsRead) {
+                sw.WriteLine("");
+              }
+
+              var writeRevExpr = container.Endianness is { } we
+                  ? (we == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
+                  : "sw.IsOppositeEndiannessOfSystem";
+              var writeRevArg = container.BackingByteSize > 1 ? $", {writeRevExpr}" : "";
+
+              sw.WriteLine($"public int? FastStaticByteSize => {container.BackingByteSize};");
+              sw.WriteLine("");
+              sw.EnterBlock("public void WriteFast(ref SchemaSpanWriter sw)");
+              sw.WriteLine($"var _s = sw.AllocateSpan({container.BackingByteSize});");
+              sw.WriteLine($"SchemaSpanWriter.Write{methodLabel}(_s, 0, this.RawValue{writeRevArg});");
+              sw.ExitBlock();
+            }
+
+            sw.WriteLine("#endif");
           }
 
           sw.ExitBlock();

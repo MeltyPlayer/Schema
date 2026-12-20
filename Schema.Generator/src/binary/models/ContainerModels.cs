@@ -30,6 +30,9 @@ public interface IBinarySchemaContainer {
   bool IsAbstract { get; }
   bool IsGeneric { get; }
   bool HasBaseBinarySchema { get; }
+  bool HasBaseCustomOrIneligibleSchema { get; }
+  bool BaseHidesSpanRead { get; }
+  bool BaseHidesSpanWrite { get; }
   bool HasTrackMemberScopesAttribute { get; }
   bool HasExternalMemberTrackingReference { get; }
   EquatableArray<ISchemaMember> Members { get; }
@@ -186,6 +189,9 @@ public sealed record BinarySchemaContainer(
     bool IsAbstract = false,
     bool IsGeneric = false,
     bool HasBaseBinarySchema = false,
+    bool HasBaseCustomOrIneligibleSchema = false,
+    bool BaseHidesSpanRead = false,
+    bool BaseHidesSpanWrite = false,
     bool HasTrackMemberScopesAttribute = false,
     bool HasExternalMemberTrackingReference = false,
     string? ChildOfParentTypeName = null,

@@ -13,7 +13,11 @@ using schema.util.streams;
 
 namespace schema.binary;
 
+#if NET8_0_OR_GREATER
+public sealed partial class SchemaBinaryReader : IBinaryReader, ISchemaSpanReaderSource {
+#else
 public sealed partial class SchemaBinaryReader : IBinaryReader {
+#endif
   private const int READ_AHEAD_BUFFER_SIZE_ = 8192;
 
   private bool disposed_;
@@ -915,5 +919,15 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   internal void AdvanceContiguousSpan(int consumed) => this.windowPos_ += consumed;
+
+  bool ISchemaSpanReaderSource.CanUseSpanFastPath
+    => !this.validationOptions_.ValidatePadding;
+
+  bool ISchemaSpanReaderSource.TryGetRemainingContiguousSpan(
+      out ReadOnlySpan<byte> remaining)
+    => this.TryGetRemainingContiguousSpan(out remaining);
+
+  void ISchemaSpanReaderSource.AdvanceContiguousSpan(int consumed)
+    => this.AdvanceContiguousSpan(consumed);
 #endif
 }

@@ -43,7 +43,7 @@ internal sealed class BinarySchemaFileGenerator {
         out var eligibleSpanRead,
         out var eligibleSpanWrite);
 
-    if (eligibleSpanRead &&
+    if ((eligibleSpanRead || eligibleSpanWrite) &&
         container.Members.OfType<ISchemaValueMember>().Any(
             m => m.MemberType is ISequenceMemberType)) {
       dependencies.Add("schema.util.sequences");
@@ -107,7 +107,7 @@ internal sealed class BinarySchemaFileGenerator {
                 sw.WriteLine("");
               }
 
-              this.readerImpl_.WriteBody(sw, container, steps);
+              this.readerImpl_.WriteBody(sw, container, steps, eligibleSpanRead);
               wroteBody = true;
             }
 
@@ -116,7 +116,7 @@ internal sealed class BinarySchemaFileGenerator {
                 sw.WriteLine("");
               }
 
-              this.readerImpl_.WriteMutableReadNewWrapper(sw, container);
+              this.readerImpl_.WriteMutableReadNewWrapper(sw, container, eligibleSpanRead);
               wroteBody = true;
             }
           }

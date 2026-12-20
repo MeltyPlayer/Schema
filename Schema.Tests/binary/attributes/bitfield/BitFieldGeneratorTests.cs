@@ -36,6 +36,9 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        #if NET8_0_OR_GREATER
+        public partial struct PacketFlags : IBinaryConvertible<global::foo.bar.PacketFlags>, ISchemaSpanFastMutableReadable, ISchemaSpanFastReadable<global::foo.bar.PacketFlags>, ISchemaSpanFastWritable;
+        #endif
         /// <remarks>
         ///   Backing: U16 (0x2 / 2 bytes, LsbFirst)<br/>
         ///<br/>
@@ -75,6 +78,45 @@ internal class BitFieldGeneratorTests {
           public void Write(IBinaryWriter bw) {
             bw.WriteUInt16(this.RawValue);
           }
+          
+          #if NET8_0_OR_GREATER
+          public static global::foo.bar.PacketFlags ReadNew(IBinaryReader br) {
+            if (br is ISchemaSpanReaderSource { CanUseSpanFastPath: true } _srs && _srs.TryGetRemainingContiguousSpan(out var _span)) {
+              var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);
+              if (TryReadFast(ref _sr, out var _fastVal)) {
+                _srs.AdvanceContiguousSpan(_sr.Position);
+                return _fastVal;
+              }
+            }
+            var _result = new global::foo.bar.PacketFlags();
+            _result.Read(br);
+            return _result;
+          }
+          
+          public bool TryReadFast(ref SchemaSpanReader sr) {
+            if (!sr.TryConsumeSpan(2, out var _s)) {
+              return false;
+            }
+            this.RawValue = SchemaSpanReader.ReadUInt16(_s, 0, sr.IsOppositeEndiannessOfSystem);
+            return true;
+          }
+          
+          public static bool TryReadFast(ref SchemaSpanReader sr, out global::foo.bar.PacketFlags value) {
+            if (!sr.TryConsumeSpan(2, out var _s)) {
+              value = default;
+              return false;
+            }
+            value = new global::foo.bar.PacketFlags { RawValue = SchemaSpanReader.ReadUInt16(_s, 0, sr.IsOppositeEndiannessOfSystem) };
+            return true;
+          }
+          
+          public int? FastStaticByteSize => 2;
+          
+          public void WriteFast(ref SchemaSpanWriter sw) {
+            var _s = sw.AllocateSpan(2);
+            SchemaSpanWriter.WriteUInt16(_s, 0, this.RawValue, sw.IsOppositeEndiannessOfSystem);
+          }
+          #endif
         }
 
         """);
@@ -104,6 +146,9 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        #if NET8_0_OR_GREATER
+        public partial struct NibbleByte : IBinaryConvertible<global::foo.bar.NibbleByte>, ISchemaSpanFastMutableReadable, ISchemaSpanFastReadable<global::foo.bar.NibbleByte>, ISchemaSpanFastWritable;
+        #endif
         /// <remarks>
         ///   Backing: U8 (0x1 / 1 byte, MsbFirst)<br/>
         ///<br/>
@@ -135,6 +180,45 @@ internal class BitFieldGeneratorTests {
           public void Write(IBinaryWriter bw) {
             bw.WriteByte(this.RawValue);
           }
+          
+          #if NET8_0_OR_GREATER
+          public static global::foo.bar.NibbleByte ReadNew(IBinaryReader br) {
+            if (br is ISchemaSpanReaderSource { CanUseSpanFastPath: true } _srs && _srs.TryGetRemainingContiguousSpan(out var _span)) {
+              var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);
+              if (TryReadFast(ref _sr, out var _fastVal)) {
+                _srs.AdvanceContiguousSpan(_sr.Position);
+                return _fastVal;
+              }
+            }
+            var _result = new global::foo.bar.NibbleByte();
+            _result.Read(br);
+            return _result;
+          }
+          
+          public bool TryReadFast(ref SchemaSpanReader sr) {
+            if (!sr.TryConsumeSpan(1, out var _s)) {
+              return false;
+            }
+            this.RawValue = SchemaSpanReader.ReadByte(_s, 0);
+            return true;
+          }
+          
+          public static bool TryReadFast(ref SchemaSpanReader sr, out global::foo.bar.NibbleByte value) {
+            if (!sr.TryConsumeSpan(1, out var _s)) {
+              value = default;
+              return false;
+            }
+            value = new global::foo.bar.NibbleByte { RawValue = SchemaSpanReader.ReadByte(_s, 0) };
+            return true;
+          }
+          
+          public int? FastStaticByteSize => 1;
+          
+          public void WriteFast(ref SchemaSpanWriter sw) {
+            var _s = sw.AllocateSpan(1);
+            SchemaSpanWriter.WriteByte(_s, 0, this.RawValue);
+          }
+          #endif
         }
 
         """);
@@ -334,6 +418,9 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        #if NET8_0_OR_GREATER
+        public partial struct AccessorBitField : IBinaryConvertible<global::foo.bar.AccessorBitField>, ISchemaSpanFastMutableReadable, ISchemaSpanFastReadable<global::foo.bar.AccessorBitField>, ISchemaSpanFastWritable;
+        #endif
         /// <remarks>
         ///   Backing: U32 (0x4 / 4 bytes, LsbFirst, BigEndian)<br/>
         ///<br/>
@@ -395,6 +482,45 @@ internal class BitFieldGeneratorTests {
             }
             bw.WriteUInt32(_raw);
           }
+          
+          #if NET8_0_OR_GREATER
+          public static global::foo.bar.AccessorBitField ReadNew(IBinaryReader br) {
+            if (br is ISchemaSpanReaderSource { CanUseSpanFastPath: true } _srs && _srs.TryGetRemainingContiguousSpan(out var _span)) {
+              var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);
+              if (TryReadFast(ref _sr, out var _fastVal)) {
+                _srs.AdvanceContiguousSpan(_sr.Position);
+                return _fastVal;
+              }
+            }
+            var _result = new global::foo.bar.AccessorBitField();
+            _result.Read(br);
+            return _result;
+          }
+          
+          public bool TryReadFast(ref SchemaSpanReader sr) {
+            if (!sr.TryConsumeSpan(4, out var _s)) {
+              return false;
+            }
+            this.RawValue = SchemaSpanReader.ReadUInt32(_s, 0, BitConverter.IsLittleEndian);
+            return true;
+          }
+          
+          public static bool TryReadFast(ref SchemaSpanReader sr, out global::foo.bar.AccessorBitField value) {
+            if (!sr.TryConsumeSpan(4, out var _s)) {
+              value = default;
+              return false;
+            }
+            value = new global::foo.bar.AccessorBitField { RawValue = SchemaSpanReader.ReadUInt32(_s, 0, BitConverter.IsLittleEndian) };
+            return true;
+          }
+          
+          public int? FastStaticByteSize => 4;
+          
+          public void WriteFast(ref SchemaSpanWriter sw) {
+            var _s = sw.AllocateSpan(4);
+            SchemaSpanWriter.WriteUInt32(_s, 0, this.RawValue, BitConverter.IsLittleEndian);
+          }
+          #endif
         }
 
         """);
@@ -429,6 +555,9 @@ internal class BitFieldGeneratorTests {
 
         namespace foo.bar;
 
+        #if NET8_0_OR_GREATER
+        public partial struct FloatPackedWord : IBinaryConvertible<global::foo.bar.FloatPackedWord>, ISchemaSpanFastMutableReadable, ISchemaSpanFastReadable<global::foo.bar.FloatPackedWord>, ISchemaSpanFastWritable;
+        #endif
         /// <remarks>
         ///   Backing: U32 (0x4 / 4 bytes, LsbFirst)<br/>
         ///<br/>
@@ -467,6 +596,45 @@ internal class BitFieldGeneratorTests {
           public void Write(IBinaryWriter bw) {
             bw.WriteUInt32(this.RawValue);
           }
+          
+          #if NET8_0_OR_GREATER
+          public static global::foo.bar.FloatPackedWord ReadNew(IBinaryReader br) {
+            if (br is ISchemaSpanReaderSource { CanUseSpanFastPath: true } _srs && _srs.TryGetRemainingContiguousSpan(out var _span)) {
+              var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);
+              if (TryReadFast(ref _sr, out var _fastVal)) {
+                _srs.AdvanceContiguousSpan(_sr.Position);
+                return _fastVal;
+              }
+            }
+            var _result = new global::foo.bar.FloatPackedWord();
+            _result.Read(br);
+            return _result;
+          }
+          
+          public bool TryReadFast(ref SchemaSpanReader sr) {
+            if (!sr.TryConsumeSpan(4, out var _s)) {
+              return false;
+            }
+            this.RawValue = SchemaSpanReader.ReadUInt32(_s, 0, sr.IsOppositeEndiannessOfSystem);
+            return true;
+          }
+          
+          public static bool TryReadFast(ref SchemaSpanReader sr, out global::foo.bar.FloatPackedWord value) {
+            if (!sr.TryConsumeSpan(4, out var _s)) {
+              value = default;
+              return false;
+            }
+            value = new global::foo.bar.FloatPackedWord { RawValue = SchemaSpanReader.ReadUInt32(_s, 0, sr.IsOppositeEndiannessOfSystem) };
+            return true;
+          }
+          
+          public int? FastStaticByteSize => 4;
+          
+          public void WriteFast(ref SchemaSpanWriter sw) {
+            var _s = sw.AllocateSpan(4);
+            SchemaSpanWriter.WriteUInt32(_s, 0, this.RawValue, sw.IsOppositeEndiannessOfSystem);
+          }
+          #endif
         }
 
         """);

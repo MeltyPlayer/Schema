@@ -148,5 +148,70 @@ internal class SpanFastPathAndConstantFixupTests {
     StringAssert.DoesNotContain("MarkStartOfMember", writer);
     StringAssert.Contains("bw.WriteUInt32(8u);", writer);
   }
+
+  [Test]
+  public void TestExpandedSpanFastPathsAlignPositionEndiannessInheritanceAndReadNew() {
+    var generated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum ShortMode : ushort { None = 0, Fast = 1 }
+
+        [BinarySchema]
+        public abstract partial class BaseAlignedPacket : IBinaryConvertible {
+          [RPosition]
+          public long StartPos { get; protected set; }
+
+          public byte AlignVal { get; set; }
+
+          [AlignStart(nameof(AlignVal))]
+          [Endianness(Endianness.BigEndian)]
+          public uint BigField { get; set; }
+        }
+
+        [BinarySchema]
+        [AlignEnd(4)]
+        public partial class DerivedAlignedPacket : BaseAlignedPacket {
+          [ElementCount(IntegerType.Byte)]
+          [IntegerFormat(IntegerType.Byte)]
+          public bool[] Flags { get; set; } = [];
+
+          [ElementCount(IntegerType.Byte)]
+          [IntegerFormat(IntegerType.UInt16)]
+          public ShortMode[] Modes { get; set; } = [];
+        }
+
+        [BinarySchema]
+        public partial class ConcreteBasePacket : IBinaryConvertible {
+          public ushort A { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ConcreteDerivedPacket : ConcreteBasePacket {
+          public uint B { get; set; }
+        }
+
+        [BinarySchema]
+        public partial record ReadNewPacket(
+            [property: RPosition] long Offset,
+            uint Value) : IBinaryConvertible<ReadNewPacket>;
+        """);
+
+    StringAssert.Contains("public bool TryReadFast(ref SchemaSpanReader sr)", generated);
+    StringAssert.Contains("public new bool TryReadFast(ref SchemaSpanReader sr)", generated);
+    StringAssert.Contains("public new int? FastStaticByteSize => 6;", generated);
+    StringAssert.Contains("public new void WriteFast(ref SchemaSpanWriter sw)", generated);
+    StringAssert.Contains("sr.TryAlign", generated);
+    StringAssert.Contains("sw.Align", generated);
+    StringAssert.Contains("sr.StreamPosition", generated);
+    StringAssert.Contains("sr.TryReadBools", generated);
+    StringAssert.Contains("sw.WriteBools", generated);
+    StringAssert.Contains("sr.TryReadPrimitives(this.Modes.AsSpan()", generated);
+    StringAssert.Contains("sw.WritePrimitives(this.Modes.AsSpan()", generated);
+    StringAssert.Contains("ISchemaSpanReaderSource", generated);
+  }
 }
 

@@ -28,7 +28,8 @@ public static class BitFieldParser {
       return Stub(containerBetterSymbol);
     }
 
-    var needsRead = containerSymbol.Implements<IBinaryDeserializable>() &&
+    var needsRead = (containerSymbol.Implements<IBinaryDeserializable>() ||
+                     containerSymbol.ImplementsGenericBinaryDeserializable()) &&
                     containerSymbol.MemberNames.All(m => m != "Read");
     var needsWrite = containerSymbol.Implements<IBinarySerializable>() &&
                      containerSymbol.MemberNames.All(m => m != "Write");

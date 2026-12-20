@@ -119,14 +119,28 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushContainerScope() => this.Context_.PushContainerScope();
+  public void PushContainerScope() {
+    if (this.context_ == null) {
+      this.pendingUntrackedPushDepth_++;
+      return;
+    }
+
+    this.context_.PushContainerScope();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushTrackedContainerScope(bool cascadeToChildren = false)
     => this.Context_.PushTrackedContainerScope(cascadeToChildren);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PopContainerScope() => this.Context_.PopContainerScope();
+  public void PopContainerScope() {
+    if (this.context_ == null && this.pendingUntrackedPushDepth_ > 0) {
+      this.pendingUntrackedPushDepth_--;
+      return;
+    }
+
+    this.Context_.PopContainerScope();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkStartOfMember(string memberName)

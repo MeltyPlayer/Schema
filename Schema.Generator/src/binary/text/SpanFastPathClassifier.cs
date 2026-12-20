@@ -17,8 +17,11 @@ internal static class SpanFastPathClassifier {
   public static bool IsNestedSymbolEligible(
       INamedTypeSymbol symbol,
       BulkStructClassification bulk,
-      HashSet<INamedTypeSymbol>? visited = null) {
-    if (symbol.IsInterface() || symbol.IsAbstract || symbol.IsGenericType) {
+      HashSet<INamedTypeSymbol>? visited = null,
+      bool allowAbstract = false) {
+    if (symbol.IsInterface() ||
+        (!allowAbstract && symbol.IsAbstract) ||
+        symbol.IsGenericType) {
       return false;
     }
 
@@ -41,147 +44,153 @@ internal static class SpanFastPathClassifier {
       return false;
     }
 
-    if (symbol.BaseType is { SpecialType: not (SpecialType.System_Object or SpecialType.System_ValueType) }) {
-      return false;
-    }
-
-    if (symbol.MemberNames.Any(m => m is "Read" or "Write")) {
-      return false;
-    }
-
-    foreach (var attr in symbol.GetAttributes()) {
-      var name = attr.AttributeClass?.Name;
-      if (name is nameof(ChunksAttribute)
-               or nameof(BasePositionScopeAttribute)
-               or nameof(BomEndiannessAttribute)
-               or nameof(TransformAttribute)
-               or nameof(AlignEndAttribute)
-               or nameof(ProvideToContextAttribute)
-               or nameof(ScopedSizeAttribute)
-               or nameof(AssertAttribute)) {
-        return false;
-      }
-    }
-
     visited ??= new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
     if (!visited.Add(symbol)) {
       return false;
     }
 
-    foreach (var member in symbol.GetMembers()) {
-      if (member is IMethodSymbol m &&
-          (m.HasAttribute<RLogicAttribute>() || m.HasAttribute<WLogicAttribute>())) {
+    for (var cur = symbol;
+         cur != null &&
+         cur.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType);
+         cur = cur.BaseType) {
+      if (cur != symbol) {
+        if (cur.IsGenericType ||
+            cur.IsChild(out _) ||
+            cur.IsIndexed() ||
+            (!cur.HasAttribute<BinarySchemaAttribute>() && cur.Implements<IBinary>())) {
+          return false;
+        }
+      }
+
+      if (cur.MemberNames.Any(m => m is "Read" or "Write")) {
         return false;
       }
 
-      if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic) {
-        continue;
-      }
-
-      if (member is IFieldSymbol f && f.AssociatedSymbol != null) {
-        continue;
-      }
-
-      if (member.HasAttribute<IgnoreAttribute>()) {
-        continue;
-      }
-
-      foreach (var attr in member.GetAttributes()) {
+      foreach (var attr in cur.GetAttributes()) {
         var name = attr.AttributeClass?.Name;
-        if (name is nameof(RAtPointerAttribute)
-                 or nameof(RAtPointerOrNullAttribute)
-                 or nameof(WPointerToAttribute)
-                 or nameof(PointersToElementsAttribute)
-                 or nameof(WSizeOfMemberAttribute)
-                 or nameof(WSizeOfStreamAttribute)
-                 or nameof(WSizeOfBasePositionScopeAttribute)
-                 or nameof(WChecksumAttribute)
-                 or nameof(WDeferToAttribute)
-                 or nameof(WEmitDeferredAtAttribute)
-                 or nameof(AlignStartAttribute)
-                 or nameof(AlignEndAttribute)
-                 or nameof(ElementAlignStartAttribute)
-                 or nameof(ElementAlignEndAttribute)
-                 or nameof(ScopedSizeAttribute)
-                 or nameof(RScopedToNextOffsetAttribute)
+        if (name is nameof(ChunksAttribute)
+                 or nameof(BasePositionScopeAttribute)
+                 or nameof(BomEndiannessAttribute)
                  or nameof(TransformAttribute)
                  or nameof(ProvideToContextAttribute)
-                 or nameof(InjectFromContextAttribute)
-                 or nameof(SharedReferenceAttribute)
-                 or nameof(BinaryConverterAttribute)
-                 or nameof(SwitchOnAttribute)
-                 or nameof(SwitchOnElementsAttribute)
-                 or nameof(ChunkCaseAttribute)
-                 or nameof(ChunkDefaultAttribute)
-                 or nameof(RPositionAttribute)
-                 or nameof(ValidateRangeAttribute)
-                 or nameof(AssertAttribute)
-                 or nameof(BomEndiannessAttribute)
-                 or nameof(RLogicAttribute)
-                 or nameof(WLogicAttribute)
-                 or nameof(NumberFormatAttribute)
-                 or nameof(IntegerFormatAttribute)
-                 or nameof(FixedPointAttribute)
-                 or nameof(UntilSentinelAttribute)
-                 or nameof(TerminatedByAttribute)
-                 or "RUntilPredicateAttribute"
-                 or "WSizeOfMemberInBytesAttribute"
-                 or "RScopedAttribute") {
-          return false;
-        }
-
-        if (name == nameof(EndiannessAttribute) &&
-            attr.ConstructorArguments.Any(a => a.Value is string)) {
+                 or nameof(ScopedSizeAttribute)
+                 or nameof(AssertAttribute)) {
           return false;
         }
       }
 
-      var memberType = member switch {
-          IPropertySymbol p => p.Type,
-          IFieldSymbol fs   => fs.Type,
-          _                 => null,
-      };
-      if (memberType is IArrayTypeSymbol arrType) {
-        if (arrType.Rank > 1) {
+      foreach (var member in cur.GetMembers()) {
+        if (member is IMethodSymbol m &&
+            (m.HasAttribute<RLogicAttribute>() || m.HasAttribute<WLogicAttribute>())) {
           return false;
         }
-        memberType = arrType.ElementType;
-      }
 
-      if (memberType is INamedTypeSymbol namedMember) {
-        if (namedMember.SpecialType is SpecialType.System_Byte
-                                    or SpecialType.System_SByte
-                                    or SpecialType.System_Int16
-                                    or SpecialType.System_UInt16
-                                    or SpecialType.System_Int32
-                                    or SpecialType.System_UInt32
-                                    or SpecialType.System_Int64
-                                    or SpecialType.System_UInt64
-                                    or SpecialType.System_Single
-                                    or SpecialType.System_Double
-                                    or SpecialType.System_Boolean
-                                    or SpecialType.System_String) {
+        if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic) {
           continue;
         }
 
-        if (namedMember.TypeKind == TypeKind.Enum) {
+        if (member is IFieldSymbol f && f.AssociatedSymbol != null) {
           continue;
         }
 
-        if (namedMember.NullableAnnotation == NullableAnnotation.Annotated &&
-            namedMember.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T &&
-            namedMember.TypeArguments.Length == 1) {
+        if (member.HasAttribute<IgnoreAttribute>()) {
           continue;
         }
 
-        if (namedMember.AsNonNullable() is INamedTypeSymbol unmasked &&
-            (unmasked.HasAttribute<BinarySchemaAttribute>() ||
-             unmasked.HasAttribute<BitFieldSchemaAttribute>())) {
-          if (unmasked.IsStruct() && unmasked.HasAttribute<BitFieldSchemaAttribute>()) {
+        foreach (var attr in member.GetAttributes()) {
+          var name = attr.AttributeClass?.Name;
+          if (name is nameof(RAtPointerAttribute)
+                   or nameof(RAtPointerOrNullAttribute)
+                   or nameof(WPointerToAttribute)
+                   or nameof(PointersToElementsAttribute)
+                   or nameof(WSizeOfMemberAttribute)
+                   or nameof(WSizeOfStreamAttribute)
+                   or nameof(WSizeOfBasePositionScopeAttribute)
+                   or nameof(WChecksumAttribute)
+                   or nameof(WDeferToAttribute)
+                   or nameof(WEmitDeferredAtAttribute)
+                   or nameof(ElementAlignStartAttribute)
+                   or nameof(ElementAlignEndAttribute)
+                   or nameof(ScopedSizeAttribute)
+                   or nameof(RScopedToNextOffsetAttribute)
+                   or nameof(TransformAttribute)
+                   or nameof(ProvideToContextAttribute)
+                   or nameof(InjectFromContextAttribute)
+                   or nameof(SharedReferenceAttribute)
+                   or nameof(BinaryConverterAttribute)
+                   or nameof(SwitchOnAttribute)
+                   or nameof(SwitchOnElementsAttribute)
+                   or nameof(ChunkCaseAttribute)
+                   or nameof(ChunkDefaultAttribute)
+                   or nameof(ValidateRangeAttribute)
+                   or nameof(AssertAttribute)
+                   or nameof(BomEndiannessAttribute)
+                   or nameof(RLogicAttribute)
+                   or nameof(WLogicAttribute)
+                   or nameof(NumberFormatAttribute)
+                   or nameof(IntegerFormatAttribute)
+                   or nameof(FixedPointAttribute)
+                   or nameof(UntilSentinelAttribute)
+                   or nameof(TerminatedByAttribute)
+                   or "RUntilPredicateAttribute"
+                   or "WSizeOfMemberInBytesAttribute"
+                   or "RScopedAttribute") {
+            return false;
+          }
+
+          if (name == nameof(EndiannessAttribute) &&
+              attr.ConstructorArguments.Any(a => a.Value is string)) {
+            return false;
+          }
+        }
+
+        var memberType = member switch {
+            IPropertySymbol p => p.Type,
+            IFieldSymbol fs   => fs.Type,
+            _                 => null,
+        };
+        if (memberType is IArrayTypeSymbol arrType) {
+          if (arrType.Rank > 1) {
+            return false;
+          }
+          memberType = arrType.ElementType;
+        }
+
+        if (memberType is INamedTypeSymbol namedMember) {
+          if (namedMember.SpecialType is SpecialType.System_Byte
+                                      or SpecialType.System_SByte
+                                      or SpecialType.System_Int16
+                                      or SpecialType.System_UInt16
+                                      or SpecialType.System_Int32
+                                      or SpecialType.System_UInt32
+                                      or SpecialType.System_Int64
+                                      or SpecialType.System_UInt64
+                                      or SpecialType.System_Single
+                                      or SpecialType.System_Double
+                                      or SpecialType.System_Boolean
+                                      or SpecialType.System_String) {
             continue;
           }
-          if (!IsNestedSymbolEligible(unmasked, default, visited)) {
-            return false;
+
+          if (namedMember.TypeKind == TypeKind.Enum) {
+            continue;
+          }
+
+          if (namedMember.NullableAnnotation == NullableAnnotation.Annotated &&
+              namedMember.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T &&
+              namedMember.TypeArguments.Length == 1) {
+            continue;
+          }
+
+          if (namedMember.AsNonNullable() is INamedTypeSymbol unmasked &&
+              (unmasked.HasAttribute<BinarySchemaAttribute>() ||
+               unmasked.HasAttribute<BitFieldSchemaAttribute>())) {
+            if (unmasked.IsStruct() && unmasked.HasAttribute<BitFieldSchemaAttribute>()) {
+              continue;
+            }
+            if (!IsNestedSymbolEligible(unmasked, default, visited)) {
+              return false;
+            }
           }
         }
       }
@@ -196,13 +205,14 @@ internal static class SpanFastPathClassifier {
       EquatableArray<IBinaryStep> steps,
       IReadOnlyDictionary<string, long> constantFixups,
       out bool eligibleRead,
-      out bool eligibleWrite) {
+      out bool eligibleWrite,
+      bool ignoreAbstract = false) {
     eligibleRead = false;
     eligibleWrite = false;
 
-    if (container.IsAbstract ||
+    if ((container.IsAbstract && !ignoreAbstract) ||
         container.IsGeneric ||
-        container.HasBaseBinarySchema ||
+        container.HasBaseCustomOrIneligibleSchema ||
         container.HasBasePositionScope ||
         container.HasAnyProvides ||
         container.InjectedMembers.Count > 0 ||
@@ -210,7 +220,6 @@ internal static class SpanFastPathClassifier {
         container.Chunks != null ||
         container.Transform != null ||
         container.EmitQueues.Count > 0 ||
-        container.AlignEnd != null ||
         container.AssertMethods.Count > 0 ||
         container.Endianness is {
             Kind: EndiannessBindingKind.BOM or EndiannessBindingKind.DYNAMIC_MEMBER
@@ -254,8 +263,7 @@ internal static class SpanFastPathClassifier {
     bool AreStepsEligible(IReadOnlyList<IBinaryStep> list, bool forRead) {
       foreach (var step in list) {
         switch (step) {
-          case AlignStartBinaryStep or AlignEndBinaryStep
-              or AtPositionBinarySteps or QueueBinaryStep
+          case AtPositionBinarySteps or QueueBinaryStep
               or PushQueueScopeBinaryStep or EmitQueueBinaryStep
               or PositionScopeBinaryStep or ScopedSizeBinaryStep
               or TransformBinaryStep or UnionTagSyncBinaryStep
@@ -263,6 +271,16 @@ internal static class SpanFastPathClassifier {
               or SharedMemberBeginEndBinaryStep or AssignParentBinaryStep
               or CapturePositionBinaryStep or ChunksBinaryStep:
             return false;
+          case AlignStartBinaryStep alignStart:
+            if (!IsAlignEligible_(alignStart.Attribute.Method, alignStart.Attribute.OtherMember)) {
+              return false;
+            }
+            break;
+          case AlignEndBinaryStep alignEnd:
+            if (!IsAlignEligible_(alignEnd.Attribute.Method, alignEnd.Attribute.OtherMember)) {
+              return false;
+            }
+            break;
           case PadStartBinaryStep or PadEndBinaryStep or ClearMemberBinaryStep
               or WriteSequenceImmediateLengthBinaryStep:
             break;
@@ -271,8 +289,12 @@ internal static class SpanFastPathClassifier {
               return false;
             }
             break;
-          case MemberEndiannessBinaryStep:
-            return false;
+          case MemberEndiannessBinaryStep memberEndStep:
+            if (memberEndStep.Endianness.Kind != EndiannessBindingKind.STATIC ||
+                !AreStepsEligible(memberEndStep.Children, forRead)) {
+              return false;
+            }
+            break;
           case ContainerEndiannessBinaryStep containerEndStep:
             if (containerEndStep.Endianness.Kind != EndiannessBindingKind.STATIC ||
                 !AreStepsEligible(containerEndStep.Children, forRead)) {
@@ -319,6 +341,16 @@ internal static class SpanFastPathClassifier {
     eligibleWrite = canWrite && AreStepsEligible(steps, forRead: false);
   }
 
+  private static bool IsAlignEligible_(
+      AlignSourceType method,
+      IMemberReference? otherMember)
+    => method switch {
+        AlignSourceType.Const => true,
+        AlignSourceType.OtherMember =>
+            otherMember is { Name: var n } && !n.Contains('.'),
+        _ => false,
+    };
+
   private static bool IsIfStepEligible_(IfBinarySteps ifStep) {
     if (ifStep.IsNotEof) {
       return true;
@@ -348,13 +380,12 @@ internal static class SpanFastPathClassifier {
       return true;
     }
 
-    if (vm.IsPosition ||
-        vm.QueueName != null ||
+    if (vm.QueueName != null ||
         vm.IsShared ||
         vm.Offset != null ||
         vm.Transform != null ||
         vm.ScopedSize != null ||
-        vm.Endianness != null ||
+        vm.Endianness is { Kind: not EndiannessBindingKind.STATIC } ||
         vm.ValidateRange is { IsValid: true } ||
         vm.AssertMethods.Count > 0 ||
         vm.Provides.Count > 0 ||

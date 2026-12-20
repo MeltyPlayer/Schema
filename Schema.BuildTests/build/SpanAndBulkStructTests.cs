@@ -337,6 +337,184 @@ internal partial class SpanAndBulkStructTests {
     var outer = SchemaSerializer.ToArray(new ReentrantToArraySchema { OuterValue = 99 });
     Assert.That(outer.Length, Is.EqualTo(12));
   }
+
+  public enum Slice7ShortEnum : ushort {
+    Alpha = 1,
+    Beta = 0x1234,
+    Gamma = 0xABCD,
+  }
+
+  public enum Slice7IntEnum : int {
+    Zero = 0,
+    One = 1,
+    Two = 2,
+  }
+
+  [BitFieldSchema(IntegerType.UInt16)]
+  [BigEndian]
+  public partial struct Slice7BitFieldFlags : IBinaryConvertible {
+    [Bits(1)]
+    public partial bool Enabled { get; set; }
+
+    [Bits(7)]
+    public partial byte Channel { get; set; }
+
+    [Bits(8)]
+    public partial byte Priority { get; set; }
+  }
+
+  [BinarySchema]
+  public abstract partial class Slice7AbstractAlignedBase : IBinaryConvertible {
+    [RPosition]
+    public long HeaderPos { get; protected set; }
+
+    public byte Tag { get; set; }
+
+    [AlignStart(4, FillByte = 0xCC)]
+    [BigEndian]
+    public uint BigEndianWord { get; set; }
+  }
+
+  [BinarySchema]
+  [AlignEnd(4)]
+  public partial class Slice7DerivedAlignedChild : Slice7AbstractAlignedBase {
+    public Slice7BitFieldFlags Flags { get; set; }
+
+    [ElementCount(IntegerType.Byte)]
+    [IntegerFormat(IntegerType.Byte)]
+    public bool[] Bools { get; set; } = [];
+
+    [ElementCount(IntegerType.Byte)]
+    [IntegerFormat(IntegerType.UInt16)]
+    public System.Collections.Generic.List<Slice7ShortEnum> ShortEnums { get; } = [];
+
+    [ElementCount(IntegerType.Byte)]
+    [IntegerFormat(IntegerType.Byte)]
+    public Slice7IntEnum[] CompactEnums { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class Slice7ConcreteBase : IBinaryConvertible {
+    public ushort BaseId { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class Slice7ConcreteDerived : Slice7ConcreteBase {
+    public uint DerivedPayload { get; set; }
+  }
+
+  [BinarySchema]
+  public readonly partial record struct Slice7ValueRecord(
+      [property: RPosition] long Offset,
+      [property: BigEndian] ushort Code,
+      byte Marker) : IBinaryConvertible<Slice7ValueRecord>;
+
+  [Test]
+  public void TestSlice7SpanExpansionBitFieldInheritanceAndChunkReuse() {
+    var input = new Slice7DerivedAlignedChild {
+        Tag = 0x42,
+        BigEndianWord = 0x11223344,
+        Flags = new Slice7BitFieldFlags { Enabled = true, Channel = 99, Priority = 200 },
+        Bools = [false, true, false, true, true],
+        CompactEnums = [Slice7IntEnum.One, Slice7IntEnum.Two, Slice7IntEnum.Zero],
+    };
+    input.ShortEnums.Add(Slice7ShortEnum.Beta);
+    input.ShortEnums.Add(Slice7ShortEnum.Gamma);
+
+    var serialized = SchemaSerializer.ToArray(input, Endianness.LittleEndian);
+    Assert.That(serialized.Length % 4, Is.EqualTo(0));
+    Assert.That(serialized[1], Is.EqualTo(0xCC));
+
+    var concrete = new Slice7ConcreteDerived { BaseId = 0x1234, DerivedPayload = 0x89ABCDEF };
+    var concreteBytes = SchemaSerializer.ToArray(concrete, Endianness.LittleEndian);
+    var concreteDecoded = SchemaSerializer.Deserialize<Slice7ConcreteDerived>(concreteBytes, Endianness.LittleEndian);
+    Assert.That(concreteDecoded.BaseId, Is.EqualTo(concrete.BaseId));
+    Assert.That(concreteDecoded.DerivedPayload, Is.EqualTo(concrete.DerivedPayload));
+
+    var des = SchemaSerializer.Deserialize<Slice7DerivedAlignedChild>(
+        serialized,
+        Endianness.LittleEndian);
+    Assert.That(des.HeaderPos, Is.EqualTo(0));
+    Assert.That(des.Tag, Is.EqualTo(0x42));
+    Assert.That(des.BigEndianWord, Is.EqualTo(0x11223344u));
+    Assert.That(des.Flags, Is.EqualTo(input.Flags));
+    CollectionAssert.AreEqual(input.Bools, des.Bools);
+    CollectionAssert.AreEqual(input.ShortEnums, des.ShortEnums);
+    CollectionAssert.AreEqual(input.CompactEnums, des.CompactEnums);
+
+    // Non-zero base position inside SchemaBinaryReader + ReadNew + WriteValue
+    using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.WriteByte(0xEE);
+    bw.WriteValue(input);
+    var offsetPayload = bw.ToArray();
+
+    using var br = new SchemaBinaryReader(offsetPayload, Endianness.LittleEndian);
+    Assert.That(br.ReadByte(), Is.EqualTo(0xEE));
+    var fromReader = br.ReadNew<Slice7DerivedAlignedChild>();
+    Assert.That(fromReader.HeaderPos, Is.EqualTo(1));
+    Assert.That(fromReader.BigEndianWord, Is.EqualTo(0x11223344u));
+    Assert.That(fromReader.Flags, Is.EqualTo(input.Flags));
+    CollectionAssert.AreEqual(input.Bools, fromReader.Bools);
+    CollectionAssert.AreEqual(input.ShortEnums, fromReader.ShortEnums);
+    CollectionAssert.AreEqual(input.CompactEnums, fromReader.CompactEnums);
+
+    // Bool[] non-0/1 raw byte normalization
+    var boolInput = new byte[] { 2, 1, 0, 255, 42 };
+    var sr = new SchemaSpanReader(boolInput);
+    Span<bool> decodedBools = stackalloc bool[5];
+    Assert.That(sr.TryReadBools(decodedBools), Is.True);
+    CollectionAssert.AreEqual(
+        new[] { true, true, false, true, true },
+        decodedBools.ToArray());
+
+    // Value-type [BinarySchema] + [BitFieldSchema] ReadNew/ReadNews/ReadNewStatic/ReadNewsStatic
+    var records = new[] {
+        new Slice7ValueRecord(1, 0x1234, 7),
+        new Slice7ValueRecord(4, 0xABCD, 9),
+    };
+    using var recBw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    recBw.WriteByte(0xAA);
+    foreach (var r in records) {
+      recBw.WriteValue(r);
+    }
+    var recBytes = recBw.ToArray();
+    using var recBr = new SchemaBinaryReader(recBytes, Endianness.LittleEndian);
+    Assert.That(recBr.ReadByte(), Is.EqualTo(0xAA));
+    Span<Slice7ValueRecord> staticRecords = stackalloc Slice7ValueRecord[2];
+    recBr.ReadNewsStatic(staticRecords);
+    Assert.That(staticRecords[0], Is.EqualTo(records[0]));
+    Assert.That(staticRecords[1], Is.EqualTo(records[1]));
+
+    var bfArr = new[] { input.Flags, new Slice7BitFieldFlags { Enabled = false, Channel = 5, Priority = 1 } };
+    using var bfBw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bfBw.WriteValue(bfArr[0]);
+    bfBw.WriteValue(bfArr[1]);
+    using var bfBr = new SchemaBinaryReader(bfBw.ToArray(), Endianness.LittleEndian);
+    var bfOut = new Slice7BitFieldFlags[2];
+    bfBr.ReadNews<Slice7BitFieldFlags>(bfOut);
+    CollectionAssert.AreEqual(bfArr, bfOut);
+
+    bfBr.Position = 0;
+    var bfStaticOut = new Slice7BitFieldFlags[2];
+    bfBr.ReadNewsStatic<Slice7BitFieldFlags>(bfStaticOut);
+    CollectionAssert.AreEqual(bfArr, bfStaticOut);
+
+    // UnknownChunk array buffer reuse & MagicChunk ASCII optimization
+    var chunk = new MagicChunk32<UnknownChunk>(
+        "OUTR",
+        new UnknownChunk(new FourCc("DATA"), [1, 2, 3, 4]));
+    using var chkBw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    chunk.Write(chkBw);
+    var chkBytes = chkBw.ToArray();
+
+    var targetUnknown = new UnknownChunk(new FourCc("DATA"), new byte[4]);
+    var origBuf = targetUnknown.Data;
+    var targetChunk = new MagicChunk32<UnknownChunk>("OUTR", targetUnknown);
+    using var chkBr = new SchemaBinaryReader(chkBytes, Endianness.LittleEndian);
+    targetChunk.Read(chkBr);
+    Assert.That(targetUnknown.Data, Is.SameAs(origBuf));
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, targetUnknown.Data);
+  }
 #endif
 }
 

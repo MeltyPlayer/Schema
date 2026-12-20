@@ -16,6 +16,9 @@ public partial class MagicChunk16<T> : IMagicChunk<T>, ISizedChunk<T>
   private readonly int includedHeaderBytes_;
 
   [Ignore]
+  private readonly byte[]? magicAsciiBytes_;
+
+  [Ignore]
   private ushort size_;
 
   [Ignore]
@@ -36,10 +39,15 @@ public partial class MagicChunk16<T> : IMagicChunk<T>, ISizedChunk<T>
     }
     this.Data = data;
     this.includedHeaderBytes_ = includedHeaderBytes;
+    this.magicAsciiBytes_ = ChunkIoHelper.TryBuildNonZeroAsciiBytes(magic);
   }
 
   public void Read(IBinaryReader br) {
-    br.AssertString(this.Magic);
+    if (this.magicAsciiBytes_ is { } magicBytes) {
+      br.AssertBytes(magicBytes);
+    } else {
+      br.AssertString(this.Magic);
+    }
     this.size_ = br.ReadUInt16();
     var scopedEnd = ChunkIoHelper.BeginChunkScopedRead(
         br,
@@ -59,7 +67,11 @@ public partial class MagicChunk16<T> : IMagicChunk<T>, ISizedChunk<T>
     try {
       var isTracked = bw.IsCurrentScopeTracked;
       if (isTracked) bw.MarkStartOfMember(nameof(this.Magic));
-      bw.WriteString(this.Magic);
+      if (this.magicAsciiBytes_ is { } magicBytes) {
+        bw.WriteBytes(magicBytes);
+      } else {
+        bw.WriteString(this.Magic);
+      }
       if (isTracked) bw.MarkEndOfMember();
 
       if (isTracked) bw.MarkStartOfMember(nameof(this.size_));

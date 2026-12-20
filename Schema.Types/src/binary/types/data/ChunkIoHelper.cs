@@ -5,6 +5,24 @@ using System.IO;
 namespace schema.binary.types.data;
 
 internal static class ChunkIoHelper {
+  public static byte[]? TryBuildNonZeroAsciiBytes(string magic) {
+    if (magic.Length == 0) {
+      return [];
+    }
+
+    var bytes = new byte[magic.Length];
+    for (var i = 0; i < magic.Length; ++i) {
+      var c = magic[i];
+      if (c == '\0' || c > '\x7f') {
+        return null;
+      }
+
+      bytes[i] = (byte) c;
+    }
+
+    return bytes;
+  }
+
   public static long BeginChunkScopedRead(
       IBinaryReader br,
       long storedSize,

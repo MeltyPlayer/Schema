@@ -31,6 +31,11 @@ internal static class MemberReferenceUtil {
                 ? sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
                     primitiveTypeInfo.TypeSymbol)
                 : "";
+        byte enumUnderlyingByteSize = 0;
+        if (primitiveTypeInfo.PrimitiveType == SchemaPrimitiveType.Enum &&
+            primitiveTypeInfo.TypeSymbol.IsEnum(out var enumUnderlying)) {
+          enumUnderlyingByteSize = (byte) SizeUtil.GetSize(enumUnderlying);
+        }
         return new IntegerMemberType(
             PrimitiveType: primitiveTypeInfo.PrimitiveType,
             IsReadOnly: primitiveTypeInfo.IsReadOnly,
@@ -42,7 +47,8 @@ internal static class MemberReferenceUtil {
             LengthOfStringMembers: EquatableArray<IMemberReference>.Empty,
             LengthOfSequenceMembers: EquatableArray<IMemberReference>.Empty,
             AccessChainToSizeOf: null,
-            PointerToAttribute: null);
+            PointerToAttribute: null,
+            EnumUnderlyingByteSize: enumUnderlyingByteSize);
       }
       case INumberTypeInfo: {
         var primitiveTypeInfo =

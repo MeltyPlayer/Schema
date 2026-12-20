@@ -12,13 +12,18 @@ namespace schema.binary;
 public ref struct SchemaSpanReader {
   private readonly ReadOnlySpan<byte> span_;
   private int pos_;
+  private readonly long basePosition_;
   private readonly Endianness endianness_;
   private readonly bool isOppositeEndianness_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public SchemaSpanReader(ReadOnlySpan<byte> span, Endianness? endianness = null) {
+  public SchemaSpanReader(
+      ReadOnlySpan<byte> span,
+      Endianness? endianness = null,
+      long basePosition = 0) {
     this.span_ = span;
     this.pos_ = 0;
+    this.basePosition_ = basePosition;
     var hostEndian = BitConverter.IsLittleEndian
         ? Endianness.LittleEndian
         : Endianness.BigEndian;
@@ -30,9 +35,11 @@ public ref struct SchemaSpanReader {
   public SchemaSpanReader(
       ReadOnlySpan<byte> span,
       Endianness endianness,
-      bool isOppositeEndianness) {
+      bool isOppositeEndianness,
+      long basePosition = 0) {
     this.span_ = span;
     this.pos_ = 0;
+    this.basePosition_ = basePosition;
     this.endianness_ = endianness;
     this.isOppositeEndianness_ = isOppositeEndianness;
   }
@@ -42,6 +49,11 @@ public ref struct SchemaSpanReader {
     readonly get => this.pos_;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => this.pos_ = value;
+  }
+
+  public readonly long StreamPosition {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => this.basePosition_ + this.pos_;
   }
 
   public readonly int Length {
@@ -92,6 +104,54 @@ public ref struct SchemaSpanReader {
     }
 
     this.pos_ = pos + byteCount;
+    return true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryAlign(uint amt) {
+    if (amt == 0) {
+      ThrowAlignZero_();
+    }
+    if (amt == 1) {
+      return true;
+    }
+
+    var pos = this.basePosition_ + this.pos_;
+    int delta;
+    if ((amt & (amt - 1)) == 0) {
+      delta = (int) ((-pos) & (amt - 1));
+    } else {
+      var rem = pos % amt;
+      if (rem < 0) {
+        rem += amt;
+      }
+      delta = rem != 0 ? checked((int) (amt - rem)) : 0;
+    }
+    return delta == 0 || this.TrySkip(delta);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private static void ThrowAlignZero_()
+    => throw new ArgumentOutOfRangeException("amt", "Alignment must be positive.");
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryReadBools(scoped Span<bool> dst) {
+    if (dst.IsEmpty) {
+      return true;
+    }
+
+    if (!this.TryConsumeSpan(dst.Length, out var src)) {
+      return false;
+    }
+
+    if (!src.ContainsAnyExcept((byte) 0, (byte) 1)) {
+      src.CopyTo(MemoryMarshal.AsBytes(dst));
+      return true;
+    }
+
+    for (var i = 0; i < src.Length; ++i) {
+      dst[i] = src[i] != 0;
+    }
     return true;
   }
 

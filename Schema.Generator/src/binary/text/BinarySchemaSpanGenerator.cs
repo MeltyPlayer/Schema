@@ -51,11 +51,35 @@ internal static class BinarySchemaSpanGenerator {
         sw.WriteLine("");
       }
 
-      var sizeExpr = containerSize != null ? $"{containerSize.Value}" : "null";
-      sw.WriteLine($"public int? FastStaticByteSize => {sizeExpr};");
+      var sizeExpr = containerSize != null && !ContainsAlignmentStep_(steps)
+          ? $"{containerSize.Value}"
+          : "null";
+      var writeNewPrefix = container.BaseHidesSpanWrite ? "new " : "";
+      sw.WriteLine($"public {writeNewPrefix}int? FastStaticByteSize => {sizeExpr};");
       sw.WriteLine("");
-      EmitWriteFast_(sw, steps, constantFixups);
+      EmitWriteFast_(sw, container, steps, constantFixups);
     }
+  }
+
+  private static bool ContainsAlignmentStep_(IReadOnlyList<IBinaryStep> steps) {
+    foreach (var step in steps) {
+      switch (step) {
+        case AlignStartBinaryStep or AlignEndBinaryStep:
+          return true;
+        case IfBinarySteps ifStep:
+          if (ContainsAlignmentStep_(ifStep.TrueChildren) ||
+              ContainsAlignmentStep_(ifStep.FalseChildren)) {
+            return true;
+          }
+          break;
+        case IGroupBinaryStep g:
+          if (ContainsAlignmentStep_(g.Children)) {
+            return true;
+          }
+          break;
+      }
+    }
+    return false;
   }
 
   public static void AppendInterfaceImplementations(
@@ -83,7 +107,8 @@ internal static class BinarySchemaSpanGenerator {
       ISourceWriter sw,
       IBinarySchemaContainer container,
       EquatableArray<IBinaryStep> steps) {
-    sw.EnterBlock("public bool TryReadFast(ref SchemaSpanReader sr)");
+    var newPrefix = container.BaseHidesSpanRead ? "new " : "";
+    sw.EnterBlock($"public {newPrefix}bool TryReadFast(ref SchemaSpanReader sr)");
     var runId = 0;
     EmitReadStepList_(sw, steps, "this.", null, ref runId);
     sw.WriteLine("return true;");
@@ -103,7 +128,7 @@ internal static class BinarySchemaSpanGenerator {
         continue;
       }
 
-      if (vm.IsPosition) {
+      if (vm.IsPosition && vm.MemberType.IsReadOnly) {
         continue;
       }
 
@@ -139,9 +164,11 @@ internal static class BinarySchemaSpanGenerator {
 
   private static void EmitWriteFast_(
       ISourceWriter sw,
+      IBinarySchemaContainer container,
       EquatableArray<IBinaryStep> steps,
       IReadOnlyDictionary<string, long> constantFixups) {
-    sw.EnterBlock("public void WriteFast(ref SchemaSpanWriter sw)");
+    var newPrefix = container.BaseHidesSpanWrite ? "new " : "";
+    sw.EnterBlock($"public {newPrefix}void WriteFast(ref SchemaSpanWriter sw)");
     var runId = 0;
     EmitWriteStepList_(sw, steps, null, constantFixups, ref runId);
     sw.ExitBlock();
@@ -344,6 +371,42 @@ internal static class BinarySchemaSpanGenerator {
             forReadNew);
         break;
       }
+      case MemberEndiannessBinaryStep memberEndStep: {
+        EmitReadStepList_(
+            sw,
+            memberEndStep.Children,
+            targetPrefix,
+            memberEndStep.Endianness.StaticEndianness,
+            ref runId,
+            forReadNew);
+        break;
+      }
+      case AlignStartBinaryStep alignStartStep: {
+        var selfAccessor = targetPrefix == "_m_" ? "_m_" : "this";
+        var alignExpr = alignStartStep.Attribute.Method switch {
+            AlignSourceType.Const       => $"{alignStartStep.Attribute.ConstAlign}",
+            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
+                alignStartStep.Attribute.OtherMember!,
+                selfAccessor),
+        };
+        sw.EnterBlock($"if (!sr.TryAlign({alignExpr}))");
+        EmitFailReturn_(sw, targetPrefix);
+        sw.ExitBlock();
+        break;
+      }
+      case AlignEndBinaryStep alignEndStep: {
+        var selfAccessor = targetPrefix == "_m_" ? "_m_" : "this";
+        var alignExpr = alignEndStep.Attribute.Method switch {
+            AlignSourceType.Const       => $"{alignEndStep.Attribute.ConstAlign}",
+            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
+                alignEndStep.Attribute.OtherMember!,
+                selfAccessor),
+        };
+        sw.EnterBlock($"if (!sr.TryAlign({alignExpr}))");
+        EmitFailReturn_(sw, targetPrefix);
+        sw.ExitBlock();
+        break;
+      }
       case PadStartBinaryStep padStart: {
         sw.EnterBlock($"if (!sr.TrySkip({padStart.Count}))");
         EmitFailReturn_(sw, targetPrefix);
@@ -451,7 +514,18 @@ internal static class BinarySchemaSpanGenerator {
         break;
       }
       case MemberBinaryStep { Member: ISchemaValueMember vm }: {
-        if (vm.IsSkipped || vm.IsPosition) {
+        if (vm.IsSkipped) {
+          break;
+        }
+        if (vm.IsPosition) {
+          var posTarget = CodegenFormatting.FormatMemberAccess(vm.Name, targetPrefix);
+          if (vm.MemberType.IsReadOnly) {
+            sw.EnterBlock($"if (sr.StreamPosition != {posTarget})");
+            EmitFailReturn_(sw, targetPrefix);
+            sw.ExitBlock();
+          } else {
+            sw.WriteLine($"{posTarget} = sr.StreamPosition;");
+          }
           break;
         }
         EmitReadNonScalarMember_(sw, vm, targetPrefix, staticEndian, ref runId);
@@ -624,8 +698,14 @@ internal static class BinarySchemaSpanGenerator {
 
     var elType = seq.ElementType;
     if (TryGetFixedScalarByteSize_(elType, out var elWire, out var elPrim, out var elSize) &&
-        elPrim!.PrimitiveType is not (SchemaPrimitiveType.Boolean or SchemaPrimitiveType.Enum)) {
+        (elPrim!.PrimitiveType is not (SchemaPrimitiveType.Boolean or SchemaPrimitiveType.Enum) ||
+         (elPrim.PrimitiveType == SchemaPrimitiveType.Enum &&
+          elPrim.EnumUnderlyingByteSize == elSize))) {
       sw.EnterBlock($"if (!sr.TryReadPrimitives({spanExpr}, {revExpr}))");
+      EmitFailReturn_(sw, targetPrefix);
+      sw.ExitBlock();
+    } else if (elPrim?.PrimitiveType == SchemaPrimitiveType.Boolean && elSize == 1) {
+      sw.EnterBlock($"if (!sr.TryReadBools({spanExpr}))");
       EmitFailReturn_(sw, targetPrefix);
       sw.ExitBlock();
     } else if (elType is IKnownStructMemberType) {
@@ -678,14 +758,20 @@ internal static class BinarySchemaSpanGenerator {
       sw.WriteLine($"{loopTarget}[i] = _se;");
       sw.ExitBlock();
     } else {
-      // Bool / enum primitive loop
-      var loopTarget = isImmutableArray
-          ? tempTarget
-          : (seq.SequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MUTABLE_LIST ? targetExpr : spanExpr);
-      sw.EnterBlock($"for (var i = 0; i < {countVar}; ++i)");
-      sw.EnterBlock($"if (!sr.TryConsumeSpan({elSize}, out var _es))");
+      var id = runId++;
+      var dstSpanVar = $"_bd{id}";
+      var esVar = $"_es{id}";
+      sw.EnterBlock($"if (!sr.TryConsumeSpan({countVar} * {elSize}, out var {esVar}))");
       EmitFailReturn_(sw, targetPrefix);
       sw.ExitBlock();
+      sw.WriteLine($"var {dstSpanVar} = {spanExpr};");
+      var revArg = "";
+      if (elSize > 1) {
+        var revVar = $"_brv{id}";
+        sw.WriteLine($"var {revVar} = {revExpr};");
+        revArg = $", {revVar}";
+      }
+      sw.EnterBlock($"for (int i = 0, _o = 0; i < {countVar}; ++i, _o += {elSize})");
       var rm = elWire switch {
           SchemaPrimitiveType.Byte   => "ReadByte",
           SchemaPrimitiveType.SByte  => "ReadSByte",
@@ -697,12 +783,11 @@ internal static class BinarySchemaSpanGenerator {
           SchemaPrimitiveType.UInt64 => "ReadUInt64",
           _                          => throw new ArgumentOutOfRangeException(),
       };
-      var revArg = elSize > 1 ? $", {revExpr}" : "";
-      var expr = $"SchemaSpanReader.{rm}(_es, 0{revArg})";
+      var expr = $"SchemaSpanReader.{rm}({esVar}, _o{revArg})";
       var valExpr = elPrim!.PrimitiveType == SchemaPrimitiveType.Boolean
           ? $"({expr}) != 0"
           : $"({elPrim.EnumQualifiedName}) ({expr})";
-      sw.WriteLine($"{loopTarget}[i] = {valExpr};");
+      sw.WriteLine($"{dstSpanVar}[i] = {valExpr};");
       sw.ExitBlock();
     }
 
@@ -952,6 +1037,41 @@ internal static class BinarySchemaSpanGenerator {
             ref runId);
         break;
       }
+      case MemberEndiannessBinaryStep memberEndStep: {
+        EmitWriteStepList_(
+            sw,
+            memberEndStep.Children,
+            memberEndStep.Endianness.StaticEndianness,
+            constantFixups,
+            ref runId);
+        break;
+      }
+      case AlignStartBinaryStep alignStartStep: {
+        var alignExpr = alignStartStep.Attribute.Method switch {
+            AlignSourceType.Const       => $"{alignStartStep.Attribute.ConstAlign}",
+            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
+                alignStartStep.Attribute.OtherMember!,
+                "this"),
+        };
+        var fillArg = alignStartStep.Attribute.FillByte != 0
+            ? $", 0x{alignStartStep.Attribute.FillByte:X2}"
+            : "";
+        sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
+        break;
+      }
+      case AlignEndBinaryStep alignEndStep: {
+        var alignExpr = alignEndStep.Attribute.Method switch {
+            AlignSourceType.Const       => $"{alignEndStep.Attribute.ConstAlign}",
+            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
+                alignEndStep.Attribute.OtherMember!,
+                "this"),
+        };
+        var fillArg = alignEndStep.Attribute.FillByte != 0
+            ? $", 0x{alignEndStep.Attribute.FillByte:X2}"
+            : "";
+        sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
+        break;
+      }
       case PadStartBinaryStep padStart: {
         sw.WriteLine($"sw.WriteRepeated(0x{padStart.FillByte:X2}, {padStart.Count});");
         break;
@@ -1090,8 +1210,12 @@ internal static class BinarySchemaSpanGenerator {
 
         var elType = seq.ElementType;
         if (TryGetFixedScalarByteSize_(elType, out var elWire, out var elPrim, out var elSize) &&
-            elPrim!.PrimitiveType is not (SchemaPrimitiveType.Boolean or SchemaPrimitiveType.Enum)) {
+            (elPrim!.PrimitiveType is not (SchemaPrimitiveType.Boolean or SchemaPrimitiveType.Enum) ||
+             (elPrim.PrimitiveType == SchemaPrimitiveType.Enum &&
+              elPrim.EnumUnderlyingByteSize == elSize))) {
           sw.WriteLine($"sw.WritePrimitives({spanExpr}, {revExpr});");
+        } else if (elPrim?.PrimitiveType == SchemaPrimitiveType.Boolean && elSize == 1) {
+          sw.WriteLine($"sw.WriteBools({spanExpr});");
         } else if (elType is IKnownStructMemberType) {
           sw.WriteLine($"sw.WriteUnmanagedStructs({spanExpr}, 4, {revExpr});");
         } else if (elType is IContainerMemberType {
@@ -1138,20 +1262,25 @@ internal static class BinarySchemaSpanGenerator {
               SchemaPrimitiveType.UInt64 => "WriteUInt64",
               _                          => throw new ArgumentOutOfRangeException(),
           };
-          sw.WriteLine($"var _revS{runId} = {revExpr};");
-          sw.EnterBlock($"foreach (var _e in {loopWriteTarget})");
-          sw.WriteLine($"var _ws = sw.AllocateSpan({elSize});");
-          var revArg = elSize > 1 ? $", _revS{runId}" : "";
-          var csharpInt = SchemaGeneratorUtil.GetTypeName(elWire.AsNumberType());
-          string valExpr;
-          if (elPrim!.PrimitiveType == SchemaPrimitiveType.Boolean) {
-            valExpr = $"({csharpInt}) (_e ? 1 : 0)";
-          } else {
-            valExpr = $"({csharpInt}) _e";
+          var id = runId++;
+          var srcVar = $"_bs{id}";
+          var wsVar = $"_ws{id}";
+          sw.WriteLine($"var {srcVar} = {spanExpr};");
+          sw.WriteLine($"var {wsVar} = sw.AllocateSpan({srcVar}.Length * {elSize});");
+          var revArg = "";
+          if (elSize > 1) {
+            var revVar = $"_wrev{id}";
+            sw.WriteLine($"var {revVar} = {revExpr};");
+            revArg = $", {revVar}";
           }
-          sw.WriteLine($"SchemaSpanWriter.{wm}(_ws, 0, {valExpr}{revArg});");
+          var csharpInt = SchemaGeneratorUtil.GetTypeName(elWire.AsNumberType());
+          sw.EnterBlock($"for (int i = 0, _o = 0; i < {srcVar}.Length; ++i, _o += {elSize})");
+          sw.WriteLine($"var _e = {srcVar}[i];");
+          string valExpr = elPrim!.PrimitiveType == SchemaPrimitiveType.Boolean
+              ? $"({csharpInt}) (_e ? 1 : 0)"
+              : $"({csharpInt}) _e";
+          sw.WriteLine($"SchemaSpanWriter.{wm}({wsVar}, _o, {valExpr}{revArg});");
           sw.ExitBlock();
-          runId++;
         }
         break;
       }

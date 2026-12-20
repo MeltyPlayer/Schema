@@ -6,6 +6,9 @@ using Microsoft.CodeAnalysis;
 using schema.binary.attributes;
 using schema.binary.parser;
 using schema.binary.parser.asserts;
+using schema.binary.steps;
+using schema.binary.text;
+using schema.binary.text.emitters;
 using schema.binary.validators;
 using schema.util.diagnostics;
 using schema.util.generators;
@@ -284,6 +287,14 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerAssertMethods,
         readNewModel);
 
+    EvaluateBaseSpanInheritance_(
+        containerSymbol,
+        containerBetterSymbol.SymbolCache,
+        this,
+        out var hasBaseCustomOrIneligibleSchema,
+        out var baseHidesSpanRead,
+        out var baseHidesSpanWrite);
+
     return new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
                                                .ToEquatableArray(),
@@ -307,6 +318,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         HasBaseBinarySchema: containerSymbol.BaseType is { } baseType &&
                              (baseType.HasAttribute<BinarySchemaAttribute>() ||
                               baseType.Implements<IBinary>()),
+        HasBaseCustomOrIneligibleSchema: hasBaseCustomOrIneligibleSchema,
+        BaseHidesSpanRead: baseHidesSpanRead,
+        BaseHidesSpanWrite: baseHidesSpanWrite,
         HasTrackMemberScopesAttribute:
             containerBetterSymbol.Symbol.HasAttribute<TrackMemberScopesAttribute>(),
         ChildOfParentTypeName: parentSymbol?.ToDisplayString(
@@ -315,6 +329,90 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Transform: containerTransform,
         AssertMethods: containerAssertMethods,
         ReadNewModel: readNewModel);
+  }
+
+  private static void EvaluateBaseSpanInheritance_(
+      INamedTypeSymbol containerSymbol,
+      BetterSymbolCache symbolCache,
+      IBinarySchemaContainerParser parser,
+      out bool hasBaseCustomOrIneligibleSchema,
+      out bool baseHidesSpanRead,
+      out bool baseHidesSpanWrite) {
+    hasBaseCustomOrIneligibleSchema = false;
+    baseHidesSpanRead = false;
+    baseHidesSpanWrite = false;
+
+    for (var b = containerSymbol.BaseType;
+         b != null && b.SpecialType is SpecialType.None;
+         b = b.BaseType) {
+      if (b.OriginalDefinition.Equals(
+              containerSymbol.OriginalDefinition,
+              SymbolEqualityComparer.Default)) {
+        hasBaseCustomOrIneligibleSchema = true;
+        return;
+      }
+
+      var hasBinaryAttr = b.HasAttribute<BinarySchemaAttribute>();
+      if (b.MemberNames.Any(m => m is "Read" or "Write") ||
+          (!hasBinaryAttr && b.Implements<IBinary>())) {
+        hasBaseCustomOrIneligibleSchema = true;
+        foreach (var iface in b.AllInterfaces) {
+          if (iface.Name == "ISchemaSpanFastMutableReadable") {
+            baseHidesSpanRead = true;
+          } else if (iface.Name == "ISchemaSpanFastWritable") {
+            baseHidesSpanWrite = true;
+          }
+        }
+        return;
+      }
+
+      if (!hasBinaryAttr) {
+        continue;
+      }
+
+      if (b.Locations.All(l => !l.IsInSource)) {
+        if (!SpanFastPathClassifier.IsNestedSymbolEligible(
+                b,
+                default,
+                allowAbstract: true)) {
+          hasBaseCustomOrIneligibleSchema = true;
+        }
+        if (!b.IsAbstract) {
+          foreach (var iface in b.AllInterfaces) {
+            if (iface.Name == "ISchemaSpanFastMutableReadable") {
+              baseHidesSpanRead = true;
+            } else if (iface.Name == "ISchemaSpanFastWritable") {
+              baseHidesSpanWrite = true;
+            }
+          }
+        }
+        continue;
+      }
+
+      var baseContainer = symbolCache.GetOrParseContainer(b, parser);
+      var baseSteps = baseContainer.ToBinarySteps();
+      var baseFixups =
+          ConstantFixupResolver.ComputeConstantFixups(baseContainer, baseSteps);
+      SpanFastPathClassifier.EvaluateContainer(
+          baseContainer,
+          baseSteps,
+          baseFixups,
+          out var baseCanRead,
+          out var baseCanWrite,
+          ignoreAbstract: true);
+      if ((baseContainer.NeedsRead && !baseCanRead) ||
+          (baseContainer.NeedsWrite && !baseCanWrite)) {
+        hasBaseCustomOrIneligibleSchema = true;
+      } else if (!baseContainer.IsAbstract) {
+        if (baseCanRead &&
+            baseContainer.ReadNewModel is not { UsesReadNewConstruction: true }) {
+          baseHidesSpanRead = true;
+        }
+        if (baseCanWrite) {
+          baseHidesSpanWrite = true;
+        }
+      }
+    }
   }
 
   private static void MarkSelfRelativeCapturePositions_(
