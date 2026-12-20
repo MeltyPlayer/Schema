@@ -46,6 +46,8 @@ public partial class BinarySchemaHotPaths {
   private MagicChunk32<VertexMeshPacket> magicChunkToWrite_ = new("MESH");
   private PinnedByteMemoryManager? nonArrayMemoryOwner_;
   private ReadOnlyMemory<byte> nonArrayFloatPacketMemory_;
+  private PinnedByteMemoryManager? nonArrayMixedMemoryOwner_;
+  private ReadOnlyMemory<byte> nonArrayMixedMemory_;
   private SchemaTypesPacket schemaTypesReuseTarget_ = new();
   private RefClassArrayPacket refClassArrayReuseTarget_ = new();
   private SchemaBinaryReader? pooledReader_;
@@ -286,6 +288,15 @@ public partial class BinarySchemaHotPaths {
       this.nonArrayMemoryOwner_ = new PinnedByteMemoryManager(
           this.floatArrayPacketBytes_);
       this.nonArrayFloatPacketMemory_ = this.nonArrayMemoryOwner_.Memory;
+
+      using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+      for (var i = 0; i < 64; ++i) {
+        bw.WriteInt32(i);
+        bw.WriteULeb128((ulong) (i * 100));
+        bw.WriteNullTerminatedString($"entry_{i:D2}");
+      }
+      this.nonArrayMixedMemoryOwner_ = new PinnedByteMemoryManager(bw.ToArray());
+      this.nonArrayMixedMemory_ = this.nonArrayMixedMemoryOwner_.Memory;
     }
   }
 
@@ -293,6 +304,8 @@ public partial class BinarySchemaHotPaths {
   public void Cleanup() {
     ((IDisposable?) this.nonArrayMemoryOwner_)?.Dispose();
     this.nonArrayMemoryOwner_ = null;
+    ((IDisposable?) this.nonArrayMixedMemoryOwner_)?.Dispose();
+    this.nonArrayMixedMemoryOwner_ = null;
     this.pooledReader_?.Dispose();
     this.pooledWriter_?.Dispose();
     this.pooledTextReader_?.Dispose();
@@ -541,6 +554,20 @@ public partial class BinarySchemaHotPaths {
     br.Reset(this.scalarBytes_, Endianness.BigEndian);
     br.ReadSingles(this.floatDst_);
     return this.floatDst_[0];
+  }
+
+  [Benchmark]
+  public int ReadNonArrayMemoryStringsVarintsPeeks() {
+    var br = this.pooledReader_!;
+    br.Reset(this.nonArrayMixedMemory_, Endianness.LittleEndian);
+    var sum = 0;
+    for (var i = 0; i < 64; ++i) {
+      sum += br.PeekInt32();
+      sum += br.ReadInt32();
+      sum += (int) br.ReadULeb128();
+      sum += br.ReadNullTerminatedString().Length;
+    }
+    return sum;
   }
 
   [Benchmark]

@@ -818,6 +818,31 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     return maxReadCount;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal bool TryGetActiveWindowSpan_(out ReadOnlySpan<byte> span) {
+    if (this.hasDirectMemory_) {
+      var scopeRem =
+          this.currentScopeEnd_ - (this.windowBaseAbsPos_ + this.windowPos_);
+      if (scopeRem <= 0) {
+        span = default;
+        return false;
+      }
+
+      var clamped = (int) Math.Min(scopeRem, int.MaxValue);
+      span = this.directMemory_.Span.Slice(this.windowPos_, clamped);
+      return true;
+    }
+
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail > 0) {
+      span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail);
+      return true;
+    }
+
+    span = default;
+    return false;
+  }
+
 #if NET8_0_OR_GREATER
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryReadFixedSpan(int byteCount, out ReadOnlySpan<byte> span) {
@@ -826,6 +851,16 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       span = new ReadOnlySpan<byte>(this.windowArray_, pos, byteCount);
       this.windowPos_ = pos + byteCount;
       return true;
+    }
+
+    if (this.hasDirectMemory_) {
+      var scopeRem =
+          this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (byteCount >= 0 && byteCount <= scopeRem) {
+        span = this.directMemory_.Span.Slice(pos, byteCount);
+        this.windowPos_ = pos + byteCount;
+        return true;
+      }
     }
 
     span = default;

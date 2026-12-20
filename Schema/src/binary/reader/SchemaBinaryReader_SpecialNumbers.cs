@@ -291,6 +291,30 @@ public sealed partial class SchemaBinaryReader {
     }
 
     this.windowPos_ = pos;
+    if (this.hasDirectMemory_) {
+      var directSpan = this.directMemory_.Span;
+      var end = (int) Math.Min(
+          (long) directSpan.Length,
+          this.currentScopeEnd_ - this.windowBaseAbsPos_);
+      while (pos < end) {
+        var b = directSpan[pos++];
+        if (shift >= 63 && b > 0x01) {
+          this.windowPos_ = pos;
+          throw new OverflowException("ULeb128 value exceeds 64-bit range.");
+        }
+
+        result |= ((ulong) (b & 0x7F)) << shift;
+        if ((b & 0x80) == 0) {
+          this.windowPos_ = pos;
+          return result;
+        }
+
+        shift += 7;
+      }
+
+      this.windowPos_ = pos;
+    }
+
     while (true) {
       var b = this.ReadByte();
       if (shift >= 63 && b > 0x01) {
@@ -350,6 +374,32 @@ public sealed partial class SchemaBinaryReader {
     }
 
     this.windowPos_ = pos;
+    if (this.hasDirectMemory_) {
+      var directSpan = this.directMemory_.Span;
+      var end = (int) Math.Min(
+          (long) directSpan.Length,
+          this.currentScopeEnd_ - this.windowBaseAbsPos_);
+      while (pos < end) {
+        b = directSpan[pos++];
+        if (shift >= 63 && b != 0x00 && b != 0x7F) {
+          this.windowPos_ = pos;
+          throw new OverflowException("SLeb128 value exceeds 64-bit range.");
+        }
+
+        result |= ((long) (b & 0x7F)) << shift;
+        shift += 7;
+        if ((b & 0x80) == 0) {
+          this.windowPos_ = pos;
+          if (shift < 64 && (b & 0x40) != 0) {
+            result |= -1L << shift;
+          }
+          return result;
+        }
+      }
+
+      this.windowPos_ = pos;
+    }
+
     while (true) {
       b = this.ReadByte();
       if (shift >= 63 && b != 0x00 && b != 0x7F) {
@@ -414,6 +464,33 @@ public sealed partial class SchemaBinaryReader {
     }
 
     this.windowPos_ = pos;
+    if (this.hasDirectMemory_) {
+      var directSpan = this.directMemory_.Span;
+      var end = (int) Math.Min(
+          (long) directSpan.Length,
+          this.currentScopeEnd_ - this.windowBaseAbsPos_);
+      while (pos < end) {
+        var b = directSpan[pos++];
+        if (result > (ulong.MaxValue >> 7)) {
+          this.windowPos_ = pos;
+          throw new OverflowException("VLQ value exceeds 64-bit range.");
+        }
+
+        result = (result << 7) | (ulong) (b & 0x7F);
+        if ((b & 0x80) == 0) {
+          this.windowPos_ = pos;
+          return result;
+        }
+
+        if (++byteCount >= 10) {
+          this.windowPos_ = pos;
+          throw new OverflowException("VLQ value exceeds 64-bit range.");
+        }
+      }
+
+      this.windowPos_ = pos;
+    }
+
     while (true) {
       var b = this.ReadByte();
       if (result > (ulong.MaxValue >> 7)) {

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 #if NET8_0_OR_GREATER
 using System.Buffers.Binary;
 #endif
@@ -94,18 +95,15 @@ public class NoopSpanElementReverser : ISpanElementReverser {
   public void ReverseElements(Span<byte> span, int stride) { }
 }
 
-public class EndianBinaryBufferedStream : IEndiannessStack {
-  private static readonly SpanElementReverser SPAN_ELEMENT_REVERSER_ = new();
-  private static readonly NoopSpanElementReverser NOOP_SPAN_ELEMENT_REVERSER_ =
-      new();
-
+public class EndianBinaryBufferedStream : IEndiannessStack, IDisposable {
   private EndiannessStackCore endiannessImpl_;
 
   private bool isCurrentlyOppositeEndianness_;
-  private ISpanElementReverser reverserImpl_;
+  private bool ownsPooledBuffer_;
 
   public EndianBinaryBufferedStream(Endianness? endianness) {
     this.endiannessImpl_.Init(endianness);
+    this.Buffer = Array.Empty<byte>();
     this.UpdateSpanElementReverser_();
   }
 
@@ -117,6 +115,16 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
 
   public byte[] Buffer { get; private set; }
 
+  public void Dispose() {
+    if (this.ownsPooledBuffer_ && this.Buffer.Length > 0) {
+      var buf = this.Buffer;
+      this.Buffer = Array.Empty<byte>();
+      this.ownsPooledBuffer_ = false;
+      ArrayPool<byte>.Shared.Return(buf);
+    }
+    GC.SuppressFinalize(this);
+  }
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void FillBuffer(long count, int? optStride = null) {
     if (count < 0 || count > int.MaxValue) {
@@ -124,7 +132,14 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
     }
 
     if (this.Buffer == null || this.Buffer.Length < count) {
-      this.Buffer = new byte[count];
+      if (this.ownsPooledBuffer_ && this.Buffer != null && this.Buffer.Length > 0) {
+        ArrayPool<byte>.Shared.Return(this.Buffer);
+      }
+
+      this.Buffer = count == 0
+          ? Array.Empty<byte>()
+          : ArrayPool<byte>.Shared.Rent((int) count);
+      this.ownsPooledBuffer_ = count > 0;
     }
 
     FillBuffer(new Span<byte>(this.Buffer, 0, (int) count), optStride);
@@ -151,8 +166,9 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
     var bSpan = buffer.AsBytes();
     this.BaseStream.ReadIntoBuffer(bSpan);
 
-    var sizeOf = sizeof(T);
-    this.reverserImpl_.ReverseElements(bSpan, sizeOf);
+    if (this.isCurrentlyOppositeEndianness_) {
+      SpanElementReverser.ReverseElementsStatic(bSpan, sizeof(T));
+    }
   }
 
 
@@ -164,7 +180,9 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
 
     var stride = optStride ?? buffer.Length;
     this.BaseStream.ReadIntoBuffer(buffer);
-    this.reverserImpl_.ReverseElements(buffer, stride);
+    if (this.isCurrentlyOppositeEndianness_) {
+      SpanElementReverser.ReverseElementsStatic(buffer, stride);
+    }
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -184,11 +202,15 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
     val = default;
     var bSpan = UnsafeUtil.AsSpan(ref val).AsBytes();
     this.BaseStream.ReadIntoBuffer(bSpan);
-    this.reverserImpl_.Reverse(bSpan);
+    if (this.isCurrentlyOppositeEndianness_) {
+      bSpan.Reverse();
+    }
 #else
     Span<byte> bSpan = stackalloc byte[sizeof(T)];
     this.BaseStream.ReadIntoBuffer(bSpan);
-    this.reverserImpl_.Reverse(bSpan);
+    if (this.isCurrentlyOppositeEndianness_) {
+      bSpan.Reverse();
+    }
     fixed (byte* ptr = bSpan) {
       val = Unsafe.ReadUnaligned<T>(ptr);
     }
@@ -224,18 +246,8 @@ public class EndianBinaryBufferedStream : IEndiannessStack {
     this.UpdateSpanElementReverser_();
   }
 
-  private void UpdateSpanElementReverser_() {
-    var newOppositeEndiannessOfSystem =
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void UpdateSpanElementReverser_()
+    => this.isCurrentlyOppositeEndianness_ =
         this.endiannessImpl_.IsOppositeEndiannessOfSystem;
-    if (this.isCurrentlyOppositeEndianness_ ==
-        newOppositeEndiannessOfSystem &&
-        this.reverserImpl_ != null) {
-      return;
-    }
-
-    this.isCurrentlyOppositeEndianness_ = newOppositeEndiannessOfSystem;
-    this.reverserImpl_ = newOppositeEndiannessOfSystem
-        ? SPAN_ELEMENT_REVERSER_
-        : NOOP_SPAN_ELEMENT_REVERSER_;
-  }
 }

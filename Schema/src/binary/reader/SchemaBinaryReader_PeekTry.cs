@@ -1,5 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 
 namespace schema.binary;
@@ -149,124 +151,503 @@ public sealed partial class SchemaBinaryReader {
     return true;
   }
 
-  private T PeekWithPos_<T>(int byteSize, Func<SchemaBinaryReader, T> read) {
-    if (!this.isSeekable_) {
-      this.EnsureBufferedForPeek_(byteSize);
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private T PeekScalar_<T>(int size) where T : unmanaged {
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= size) {
+#if NET8_0_OR_GREATER
+      return Unsafe.ReadUnaligned<T>(
+          ref Unsafe.Add(
+              ref MemoryMarshal.GetArrayDataReference(this.windowArray_),
+              pos));
+#else
+      return Unsafe.ReadUnaligned<T>(ref this.windowArray_[pos]);
+#endif
     }
-    var pos = this.Position;
-    try { return read(this); } finally { this.Position = pos; }
+
+    return this.PeekScalarSlow_<T>(size);
   }
 
-  public byte PeekByte() => this.PeekWithPos_(sizeof(byte), static r => r.ReadByte());
-  public sbyte PeekSByte() => this.PeekWithPos_(sizeof(sbyte), static r => r.ReadSByte());
-  public short PeekInt16() => this.PeekWithPos_(sizeof(short), static r => r.ReadInt16());
-  public ushort PeekUInt16() => this.PeekWithPos_(sizeof(ushort), static r => r.ReadUInt16());
-  public int PeekInt24() => this.PeekWithPos_(3, static r => r.ReadInt24());
-  public uint PeekUInt24() => this.PeekWithPos_(3, static r => r.ReadUInt24());
-  public int PeekInt32() => this.PeekWithPos_(sizeof(int), static r => r.ReadInt32());
-  public uint PeekUInt32() => this.PeekWithPos_(sizeof(uint), static r => r.ReadUInt32());
-  public long PeekInt64() => this.PeekWithPos_(sizeof(long), static r => r.ReadInt64());
-  public ulong PeekUInt64() => this.PeekWithPos_(sizeof(ulong), static r => r.ReadUInt64());
-  public float PeekHalf() => this.PeekWithPos_(sizeof(ushort), static r => r.ReadHalf());
-  public float PeekSingle() => this.PeekWithPos_(sizeof(float), static r => r.ReadSingle());
-  public double PeekDouble() => this.PeekWithPos_(sizeof(double), static r => r.ReadDouble());
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private T PeekScalarSlow_<T>(int size) where T : unmanaged {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (size > remaining) {
+        this.ThrowInsufficientBytes_(size, remaining);
+      }
 
-  public void PeekBytes(Span<byte> dst) {
-    if (!this.isSeekable_) {
-      this.EnsureBufferedForPeek_(dst.Length);
+      return Unsafe.ReadUnaligned<T>(
+          ref MemoryMarshal.GetReference(
+              this.directMemory_.Span.Slice(pos, size)));
     }
-    var pos = this.Position;
+
+    if (!this.EnsureBufferedForPeek_(size)) {
+      this.AssertCanReadBytes_(size);
+      throw new System.IO.EndOfStreamException();
+    }
+
+    return Unsafe.ReadUnaligned<T>(ref this.windowArray_[this.windowPos_]);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private bool TryPeekScalar_<T>(int size, out T value) where T : unmanaged {
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= size) {
+#if NET8_0_OR_GREATER
+      value = Unsafe.ReadUnaligned<T>(
+          ref Unsafe.Add(
+              ref MemoryMarshal.GetArrayDataReference(this.windowArray_),
+              pos));
+#else
+      value = Unsafe.ReadUnaligned<T>(ref this.windowArray_[pos]);
+#endif
+      return true;
+    }
+
+    return this.TryPeekScalarSlow_<T>(size, out value);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private bool TryPeekScalarSlow_<T>(int size, out T value) where T : unmanaged {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (size > remaining) {
+        value = default;
+        return false;
+      }
+
+      value = Unsafe.ReadUnaligned<T>(
+          ref MemoryMarshal.GetReference(
+              this.directMemory_.Span.Slice(pos, size)));
+      return true;
+    }
+
+    if (!this.EnsureBufferedForPeek_(size)) {
+      value = default;
+      return false;
+    }
+
+    value = Unsafe.ReadUnaligned<T>(ref this.windowArray_[this.windowPos_]);
+    return true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public byte PeekByte() => this.PeekScalar_<byte>(sizeof(byte));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public sbyte PeekSByte() => this.PeekScalar_<sbyte>(sizeof(sbyte));
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public short PeekInt16() {
+    var val = this.PeekScalar_<short>(sizeof(short));
+    return this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(val)
+        : val;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public ushort PeekUInt16() {
+    var val = this.PeekScalar_<ushort>(sizeof(ushort));
+    return this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(val)
+        : val;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public int PeekInt24() {
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= 3) {
+      return ConvertInt24_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, 3),
+          0,
+          isBigEndian);
+    }
+
+    return this.PeekInt24Slow_(isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private int PeekInt24Slow_(bool isBigEndian) {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (remaining < 3) {
+        this.ThrowInsufficientBytes_(3, remaining);
+      }
+
+      return ConvertInt24_(this.directMemory_.Span.Slice(pos, 3), 0, isBigEndian);
+    }
+
+    if (!this.EnsureBufferedForPeek_(3)) {
+      this.AssertCanReadBytes_(3);
+      throw new System.IO.EndOfStreamException();
+    }
+
+    return ConvertInt24_(
+        new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, 3),
+        0,
+        isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public uint PeekUInt24() {
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= 3) {
+      return ConvertUInt24_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, 3),
+          0,
+          isBigEndian);
+    }
+
+    return this.PeekUInt24Slow_(isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private uint PeekUInt24Slow_(bool isBigEndian) {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (remaining < 3) {
+        this.ThrowInsufficientBytes_(3, remaining);
+      }
+
+      return ConvertUInt24_(this.directMemory_.Span.Slice(pos, 3), 0, isBigEndian);
+    }
+
+    if (!this.EnsureBufferedForPeek_(3)) {
+      this.AssertCanReadBytes_(3);
+      throw new System.IO.EndOfStreamException();
+    }
+
+    return ConvertUInt24_(
+        new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, 3),
+        0,
+        isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public int PeekInt32() {
+    var val = this.PeekScalar_<int>(sizeof(int));
+    return this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(val)
+        : val;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public uint PeekUInt32() {
+    var val = this.PeekScalar_<uint>(sizeof(uint));
+    return this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(val)
+        : val;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public long PeekInt64() {
+    var val = this.PeekScalar_<long>(sizeof(long));
+    return this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(val)
+        : val;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public ulong PeekUInt64() {
+    var val = this.PeekScalar_<ulong>(sizeof(ulong));
+    return this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(val)
+        : val;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public float PeekHalf() => ConvertHalf_(this.PeekUInt16());
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public float PeekSingle() {
+    var bits = this.PeekScalar_<int>(sizeof(int));
+    if (this.isOppositeEndianness_) {
+      bits = BinaryPrimitives.ReverseEndianness(bits);
+    }
+#if NET6_0_OR_GREATER
+    return BitConverter.Int32BitsToSingle(bits);
+#else
+    return Unsafe.As<int, float>(ref bits);
+#endif
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public double PeekDouble() {
+    var bits = this.PeekScalar_<long>(sizeof(long));
+    if (this.isOppositeEndianness_) {
+      bits = BinaryPrimitives.ReverseEndianness(bits);
+    }
+#if NET6_0_OR_GREATER
+    return BitConverter.Int64BitsToDouble(bits);
+#else
+    return Unsafe.As<long, double>(ref bits);
+#endif
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void PeekBytes(Span<byte> dst) {
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= dst.Length) {
+      new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length).CopyTo(dst);
+      return;
+    }
+
+    this.PeekBytesSlow_(dst);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void PeekBytesSlow_(Span<byte> dst) {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (dst.Length > remaining) {
+        this.ThrowInsufficientBytes_(dst.Length, remaining);
+      }
+
+      this.directMemory_.Span.Slice(pos, dst.Length).CopyTo(dst);
+      return;
+    }
+
+    if (dst.Length <= READ_AHEAD_BUFFER_SIZE_ &&
+        this.EnsureBufferedForPeek_(dst.Length)) {
+      new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, dst.Length)
+          .CopyTo(dst);
+      return;
+    }
+
+    var posBefore = this.Position;
     try {
       this.ReadBytes(dst);
     } finally {
-      this.Position = pos;
+      this.Position = posBefore;
     }
   }
 
-  public bool TryPeekByte(out byte value) {
-    if (!this.HasRemainingBytes_(sizeof(byte))) { value = default; return false; }
-    value = this.PeekByte();
-    return true;
-  }
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryPeekByte(out byte value)
+    => this.TryPeekScalar_(sizeof(byte), out value);
 
-  public bool TryPeekSByte(out sbyte value) {
-    if (!this.HasRemainingBytes_(sizeof(sbyte))) { value = default; return false; }
-    value = this.PeekSByte();
-    return true;
-  }
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryPeekSByte(out sbyte value)
+    => this.TryPeekScalar_(sizeof(sbyte), out value);
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekInt16(out short value) {
-    if (!this.HasRemainingBytes_(sizeof(short))) { value = default; return false; }
-    value = this.PeekInt16();
+    if (!this.TryPeekScalar_<short>(sizeof(short), out var raw)) {
+      value = default;
+      return false;
+    }
+    value = this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(raw)
+        : raw;
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekUInt16(out ushort value) {
-    if (!this.HasRemainingBytes_(sizeof(ushort))) { value = default; return false; }
-    value = this.PeekUInt16();
+    if (!this.TryPeekScalar_<ushort>(sizeof(ushort), out var raw)) {
+      value = default;
+      return false;
+    }
+    value = this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(raw)
+        : raw;
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekInt24(out int value) {
-    if (!this.HasRemainingBytes_(3)) { value = default; return false; }
-    value = this.PeekInt24();
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= 3) {
+      value = ConvertInt24_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, 3),
+          0,
+          isBigEndian);
+      return true;
+    }
+    return this.TryPeekInt24Slow_(isBigEndian, out value);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private bool TryPeekInt24Slow_(bool isBigEndian, out int value) {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (remaining < 3) {
+        value = default;
+        return false;
+      }
+      value = ConvertInt24_(this.directMemory_.Span.Slice(pos, 3), 0, isBigEndian);
+      return true;
+    }
+    if (!this.EnsureBufferedForPeek_(3)) {
+      value = default;
+      return false;
+    }
+    value = ConvertInt24_(
+        new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, 3),
+        0,
+        isBigEndian);
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekUInt24(out uint value) {
-    if (!this.HasRemainingBytes_(3)) { value = default; return false; }
-    value = this.PeekUInt24();
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= 3) {
+      value = ConvertUInt24_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, 3),
+          0,
+          isBigEndian);
+      return true;
+    }
+    return this.TryPeekUInt24Slow_(isBigEndian, out value);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private bool TryPeekUInt24Slow_(bool isBigEndian, out uint value) {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (remaining < 3) {
+        value = default;
+        return false;
+      }
+      value = ConvertUInt24_(this.directMemory_.Span.Slice(pos, 3), 0, isBigEndian);
+      return true;
+    }
+    if (!this.EnsureBufferedForPeek_(3)) {
+      value = default;
+      return false;
+    }
+    value = ConvertUInt24_(
+        new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, 3),
+        0,
+        isBigEndian);
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekInt32(out int value) {
-    if (!this.HasRemainingBytes_(sizeof(int))) { value = default; return false; }
-    value = this.PeekInt32();
+    if (!this.TryPeekScalar_<int>(sizeof(int), out var raw)) {
+      value = default;
+      return false;
+    }
+    value = this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(raw)
+        : raw;
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekUInt32(out uint value) {
-    if (!this.HasRemainingBytes_(sizeof(uint))) { value = default; return false; }
-    value = this.PeekUInt32();
+    if (!this.TryPeekScalar_<uint>(sizeof(uint), out var raw)) {
+      value = default;
+      return false;
+    }
+    value = this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(raw)
+        : raw;
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekInt64(out long value) {
-    if (!this.HasRemainingBytes_(sizeof(long))) { value = default; return false; }
-    value = this.PeekInt64();
+    if (!this.TryPeekScalar_<long>(sizeof(long), out var raw)) {
+      value = default;
+      return false;
+    }
+    value = this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(raw)
+        : raw;
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekUInt64(out ulong value) {
-    if (!this.HasRemainingBytes_(sizeof(ulong))) { value = default; return false; }
-    value = this.PeekUInt64();
+    if (!this.TryPeekScalar_<ulong>(sizeof(ulong), out var raw)) {
+      value = default;
+      return false;
+    }
+    value = this.isOppositeEndianness_
+        ? BinaryPrimitives.ReverseEndianness(raw)
+        : raw;
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekHalf(out float value) {
-    if (!this.HasRemainingBytes_(sizeof(ushort))) { value = default; return false; }
-    value = this.PeekHalf();
+    if (!this.TryPeekUInt16(out var bits)) {
+      value = default;
+      return false;
+    }
+    value = ConvertHalf_(bits);
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekSingle(out float value) {
-    if (!this.HasRemainingBytes_(sizeof(float))) { value = default; return false; }
-    value = this.PeekSingle();
+    if (!this.TryPeekScalar_<int>(sizeof(int), out var bits)) {
+      value = default;
+      return false;
+    }
+    if (this.isOppositeEndianness_) {
+      bits = BinaryPrimitives.ReverseEndianness(bits);
+    }
+#if NET6_0_OR_GREATER
+    value = BitConverter.Int32BitsToSingle(bits);
+#else
+    value = Unsafe.As<int, float>(ref bits);
+#endif
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekDouble(out double value) {
-    if (!this.HasRemainingBytes_(sizeof(double))) { value = default; return false; }
-    value = this.PeekDouble();
+    if (!this.TryPeekScalar_<long>(sizeof(long), out var bits)) {
+      value = default;
+      return false;
+    }
+    if (this.isOppositeEndianness_) {
+      bits = BinaryPrimitives.ReverseEndianness(bits);
+    }
+#if NET6_0_OR_GREATER
+    value = BitConverter.Int64BitsToDouble(bits);
+#else
+    value = Unsafe.As<long, double>(ref bits);
+#endif
     return true;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryPeekBytes(Span<byte> dst) {
+    if (dst.IsEmpty) {
+      return true;
+    }
+
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= dst.Length) {
+      new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length).CopyTo(dst);
+      return true;
+    }
+
     if (!this.HasRemainingBytes_(dst.Length)) {
       return false;
     }
 
-    this.PeekBytes(dst);
+    this.PeekBytesSlow_(dst);
     return true;
   }
 
