@@ -152,7 +152,8 @@ internal static class SpanFastPathClassifier {
 
           if (name == nameof(CharCountAttribute)) {
             hasCharCount = true;
-            if (attr.ConstructorArguments.Length > 0 &&
+            if (attr.AttributeClass?.IsGenericType == true ||
+                attr.ConstructorArguments.Length != 1 ||
                 attr.ConstructorArguments[0].Value is not uint) {
               return false;
             }

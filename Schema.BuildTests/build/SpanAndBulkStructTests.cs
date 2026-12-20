@@ -693,6 +693,18 @@ internal partial class SpanAndBulkStructTests {
     public ChildByteCountSpanSeq Child { get; } = new();
   }
 
+  [BinarySchema]
+  public partial class ImmediateCharCountChildSpan : IBinaryConvertible {
+    [CharCount<ushort>]
+    public string Text { get; set; } = "";
+  }
+
+  [BinarySchema]
+  public partial class ParentWithImmediateCharCountChildSpan : IBinaryConvertible {
+    [ElementCount<ushort>]
+    public ImmediateCharCountChildSpan[] Entries { get; set; } = [];
+  }
+
   [Test]
   [TestCase(Endianness.LittleEndian)]
   [TestCase(Endianness.BigEndian)]
@@ -784,6 +796,14 @@ internal partial class SpanAndBulkStructTests {
         Is.True);
     Assert.That(decodedParentByteCount.Prefix, Is.EqualTo(0x7A));
     CollectionAssert.AreEqual(new[] { 10, 20, 30 }, decodedParentByteCount.Child.Ints);
+
+    // Nested child with generic [CharCount<ushort>] compiles and round-trips cleanly without Span mismatch
+    var immediateCharCountObj = new ParentWithImmediateCharCountChildSpan {
+        Entries = [new ImmediateCharCountChildSpan { Text = "hello" }],
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        immediateCharCountObj,
+        Endianness.LittleEndian);
   }
 #endif
 }
