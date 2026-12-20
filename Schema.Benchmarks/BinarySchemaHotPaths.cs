@@ -46,6 +46,8 @@ public partial class BinarySchemaHotPaths {
   private MagicChunk32<VertexMeshPacket> magicChunkToWrite_ = new("MESH");
   private PinnedByteMemoryManager? nonArrayMemoryOwner_;
   private ReadOnlyMemory<byte> nonArrayFloatPacketMemory_;
+  private SchemaTypesPacket schemaTypesReuseTarget_ = new();
+  private RefClassArrayPacket refClassArrayReuseTarget_ = new();
 
   [BinarySchema]
   public sealed partial class FloatArrayPacket : IBinaryConvertible {
@@ -245,6 +247,14 @@ public partial class BinarySchemaHotPaths {
           Indices = indices,
       };
       this.schemaTypesPacketBytes_ = Serialize_(this.schemaTypesToWrite_);
+    SchemaSerializer.DeserializeInto(
+        this.schemaTypesPacketBytes_.AsSpan(),
+        this.schemaTypesReuseTarget_,
+        Endianness.LittleEndian);
+    SchemaSerializer.DeserializeInto(
+        this.refClassArrayPacketBytes_.AsSpan(),
+        this.refClassArrayReuseTarget_,
+        Endianness.LittleEndian);
     }
 
     {
@@ -469,6 +479,27 @@ public partial class BinarySchemaHotPaths {
     return SchemaSerializer.ToArray(
         this.schemaTypesToWrite_,
         Endianness.LittleEndian).Length;
+  }
+
+  [Benchmark]
+  public int SpanDeserializeIntoSchemaTypes() {
+    SchemaSerializer.DeserializeInto(
+        this.schemaTypesPacketBytes_.AsSpan(),
+        this.schemaTypesReuseTarget_,
+        Endianness.LittleEndian);
+    return this.schemaTypesReuseTarget_.Matrices.Length +
+           this.schemaTypesReuseTarget_.Colors.Length +
+           this.schemaTypesReuseTarget_.Indices.Length;
+  }
+
+  [Benchmark]
+  public int SpanDeserializeIntoRefClassArray() {
+    SchemaSerializer.DeserializeInto(
+        this.refClassArrayPacketBytes_.AsSpan(),
+        this.refClassArrayReuseTarget_,
+        Endianness.LittleEndian);
+    return this.refClassArrayReuseTarget_.Items.Length +
+           this.refClassArrayReuseTarget_.ListItems.Count;
   }
 
   [Benchmark]

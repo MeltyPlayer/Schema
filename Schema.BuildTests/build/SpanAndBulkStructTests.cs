@@ -1,3 +1,4 @@
+using System;
 using System.Buffers;
 using System.Threading.Tasks;
 
@@ -218,5 +219,124 @@ internal partial class SpanAndBulkStructTests {
     Assert.That(decoded.PayloadSize, Is.EqualTo(4u));
     Assert.That(decoded.Payload, Is.EqualTo(0xDEADBEEFu));
   }
+
+#if NET8_0_OR_GREATER
+  [BinarySchema]
+  public partial class MutableRefItem : IBinaryConvertible {
+    public int A { get; set; }
+    public float B { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class MutableCollectionContainer : IBinaryConvertible {
+    [ElementCount(IntegerType.Int32)]
+    public MutableRefItem[] ArrayItems { get; set; } = [];
+
+    [ElementCount(IntegerType.Int32)]
+    public System.Collections.Generic.List<MutableRefItem> ListItems { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class ReentrantToArraySchema : IBinarySerializable {
+    public int OuterValue { get; set; }
+
+    public void Write(IBinaryWriter bw) {
+      var nested = SchemaSerializer.ToArray(new PackedBigEndianStruct {
+          Id = 0x12345678,
+          Type = 0x1122,
+          Reserved = 0x3344,
+      });
+      bw.WriteInt32(this.OuterValue);
+      bw.WriteBytes(nested);
+    }
+  }
+
+  [Test]
+  public void TestDeserializeIntoReusesGraphZeroAllocAndHandlesFallbacks() {
+    var source = new MutableCollectionContainer {
+        ArrayItems = [
+            new MutableRefItem { A = 1, B = 1.5f },
+            new MutableRefItem { A = 2, B = 2.5f },
+        ],
+        ListItems = [
+            new MutableRefItem { A = 3, B = 3.5f },
+            new MutableRefItem { A = 4, B = 4.5f },
+        ],
+    };
+    var bytes = SchemaSerializer.ToArray(source, Endianness.LittleEndian);
+
+    var target = new MutableCollectionContainer();
+    SchemaSerializer.DeserializeInto(
+        bytes.AsSpan(),
+        target,
+        Endianness.LittleEndian);
+
+    var originalArray = target.ArrayItems;
+    var originalArrayItem0 = target.ArrayItems[0];
+    var originalList = target.ListItems;
+    var originalListItem0 = target.ListItems[0];
+
+    var before = System.GC.GetAllocatedBytesForCurrentThread();
+    SchemaSerializer.DeserializeInto(
+        bytes.AsSpan(),
+        target,
+        Endianness.LittleEndian);
+    var after = System.GC.GetAllocatedBytesForCurrentThread();
+
+    Assert.That(target.ArrayItems, Is.SameAs(originalArray));
+    Assert.That(target.ArrayItems[0], Is.SameAs(originalArrayItem0));
+    Assert.That(target.ListItems, Is.SameAs(originalList));
+    Assert.That(target.ListItems[0], Is.SameAs(originalListItem0));
+    Assert.That(target.ArrayItems[1].B, Is.EqualTo(2.5f));
+    Assert.That(target.ListItems[1].A, Is.EqualTo(4));
+    Assert.That(after - before, Is.EqualTo(0));
+
+    SchemaSerializer.DeserializeInto(
+        (System.ReadOnlyMemory<byte>) bytes.AsMemory(),
+        target,
+        Endianness.LittleEndian);
+    Assert.That(target.ArrayItems, Is.SameAs(originalArray));
+
+    Assert.Throws<System.ArgumentNullException>(
+        () => SchemaSerializer.DeserializeInto<MutableCollectionContainer>(
+            bytes.AsSpan(),
+            null!));
+
+    var fallbackPacket = new ConstantFixupPointersPacket { Payload = 0xCAFEBABE };
+    var writer = new ArrayBufferWriter<byte>();
+    SchemaSerializer.Serialize(fallbackPacket, writer, Endianness.LittleEndian);
+    var fallbackBytes = SchemaSerializer.ToArray(
+        fallbackPacket,
+        Endianness.LittleEndian);
+    CollectionAssert.AreEqual(writer.WrittenSpan.ToArray(), fallbackBytes);
+
+    var fallbackTarget = new ConstantFixupPointersPacket();
+    SchemaSerializer.DeserializeInto(
+        fallbackBytes.AsSpan(),
+        fallbackTarget,
+        Endianness.LittleEndian);
+    Assert.That(fallbackTarget.Payload, Is.EqualTo(0xCAFEBABEu));
+    Assert.That(fallbackTarget.SelfRelPtr, Is.EqualTo(12u));
+  }
+
+  [Test]
+  public void TestDeserializeStructAndReentrantToArray() {
+    var beStruct = new PackedBigEndianStruct {
+        Id = 0x01020304,
+        Type = 0x0506,
+        Reserved = 0x0708,
+    };
+    var beBytes = SchemaSerializer.ToArray(beStruct);
+    var decodedSpan = SchemaSerializer.Deserialize<PackedBigEndianStruct>(
+        beBytes.AsSpan());
+    var decodedMem = SchemaSerializer.Deserialize<PackedBigEndianStruct>(
+        (System.ReadOnlyMemory<byte>) beBytes.AsMemory());
+    Assert.That(decodedSpan, Is.EqualTo(beStruct));
+    Assert.That(decodedMem, Is.EqualTo(beStruct));
+
+    var outer = SchemaSerializer.ToArray(new ReentrantToArraySchema { OuterValue = 99 });
+    Assert.That(outer.Length, Is.EqualTo(12));
+  }
+#endif
 }
 
