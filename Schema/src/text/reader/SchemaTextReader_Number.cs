@@ -15,91 +15,74 @@ public sealed partial class SchemaTextReader {
     => Asserts.Equal(expectedValue, this.ReadByte());
 
   public byte ReadByte()
-    => this.ReadNumberWithMatches_(
-        POSITIVE_INTEGER_MATCHES_,
-        this.ConvertByte_);
+    => this.ReadNumberWithMatches_<byte, ByteSpanParser>(POSITIVE_INTEGER_MATCHES_);
 
 
   public void AssertSByte(sbyte expectedValue)
     => Asserts.Equal(expectedValue, this.ReadSByte());
 
   public sbyte ReadSByte()
-    => this.ReadNumberWithMatches_(
-        NEGATIVE_INTEGER_MATCHES_,
-        this.ConvertSByte_);
+    => this.ReadNumberWithMatches_<sbyte, SByteSpanParser>(NEGATIVE_INTEGER_MATCHES_);
 
 
   public void AssertInt16(short expectedValue)
     => Asserts.Equal(expectedValue, this.ReadInt16());
 
   public short ReadInt16()
-    => this.ReadNumberWithMatches_(
-        NEGATIVE_INTEGER_MATCHES_,
-        this.ConvertInt16_);
+    => this.ReadNumberWithMatches_<short, Int16SpanParser>(NEGATIVE_INTEGER_MATCHES_);
 
   public void AssertUInt16(ushort expectedValue)
     => Asserts.Equal(expectedValue, this.ReadUInt16());
 
 
   public ushort ReadUInt16()
-    => this.ReadNumberWithMatches_(
-        POSITIVE_INTEGER_MATCHES_,
-        this.ConvertUInt16_);
+    => this.ReadNumberWithMatches_<ushort, UInt16SpanParser>(POSITIVE_INTEGER_MATCHES_);
 
 
   public void AssertInt32(int expectedValue)
     => Asserts.Equal(expectedValue, this.ReadInt32());
 
   public int ReadInt32()
-    => this.ReadNumberWithMatches_(
-        NEGATIVE_INTEGER_MATCHES_,
-        this.ConvertInt32_);
+    => this.ReadNumberWithMatches_<int, Int32SpanParser>(NEGATIVE_INTEGER_MATCHES_);
 
 
   public void AssertUInt32(uint expectedValue)
     => Asserts.Equal(expectedValue, this.ReadUInt32());
 
   public uint ReadUInt32()
-    => this.ReadNumberWithMatches_(
-        POSITIVE_INTEGER_MATCHES_,
-        this.ConvertUInt32_);
+    => this.ReadNumberWithMatches_<uint, UInt32SpanParser>(POSITIVE_INTEGER_MATCHES_);
 
 
   public void AssertInt64(long expectedValue)
     => Asserts.Equal(expectedValue, this.ReadInt64());
 
   public long ReadInt64()
-    => this.ReadNumberWithMatches_(
-        NEGATIVE_INTEGER_MATCHES_,
-        this.ConvertInt64_);
+    => this.ReadNumberWithMatches_<long, Int64SpanParser>(NEGATIVE_INTEGER_MATCHES_);
 
 
   public void AssertUInt64(ulong expectedValue)
     => Asserts.Equal(expectedValue, this.ReadUInt64());
 
   public ulong ReadUInt64()
-    => this.ReadNumberWithMatches_(
-        POSITIVE_INTEGER_MATCHES_,
-        this.ConvertUInt64_);
+    => this.ReadNumberWithMatches_<ulong, UInt64SpanParser>(POSITIVE_INTEGER_MATCHES_);
 
 
   public void AssertSingle(float expectedValue)
     => Asserts.Equal(expectedValue, this.ReadSingle());
 
   public float ReadSingle()
-    => this.ReadNumberWithMatches_(FLOAT_MATCHES_, this.ConvertSingle_);
+    => this.ReadNumberWithMatches_<float, SingleSpanParser>(FLOAT_MATCHES_);
 
 
   public void AssertDouble(double expectedValue)
     => Asserts.Equal(expectedValue, this.ReadDouble());
 
   public double ReadDouble()
-    => this.ReadNumberWithMatches_(FLOAT_MATCHES_, this.ConvertDouble_);
+    => this.ReadNumberWithMatches_<double, DoubleSpanParser>(FLOAT_MATCHES_);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private T ReadNumberWithMatches_<T>(
-      ReadOnlySpan<char> matches,
-      ConvertSpanToValue<T> converter) {
+  private T ReadNumberWithMatches_<T, TParser>(ReadOnlySpan<char> matches)
+      where TParser : struct, ISpanValueParser<T> {
     this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
 
     var window = this.impl_.EnsureWindow();
@@ -121,9 +104,9 @@ public sealed partial class SchemaTextReader {
 #else
       var len = CountMatchingAnyCharPrefix_(window, matches);
 #endif
-      if (len > 0 && len < window.Length) {
+      if (len > 0 && (len < window.Length || this.impl_.IsWindowAtEndOfStream)) {
         var token = window.Slice(0, len);
-        var value = converter(token);
+        var value = default(TParser).Parse(token);
         this.ConsumeWindowChars_(token);
         this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
         return value;
@@ -134,7 +117,7 @@ public sealed partial class SchemaTextReader {
     try {
       this.ReadWhileImpl_(ref sb, matches);
       this.SkipManyIfPresent(TextReaderConstants.TERMINATORS);
-      return converter(sb.AsSpan());
+      return default(TParser).Parse(sb.AsSpan());
     } finally {
       sb.Dispose();
     }

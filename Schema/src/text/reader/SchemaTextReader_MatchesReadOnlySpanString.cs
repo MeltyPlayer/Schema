@@ -72,10 +72,69 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  internal bool ReadUpToAnyStringSpan_(
+  internal bool TryReadUpToAnyStringDirect_(
       ReadOnlySpan<string> terminators,
       bool consumeTerminator,
-      ref ValueStringBuilder sb,
+      out ReadOnlySpan<char> directSpan) {
+    if (terminators.IsEmpty) {
+      var remainderWindow = this.impl_.EnsureWindow();
+      if (remainderWindow.IsEmpty || this.impl_.IsWindowAtEndOfStream) {
+        directSpan = remainderWindow;
+        this.ConsumeWindowChars_(remainderWindow);
+        return true;
+      }
+
+      directSpan = default;
+      return false;
+    }
+
+    var maxLength = 0;
+    for (var i = 0; i < terminators.Length; ++i) {
+      var len = terminators[i].Length;
+      if (len == 0) {
+        directSpan = ReadOnlySpan<char>.Empty;
+        return true;
+      }
+      if (len > maxLength) {
+        maxLength = len;
+      }
+    }
+
+    Span<char> firstChars = terminators.Length <= 32
+        ? stackalloc char[terminators.Length]
+        : new char[terminators.Length];
+    for (var i = 0; i < terminators.Length; ++i) {
+      firstChars[i] = terminators[i][0];
+    }
+
+    var window = this.impl_.EnsureContiguousWindow(maxLength);
+    if (window.IsEmpty) {
+      directSpan = ReadOnlySpan<char>.Empty;
+      return true;
+    }
+
+    if (TryFindFirstStringMatch_(
+            window,
+            terminators,
+            firstChars,
+            maxLength,
+            out var matchIdx,
+            out var matchedLen,
+            out _)) {
+      directSpan = window.Slice(0, matchIdx);
+      this.ConsumeWindowChars_(
+          window.Slice(0, matchIdx + (consumeTerminator ? matchedLen : 0)));
+      return true;
+    }
+
+    directSpan = default;
+    return false;
+  }
+
+  internal bool ReadUpToAnyStringSpan_(
+      scoped ReadOnlySpan<string> terminators,
+      bool consumeTerminator,
+      scoped ref ValueStringBuilder sb,
       out ReadOnlySpan<char> directSpan) {
     if (terminators.IsEmpty) {
       return this.ReadRemainderSpan_(ref sb, out directSpan);

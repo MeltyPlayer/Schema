@@ -4,6 +4,9 @@
 namespace schema.text.reader;
 
 public partial interface ITextReader : ITextStream, IDataReader {
+  char PeekChar();
+  bool TryPeekChar(out char c);
+
   void AdvanceIfTrue(Func<ITextReader, bool> handler);
 
   void AssertHexByte(byte expectedValue);

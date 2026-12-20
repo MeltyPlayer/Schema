@@ -11,7 +11,6 @@ public sealed partial class SchemaTextReader {
   public bool Matches(char match) {
     if (this.impl_.TryPeekChar(out var next) && next == match) {
       this.impl_.AdvanceChars(1);
-      this.IncrementLineIndicesForChar_(match);
       return true;
     }
 
@@ -40,10 +39,32 @@ public sealed partial class SchemaTextReader {
     }
   }
 
+  internal bool TryReadUpToCharDirect_(
+      char terminator,
+      bool consumeTerminator,
+      out ReadOnlySpan<char> directSpan) {
+    var window = this.impl_.EnsureWindow();
+    if (window.IsEmpty) {
+      directSpan = ReadOnlySpan<char>.Empty;
+      return true;
+    }
+
+    var idx = window.IndexOf(terminator);
+    if (idx >= 0) {
+      directSpan = window.Slice(0, idx);
+      this.ConsumeWindowChars_(
+          window.Slice(0, idx + (consumeTerminator ? 1 : 0)));
+      return true;
+    }
+
+    directSpan = default;
+    return false;
+  }
+
   internal bool ReadUpToCharSpan_(
       char terminator,
       bool consumeTerminator,
-      ref ValueStringBuilder sb,
+      scoped ref ValueStringBuilder sb,
       out ReadOnlySpan<char> directSpan) {
     var window = this.impl_.EnsureWindow();
     if (window.IsEmpty) {

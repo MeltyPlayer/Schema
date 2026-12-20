@@ -7,28 +7,76 @@ using schema.util.asserts;
 namespace schema.text.reader;
 
 public sealed partial class SchemaTextReader {
-  private byte ConvertHexByte_(ReadOnlySpan<char> span)
+  private readonly struct HexByteSpanParser : ISpanValueParser<byte> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public byte Parse(ReadOnlySpan<char> span) => ConvertHexByte_(span);
+  }
+
+  private readonly struct HexSByteSpanParser : ISpanValueParser<sbyte> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public sbyte Parse(ReadOnlySpan<char> span) => ConvertHexSByte_(span);
+  }
+
+  private readonly struct HexInt16SpanParser : ISpanValueParser<short> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public short Parse(ReadOnlySpan<char> span) => ConvertHexInt16_(span);
+  }
+
+  private readonly struct HexUInt16SpanParser : ISpanValueParser<ushort> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Parse(ReadOnlySpan<char> span) => ConvertHexUInt16_(span);
+  }
+
+  private readonly struct HexInt32SpanParser : ISpanValueParser<int> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int Parse(ReadOnlySpan<char> span) => ConvertHexInt32_(span);
+  }
+
+  private readonly struct HexUInt32SpanParser : ISpanValueParser<uint> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public uint Parse(ReadOnlySpan<char> span) => ConvertHexUInt32_(span);
+  }
+
+  private readonly struct HexInt64SpanParser : ISpanValueParser<long> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public long Parse(ReadOnlySpan<char> span) => ConvertHexInt64_(span);
+  }
+
+  private readonly struct HexUInt64SpanParser : ISpanValueParser<ulong> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong Parse(ReadOnlySpan<char> span) => ConvertHexUInt64_(span);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static byte ConvertHexByte_(ReadOnlySpan<char> span)
     => (byte) ParseHexUlongLessThan_(span, byte.MaxValue);
 
-  private sbyte ConvertHexSByte_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static sbyte ConvertHexSByte_(ReadOnlySpan<char> span)
     => (sbyte) ParseHexLongWithinRange(span, sbyte.MinValue, sbyte.MaxValue);
 
-  private short ConvertHexInt16_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static short ConvertHexInt16_(ReadOnlySpan<char> span)
     => (short) ParseHexLongWithinRange(span, short.MinValue, short.MaxValue);
 
-  private ushort ConvertHexUInt16_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static ushort ConvertHexUInt16_(ReadOnlySpan<char> span)
     => (ushort) ParseHexUlongLessThan_(span, ushort.MaxValue);
 
-  private int ConvertHexInt32_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static int ConvertHexInt32_(ReadOnlySpan<char> span)
     => (int) ParseHexLongWithinRange(span, int.MinValue, int.MaxValue);
 
-  private uint ConvertHexUInt32_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static uint ConvertHexUInt32_(ReadOnlySpan<char> span)
     => (uint) ParseHexUlongLessThan_(span, uint.MaxValue);
 
-  private long ConvertHexInt64_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static long ConvertHexInt64_(ReadOnlySpan<char> span)
     => ParseHexLongWithinRange(span, long.MinValue, long.MaxValue);
 
-  private ulong ConvertHexUInt64_(ReadOnlySpan<char> span) => ParseHexUlong_(span);
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static ulong ConvertHexUInt64_(ReadOnlySpan<char> span) => ParseHexUlong_(span);
 
   public static long ParseHexLongWithinRange(
       ReadOnlySpan<char> span,

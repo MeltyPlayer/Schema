@@ -1,4 +1,8 @@
 ﻿using System;
+#if NET8_0_OR_GREATER
+using System.Buffers;
+#endif
+using System.Runtime.CompilerServices;
 
 using schema.util.asserts;
 using schema.util.strings;
@@ -11,55 +15,55 @@ public sealed partial class SchemaTextReader {
     => Asserts.Equal(expectedValue, this.ReadHexByte());
 
   public byte ReadHexByte()
-    => this.ReadHexNumberWith_(this.ConvertHexByte_, allowSign: false);
+    => this.ReadHexNumberWith_<byte, HexByteSpanParser>(allowSign: false);
 
 
   public void AssertHexSByte(sbyte expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexSByte());
 
   public sbyte ReadHexSByte()
-    => this.ReadHexNumberWith_(this.ConvertHexSByte_, allowSign: true);
+    => this.ReadHexNumberWith_<sbyte, HexSByteSpanParser>(allowSign: true);
 
 
   public void AssertHexInt16(short expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexInt16());
 
   public short ReadHexInt16()
-    => this.ReadHexNumberWith_(this.ConvertHexInt16_, allowSign: true);
+    => this.ReadHexNumberWith_<short, HexInt16SpanParser>(allowSign: true);
 
   public void AssertHexUInt16(ushort expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexUInt16());
 
   public ushort ReadHexUInt16()
-    => this.ReadHexNumberWith_(this.ConvertHexUInt16_, allowSign: false);
+    => this.ReadHexNumberWith_<ushort, HexUInt16SpanParser>(allowSign: false);
 
 
   public void AssertHexInt32(int expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexInt32());
 
   public int ReadHexInt32()
-    => this.ReadHexNumberWith_(this.ConvertHexInt32_, allowSign: true);
+    => this.ReadHexNumberWith_<int, HexInt32SpanParser>(allowSign: true);
 
 
   public void AssertHexUInt32(uint expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexUInt32());
 
   public uint ReadHexUInt32()
-    => this.ReadHexNumberWith_(this.ConvertHexUInt32_, allowSign: false);
+    => this.ReadHexNumberWith_<uint, HexUInt32SpanParser>(allowSign: false);
 
 
   public void AssertHexInt64(long expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexInt64());
 
   public long ReadHexInt64()
-    => this.ReadHexNumberWith_(this.ConvertHexInt64_, allowSign: true);
+    => this.ReadHexNumberWith_<long, HexInt64SpanParser>(allowSign: true);
 
 
   public void AssertHexUInt64(ulong expectedValue)
     => Asserts.Equal(expectedValue, this.ReadHexUInt64());
 
   public ulong ReadHexUInt64()
-    => this.ReadHexNumberWith_(this.ConvertHexUInt64_, allowSign: false);
+    => this.ReadHexNumberWith_<ulong, HexUInt64SpanParser>(allowSign: false);
 
 
   private static readonly string[] HEX_SPECIFIER_MATCHES_ = ["0x", "0X"];
@@ -70,10 +74,68 @@ public sealed partial class SchemaTextReader {
       'A', 'B', 'C', 'D', 'E', 'F',
   ];
 
-  private T ReadHexNumberWith_<T>(
-      ConvertSpanToValue<T> converter,
-      bool allowSign) {
+#if NET8_0_OR_GREATER
+  private static readonly SearchValues<char> HEX_SEARCH_VALUES_ =
+      SearchValues.Create(HEX_MATCHES);
+#endif
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static int CountHexPrefix_(ReadOnlySpan<char> window) {
+#if NET8_0_OR_GREATER
+    var idx = window.IndexOfAnyExcept(HEX_SEARCH_VALUES_);
+    return idx < 0 ? window.Length : idx;
+#else
+    return CountMatchingAnyCharPrefix_(window, HEX_MATCHES);
+#endif
+  }
+
+  private T ReadHexNumberWith_<T, TParser>(bool allowSign)
+      where TParser : struct, ISpanValueParser<T> {
     this.SkipManyIfPresent(TextReaderConstants.WHITESPACE_CHARS);
+
+    var window = this.impl_.EnsureContiguousWindow(4);
+    if (!window.IsEmpty) {
+      var offset = 0;
+      var hasSign = allowSign && (window[0] == '-' || window[0] == '+');
+      if (hasSign) {
+        offset = 1;
+      }
+
+      var hasHexPrefix = offset + 1 < window.Length &&
+                         window[offset] == '0' &&
+                         (window[offset + 1] == 'x' || window[offset + 1] == 'X');
+      if (hasHexPrefix) {
+        offset += 2;
+      }
+
+      var digitSpan = window.Slice(offset);
+      var hexLen = CountHexPrefix_(digitSpan);
+      var atTokenEnd = offset + hexLen < window.Length ||
+                       this.impl_.IsWindowAtEndOfStream;
+      if (hexLen > 0 && atTokenEnd) {
+        if (!hasSign) {
+          var value = default(TParser).Parse(digitSpan.Slice(0, hexLen));
+          this.impl_.AdvanceChars(offset + hexLen);
+          return value;
+        }
+
+        if (!hasHexPrefix) {
+          var value = default(TParser).Parse(window.Slice(0, 1 + hexLen));
+          this.impl_.AdvanceChars(1 + hexLen);
+          return value;
+        }
+
+        if (1 + hexLen <= 20) {
+          Span<char> signedBuf = stackalloc char[1 + hexLen];
+          signedBuf[0] = window[0];
+          digitSpan.Slice(0, hexLen).CopyTo(signedBuf.Slice(1));
+          var value = default(TParser).Parse(signedBuf);
+          this.impl_.AdvanceChars(offset + hexLen);
+          return value;
+        }
+      }
+    }
+
     var sb = new ValueStringBuilder(stackalloc char[32]);
     try {
       if (allowSign && this.impl_.TryPeekChar(out var first) && first is '-' or '+') {
@@ -83,7 +145,7 @@ public sealed partial class SchemaTextReader {
 
       this.SkipOnceIfPresent(HEX_SPECIFIER_MATCHES_);
       this.ReadWhileImpl_(ref sb, HEX_MATCHES);
-      return converter(sb.AsSpan());
+      return default(TParser).Parse(sb.AsSpan());
     } finally {
       sb.Dispose();
     }

@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
 
 using schema.util.strings;
 
@@ -8,142 +6,88 @@ using schema.util.strings;
 namespace schema.text.reader;
 
 public sealed partial class SchemaTextReader {
-  public byte[] ReadBytes(char separator,
-                          char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertByte_);
+  public byte[] ReadBytes(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<byte, ByteSpanParser>(
+        separator, terminator);
 
-  public byte[] ReadHexBytes(char separator,
-                             char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexByte_,
-                                               true);
+  public byte[] ReadHexBytes(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<byte, HexByteSpanParser>(
+        separator, terminator, true);
 
+  public sbyte[] ReadSBytes(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<sbyte, SByteSpanParser>(
+        separator, terminator);
 
-  public sbyte[] ReadSBytes(char separator,
-                            char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertSByte_);
+  public sbyte[] ReadHexSBytes(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<sbyte, HexSByteSpanParser>(
+        separator, terminator, true);
 
-  public sbyte[] ReadHexSBytes(char separator,
-                               char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexSByte_,
-                                               true);
+  public short[] ReadInt16s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<short, Int16SpanParser>(
+        separator, terminator);
 
+  public short[] ReadHexInt16s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<short, HexInt16SpanParser>(
+        separator, terminator, true);
 
-  public short[] ReadInt16s(char separator,
-                            char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertInt16_);
+  public ushort[] ReadUInt16s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<ushort, UInt16SpanParser>(
+        separator, terminator);
 
-  public short[] ReadHexInt16s(char separator,
-                               char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexInt16_,
-                                               true);
+  public ushort[] ReadHexUInt16s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<ushort, HexUInt16SpanParser>(
+        separator, terminator, true);
 
+  public int[] ReadInt32s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<int, Int32SpanParser>(
+        separator, terminator);
 
-  public ushort[] ReadUInt16s(char separator,
-                              char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertUInt16_);
+  public int[] ReadHexInt32s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<int, HexInt32SpanParser>(
+        separator, terminator, true);
 
-  public ushort[] ReadHexUInt16s(char separator,
-                                 char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexUInt16_,
-                                               true);
+  public uint[] ReadUInt32s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<uint, UInt32SpanParser>(
+        separator, terminator);
 
+  public uint[] ReadHexUInt32s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<uint, HexUInt32SpanParser>(
+        separator, terminator, true);
 
-  public int[] ReadInt32s(char separator,
-                          char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertInt32_);
+  public long[] ReadInt64s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<long, Int64SpanParser>(
+        separator, terminator);
 
+  public long[] ReadHexInt64s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<long, HexInt64SpanParser>(
+        separator, terminator, true);
 
-  public int[] ReadHexInt32s(char separator,
-                             char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexInt32_,
-                                               true);
+  public ulong[] ReadUInt64s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<ulong, UInt64SpanParser>(
+        separator, terminator);
 
-  public uint[] ReadUInt32s(char separator,
-                            char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertUInt32_);
+  public ulong[] ReadHexUInt64s(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<ulong, HexUInt64SpanParser>(
+        separator, terminator, true);
 
-  public uint[] ReadHexUInt32s(char separator,
-                               char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexUInt32_,
-                                               true);
+  public float[] ReadSingles(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<float, SingleSpanParser>(
+        separator, terminator);
 
-  public long[] ReadInt64s(char separator,
-                           char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertInt64_);
+  public double[] ReadDoubles(char separator, char terminator)
+    => this.ConvertSplitUpToAndPastTerminator_<double, DoubleSpanParser>(
+        separator, terminator);
 
-  public long[] ReadHexInt64s(char separator,
-                              char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexInt64_,
-                                               true);
-
-
-  public ulong[] ReadUInt64s(char separator,
-                             char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertUInt64_);
-
-
-  public ulong[] ReadHexUInt64s(char separator,
-                                char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertHexUInt64_,
-                                               true);
-
-
-  public float[] ReadSingles(char separator,
-                             char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertSingle_);
-
-  public double[] ReadDoubles(char separator,
-                              char terminator)
-    => this.ConvertSplitUpToAndPastTerminator_(separator,
-                                               terminator,
-                                               this.ConvertDouble_);
-
-
-  private T[] ConvertSplitUpToAndPastTerminator_<T>(
+  private T[] ConvertSplitUpToAndPastTerminator_<T, TParser>(
       char separator,
       char terminator,
-      ConvertSpanToValue<T> converter,
-      bool isHex = false) {
+      bool isHex = false) where TParser : struct, ISpanValueParser<T> {
     var sb = new ValueStringBuilder(stackalloc char[256]);
     try {
       var section = this.ReadUpToCharSpan_(terminator, true, ref sb, out var direct)
           ? direct
           : sb.AsSpan();
-      return ParseSplitSpanByChar_(section, separator, converter, isHex);
+      return ParseSplitSpanByChar_<T, TParser>(section, separator, isHex);
     } finally {
       sb.Dispose();
     }

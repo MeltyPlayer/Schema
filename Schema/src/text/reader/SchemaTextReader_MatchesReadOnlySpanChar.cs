@@ -14,7 +14,6 @@ public sealed partial class SchemaTextReader {
   public bool Matches(out char match, ReadOnlySpan<char> matches) {
     if (this.impl_.TryPeekChar(out var next) && matches.IndexOf(next) >= 0) {
       this.impl_.AdvanceChars(1);
-      this.IncrementLineIndicesForChar_(next);
       match = next;
       return true;
     }
@@ -53,10 +52,43 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  internal bool ReadUpToAnyCharSpan_(
+  internal bool TryReadUpToAnyCharDirect_(
       ReadOnlySpan<char> terminators,
       bool consumeTerminator,
-      ref ValueStringBuilder sb,
+      out ReadOnlySpan<char> directSpan) {
+    var window = this.impl_.EnsureWindow();
+    if (window.IsEmpty) {
+      directSpan = ReadOnlySpan<char>.Empty;
+      return true;
+    }
+
+    if (terminators.IsEmpty) {
+      if (this.impl_.IsWindowAtEndOfStream) {
+        directSpan = window;
+        this.ConsumeWindowChars_(window);
+        return true;
+      }
+
+      directSpan = default;
+      return false;
+    }
+
+    var idx = window.IndexOfAny(terminators);
+    if (idx >= 0) {
+      directSpan = window.Slice(0, idx);
+      this.ConsumeWindowChars_(
+          window.Slice(0, idx + (consumeTerminator ? 1 : 0)));
+      return true;
+    }
+
+    directSpan = default;
+    return false;
+  }
+
+  internal bool ReadUpToAnyCharSpan_(
+      scoped ReadOnlySpan<char> terminators,
+      bool consumeTerminator,
+      scoped ref ValueStringBuilder sb,
       out ReadOnlySpan<char> directSpan) {
     var window = this.impl_.EnsureWindow();
     if (window.IsEmpty) {
@@ -95,7 +127,7 @@ public sealed partial class SchemaTextReader {
   }
 
   private bool ReadRemainderSpan_(
-      ref ValueStringBuilder sb,
+      scoped ref ValueStringBuilder sb,
       out ReadOnlySpan<char> directSpan) {
     var first = this.impl_.EnsureWindow();
     this.ConsumeWindowChars_(first);
@@ -114,6 +146,42 @@ public sealed partial class SchemaTextReader {
 
     directSpan = default;
     return false;
+  }
+
+  public void SkipUpToStartOfTerminator(ReadOnlySpan<char> terminators)
+    => this.SkipUpToAnyCharImpl_(terminators, false);
+
+  public void SkipUpToAndPastTerminator(ReadOnlySpan<char> terminators)
+    => this.SkipUpToAnyCharImpl_(terminators, true);
+
+  private void SkipUpToAnyCharImpl_(
+      ReadOnlySpan<char> terminators,
+      bool consumeTerminator) {
+    if (terminators.IsEmpty) {
+      while (true) {
+        var window = this.impl_.EnsureWindow();
+        if (window.IsEmpty) {
+          return;
+        }
+        this.ConsumeWindowChars_(window);
+      }
+    }
+
+    while (true) {
+      var window = this.impl_.EnsureWindow();
+      if (window.IsEmpty) {
+        return;
+      }
+
+      var idx = window.IndexOfAny(terminators);
+      if (idx >= 0) {
+        this.ConsumeWindowChars_(
+            window.Slice(0, idx + (consumeTerminator ? 1 : 0)));
+        return;
+      }
+
+      this.ConsumeWindowChars_(window);
+    }
   }
 
   public string ReadWhile(ReadOnlySpan<char> matches) {

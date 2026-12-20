@@ -9,6 +9,9 @@ public partial interface ITextReader {
   string ReadUpToStartOfTerminator(ReadOnlySpan<char> terminators);
   string ReadUpToAndPastTerminator(ReadOnlySpan<char> terminators);
 
+  void SkipUpToStartOfTerminator(ReadOnlySpan<char> terminators);
+  void SkipUpToAndPastTerminator(ReadOnlySpan<char> terminators);
+
   string ReadWhile(ReadOnlySpan<char> matches);
 
   void SkipOnceIfPresent(ReadOnlySpan<char> matches);

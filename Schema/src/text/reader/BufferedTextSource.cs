@@ -12,6 +12,11 @@ using schema.util.asserts;
 namespace schema.text.reader;
 
 internal sealed class BufferedTextSource : IDisposable {
+  private static readonly UTF8Encoding UTF8_NO_BOM_ENCODING_ =
+      new(encoderShouldEmitUTF8Identifier: false);
+  private static readonly UTF32Encoding UTF32_BE_ENCODING_ =
+      new(bigEndian: true, byteOrderMark: true);
+
   private const int CHAR_BUFFER_SIZE_ = 8192;
   private const int BYTE_BUFFER_SIZE_ = 8192;
 
@@ -80,7 +85,7 @@ internal sealed class BufferedTextSource : IDisposable {
           bom[2] == 0xFE &&
           bom[3] == 0xFF) {
         stream.Position = originalPosition + 4;
-        return new UTF32Encoding(bigEndian: true, byteOrderMark: true);
+        return UTF32_BE_ENCODING_;
       }
 
       if (bom[0] == 0xFF &&
@@ -110,8 +115,7 @@ internal sealed class BufferedTextSource : IDisposable {
     }
 
     stream.Position = originalPosition;
-    return fallbackEncoding ??
-           new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    return fallbackEncoding ?? UTF8_NO_BOM_ENCODING_;
   }
 
   public void Dispose() {
@@ -161,6 +165,13 @@ internal sealed class BufferedTextSource : IDisposable {
 
       return this.chunkByteStart_ + this.chunkByteOffsets_[this.charPos_];
     }
+  }
+
+  public bool IsWindowAtEndOfStream {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => this.directText_ != null ||
+           (this.rawStart_ >= this.rawEnd_ &&
+            this.rawStreamRelPos_ >= this.totalByteLength_);
   }
 
   public bool Eof {
@@ -269,6 +280,161 @@ internal sealed class BufferedTextSource : IDisposable {
         ? this.directText_[this.charPos_]
         : this.charBuf_![this.charPos_];
     return true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private int BytePosToChunkCharIndex_(long targetBytePos) {
+    var rel = (int) (targetBytePos - this.chunkByteStart_);
+    if (this.chunkFixedStride_ != 0) {
+      var stride = this.chunkFixedStride_;
+      var idx = stride == 2 ? (rel + 1) / 2 : rel;
+      return Math.Min(idx, this.charLen_);
+    }
+
+    var offsets = this.chunkByteOffsets_!;
+    if (rel == 0) {
+      return 0;
+    }
+
+    if (rel >= offsets[this.charLen_]) {
+      return this.charLen_;
+    }
+
+    var lo = 0;
+    var hi = this.charLen_;
+    while (lo < hi) {
+      var mid = lo + ((hi - lo) >> 1);
+      if (offsets[mid] < rel) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+
+    return lo;
+  }
+
+  public void ComputeLineAndColumn(
+      long startBytePos,
+      ref int lineNumber,
+      ref int indexInLine,
+      long targetBytePos,
+      int tabWidth) {
+    if (targetBytePos <= startBytePos) {
+      return;
+    }
+
+    if (this.directText_ != null) {
+      var startIdx = (int) Math.Min((startBytePos + 1) / 2, this.directText_.Length);
+      var endIdx = (int) Math.Min((targetBytePos + 1) / 2, this.directText_.Length);
+      if (endIdx > startIdx) {
+        AccumulateLineIndicesForSpan_(
+            this.directText_.AsSpan(startIdx, endIdx - startIdx),
+            tabWidth,
+            ref lineNumber,
+            ref indexInLine);
+      }
+      return;
+    }
+
+    if (startBytePos >= this.chunkByteStart_ &&
+        targetBytePos <= this.chunkByteEnd_ &&
+        this.charLen_ > 0) {
+      var startIdx = this.BytePosToChunkCharIndex_(startBytePos);
+      var endIdx = this.BytePosToChunkCharIndex_(targetBytePos);
+      if (endIdx > startIdx) {
+        AccumulateLineIndicesForSpan_(
+            this.charBuf_.AsSpan(startIdx, endIdx - startIdx),
+            tabWidth,
+            ref lineNumber,
+            ref indexInLine);
+      }
+      return;
+    }
+
+    var savedPos = this.Position;
+    this.SeekBytePosition(startBytePos);
+    while (this.Position < targetBytePos) {
+      var window = this.EnsureWindow();
+      if (window.IsEmpty) {
+        break;
+      }
+
+      if (this.chunkByteEnd_ <= targetBytePos) {
+        AccumulateLineIndicesForSpan_(
+            window,
+            tabWidth,
+            ref lineNumber,
+            ref indexInLine);
+        this.AdvanceChars(window.Length);
+      } else {
+        var endIdx = this.BytePosToChunkCharIndex_(targetBytePos);
+        var count = endIdx - this.charPos_;
+        if (count <= 0) {
+          break;
+        }
+        AccumulateLineIndicesForSpan_(
+            window.Slice(0, count),
+            tabWidth,
+            ref lineNumber,
+            ref indexInLine);
+        break;
+      }
+    }
+
+    this.SeekBytePosition(savedPos);
+  }
+
+  private static void AccumulateLineIndicesForSpan_(
+      ReadOnlySpan<char> span,
+      int tabWidth,
+      ref int lineNumber,
+      ref int indexInLine) {
+    if (span.IsEmpty) {
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    var firstCtrl = span.IndexOfAny(TextReaderConstants.CONTROL_SEARCH_VALUES);
+    if (firstCtrl < 0) {
+      indexInLine += span.Length;
+      return;
+    }
+
+    var idx = 0;
+    while (idx < span.Length) {
+      var relCtrl = span.Slice(idx)
+                        .IndexOfAny(TextReaderConstants.CONTROL_SEARCH_VALUES);
+      if (relCtrl < 0) {
+        indexInLine += span.Length - idx;
+        return;
+      }
+
+      indexInLine += relCtrl;
+      var c = span[idx + relCtrl];
+      if (c == '\n') {
+        indexInLine = 0;
+        ++lineNumber;
+      } else if (c == '\t') {
+        var rem = indexInLine % tabWidth;
+        indexInLine += tabWidth - rem;
+      }
+      idx += relCtrl + 1;
+    }
+#else
+    for (var i = 0; i < span.Length; ++i) {
+      var c = span[i];
+      if (c == '\n') {
+        indexInLine = 0;
+        ++lineNumber;
+      } else if (c == '\t') {
+        var rem = indexInLine % tabWidth;
+        indexInLine += tabWidth - rem;
+      } else if (!char.IsControl(c)) {
+        ++indexInLine;
+      }
+    }
+#endif
   }
 
   public void SeekBytePosition(long targetBytePos) {
@@ -535,12 +701,19 @@ internal sealed class BufferedTextSource : IDisposable {
     var charBuf = this.charBuf_!;
 
     // Fast pure-ASCII widening pass
-    var asciiRun = 0;
     var maxAscii = Math.Min(rawSpan.Length, charBuf.Length - this.charLen_);
+#if NET8_0_OR_GREATER
+    Ascii.ToUtf16(
+        rawSpan.Slice(0, maxAscii),
+        charBuf.AsSpan(this.charLen_, maxAscii),
+        out var asciiRun);
+#else
+    var asciiRun = 0;
     while (asciiRun < maxAscii && rawSpan[asciiRun] < 0x80) {
       charBuf[this.charLen_ + asciiRun] = (char) rawSpan[asciiRun];
       asciiRun++;
     }
+#endif
 
     if (asciiRun > 0) {
       if (this.charLen_ == 0 && asciiRun == rawSpan.Length) {
@@ -602,29 +775,51 @@ internal sealed class BufferedTextSource : IDisposable {
       }
 
       var prevRaw = this.rawStart_;
+      var sliceLen = Math.Min(seqLen, rawAvail);
       var consumedForScalar = 0;
       var charsEmitted = 0;
       fixed (byte* rawPtr = this.rawBuf_) {
-        while (this.rawStart_ + consumedForScalar < this.rawEnd_) {
-          var flush = isStreamAtEnd &&
-                      (this.rawStart_ + consumedForScalar == this.rawEnd_ - 1);
+        if (sliceLen == seqLen && seqLen >= 2) {
           decoder.Convert(
-              rawPtr + this.rawStart_ + consumedForScalar,
-              1,
+              rawPtr + this.rawStart_,
+              sliceLen,
               scalar,
               2,
-              flush,
-              out var bUsed,
-              out var cUsed,
+              false,
+              out consumedForScalar,
+              out charsEmitted,
               out _);
-          consumedForScalar += bUsed;
-          if (cUsed > 0) {
-            charsEmitted = cUsed;
-            break;
+        }
+
+        if (charsEmitted == 0 ||
+            charsEmitted > 2 ||
+            (charsEmitted == 2 && !char.IsHighSurrogate(scalar[0]))) {
+          if (consumedForScalar > 0) {
+            decoder.Reset();
+            consumedForScalar = 0;
+            charsEmitted = 0;
           }
 
-          if (bUsed == 0) {
-            break;
+          while (this.rawStart_ + consumedForScalar < this.rawEnd_) {
+            var singleFlush = isStreamAtEnd &&
+                              (this.rawStart_ + consumedForScalar == this.rawEnd_ - 1);
+            decoder.Convert(
+                rawPtr + this.rawStart_ + consumedForScalar,
+                1,
+                scalar,
+                2,
+                singleFlush,
+                out var bUsed,
+                out var cUsed,
+                out _);
+            consumedForScalar += bUsed;
+            if (cUsed > 0) {
+              charsEmitted = cUsed;
+              break;
+            }
+            if (bUsed == 0) {
+              break;
+            }
           }
         }
       }
@@ -675,14 +870,14 @@ internal sealed class BufferedTextSource : IDisposable {
       var charsEmitted = 0;
       fixed (byte* rawPtr = this.rawBuf_) {
         while (this.rawStart_ + consumedForScalar < this.rawEnd_) {
-          var flush = isStreamAtEnd &&
-                      (this.rawStart_ + consumedForScalar == this.rawEnd_ - 1);
+          var singleFlush = isStreamAtEnd &&
+                            (this.rawStart_ + consumedForScalar == this.rawEnd_ - 1);
           decoder.Convert(
               rawPtr + this.rawStart_ + consumedForScalar,
               1,
               scalar,
               2,
-              flush,
+              singleFlush,
               out var bUsed,
               out var cUsed,
               out _);

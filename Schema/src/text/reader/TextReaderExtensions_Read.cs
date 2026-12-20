@@ -1,27 +1,22 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 
 using schema.util.strings;
 
 namespace schema.text.reader;
 
 public static partial class TextReaderExtensions {
+  internal static readonly string[] WORD_TERMINATORS = [
+      " ", "\t", "\n", "\r\n", ",", "{", "[", "}", "]", ":"
+  ];
+
   public static string ReadWord(this ITextReader tr) {
     tr.SkipWhitespace();
-    return tr.ReadUpToStartOfTerminator([
-        " ", "\t", "\n", "\r\n", ",", "{", "[", "}", "]", ":"
-    ]);
+    return tr.ReadUpToStartOfTerminator(WORD_TERMINATORS);
   }
 
-  public static string ReadRemainder(this ITextReader tr) {
-    var sb = new StringBuilder();
-    while (!tr.Eof) {
-      sb.Append(tr.ReadChar());
-    }
-
-    return sb.ToString();
-  }
+  public static string ReadRemainder(this ITextReader tr)
+    => tr.ReadUpToStartOfTerminator(ReadOnlySpan<char>.Empty);
 
   public static string[] ReadArguments(
       this ITextReader tr,
@@ -38,25 +33,19 @@ public static partial class TextReaderExtensions {
 
     char? inQuoteType = null;
 
-    do {
-      var prevPosition = tr.Position;
-      var c = tr.ReadChar();
-
+    while (tr.TryPeekChar(out var c)) {
       if (inQuoteType == null) {
-        foreach (var terminatorC in terminators) {
-          if (c == terminatorC) {
-            tr.Position = prevPosition;
-            goto End;
-          }
+        if (terminators.IndexOf(c) >= 0) {
+          break;
         }
 
-        foreach (var separatorC in separators) {
-          if (c == separatorC) {
-            arguments.Add(sb.ToString());
-            sb.Clear();
-            internalWhitespaceSb.Clear();
-            goto Next;
-          }
+        tr.ReadChar();
+
+        if (separators.IndexOf(c) >= 0) {
+          arguments.Add(sb.ToString());
+          sb.Clear();
+          internalWhitespaceSb.Clear();
+          continue;
         }
 
         if (c is ' ' or '\t' or '\n' or '\r') {
@@ -66,6 +55,8 @@ public static partial class TextReaderExtensions {
 
           continue;
         }
+      } else {
+        tr.ReadChar();
       }
 
       if (c is '`' or '\'' or '"') {
@@ -82,11 +73,8 @@ public static partial class TextReaderExtensions {
       }
 
       sb.Append(c);
+    }
 
-      Next: ;
-    } while (!tr.Eof);
-
-    End:
     if (sb.Length > 0) {
       arguments.Add(sb.ToString());
     }

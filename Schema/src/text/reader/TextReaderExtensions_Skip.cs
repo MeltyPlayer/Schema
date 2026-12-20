@@ -9,12 +9,8 @@ public static partial class TextReaderExtensions {
       return;
     }
 
-    char c;
-    do {
-      c = tr.ReadChar();
-    } while (!tr.Eof && c is not ('\n' or '\r'));
-
-    if (c == '\r') {
+    tr.SkipUpToStartOfTerminator(TextReaderConstants.NEWLINE_CHARS);
+    if (!tr.Matches('\n') && tr.Matches('\r')) {
       tr.SkipOnceIfPresent('\n');
     }
   }

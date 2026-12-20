@@ -10,38 +10,98 @@ using schema.util.asserts;
 namespace schema.text.reader;
 
 public sealed partial class SchemaTextReader {
-  private delegate T ConvertSpanToValue<T>(ReadOnlySpan<char> text);
+  private interface ISpanValueParser<out T> {
+    T Parse(ReadOnlySpan<char> text);
+  }
 
-  private byte ConvertByte_(ReadOnlySpan<char> span)
+  private readonly struct ByteSpanParser : ISpanValueParser<byte> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public byte Parse(ReadOnlySpan<char> span) => ConvertByte_(span);
+  }
+
+  private readonly struct SByteSpanParser : ISpanValueParser<sbyte> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public sbyte Parse(ReadOnlySpan<char> span) => ConvertSByte_(span);
+  }
+
+  private readonly struct Int16SpanParser : ISpanValueParser<short> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public short Parse(ReadOnlySpan<char> span) => ConvertInt16_(span);
+  }
+
+  private readonly struct UInt16SpanParser : ISpanValueParser<ushort> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort Parse(ReadOnlySpan<char> span) => ConvertUInt16_(span);
+  }
+
+  private readonly struct Int32SpanParser : ISpanValueParser<int> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int Parse(ReadOnlySpan<char> span) => ConvertInt32_(span);
+  }
+
+  private readonly struct UInt32SpanParser : ISpanValueParser<uint> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public uint Parse(ReadOnlySpan<char> span) => ConvertUInt32_(span);
+  }
+
+  private readonly struct Int64SpanParser : ISpanValueParser<long> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public long Parse(ReadOnlySpan<char> span) => ConvertInt64_(span);
+  }
+
+  private readonly struct UInt64SpanParser : ISpanValueParser<ulong> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong Parse(ReadOnlySpan<char> span) => ConvertUInt64_(span);
+  }
+
+  private readonly struct SingleSpanParser : ISpanValueParser<float> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float Parse(ReadOnlySpan<char> span) => ConvertSingle_(span);
+  }
+
+  private readonly struct DoubleSpanParser : ISpanValueParser<double> {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public double Parse(ReadOnlySpan<char> span) => ConvertDouble_(span);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static byte ConvertByte_(ReadOnlySpan<char> span)
     => (byte) ParseUlongLessThan_(span, byte.MaxValue);
 
-  private sbyte ConvertSByte_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static sbyte ConvertSByte_(ReadOnlySpan<char> span)
     => (sbyte) ParseLongWithinRange(span, sbyte.MinValue, sbyte.MaxValue);
 
-  private short ConvertInt16_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static short ConvertInt16_(ReadOnlySpan<char> span)
     => (short) ParseLongWithinRange(span, short.MinValue, short.MaxValue);
 
-  private ushort ConvertUInt16_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static ushort ConvertUInt16_(ReadOnlySpan<char> span)
     => (ushort) ParseUlongLessThan_(span, ushort.MaxValue);
 
-  private int ConvertInt32_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static int ConvertInt32_(ReadOnlySpan<char> span)
     => (int) ParseLongWithinRange(span, int.MinValue, int.MaxValue);
 
-  private uint ConvertUInt32_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static uint ConvertUInt32_(ReadOnlySpan<char> span)
     => (uint) ParseUlongLessThan_(span, uint.MaxValue);
 
-  private long ConvertInt64_(ReadOnlySpan<char> span)
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static long ConvertInt64_(ReadOnlySpan<char> span)
     => ParseLongWithinRange(span, long.MinValue, long.MaxValue);
 
-  private ulong ConvertUInt64_(ReadOnlySpan<char> span) => ParseUlong_(span);
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static ulong ConvertUInt64_(ReadOnlySpan<char> span) => ParseUlong_(span);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private float ConvertSingle_(ReadOnlySpan<char> span)
+  private static float ConvertSingle_(ReadOnlySpan<char> span)
     => FastFloatParser.ParseFloat(span);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private double ConvertDouble_(ReadOnlySpan<char> span)
+  private static double ConvertDouble_(ReadOnlySpan<char> span)
     => FastDoubleParser.ParseDouble(span);
 
   public static long ParseLongWithinRange(
@@ -146,30 +206,30 @@ public sealed partial class SchemaTextReader {
     return token.Slice(start, end - start);
   }
 
-  private static void AppendSplitValue_<T>(
+  private static void AppendSplitValue_<T, TParser>(
       ref T[]? buffer,
       ref int count,
       ReadOnlySpan<char> token,
-      ConvertSpanToValue<T> converter,
-      bool isHex) {
+      bool isHex) where TParser : struct, ISpanValueParser<T> {
     var trimmed = TrimNumberToken_(token, isHex);
     if (trimmed.IsEmpty) {
       return;
     }
 
     EnsureArrayPoolCapacity_(ref buffer, count);
-    buffer![count++] = converter(trimmed);
+    buffer![count++] = default(TParser).Parse(trimmed);
   }
 
-  private static void AppendSplitValueIncludingEmpty_<T>(
+  private static void AppendSplitValueIncludingEmpty_<T, TParser>(
       ref T?[]? buffer,
       ref int count,
       ReadOnlySpan<char> token,
-      ConvertSpanToValue<T> converter,
-      bool isHex) where T : struct {
+      bool isHex)
+      where T : struct
+      where TParser : struct, ISpanValueParser<T> {
     var trimmed = TrimNumberToken_(token, isHex);
     EnsureArrayPoolCapacity_(ref buffer, count);
-    buffer![count++] = trimmed.IsEmpty ? null : converter(trimmed);
+    buffer![count++] = trimmed.IsEmpty ? null : default(TParser).Parse(trimmed);
   }
 
   private static void EnsureArrayPoolCapacity_<T>(ref T[]? buffer, int count) {
@@ -196,11 +256,10 @@ public sealed partial class SchemaTextReader {
     return result;
   }
 
-  private static T[] ParseSplitSpanByChar_<T>(
+  private static T[] ParseSplitSpanByChar_<T, TParser>(
       ReadOnlySpan<char> section,
       char separator,
-      ConvertSpanToValue<T> converter,
-      bool isHex) {
+      bool isHex) where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T>();
     }
@@ -213,7 +272,7 @@ public sealed partial class SchemaTextReader {
         var rel = section.Slice(start).IndexOf(separator);
         var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
         if (!slice.IsEmpty) {
-          AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+          AppendSplitValue_<T, TParser>(ref buffer, ref count, slice, isHex);
         }
 
         if (rel < 0) {
@@ -230,11 +289,12 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T?[] ParseSplitSpanByCharIncludingEmpty_<T>(
+  private static T?[] ParseSplitSpanByCharIncludingEmpty_<T, TParser>(
       ReadOnlySpan<char> section,
       char separator,
-      ConvertSpanToValue<T> converter,
-      bool isHex) where T : struct {
+      bool isHex)
+      where T : struct
+      where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T?>();
     }
@@ -246,7 +306,7 @@ public sealed partial class SchemaTextReader {
       while (start <= section.Length) {
         var rel = section.Slice(start).IndexOf(separator);
         var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
-        AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+        AppendSplitValueIncludingEmpty_<T, TParser>(ref buffer, ref count, slice, isHex);
         if (rel < 0) {
           break;
         }
@@ -261,11 +321,10 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T[] ParseSplitSpanByChars_<T>(
+  private static T[] ParseSplitSpanByChars_<T, TParser>(
       ReadOnlySpan<char> section,
       ReadOnlySpan<char> separators,
-      ConvertSpanToValue<T> converter,
-      bool isHex) {
+      bool isHex) where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T>();
     }
@@ -278,7 +337,7 @@ public sealed partial class SchemaTextReader {
         var rel = separators.IsEmpty ? -1 : section.Slice(start).IndexOfAny(separators);
         var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
         if (!slice.IsEmpty) {
-          AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+          AppendSplitValue_<T, TParser>(ref buffer, ref count, slice, isHex);
         }
 
         if (rel < 0) {
@@ -295,11 +354,12 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T?[] ParseSplitSpanByCharsIncludingEmpty_<T>(
+  private static T?[] ParseSplitSpanByCharsIncludingEmpty_<T, TParser>(
       ReadOnlySpan<char> section,
       ReadOnlySpan<char> separators,
-      ConvertSpanToValue<T> converter,
-      bool isHex) where T : struct {
+      bool isHex)
+      where T : struct
+      where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T?>();
     }
@@ -311,7 +371,7 @@ public sealed partial class SchemaTextReader {
       while (start <= section.Length) {
         var rel = separators.IsEmpty ? -1 : section.Slice(start).IndexOfAny(separators);
         var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
-        AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+        AppendSplitValueIncludingEmpty_<T, TParser>(ref buffer, ref count, slice, isHex);
         if (rel < 0) {
           break;
         }
@@ -326,18 +386,17 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T[] ParseSplitSpanByString_<T>(
+  private static T[] ParseSplitSpanByString_<T, TParser>(
       ReadOnlySpan<char> section,
       string separator,
-      ConvertSpanToValue<T> converter,
-      bool isHex) {
+      bool isHex) where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T>();
     }
 
     if (separator.Length == 0) {
       var single = TrimNumberToken_(section, isHex);
-      return single.IsEmpty ? Array.Empty<T>() : [converter(single)];
+      return single.IsEmpty ? Array.Empty<T>() : [default(TParser).Parse(single)];
     }
 
     T[]? buffer = null;
@@ -349,7 +408,7 @@ public sealed partial class SchemaTextReader {
         var rel = section.Slice(start).IndexOf(sepSpan, StringComparison.Ordinal);
         var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
         if (!slice.IsEmpty) {
-          AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+          AppendSplitValue_<T, TParser>(ref buffer, ref count, slice, isHex);
         }
 
         if (rel < 0) {
@@ -366,18 +425,19 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T?[] ParseSplitSpanByStringIncludingEmpty_<T>(
+  private static T?[] ParseSplitSpanByStringIncludingEmpty_<T, TParser>(
       ReadOnlySpan<char> section,
       string separator,
-      ConvertSpanToValue<T> converter,
-      bool isHex) where T : struct {
+      bool isHex)
+      where T : struct
+      where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T?>();
     }
 
     if (separator.Length == 0) {
       var single = TrimNumberToken_(section, isHex);
-      return [single.IsEmpty ? null : converter(single)];
+      return [single.IsEmpty ? null : default(TParser).Parse(single)];
     }
 
     T?[]? buffer = null;
@@ -388,7 +448,7 @@ public sealed partial class SchemaTextReader {
       while (start <= section.Length) {
         var rel = section.Slice(start).IndexOf(sepSpan, StringComparison.Ordinal);
         var slice = rel < 0 ? section.Slice(start) : section.Slice(start, rel);
-        AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+        AppendSplitValueIncludingEmpty_<T, TParser>(ref buffer, ref count, slice, isHex);
         if (rel < 0) {
           break;
         }
@@ -403,11 +463,10 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T[] ParseSplitSpanByStrings_<T>(
+  private static T[] ParseSplitSpanByStrings_<T, TParser>(
       ReadOnlySpan<char> section,
       ReadOnlySpan<string> separators,
-      ConvertSpanToValue<T> converter,
-      bool isHex) {
+      bool isHex) where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T>();
     }
@@ -431,7 +490,7 @@ public sealed partial class SchemaTextReader {
         if (longestMatch > 0) {
           var slice = section.Slice(start, i - start);
           if (!slice.IsEmpty) {
-            AppendSplitValue_(ref buffer, ref count, slice, converter, isHex);
+            AppendSplitValue_<T, TParser>(ref buffer, ref count, slice, isHex);
           }
 
           i += longestMatch - 1;
@@ -441,7 +500,7 @@ public sealed partial class SchemaTextReader {
 
       var lastSlice = section.Slice(start);
       if (!lastSlice.IsEmpty) {
-        AppendSplitValue_(ref buffer, ref count, lastSlice, converter, isHex);
+        AppendSplitValue_<T, TParser>(ref buffer, ref count, lastSlice, isHex);
       }
 
       return FinalizePooledArray_(buffer, count);
@@ -452,11 +511,12 @@ public sealed partial class SchemaTextReader {
     }
   }
 
-  private static T?[] ParseSplitSpanByStringsIncludingEmpty_<T>(
+  private static T?[] ParseSplitSpanByStringsIncludingEmpty_<T, TParser>(
       ReadOnlySpan<char> section,
       ReadOnlySpan<string> separators,
-      ConvertSpanToValue<T> converter,
-      bool isHex) where T : struct {
+      bool isHex)
+      where T : struct
+      where TParser : struct, ISpanValueParser<T> {
     if (section.IsEmpty) {
       return Array.Empty<T?>();
     }
@@ -479,17 +539,16 @@ public sealed partial class SchemaTextReader {
 
         if (longestMatch > 0) {
           var slice = section.Slice(start, i - start);
-          AppendSplitValueIncludingEmpty_(ref buffer, ref count, slice, converter, isHex);
+          AppendSplitValueIncludingEmpty_<T, TParser>(ref buffer, ref count, slice, isHex);
           i += longestMatch - 1;
           start = i + 1;
         }
       }
 
-      AppendSplitValueIncludingEmpty_(
+      AppendSplitValueIncludingEmpty_<T, TParser>(
           ref buffer,
           ref count,
           section.Slice(start),
-          converter,
           isHex);
       return FinalizePooledArray_(buffer, count);
     } finally {

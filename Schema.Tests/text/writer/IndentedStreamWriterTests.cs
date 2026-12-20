@@ -61,5 +61,19 @@ internal sealed class IndentedStreamWriterTests {
     sw.WriteChar('\u2603');
     Assert.AreEqual("?", Encoding.ASCII.GetString(ms.ToArray()));
   }
+
+  [Test]
+  public void TestLargeBufferedStringExceedingInternalScratchBuffer() {
+    using var ms = new MemoryStream();
+    var sw = new IndentedStreamWriter(ms, 2);
+    sw.EnterBlockAndIndent();
+    var chunk = new string('k', 700) + "\n\t" + new string('m', 700);
+    sw.WriteString(chunk);
+
+    var expected = "\n\t" + new string('k', 700) + "\n\t\t" + new string('m', 700);
+    Assert.AreEqual(expected, Encoding.ASCII.GetString(ms.ToArray()));
+    Assert.AreEqual(2, sw.LineNumber);
+    Assert.AreEqual(704, sw.IndexInLine);
+  }
 }
 

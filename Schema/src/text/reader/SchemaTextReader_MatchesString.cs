@@ -48,7 +48,7 @@ public sealed partial class SchemaTextReader {
   internal bool ReadUpToStringSpan_(
       string terminator,
       bool consumeTerminator,
-      ref ValueStringBuilder sb,
+      scoped ref ValueStringBuilder sb,
       out ReadOnlySpan<char> directSpan) {
     if (terminator.Length == 0) {
       directSpan = ReadOnlySpan<char>.Empty;
