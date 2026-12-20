@@ -705,6 +705,53 @@ internal partial class SpanAndBulkStructTests {
     public ImmediateCharCountChildSpan[] Entries { get; set; } = [];
   }
 
+  [BinarySchema]
+  public partial class ReadOnlyFixedArrayChildSpan : IBinaryConvertible {
+    public byte Tag { get; set; }
+    public byte[] Fixed { get; } = new byte[4];
+  }
+
+  [BinarySchema]
+  public partial class ParentWithReadOnlyFixedArrayChildSpan : IBinaryConvertible {
+    public ReadOnlyFixedArrayChildSpan Header { get; } = new();
+    public uint Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial struct NullableStructItemSpan : IBinaryConvertible {
+    public byte R { get; set; }
+    public byte G { get; set; }
+  }
+
+  [BitFieldSchema<ushort>]
+  public partial struct NullableBitFieldSpan : IBinaryConvertible {
+    [Bits(8)]
+    public partial byte Low { get; set; }
+
+    [Bits(8)]
+    public partial byte High { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ContainerWithNullableStructsSpan : IBinaryConvertible {
+    [IntegerFormat<byte>]
+    [WHasValue(nameof(StructItem))]
+    public bool HasItems { get; private set; }
+
+    [RIf(nameof(HasItems))]
+    public NullableStructItemSpan? StructItem { get; set; }
+
+    [RIf(nameof(HasItems))]
+    public NullableBitFieldSpan? BitItem { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class MutablePrimaryCtorPacket(uint runtimeKey) : IBinaryDeserializable {
+    public uint Header { get; set; }
+    public ushort Flags { get; set; }
+    public uint GetKey() => runtimeKey;
+  }
+
   [Test]
   [TestCase(Endianness.LittleEndian)]
   [TestCase(Endianness.BigEndian)]
@@ -804,6 +851,32 @@ internal partial class SpanAndBulkStructTests {
     await BinarySchemaAssert.WritesAndReadsIdentically(
         immediateCharCountObj,
         Endianness.LittleEndian);
+
+    // Child with read-only fixed-size array ({ get; } = new byte[4]) compiles & round-trips cleanly
+    var readOnlyArrParent = new ParentWithReadOnlyFixedArrayChildSpan {
+        Header = { Tag = 0x42, Fixed = { [0] = 1, [1] = 2, [2] = 3, [3] = 4 } },
+        Value = 0x11223344u,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        readOnlyArrParent,
+        Endianness.LittleEndian);
+
+    // Nullable struct & Nullable BitField under [RIf] compile & write cleanly via Span fast path
+    var nullableStructsObj = new ContainerWithNullableStructsSpan {
+        StructItem = new NullableStructItemSpan { R = 0xAA, G = 0xBB },
+        BitItem = new NullableBitFieldSpan { Low = 0x12, High = 0x34 },
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        nullableStructsObj,
+        Endianness.LittleEndian);
+
+    // Mutable class with primary ctor params not matching serializable fields compiles cleanly
+    var primaryCtorPacket = new MutablePrimaryCtorPacket(99u);
+    using var ctorBr = new SchemaBinaryReader(new byte[] { 1, 0, 0, 0, 2, 0 }, Endianness.LittleEndian);
+    primaryCtorPacket.Read(ctorBr);
+    Assert.That(primaryCtorPacket.Header, Is.EqualTo(1u));
+    Assert.That(primaryCtorPacket.Flags, Is.EqualTo((ushort) 2));
+    Assert.That(primaryCtorPacket.GetKey(), Is.EqualTo(99u));
   }
 #endif
 }

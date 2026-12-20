@@ -259,11 +259,13 @@ internal static partial class BinarySchemaSpanGenerator {
       }
       case IKnownStructMemberType ks: {
         var kVar = $"_wk{runId++}";
-        sw.WriteLine($"var {kVar} = {memberAccess};");
+        var ksAccess = ks.IsNullable ? $"{memberAccess}.Value" : memberAccess;
+        sw.WriteLine($"var {kVar} = {ksAccess};");
         sw.WriteLine($"sw.Write{SchemaGeneratorUtil.GetKnownStructName(ks.KnownStruct)}(in {kVar}, {revExpr});");
         break;
       }
       case IContainerMemberType cm: {
+        var cmAccess = cm.IsStruct && cm.IsNullable ? $"{memberAccess}.Value" : memberAccess;
         if (cm.BitFieldBackingType is { } bfBacking) {
           var intLabel = SchemaGeneratorUtil.GetIntLabel(bfBacking);
           var bfRevExpr = cm.BulkFixedEndianness is { } bfe
@@ -273,10 +275,10 @@ internal static partial class BinarySchemaSpanGenerator {
           var sVar = $"_wbf{runId++}";
           sw.WriteLine($"var {sVar} = sw.AllocateSpan({size});");
           var revArg = size > 1 ? $", {bfRevExpr}" : "";
-          sw.WriteLine($"SchemaSpanWriter.Write{intLabel}({sVar}, 0, {memberAccess}.RawValue{revArg});");
+          sw.WriteLine($"SchemaSpanWriter.Write{intLabel}({sVar}, 0, {cmAccess}.RawValue{revArg});");
           break;
         }
-        sw.WriteLine($"{memberAccess}.WriteFast(ref sw);");
+        sw.WriteLine($"{cmAccess}.WriteFast(ref sw);");
         break;
       }
       case ISequenceMemberType seq: {

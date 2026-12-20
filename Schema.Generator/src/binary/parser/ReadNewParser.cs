@@ -59,13 +59,20 @@ internal static class ReadNewParser {
       }
     }
 
+    var serializableMemberNames = new HashSet<string>(
+        containerSymbol.GetMembers()
+                       .Where(m => m is IPropertySymbol or IFieldSymbol &&
+                                   !m.IsStatic &&
+                                   !m.HasAttribute<IgnoreAttribute>())
+                       .Select(m => m.Name),
+        StringComparer.OrdinalIgnoreCase);
+
+    var hasMatchingPrimaryCtor =
+        primaryCtor != null &&
+        primaryCtor.Parameters.All(p => serializableMemberNames.Contains(p.Name));
+
     var hasMatchingParameterizedCtor = false;
     if (primaryCtor == null && !hasParameterlessCtor) {
-      var serializableMemberNames = new HashSet<string>(
-          containerSymbol.GetMembers()
-                         .Where(m => m is IPropertySymbol or IFieldSymbol && !m.IsStatic && !m.HasAttribute<IgnoreAttribute>())
-                         .Select(m => m.Name),
-          StringComparer.OrdinalIgnoreCase);
       foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
         if (ctor.Parameters.Length > 0 &&
             ctor.Parameters.All(p => serializableMemberNames.Contains(p.Name))) {
@@ -78,9 +85,9 @@ internal static class ReadNewParser {
     var usesReadNewConstruction =
         !containerSymbol.IsAbstractClass() &&
         needsRead &&
-        (primaryCtor != null ||
+        (hasMatchingPrimaryCtor ||
          hasInitOnlyProperty ||
-         (!implementsInstanceDeser && implementsGenericDeser) ||
+         !implementsInstanceDeser ||
          hasMatchingParameterizedCtor);
 
     return new PreAnalysis(

@@ -29,17 +29,19 @@ internal static partial class BinarySchemaSpanGenerator {
         EmitReadNewFast_(sw, container, steps, readNew);
       } else {
         EmitMutableReadFast_(sw, container, steps);
-        sw.WriteLine("");
-        sw.EnterBlock(
-            $"public static bool TryReadFast(ref SchemaSpanReader sr, out {typeName} value)");
-        sw.WriteLine($"var _v = new {typeName}();");
-        sw.EnterBlock("if (!_v.TryReadFast(ref sr))");
-        sw.WriteLine("value = default!;");
-        sw.WriteLine("return false;");
-        sw.ExitBlock();
-        sw.WriteLine("value = _v;");
-        sw.WriteLine("return true;");
-        sw.ExitBlock();
+        if (container.ReadNewModel is { NeedsStaticReadNewWrapper: true }) {
+          sw.WriteLine("");
+          sw.EnterBlock(
+              $"public static bool TryReadFast(ref SchemaSpanReader sr, out {typeName} value)");
+          sw.WriteLine($"var _v = new {typeName}();");
+          sw.EnterBlock("if (!_v.TryReadFast(ref sr))");
+          sw.WriteLine("value = default!;");
+          sw.WriteLine("return false;");
+          sw.ExitBlock();
+          sw.WriteLine("value = _v;");
+          sw.WriteLine("return true;");
+          sw.ExitBlock();
+        }
       }
     }
 
@@ -89,7 +91,9 @@ internal static partial class BinarySchemaSpanGenerator {
       if (container.ReadNewModel is not { UsesReadNewConstruction: true }) {
         ifaces.Add("ISchemaSpanFastMutableReadable");
       }
-      ifaces.Add($"ISchemaSpanFastReadable<{container.Type.FullTypeKey}>");
+      if (container.ReadNewModel is { UsesReadNewConstruction: true } or { NeedsStaticReadNewWrapper: true }) {
+        ifaces.Add($"ISchemaSpanFastReadable<{container.Type.FullTypeKey}>");
+      }
     }
     if (eligibleWrite) {
       ifaces.Add("ISchemaSpanFastWritable");

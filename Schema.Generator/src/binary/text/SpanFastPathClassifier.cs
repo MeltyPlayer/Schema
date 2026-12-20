@@ -30,6 +30,13 @@ internal static class SpanFastPathClassifier {
       return true;
     }
 
+    if (forRead &&
+        !symbol.IsValueType &&
+        !symbol.Constructors.Any(c => !c.IsStatic && c.Parameters.Length == 0) &&
+        !symbol.ImplementsGenericBinaryDeserializable()) {
+      return false;
+    }
+
     if (symbol.Locations.All(l => !l.IsInSource)) {
       if (forRead) {
         return symbol.Interfaces.Any(
@@ -97,6 +104,7 @@ internal static class SpanFastPathClassifier {
         int wElemCountOfCount = 0;
         int wSeqByteCountOfCount = 0;
         bool hasCharCount = false;
+        bool hasSeqLenAttr = false;
         bool hasRSequenceByteCount = false;
         TextEncoding? stringEnc = null;
         foreach (var attr in member.GetAttributes()) {
@@ -122,6 +130,14 @@ internal static class SpanFastPathClassifier {
           if (name == nameof(EndiannessAttribute) &&
               attr.ConstructorArguments.Any(a => a.Value is string)) {
             return false;
+          }
+
+          if (name is nameof(ElementCountAttribute)
+                    or nameof(RElementCountAttribute)
+                    or nameof(SequenceByteCountAttribute)
+                    or nameof(RSequenceByteCountAttribute)
+                    or nameof(RUntilEofAttribute)) {
+            hasSeqLenAttr = true;
           }
 
           if (name == nameof(RSequenceByteCountAttribute)) {
@@ -182,6 +198,9 @@ internal static class SpanFastPathClassifier {
             _                 => null,
         };
         if (memberType != null && memberType.IsSequence(out var seqElem, out var seqKind)) {
+          if (!hasSeqLenAttr) {
+            return false;
+          }
           if (seqKind is not (SequenceType.MUTABLE_ARRAY
                            or SequenceType.IMMUTABLE_ARRAY
                            or SequenceType.MUTABLE_LIST
