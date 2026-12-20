@@ -22,7 +22,8 @@ public static partial class TextReaderExtensions {
 
     tr.SkipWhitespace();
 
-    if (tr.Matches(lineCommentPrefix)) {
+    if (!string.IsNullOrEmpty(lineCommentPrefix) &&
+        tr.Matches(lineCommentPrefix)) {
       tr.SkipToEndOfLine();
       goto TryAgain;
     }

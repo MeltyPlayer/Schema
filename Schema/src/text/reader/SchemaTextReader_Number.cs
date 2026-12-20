@@ -130,7 +130,7 @@ public sealed partial class SchemaTextReader {
   private static readonly char[] POSITIVE_INTEGER_MATCHES_ = DIGIT_MATCHES_;
 
   private static readonly char[] NEGATIVE_INTEGER_MATCHES_ = [
-      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'
+      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+'
   ];
 
   private static readonly char[] FLOAT_MATCHES_ = [

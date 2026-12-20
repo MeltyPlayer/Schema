@@ -143,8 +143,13 @@ public sealed partial class SchemaTextReader {
         sb.Append(first);
       }
 
-      this.SkipOnceIfPresent(HEX_SPECIFIER_MATCHES_);
+      var hasPrefix = this.TryAssertString("0x") || this.TryAssertString("0X");
+      var prefixOnlyLen = sb.Length;
       this.ReadWhileImpl_(ref sb, HEX_MATCHES);
+      if (hasPrefix && sb.Length == prefixOnlyLen) {
+        Asserts.Fail("Hex number contained '0x' prefix with no digits.");
+      }
+
       return default(TParser).Parse(sb.AsSpan());
     } finally {
       sb.Dispose();

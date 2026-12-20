@@ -130,14 +130,20 @@ public sealed partial class SchemaTextReader {
       scoped ref ValueStringBuilder sb,
       out ReadOnlySpan<char> directSpan) {
     var first = this.impl_.EnsureWindow();
-    this.ConsumeWindowChars_(first);
-    var next = this.impl_.EnsureWindow();
-    if (next.IsEmpty) {
+    if (first.IsEmpty) {
+      directSpan = ReadOnlySpan<char>.Empty;
+      return true;
+    }
+
+    if (this.impl_.IsWindowAtEndOfStream) {
+      this.ConsumeWindowChars_(first);
       directSpan = first;
       return true;
     }
 
     sb.Append(first);
+    this.ConsumeWindowChars_(first);
+    var next = this.impl_.EnsureWindow();
     while (!next.IsEmpty) {
       sb.Append(next);
       this.ConsumeWindowChars_(next);

@@ -262,7 +262,6 @@ public sealed partial class SchemaTextReader {
 
       var candidateIdx = searchOffset + rel;
       var rem = window.Length - candidateIdx;
-      var couldPartialMatchAtEnd = false;
       for (var t = 0; t < terminators.Length; ++t) {
         var term = terminators[t];
         if (term.Length <= rem) {
@@ -273,15 +272,14 @@ public sealed partial class SchemaTextReader {
             return true;
           }
         } else if (window.Slice(candidateIdx).SequenceEqual(term.AsSpan(0, rem))) {
-          couldPartialMatchAtEnd = true;
+          // A higher-priority terminator partially matches up to the end of the
+          // current window; request more characters before falling back to any
+          // shorter terminator listed later in priority order.
+          matchIndex = -1;
+          matchedLength = 0;
+          needMoreChars = true;
+          return false;
         }
-      }
-
-      if (couldPartialMatchAtEnd) {
-        matchIndex = -1;
-        matchedLength = 0;
-        needMoreChars = true;
-        return false;
       }
 
       searchOffset = candidateIdx + 1;

@@ -80,6 +80,11 @@ internal sealed class BufferedTextSource : IDisposable {
     if (baseStream == null) {
       throw new ArgumentNullException(nameof(baseStream));
     }
+    if (!baseStream.CanRead || !baseStream.CanSeek) {
+      throw new ArgumentException(
+          "Stream must be readable and seekable.",
+          nameof(baseStream));
+    }
 
     if (this.baseStream_ != null &&
         !ReferenceEquals(this.baseStream_, baseStream)) {
@@ -122,7 +127,14 @@ internal sealed class BufferedTextSource : IDisposable {
       Encoding? fallbackEncoding) {
     var originalPosition = stream.Position;
     Span<byte> bom = stackalloc byte[4];
-    var bytesRead = stream.Read(bom);
+    var bytesRead = 0;
+    while (bytesRead < 4) {
+      var n = stream.Read(bom.Slice(bytesRead));
+      if (n == 0) {
+        break;
+      }
+      bytesRead += n;
+    }
 
     if (bytesRead >= 4) {
       if (bom[0] == 0x00 &&
@@ -185,6 +197,8 @@ internal sealed class BufferedTextSource : IDisposable {
     }
 
     this.baseStream_?.Dispose();
+    this.baseStream_ = null;
+    this.directText_ = null;
   }
 
   public long Length {
@@ -621,12 +635,13 @@ internal sealed class BufferedTextSource : IDisposable {
     }
 
     while (this.charLen_ < minChars) {
-      if (!this.FillRawBytes_() && this.rawStart_ >= this.rawEnd_) {
+      var filled = this.FillRawBytes_();
+      if (!filled && this.rawStart_ >= this.rawEnd_) {
         break;
       }
 
       var decodedAny = this.DecodeAvailableRawIntoCharBuf_();
-      if (!decodedAny) {
+      if (!decodedAny && !filled) {
         break;
       }
     }
@@ -656,14 +671,22 @@ internal sealed class BufferedTextSource : IDisposable {
     }
 
     var toRead = (int) Math.Min(space, remainingInStream);
-    var read = this.baseStream_!.Read(this.rawBuf_, this.rawEnd_, toRead);
-    if (read <= 0) {
-      return false;
+    var totalRead = 0;
+    while (totalRead < toRead) {
+      var read = this.baseStream_!.Read(
+          this.rawBuf_,
+          this.rawEnd_,
+          toRead - totalRead);
+      if (read <= 0) {
+        break;
+      }
+
+      this.rawEnd_ += read;
+      this.rawStreamRelPos_ += read;
+      totalRead += read;
     }
 
-    this.rawEnd_ += read;
-    this.rawStreamRelPos_ += read;
-    return true;
+    return totalRead > 0;
   }
 
   private bool DecodeAvailableRawIntoCharBuf_() {

@@ -21,12 +21,7 @@ public static class StreamExtensions {
     return bytes;
   }
 
-  /// <summary>
-  ///   (Straight-up copied from the implementation of Stream.CopyTo())
-  ///   We pick a value that is the largest multiple of 4096 that is still smaller than the large object heap threshold (85K).
-  ///   The CopyTo/CopyToAsync buffer is short-lived and is likely to be collected at Gen0, and it offers a significant
-  ///   improvement in Copy performance.
-  /// </summary>
+  // (Adapted from Stream.CopyTo(): largest multiple of 4096 below the LOH threshold.)
   private const int DEFAULT_COPY_BUFFER_SIZE = 81920;
 
   public static void CopyTo(this IReadableStream me, Stream other) {

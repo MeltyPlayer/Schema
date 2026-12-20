@@ -198,7 +198,7 @@ public sealed partial class SchemaTextReader {
 
     if (isHex &&
         token[start] == '0' &&
-        start + 1 < end &&
+        start + 2 < end &&
         token[start + 1] is 'x' or 'X') {
       start += 2;
     }

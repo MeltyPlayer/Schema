@@ -24,7 +24,6 @@
     <Description>Library for converting C# types to and from binary and text. Includes a Roslyn source generator for [BinarySchema], [BitFieldSchema], [TextSchema], [Chunks], pointers/fixups, transforms, and common binary types in Schema.Types.</Description>
     <PackageId>schema</PackageId>
     <Title>schema</Title>
-    <Version>0.8.1</Version>
     <Authors>MeltyPlayer</Authors>
   </PropertyGroup>
 

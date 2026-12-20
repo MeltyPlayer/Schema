@@ -9,7 +9,7 @@ public sealed partial class SchemaTextReader : ITextReader {
   private readonly BufferedTextSource impl_;
 
   public SchemaTextReader(string text, int tabWidth = 4)
-      : this(new BufferedTextSource(text), tabWidth) { }
+      : this(CreateTextSource_(text, tabWidth), tabWidth) { }
 
   public SchemaTextReader(Stream baseStream, int tabWidth = 4)
       : this(baseStream, null, tabWidth) { }
@@ -17,15 +17,39 @@ public sealed partial class SchemaTextReader : ITextReader {
   public SchemaTextReader(Stream baseStream,
                           Encoding? fallbackEncoding,
                           int tabWidth = 4)
-      : this(new BufferedTextSource(baseStream, fallbackEncoding),
+      : this(CreateStreamSource_(baseStream, fallbackEncoding, tabWidth),
              tabWidth) { }
 
+  private static BufferedTextSource CreateTextSource_(string text, int tabWidth) {
+    ValidateTabWidth_(tabWidth);
+    return new BufferedTextSource(text);
+  }
+
+  private static BufferedTextSource CreateStreamSource_(
+      Stream baseStream,
+      Encoding? fallbackEncoding,
+      int tabWidth) {
+    ValidateTabWidth_(tabWidth);
+    return new BufferedTextSource(baseStream, fallbackEncoding);
+  }
+
+  private static void ValidateTabWidth_(int tabWidth) {
+    if (tabWidth <= 0) {
+      throw new ArgumentOutOfRangeException(
+          nameof(tabWidth),
+          tabWidth,
+          "Tab width must be positive.");
+    }
+  }
+
   private SchemaTextReader(BufferedTextSource impl, int tabWidth = 4) {
+    ValidateTabWidth_(tabWidth);
     this.impl_ = impl;
     this.TabWidth = tabWidth;
   }
 
   public void Reset(string text, int tabWidth = 4) {
+    ValidateTabWidth_(tabWidth);
     this.TabWidth = tabWidth;
     this.cachedLinePos_ = -1;
     this.cachedLineNumber_ = 0;
@@ -37,6 +61,7 @@ public sealed partial class SchemaTextReader : ITextReader {
       Stream baseStream,
       Encoding? fallbackEncoding = null,
       int tabWidth = 4) {
+    ValidateTabWidth_(tabWidth);
     this.TabWidth = tabWidth;
     this.cachedLinePos_ = -1;
     this.cachedLineNumber_ = 0;

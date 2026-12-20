@@ -13,6 +13,13 @@ public sealed partial class SchemaTextReader {
     => Asserts.Equal(expectedValue, this.ReadChar());
 
   public char[] ReadChars(long count) {
+    if (count < 0) {
+      throw new ArgumentOutOfRangeException(
+          nameof(count),
+          count,
+          "Character count cannot be negative.");
+    }
+
     var newArray = new char[count];
     this.ReadChars(newArray);
     return newArray;
@@ -65,6 +72,13 @@ public sealed partial class SchemaTextReader {
   }
 
   public string ReadString(long count) {
+    if (count < 0) {
+      throw new ArgumentOutOfRangeException(
+          nameof(count),
+          count,
+          "Character count cannot be negative.");
+    }
+
     if (count == 0) {
       return string.Empty;
     }
