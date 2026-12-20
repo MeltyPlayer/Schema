@@ -29,7 +29,27 @@ internal sealed class WriteContext {
   private List<(int ContainerNodeId, string RemainingPath)>? pendingTrackedPaths_;
   private List<(int MemberNodeId, string RemainingPath)>? pendingMemberContainerPaths_;
 
+  public bool HasProvided => this.provided_ != null;
+  internal ProvidedStack? RawProvided => this.provided_;
+  internal SharedObjectRegistry? SharedObjects => this.sharedObjects_;
   public ProvidedStack Provided => this.provided_ ??= new();
+
+  public void Reset(ProvidedStack? inheritedProvided = null) {
+    this.provided_ = inheritedProvided;
+    this.containerDepth_ = 0;
+    this.trackedScopeBits_ = 1UL;
+    this.cascadeScopeBits_ = 0;
+    this.deepScopeTrackStack_?.Clear();
+    this.cascadeTrackDepth_ = 0;
+    this.memberTrackOverflow_ = 0;
+    this.pendingTrackedPaths_?.Clear();
+    this.pendingMemberContainerPaths_?.Clear();
+    this.labels_?.Reset();
+    this.sharedObjects_ = null;
+    this.scopes_?.Reset();
+    this.queues_?.Reset();
+    this.fixups_?.Reset();
+  }
 
   private WriterLabelTable GetOrCreateLabels_() => this.labels_ ??= new();
 
@@ -37,7 +57,7 @@ internal sealed class WriteContext {
     => this.sharedObjects_ ??= new(this.GetOrCreateLabels_());
 
   private MemberScopeTree GetOrCreateScopes_()
-    => this.scopes_ ??= new(this.GetOrCreateLabels_(), () => this.sharedObjects_);
+    => this.scopes_ ??= new(this.GetOrCreateLabels_(), this);
 
   private DeferredQueueTracker GetOrCreateQueues_()
     => this.queues_ ??= new(this.GetOrCreateLabels_());
@@ -119,7 +139,14 @@ internal sealed class WriteContext {
       this.cascadeTrackDepth_--;
     }
     if (tracked) {
-      this.scopes_!.PopContainerScope();
+      var poppedContainerId = this.scopes_!.PopContainerScope();
+      if (this.pendingTrackedPaths_ is { Count: > 0 } paths) {
+        for (var i = paths.Count - 1; i >= 0; --i) {
+          if (paths[i].ContainerNodeId == poppedContainerId) {
+            paths.RemoveAt(i);
+          }
+        }
+      }
     }
   }
 
@@ -268,13 +295,16 @@ internal sealed class WriteContext {
       string segment,
       out string rest) {
     var dotIndex = path.IndexOf('.');
-    var firstSegment = dotIndex < 0 ? path.AsSpan() : path.AsSpan(0, dotIndex);
-    if (!firstSegment.Equals(segment.AsSpan(), StringComparison.Ordinal)) {
+    if (dotIndex < 0) {
+      rest = string.Empty;
+      return false;
+    }
+    if (!path.AsSpan(0, dotIndex).Equals(segment.AsSpan(), StringComparison.Ordinal)) {
       rest = string.Empty;
       return false;
     }
 
-    rest = dotIndex < 0 ? string.Empty : path.Substring(dotIndex + 1);
+    rest = path.Substring(dotIndex + 1);
     return true;
   }
 
@@ -585,7 +615,7 @@ internal sealed class WriteContext {
         writer,
         absolutePosition,
         this.scopes_,
-        this.Provided,
+        this.provided_,
         outputStream,
         this);
 

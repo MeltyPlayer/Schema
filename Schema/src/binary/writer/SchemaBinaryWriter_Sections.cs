@@ -26,7 +26,7 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void DeferToQueue(string queueName, Action write)
-    => this.DeferToQueue(queueName, _ => write());
+    => this.DeferToQueue(queueName, write, static (_, a) => a());
 
   public void PopAndEmitQueueScope(string queueName)
     => this.context_.PopAndEmitQueueScope(

@@ -51,6 +51,12 @@ internal sealed class DeferredQueueTracker {
     this.frames_.Push(new PositionScopeFrame(0L, default));
   }
 
+  public void Reset() {
+    this.frames_.Clear();
+    this.frames_.Push(new PositionScopeFrame(0L, default));
+    this.unemittedPositionScopeQueueNames_?.Clear();
+  }
+
   public long CurrentLocalBase => this.frames_.Peek().LocalBase;
 
   public (long LocalBase, WriterLabel EndLabel) GetCurrentPositionScopeBounds() {
@@ -179,16 +185,16 @@ internal sealed class DeferredQueueTracker {
       IBinaryWriter writer,
       long absolutePosition,
       MemberScopeTree? scopes,
-      ProvidedStack provided,
+      ProvidedStack? provided,
       DelayedContentOutputStream outputStream,
       WriteContext writeContext) {
     var frame = this.frames_.Peek();
     Stack<QueueScope>? stack = null;
-    Asserts.True(
-        frame.QueueScopes != null &&
-        frame.QueueScopes.TryGetValue(queueName, out stack) &&
-        stack.Count > 0,
-        $"Expected an active queue scope for '{queueName}'.");
+    if (frame.QueueScopes == null ||
+        !frame.QueueScopes.TryGetValue(queueName, out stack) ||
+        stack.Count == 0) {
+      Asserts.Fail($"Expected an active queue scope for '{queueName}'.");
+    }
 
     var scope = stack!.Peek();
     scope.IsEmitting = true;
@@ -197,7 +203,12 @@ internal sealed class DeferredQueueTracker {
     try {
       for (var i = 0; i < scope.Entries.Count; ++i) {
         var entry = scope.Entries[i];
-        var prevProvided = provided.SwapHead(entry.CapturedProvidedHead);
+        var prevProvided = provided != null
+            ? provided.SwapHead(entry.CapturedProvidedHead)
+            : (entry.CapturedProvidedHead != null
+                ? writeContext.Provided.SwapHead(entry.CapturedProvidedHead)
+                : null);
+        var activeProvided = provided ?? (entry.CapturedProvidedHead != null ? writeContext.Provided : null);
         var prevTracked = writeContext.SwapCurrentScopeTracked(entry.CapturedIsTracked);
         var prevNodeId = scopes != null ? scopes.CurrentNodeId : 0;
         if (scopes != null) {
@@ -218,7 +229,7 @@ internal sealed class DeferredQueueTracker {
             scopes.PopCapturedScope(prevNodeId);
           }
           writeContext.SwapCurrentScopeTracked(prevTracked);
-          provided.SwapHead(prevProvided);
+          activeProvided?.SwapHead(prevProvided);
         }
       }
     } finally {

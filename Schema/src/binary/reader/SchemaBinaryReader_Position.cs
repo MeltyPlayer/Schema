@@ -259,8 +259,37 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.NoInlining)]
   private void ValidatePaddingSlow_(long count, byte fillByte) {
-    for (long i = 0; i < count; ++i) {
-      SchemaBinaryReader.Assert_(fillByte, this.ReadByte());
+    this.AssertCanReadElements_(count, 1);
+    var remaining = count;
+    while (remaining > 0) {
+      var avail = this.windowAvailableEnd_ - this.windowPos_;
+      if (avail <= 0) {
+        var b = this.ReadByte();
+        if (b != fillByte) {
+          SchemaBinaryReader.Assert_(fillByte, b);
+        }
+        --remaining;
+        continue;
+      }
+
+      var chunk = (int) Math.Min(remaining, avail);
+      var span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, chunk);
+#if NET8_0_OR_GREATER
+      var mismatch = span.IndexOfAnyExcept(fillByte);
+      if (mismatch >= 0) {
+        this.windowPos_ += mismatch + 1;
+        SchemaBinaryReader.Assert_(fillByte, span[mismatch]);
+      }
+#else
+      for (var i = 0; i < span.Length; ++i) {
+        if (span[i] != fillByte) {
+          this.windowPos_ += i + 1;
+          SchemaBinaryReader.Assert_(fillByte, span[i]);
+        }
+      }
+#endif
+      this.windowPos_ += chunk;
+      remaining -= chunk;
     }
   }
 }

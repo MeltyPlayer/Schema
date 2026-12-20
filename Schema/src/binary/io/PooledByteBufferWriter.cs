@@ -8,6 +8,16 @@ internal sealed class PooledByteBufferWriter : IBufferWriter<byte>, IDisposable 
   private byte[] buffer_ = Array.Empty<byte>();
   private int written_;
 
+  public PooledByteBufferWriter() { }
+
+  public PooledByteBufferWriter(int initialCapacity) {
+    if (initialCapacity > 0) {
+      this.buffer_ = ArrayPool<byte>.Shared.Rent(initialCapacity);
+    }
+  }
+
+  public void Reset() => this.written_ = 0;
+
   public byte[] Buffer => this.buffer_;
   public int WrittenCount => this.written_;
   public ReadOnlySpan<byte> WrittenSpan => new(this.buffer_, 0, this.written_);

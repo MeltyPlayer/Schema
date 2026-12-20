@@ -74,10 +74,15 @@ public static partial class BinaryReaderExtensions {
     return result;
   }
 
-  public static Vector2 ReadVector2(this IBinaryReader br, NumberType format)
-    => format == NumberType.Single
-        ? br.ReadVector2()
-        : new Vector2(br.ReadSingle(format), br.ReadSingle(format));
+  public static Vector2 ReadVector2(this IBinaryReader br, NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadVector2();
+    }
+
+    Span<float> f = stackalloc float[2];
+    br.ReadSingles(f, format);
+    return new Vector2(f[0], f[1]);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector2s(this IBinaryReader br, Span<Vector2> dst)
@@ -128,13 +133,15 @@ public static partial class BinaryReaderExtensions {
   public static Vector3 ReadVector3(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector3>();
 
-  public static Vector3 ReadVector3(this IBinaryReader br, NumberType format)
-    => format == NumberType.Single
-        ? br.ReadVector3()
-        : new Vector3(
-            br.ReadSingle(format),
-            br.ReadSingle(format),
-            br.ReadSingle(format));
+  public static Vector3 ReadVector3(this IBinaryReader br, NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadVector3();
+    }
+
+    Span<float> f = stackalloc float[3];
+    br.ReadSingles(f, format);
+    return new Vector3(f[0], f[1], f[2]);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector3s(this IBinaryReader br, Span<Vector3> dst)
@@ -185,14 +192,15 @@ public static partial class BinaryReaderExtensions {
   public static Vector4 ReadVector4(this IBinaryReader br)
     => br.ReadFloatArrayStruct_<Vector4>();
 
-  public static Vector4 ReadVector4(this IBinaryReader br, NumberType format)
-    => format == NumberType.Single
-        ? br.ReadVector4()
-        : new Vector4(
-            br.ReadSingle(format),
-            br.ReadSingle(format),
-            br.ReadSingle(format),
-            br.ReadSingle(format));
+  public static Vector4 ReadVector4(this IBinaryReader br, NumberType format) {
+    if (format == NumberType.Single) {
+      return br.ReadVector4();
+    }
+
+    Span<float> f = stackalloc float[4];
+    br.ReadSingles(f, format);
+    return new Vector4(f[0], f[1], f[2], f[3]);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void ReadVector4s(this IBinaryReader br, Span<Vector4> dst)
@@ -398,9 +406,25 @@ public static partial class BinaryReaderExtensions {
       return;
     }
 
+#if NET8_0_OR_GREATER
+    const int batchCount = 8;
+    Span<byte> buf = stackalloc byte[16 * batchCount];
+    var isBigEndian = br.Endianness == Endianness.BigEndian;
+    var offset = 0;
+    while (offset < dst.Length) {
+      var n = Math.Min(batchCount, dst.Length - offset);
+      var byteSlice = buf.Slice(0, n * 16);
+      br.ReadBytes(byteSlice);
+      for (var i = 0; i < n; ++i) {
+        dst[offset + i] = new Guid(byteSlice.Slice(i * 16, 16), isBigEndian);
+      }
+      offset += n;
+    }
+#else
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] = br.ReadGuid();
     }
+#endif
   }
 
   public static Guid[] ReadGuids(this IBinaryReader br, long count) {
@@ -440,11 +464,9 @@ public static partial class BinaryReaderExtensions {
   public static System.Half ReadSystemHalf(this IBinaryReader br)
     => BitConverter.UInt16BitsToHalf(br.ReadUInt16());
 
-  public static void ReadSystemHalves(this IBinaryReader br, Span<System.Half> dst) {
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = br.ReadSystemHalf();
-    }
-  }
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadSystemHalves(this IBinaryReader br, Span<System.Half> dst)
+    => br.ReadUInt16s(System.Runtime.InteropServices.MemoryMarshal.Cast<System.Half, ushort>(dst));
 
   public static System.Half[] ReadSystemHalves(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 2);
@@ -555,6 +577,13 @@ public static partial class BinaryReaderExtensions {
   }
 
   public static UInt128 ReadUInt128(this IBinaryReader br) {
+#if NET8_0_OR_GREATER
+    Span<byte> raw = stackalloc byte[16];
+    br.ReadBytes(raw);
+    return br.Endianness == Endianness.BigEndian
+        ? System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(raw)
+        : System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(raw);
+#else
     if (br.Endianness == Endianness.BigEndian) {
       var upper = br.ReadUInt64();
       var lower = br.ReadUInt64();
@@ -564,12 +593,40 @@ public static partial class BinaryReaderExtensions {
       var upper = br.ReadUInt64();
       return new UInt128(upper, lower);
     }
+#endif
   }
 
   public static void ReadUInt128s(this IBinaryReader br, Span<UInt128> dst) {
+    if (dst.IsEmpty) {
+      return;
+    }
+#if NET8_0_OR_GREATER
+    if (BitConverter.IsLittleEndian && br.Endianness == Endianness.LittleEndian) {
+      br.ReadBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(dst));
+      return;
+    }
+
+    const int batchCount = 16;
+    Span<byte> buf = stackalloc byte[16 * batchCount];
+    var isBigEndian = br.Endianness == Endianness.BigEndian;
+    var offset = 0;
+    while (offset < dst.Length) {
+      var n = Math.Min(batchCount, dst.Length - offset);
+      var slice = buf.Slice(0, n * 16);
+      br.ReadBytes(slice);
+      for (var i = 0; i < n; ++i) {
+        var elem = slice.Slice(i * 16, 16);
+        dst[offset + i] = isBigEndian
+            ? System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(elem)
+            : System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(elem);
+      }
+      offset += n;
+    }
+#else
     for (var i = 0; i < dst.Length; ++i) {
       dst[i] = br.ReadUInt128();
     }
+#endif
   }
 
   public static UInt128[] ReadUInt128s(this IBinaryReader br, long count) {
@@ -590,11 +647,9 @@ public static partial class BinaryReaderExtensions {
   public static Int128 ReadInt128(this IBinaryReader br)
     => unchecked((Int128) br.ReadUInt128());
 
-  public static void ReadInt128s(this IBinaryReader br, Span<Int128> dst) {
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = br.ReadInt128();
-    }
-  }
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void ReadInt128s(this IBinaryReader br, Span<Int128> dst)
+    => br.ReadUInt128s(System.Runtime.InteropServices.MemoryMarshal.Cast<Int128, UInt128>(dst));
 
   public static Int128[] ReadInt128s(this IBinaryReader br, long count) {
     SchemaBinaryReader.AssertCanReadElements_(br, count, 16);
@@ -605,11 +660,25 @@ public static partial class BinaryReaderExtensions {
 
   public static bool TryReadUInt128(this IBinaryReader br, out UInt128 value) {
     Span<byte> raw = stackalloc byte[16];
-    if (!br.TryPeekBytes(raw)) {
+    if (!br.TryReadBytes(raw)) {
       value = default;
       return false;
     }
-    value = br.ReadUInt128();
+#if NET8_0_OR_GREATER
+    value = br.Endianness == Endianness.BigEndian
+        ? System.Buffers.Binary.BinaryPrimitives.ReadUInt128BigEndian(raw)
+        : System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(raw);
+#else
+    if (br.Endianness == Endianness.BigEndian) {
+      var upper = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(raw.Slice(0, 8));
+      var lower = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(raw.Slice(8, 8));
+      value = new UInt128(upper, lower);
+    } else {
+      var lower = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+      var upper = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(8, 8));
+      value = new UInt128(upper, lower);
+    }
+#endif
     return true;
   }
 

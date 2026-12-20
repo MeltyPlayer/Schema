@@ -31,11 +31,22 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteChars(
       TextEncoding encodingType,
-      ReadOnlySpan<char> values)
-    => this.WriteChars(encodingType.GetEncoding(this.Endianness), values);
+      ReadOnlySpan<char> values) {
+    if (encodingType == TextEncoding.Ascii) {
+      this.WriteAsciiChars_(values);
+      return;
+    }
+
+    this.WriteChars(encodingType.GetEncoding(this.Endianness), values);
+  }
 
   public void WriteChars(Encoding encoding, ReadOnlySpan<char> values) {
     if (values.Length == 0) {
+      return;
+    }
+
+    if (encoding.CodePage == 20127) {
+      this.WriteAsciiChars_(values);
       return;
     }
 
@@ -54,6 +65,36 @@ public sealed partial class SchemaBinaryWriter {
       if (rentedBuffer != null) {
         ArrayPool<byte>.Shared.Return(rentedBuffer);
       }
+    }
+  }
+
+  private void WriteAsciiChars_(ReadOnlySpan<char> values) {
+    var len = values.Length;
+    if (len == 0) {
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.impl_.TryGetWriteSpan(len, out var direct)) {
+      for (var i = 0; i < len; ++i) {
+        var c = values[i];
+        direct[i] = c <= 0x7F ? (byte) c : (byte) '?';
+      }
+      this.impl_.AdvanceWriteSpan(len);
+      return;
+    }
+#endif
+
+    Span<byte> chunk = stackalloc byte[MAX_STACKALLOC_BYTE_COUNT_];
+    var offset = 0;
+    while (offset < len) {
+      var batch = Math.Min(MAX_STACKALLOC_BYTE_COUNT_, len - offset);
+      for (var i = 0; i < batch; ++i) {
+        var c = values[offset + i];
+        chunk[i] = c <= 0x7F ? (byte) c : (byte) '?';
+      }
+      this.WriteBytes(chunk.Slice(0, batch));
+      offset += batch;
     }
   }
 
@@ -116,7 +157,11 @@ public sealed partial class SchemaBinaryWriter {
       Encoding encoding,
       ReadOnlySpan<char> values) {
     this.WriteChars(encoding, values);
-    this.WriteChar(encoding, '\0');
+    if (encoding.IsSingleByte || encoding.CodePage == 65001) {
+      this.WriteByte(0);
+    } else {
+      this.WriteChar(encoding, '\0');
+    }
   }
 
 
@@ -244,26 +289,44 @@ public sealed partial class SchemaBinaryWriter {
     var decodedCharsWritten = 0;
     if (charsToWrite > 0) {
       var source = values.Slice(0, charsToWrite);
-      var byteCount = encoding.GetByteCount(source);
-      byte[]? rentedBytes = null;
-      Span<byte> encoded = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
-          ? stackalloc byte[byteCount]
-          : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(
-              0,
-              byteCount);
-      try {
-        encoding.GetBytes(source, encoded);
-        this.WriteBytes(encoded);
-        decodedCharsWritten = encoding.GetCharCount(encoded);
-      } finally {
-        if (rentedBytes != null) {
-          ArrayPool<byte>.Shared.Return(rentedBytes);
+      if (encoding.CodePage == 20127) {
+        this.WriteAsciiChars_(source);
+        decodedCharsWritten = charsToWrite;
+      } else {
+        var byteCount = encoding.GetByteCount(source);
+        byte[]? rentedBytes = null;
+        Span<byte> encoded = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
+            ? stackalloc byte[byteCount]
+            : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(
+                0,
+                byteCount);
+        try {
+          encoding.GetBytes(source, encoded);
+          this.WriteBytes(encoded);
+          decodedCharsWritten = encoding.IsSingleByte ||
+                                encoding.CodePage is 1200 or 1201 or 12000 or 12001
+              ? charsToWrite
+              : encoding.GetCharCount(encoded);
+        } finally {
+          if (rentedBytes != null) {
+            ArrayPool<byte>.Shared.Return(rentedBytes);
+          }
         }
       }
     }
 
     var padCount = Math.Max(0, charCount - decodedCharsWritten);
     if (padCount > 0) {
+      if (padChar == '\0' && (encoding.IsSingleByte || encoding.CodePage == 65001)) {
+        this.WriteZeros((uint) padCount);
+        return;
+      }
+
+      if (encoding.CodePage == 20127) {
+        this.WriteRepeated(padChar <= 0x7F ? (byte) padChar : (byte) '?', (uint) padCount);
+        return;
+      }
+
       Span<char> padSpan =
           stackalloc char[Math.Min(padCount, MAX_STACKALLOC_BYTE_COUNT_)];
       padSpan.Fill(padChar);
@@ -351,7 +414,9 @@ public sealed partial class SchemaBinaryWriter {
     }
 
     var remainingBytes = byteCount - encodedByteCount;
-    Span<byte> padUnitBuf = stackalloc byte[encoding.GetMaxByteCount(1)];
+    Span<byte> padUnitBuf = (remainingBytes > 0 && padChar != '\0')
+        ? stackalloc byte[encoding.GetMaxByteCount(1)]
+        : Span<byte>.Empty;
     var padUnitLen = 0;
     if (remainingBytes > 0 && padChar != '\0') {
       Span<char> singlePadChar = stackalloc char[1];
@@ -428,6 +493,10 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteLine(Encoding encoding, ReadOnlySpan<char> values) {
     this.WriteChars(encoding, values);
-    this.WriteChar(encoding, '\n');
+    if (encoding.IsSingleByte || encoding.CodePage == 65001) {
+      this.WriteByte((byte) '\n');
+    } else {
+      this.WriteChar(encoding, '\n');
+    }
   }
 }

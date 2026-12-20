@@ -7,6 +7,8 @@ using schema.util.asserts;
 namespace schema.binary;
 
 internal sealed class MemberScopeTree {
+  private const int LINEAR_SIBLING_THRESHOLD_ = 8;
+
   private struct ScopeNode {
     public int ParentNodeId;
     public int ParentContainerNodeId;
@@ -15,6 +17,8 @@ internal sealed class MemberScopeTree {
     public int FirstChildId;
     public int LastChildId;
     public int NextSiblingId;
+    public int NamedChildCount;
+    public int ChildDictIndex;
     public WriterLabel StartLabel;
     public WriterLabel EndLabel;
     public int AliasedTargetNodeId;
@@ -22,16 +26,28 @@ internal sealed class MemberScopeTree {
   }
 
   private readonly WriterLabelTable labels_;
-  private readonly Func<SharedObjectRegistry?> getSharedObjects_;
+  private readonly WriteContext owner_;
   private readonly List<ScopeNode> nodes_ = [];
   private readonly Stack<int> containerStack_ = new();
+  private List<Dictionary<string, int>>? childDicts_;
   private int currentNodeId_;
 
   public MemberScopeTree(
       WriterLabelTable labels,
-      Func<SharedObjectRegistry?> getSharedObjects) {
+      WriteContext owner) {
     this.labels_ = labels;
-    this.getSharedObjects_ = getSharedObjects;
+    this.owner_ = owner;
+    this.InitRoot_();
+  }
+
+  public void Reset() {
+    this.nodes_.Clear();
+    this.containerStack_.Clear();
+    this.childDicts_?.Clear();
+    this.InitRoot_();
+  }
+
+  private void InitRoot_() {
     this.nodes_.Add(
         new ScopeNode {
             ParentNodeId = -1,
@@ -41,6 +57,8 @@ internal sealed class MemberScopeTree {
             FirstChildId = -1,
             LastChildId = -1,
             NextSiblingId = -1,
+            NamedChildCount = 0,
+            ChildDictIndex = -1,
             StartLabel = WriterLabel.Invalid,
             EndLabel = WriterLabel.Invalid,
             AliasedTargetNodeId = -1,
@@ -74,21 +92,24 @@ internal sealed class MemberScopeTree {
             FirstChildId = -1,
             LastChildId = -1,
             NextSiblingId = -1,
+            NamedChildCount = 0,
+            ChildDictIndex = -1,
             StartLabel = WriterLabel.Invalid,
             EndLabel = WriterLabel.Invalid,
             AliasedTargetNodeId = -1,
             AliasedSharedEntryId = -1,
         });
-    this.getSharedObjects_()?.TryAttachScopeNodeIfUnset(nodeId);
+    this.owner_.SharedObjects?.TryAttachScopeNodeIfUnset(nodeId);
     this.containerStack_.Push(nodeId);
     this.currentNodeId_ = nodeId;
   }
 
-  public void PopContainerScope() {
+  public int PopContainerScope() {
     Asserts.True(this.containerStack_.Count >= 2);
     var poppedContainerId = this.containerStack_.Pop();
     Asserts.Equal(poppedContainerId, this.currentNodeId_);
     this.currentNodeId_ = this.nodes_[poppedContainerId].ParentNodeId;
+    return poppedContainerId;
   }
 
   public void MarkStartOfMember(string memberName, long absolutePosition) {
@@ -107,6 +128,8 @@ internal sealed class MemberScopeTree {
               FirstChildId = -1,
               LastChildId = -1,
               NextSiblingId = -1,
+              NamedChildCount = 0,
+              ChildDictIndex = -1,
               StartLabel = this.labels_.Create(),
               EndLabel = this.labels_.Create(),
               AliasedTargetNodeId = -1,
@@ -125,7 +148,7 @@ internal sealed class MemberScopeTree {
     }
 
     this.labels_.Mark(childNode.StartLabel, absolutePosition);
-    this.getSharedObjects_()?.TryAttachScopeNodeIfUnset(childId);
+    this.owner_.SharedObjects?.TryAttachScopeNodeIfUnset(childId);
     this.currentNodeId_ = childId;
   }
 
@@ -138,7 +161,7 @@ internal sealed class MemberScopeTree {
   }
 
   public void MarkSharedMember(string memberName, SharedWriteHandle handle) {
-    var sharedObjects = this.getSharedObjects_();
+    var sharedObjects = this.owner_.SharedObjects;
     var (startLabel, endLabel, scopeNodeId) =
         sharedObjects!.GetEntry(handle);
     this.AddChild_(
@@ -150,6 +173,8 @@ internal sealed class MemberScopeTree {
             FirstChildId = -1,
             LastChildId = -1,
             NextSiblingId = -1,
+            NamedChildCount = 0,
+            ChildDictIndex = -1,
             StartLabel = startLabel,
             EndLabel = endLabel,
             AliasedTargetNodeId = scopeNodeId,
@@ -209,7 +234,7 @@ internal sealed class MemberScopeTree {
         currentId = currentNode.AliasedTargetNodeId;
       } else if (currentNode.AliasedSharedEntryId >= 0) {
         var targetNodeId =
-            this.getSharedObjects_()?.GetScopeNodeId(currentNode.AliasedSharedEntryId) ?? -1;
+            this.owner_.SharedObjects?.GetScopeNodeId(currentNode.AliasedSharedEntryId) ?? -1;
         if (targetNodeId >= 0) {
           currentId = targetNodeId;
         }
@@ -231,38 +256,59 @@ internal sealed class MemberScopeTree {
   private int FindNamedDescendantInsideContainers_(
       int nodeId,
       ReadOnlySpan<char> segment) {
-    var childId = this.nodes_[nodeId].FirstChildId;
-    while (childId >= 0) {
-      var child = this.nodes_[childId];
-      if (!child.IsContainerScope &&
-          child.Name != null &&
-          segment.Equals(child.Name.AsSpan(), StringComparison.Ordinal)) {
-        return childId;
+    var parent = this.nodes_[nodeId];
+    if (parent.ChildDictIndex >= 0) {
+      var dict = this.childDicts_![parent.ChildDictIndex];
+#if NET9_0_OR_GREATER
+      if (dict.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(segment, out var dictMatch)) {
+        return dictMatch;
       }
+#else
+      if (dict.TryGetValue(segment.ToString(), out var dictMatch)) {
+        return dictMatch;
+      }
+#endif
+    } else {
+      var childId = parent.FirstChildId;
+      while (childId >= 0) {
+        var child = this.nodes_[childId];
+        if (!child.IsContainerScope &&
+            child.Name != null &&
+            segment.Equals(child.Name.AsSpan(), StringComparison.Ordinal)) {
+          return childId;
+        }
 
-      childId = child.NextSiblingId;
+        childId = child.NextSiblingId;
+      }
     }
 
     // If the node wraps PushContainerScope() container(s), search inside them too.
-    childId = this.nodes_[nodeId].FirstChildId;
-    while (childId >= 0) {
-      var child = this.nodes_[childId];
+    var containerChildId = parent.FirstChildId;
+    while (containerChildId >= 0) {
+      var child = this.nodes_[containerChildId];
       if (child.IsContainerScope) {
         var inner =
-            this.FindNamedDescendantInsideContainers_(childId, segment);
+            this.FindNamedDescendantInsideContainers_(containerChildId, segment);
         if (inner >= 0) {
           return inner;
         }
       }
 
-      childId = child.NextSiblingId;
+      containerChildId = child.NextSiblingId;
     }
 
     return -1;
   }
 
   private int FindDirectNamedChild_(int nodeId, string memberName) {
-    var childId = this.nodes_[nodeId].FirstChildId;
+    var parent = this.nodes_[nodeId];
+    if (parent.ChildDictIndex >= 0) {
+      return this.childDicts_![parent.ChildDictIndex].TryGetValue(memberName, out var found)
+          ? found
+          : -1;
+    }
+
+    var childId = parent.FirstChildId;
     while (childId >= 0) {
       var child = this.nodes_[childId];
       if (!child.IsContainerScope &&
@@ -290,6 +336,26 @@ internal sealed class MemberScopeTree {
       prevLast.NextSiblingId = childId;
       this.nodes_[parent.LastChildId] = prevLast;
       parent.LastChildId = childId;
+    }
+
+    if (!child.IsContainerScope && child.Name != null) {
+      ++parent.NamedChildCount;
+      if (parent.ChildDictIndex >= 0) {
+        this.childDicts_![parent.ChildDictIndex][child.Name] = childId;
+      } else if (parent.NamedChildCount > LINEAR_SIBLING_THRESHOLD_) {
+        var dicts = this.childDicts_ ??= new();
+        var dict = new Dictionary<string, int>(parent.NamedChildCount, StringComparer.Ordinal);
+        var scanId = parent.FirstChildId;
+        while (scanId >= 0) {
+          var scanNode = this.nodes_[scanId];
+          if (!scanNode.IsContainerScope && scanNode.Name != null) {
+            dict[scanNode.Name] = scanId;
+          }
+          scanId = scanNode.NextSiblingId;
+        }
+        parent.ChildDictIndex = dicts.Count;
+        dicts.Add(dict);
+      }
     }
 
     this.nodes_[parentId] = parent;

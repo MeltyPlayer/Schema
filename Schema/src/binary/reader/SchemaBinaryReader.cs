@@ -53,6 +53,19 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   private SchemaValidationOptions validationOptions_ = SchemaValidationOptions.Default;
   private bool leaveOpen_;
   private bool isSeekable_ = true;
+  private System.Text.Encoding? cachedDecoderEncoding_;
+  private System.Text.Decoder? cachedDecoder_;
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private System.Text.Decoder GetCachedDecoder_(System.Text.Encoding encoding) {
+    if (!ReferenceEquals(this.cachedDecoderEncoding_, encoding)) {
+      this.cachedDecoderEncoding_ = encoding;
+      this.cachedDecoder_ = encoding.GetDecoder();
+    } else {
+      this.cachedDecoder_!.Reset();
+    }
+    return this.cachedDecoder_;
+  }
 
   public SchemaValidationOptions ValidationOptions => this.validationOptions_;
 

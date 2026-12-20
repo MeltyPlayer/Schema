@@ -44,10 +44,14 @@ public sealed partial class SchemaBinaryReader {
     if (this.windowAvailableEnd_ - pos >= dst.Length) {
       var src = new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length);
       this.windowPos_ = pos + dst.Length;
+#if NET8_0_OR_GREATER
+      Encoding.ASCII.GetChars(src, dst);
+#else
       for (var i = 0; i < src.Length; ++i) {
         var b = src[i];
         dst[i] = b <= 0x7F ? (char) b : '?';
       }
+#endif
       return;
     }
 
@@ -65,11 +69,14 @@ public sealed partial class SchemaBinaryReader {
 
     try {
       this.ReadBytesSlow_(bytes);
-
+#if NET8_0_OR_GREATER
+      Encoding.ASCII.GetChars(bytes, dst);
+#else
       for (var i = 0; i < dst.Length; ++i) {
         var b = bytes[i];
         dst[i] = b <= 0x7F ? (char) b : '?';
       }
+#endif
     } finally {
       if (rentedBytes != null) {
         ArrayPool<byte>.Shared.Return(rentedBytes);
@@ -197,7 +204,7 @@ public sealed partial class SchemaBinaryReader {
 
       var atStreamEnd = bytesRead == remaining;
       var nonFlushLen = IsUtf32Encoding_(encoding) ? (bytesRead & ~3) : bytesRead;
-      var decoder = encoding.GetDecoder();
+      var decoder = this.GetCachedDecoder_(encoding);
       fixed (byte* bufferPtr = buffer)
       fixed (char* dstPtr = dst) {
         var bytesUsed = 0;
@@ -267,7 +274,7 @@ public sealed partial class SchemaBinaryReader {
       }
 
       var isAtStreamEnd = bytesRead == remaining;
-      var decoder = encoding.GetDecoder();
+      var decoder = this.GetCachedDecoder_(encoding);
       fixed (byte* bufferPtr = buffer)
       fixed (char* dstPtr = dst) {
         for (var i = 0; i < bytesRead; ++i) {
@@ -317,9 +324,52 @@ public sealed partial class SchemaBinaryReader {
           return DecodeAsciiSlice_(span);
         }
       }
+
+      if (!this.hasDirectMemory_) {
+        return this.ReadUpToAsciiMultiChunk_((byte) endToken);
+      }
     }
 
     return this.ReadUpToSlow_(endToken);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private string ReadUpToAsciiMultiChunk_(byte endTokenByte) {
+    if (this.windowArray_.Length == 0) {
+      this.RefillWindowAtCurrentPos_();
+    }
+
+    var rented = ArrayPool<byte>.Shared.Rent(256);
+    var len = 0;
+    try {
+      while (!this.Eof) {
+        var avail = this.windowAvailableEnd_ - this.windowPos_;
+        if (avail <= 0) {
+          this.RefillWindowAtCurrentPos_();
+          avail = this.windowAvailableEnd_ - this.windowPos_;
+          if (avail <= 0) {
+            break;
+          }
+        }
+
+        var span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail);
+        var idx = span.IndexOf(endTokenByte);
+        var copyLen = idx >= 0 ? idx : avail;
+        if (len + copyLen > rented.Length) {
+          GrowBytePool_(ref rented, len, len + copyLen);
+        }
+        span.Slice(0, copyLen).CopyTo(rented.AsSpan(len));
+        len += copyLen;
+        this.windowPos_ += idx >= 0 ? idx + 1 : avail;
+        if (idx >= 0) {
+          break;
+        }
+      }
+
+      return len == 0 ? string.Empty : DecodeAsciiSlice_(rented.AsSpan(0, len));
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
+    }
   }
 
   [MethodImpl(MethodImplOptions.NoInlining)]
@@ -700,9 +750,48 @@ public sealed partial class SchemaBinaryReader {
 
   // Read Line
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public string ReadLine()
-    => this.ReadUpTo(TextReaderConstants.NEWLINE_STRINGS);
+  public string ReadLine() {
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail > 0) {
+      var span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail);
+      var scanOffset = 0;
+      while (scanOffset < span.Length) {
+        var relIdx = span.Slice(scanOffset).IndexOfAny((byte) '\n', (byte) '\r');
+        if (relIdx < 0) {
+          if (this.AbsolutePositionInternal_ + avail >= this.currentScopeEnd_) {
+            this.windowPos_ += avail;
+            return DecodeAsciiSlice_(span);
+          }
+          break;
+        }
+
+        var idx = scanOffset + relIdx;
+        if (span[idx] == (byte) '\n') {
+          this.windowPos_ += idx + 1;
+          return idx == 0 ? string.Empty : DecodeAsciiSlice_(span.Slice(0, idx));
+        }
+
+        // Found '\r': check if '\r\n' inside current window
+        if (idx + 1 < span.Length) {
+          if (span[idx + 1] == (byte) '\n') {
+            this.windowPos_ += idx + 2;
+            return idx == 0 ? string.Empty : DecodeAsciiSlice_(span.Slice(0, idx));
+          }
+
+          // Standalone '\r' stays part of line
+          scanOffset = idx + 1;
+          continue;
+        }
+
+        // '\r' at very end of window: let ReadUpTo handle EOF/chunk boundary safely
+        break;
+      }
+    } else if (this.Eof) {
+      return string.Empty;
+    }
+
+    return this.ReadUpTo(TextReaderConstants.NEWLINE_STRINGS);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public string ReadLine(TextEncoding encodingType)

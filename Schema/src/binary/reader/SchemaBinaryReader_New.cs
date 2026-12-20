@@ -94,4 +94,17 @@ public sealed partial class SchemaBinaryReader {
       dst[i] = this.ReadNew<T>();
     }
   }
+
+#if NET8_0_OR_GREATER
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public T ReadNewStatic<T>() where T : IBinaryDeserializable<T>
+    => T.ReadNew(this);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void ReadNewsStatic<T>(Span<T> dst) where T : IBinaryDeserializable<T> {
+    for (var i = 0; i < dst.Length; ++i) {
+      dst[i] = T.ReadNew(this);
+    }
+  }
+#endif
 }

@@ -48,6 +48,11 @@ internal sealed class RelocationFixupTable {
   private readonly List<Fixup> fixups_ = [];
   private List<Fixup>? computedFixups_;
 
+  public void Reset() {
+    this.fixups_.Clear();
+    this.computedFixups_?.Clear();
+  }
+
   private static uint ValidateBytesPerUnit_(uint bytesPerUnit) {
     if (bytesPerUnit == 0) {
       throw new ArgumentOutOfRangeException(nameof(bytesPerUnit));
@@ -301,9 +306,10 @@ internal sealed class RelocationFixupTable {
               fixup.BaseScopeNodeId,
               fixup.BaseMemberPath!,
               fixup.BaseParentScopeHops);
-          var basePos = labels.ResolvePosition(
+          var basePos = labels.ResolveMemberPosition(
               baseStart,
-              $"member '{fixup.BaseMemberPath}'");
+              "member",
+              fixup.BaseMemberPath);
           resolvedValue = targetPos - basePos;
           break;
         }
@@ -320,12 +326,16 @@ internal sealed class RelocationFixupTable {
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
               fixup.TargetParentScopeHops);
-          var startPos = labels.ResolvePosition(
+          var startPos = labels.ResolveMemberPosition(
               startLabel,
-              $"member '{fixup.TargetMemberPath}' start");
-          var endPos = labels.ResolvePosition(
+              "member",
+              fixup.TargetMemberPath,
+              " start");
+          var endPos = labels.ResolveMemberPosition(
               endLabel,
-              $"member '{fixup.TargetMemberPath}' end");
+              "member",
+              fixup.TargetMemberPath,
+              " end");
           resolvedValue = (endPos - startPos) + fixup.IncludedHeaderBytes;
           break;
         }
@@ -334,9 +344,10 @@ internal sealed class RelocationFixupTable {
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
               fixup.TargetParentScopeHops);
-          var targetPos = labels.ResolvePosition(
+          var targetPos = labels.ResolveMemberPosition(
               startLabel,
-              $"member '{fixup.TargetMemberPath}'");
+              "member",
+              fixup.TargetMemberPath);
           resolvedValue = targetPos - fixup.BasePosition;
           break;
         }
@@ -345,16 +356,18 @@ internal sealed class RelocationFixupTable {
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
               fixup.TargetParentScopeHops);
-          var targetPos = labels.ResolvePosition(
+          var targetPos = labels.ResolveMemberPosition(
               targetStart,
-              $"member '{fixup.TargetMemberPath}'");
+              "member",
+              fixup.TargetMemberPath);
           var (baseStart, _) = scopes.GetMemberLabels(
               fixup.BaseScopeNodeId,
               fixup.BaseMemberPath!,
               fixup.BaseParentScopeHops);
-          var basePos = labels.ResolvePosition(
+          var basePos = labels.ResolveMemberPosition(
               baseStart,
-              $"member '{fixup.BaseMemberPath}'");
+              "member",
+              fixup.BaseMemberPath);
           resolvedValue = targetPos - basePos;
           break;
         }
@@ -363,9 +376,10 @@ internal sealed class RelocationFixupTable {
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
               fixup.TargetParentScopeHops);
-          var targetPos = labels.ResolvePosition(
+          var targetPos = labels.ResolveMemberPosition(
               targetStart,
-              $"member '{fixup.TargetMemberPath}'");
+              "member",
+              fixup.TargetMemberPath);
           var basePos =
               labels.ResolvePosition(fixup.BaseQueueLabel, "queue start");
           resolvedValue = targetPos - basePos;
@@ -380,9 +394,10 @@ internal sealed class RelocationFixupTable {
       }
 
       if (fixup.BytesPerUnit > 1) {
-        Asserts.True(
-            resolvedValue % fixup.BytesPerUnit == 0,
-            $"Resolved offset/size ({resolvedValue}) is not divisible by BytesPerUnit ({fixup.BytesPerUnit}).");
+        if (resolvedValue % fixup.BytesPerUnit != 0) {
+          Asserts.Fail(
+              $"Resolved offset/size ({resolvedValue}) is not divisible by BytesPerUnit ({fixup.BytesPerUnit}).");
+        }
         resolvedValue /= fixup.BytesPerUnit;
       }
 
@@ -403,29 +418,35 @@ internal sealed class RelocationFixupTable {
             fixup.TargetScopeNodeId,
             fixup.TargetMemberPath!,
             fixup.TargetParentScopeHops);
-        startPos = labels.ResolvePosition(
+        startPos = labels.ResolveMemberPosition(
             memberStartLabel,
-            $"computed fixup member '{fixup.TargetMemberPath}' start");
+            "computed fixup member",
+            fixup.TargetMemberPath,
+            " start");
         if (fixup.BaseMemberPath != null) {
           var (_, explicitEndLabel) = scopes.GetMemberLabels(
               fixup.BaseScopeNodeId,
               fixup.BaseMemberPath,
               fixup.BaseParentScopeHops);
-          endPos = labels.ResolvePosition(
+          endPos = labels.ResolveMemberPosition(
               explicitEndLabel,
-              $"computed fixup member '{fixup.BaseMemberPath}' end");
+              "computed fixup member",
+              fixup.BaseMemberPath,
+              " end");
         } else {
-          endPos = labels.ResolvePosition(
+          endPos = labels.ResolveMemberPosition(
               memberEndLabel,
-              $"computed fixup member '{fixup.TargetMemberPath}' end");
+              "computed fixup member",
+              fixup.TargetMemberPath,
+              " end");
         }
       } else {
         startPos = labels.ResolvePosition(fixup.TargetLabel, "computed fixup start");
         endPos = labels.ResolvePosition(fixup.EndLabel, "computed fixup end");
       }
-      Asserts.True(
-          endPos >= startPos,
-          $"Computed fixup end ({endPos}) precedes start ({startPos}).");
+      if (endPos < startPos) {
+        Asserts.Fail($"Computed fixup end ({endPos}) precedes start ({startPos}).");
+      }
       resolvedComputed.Add((fixup, startPos, endPos - startPos));
     }
 
@@ -436,6 +457,8 @@ internal sealed class RelocationFixupTable {
       long computedValue;
       if (length == 0) {
         computedValue = fixup.ComputeValue!(ReadOnlySpan<byte>.Empty);
+      } else if (outputStream.TryGetRangeSpan(startPos, length, out var directSpan)) {
+        computedValue = fixup.ComputeValue!(directSpan);
       } else if (length <= MAX_STACKALLOC_BYTES_) {
         var buffer = stackBuffer.Slice(0, length);
         outputStream.CopyRangeTo(startPos, buffer);

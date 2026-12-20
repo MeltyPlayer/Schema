@@ -68,6 +68,14 @@ public class EndiannessStackImpl : IEndiannessStack {
     this.UpdateReverse_();
   }
 
+  internal void Reset(Endianness? streamEndianness) {
+    this.endiannessStack_?.Clear();
+    this.currentFrame_ = streamEndianness != null
+        ? (EndiannessSource.Stream, streamEndianness.Value)
+        : null;
+    this.UpdateReverse_();
+  }
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private void UpdateReverse_()
     => IsOppositeEndiannessOfSystem = !this.Endianness.MatchesSystem();

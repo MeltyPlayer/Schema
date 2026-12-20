@@ -16,6 +16,8 @@ internal sealed class WriterLabelTable {
 
   private readonly List<LabelState> labels_ = [];
 
+  public void Reset() => this.labels_.Clear();
+
   public WriterLabel Create() {
     var id = this.labels_.Count;
     this.labels_.Add(
@@ -42,9 +44,33 @@ internal sealed class WriterLabelTable {
   }
 
   public long ResolvePosition(WriterLabel label, string contextDesc) {
+    if (this.TryResolvePosition(label, out var position, out var errorKind)) {
+      return position;
+    }
+
+    throw CreateResolveError_(errorKind, contextDesc, null, null);
+  }
+
+  public long ResolveMemberPosition(
+      WriterLabel label,
+      string prefix,
+      string? memberPath,
+      string? suffix = null) {
+    if (this.TryResolvePosition(label, out var position, out var errorKind)) {
+      return position;
+    }
+
+    throw CreateResolveError_(errorKind, prefix, memberPath, suffix);
+  }
+
+  public bool TryResolvePosition(
+      WriterLabel label,
+      out long position,
+      out int errorKind) {
     if (!label.IsValid || label.Id >= this.labels_.Count) {
-      throw new InvalidOperationException(
-          $"Target position for {contextDesc} was never created.");
+      position = 0;
+      errorKind = 1;
+      return false;
     }
 
     var currentId = label.Id;
@@ -56,15 +82,34 @@ internal sealed class WriterLabelTable {
       }
 
       if (state.Position < 0) {
-        throw new InvalidOperationException(
-            $"Target position for {contextDesc} was never marked.");
+        position = 0;
+        errorKind = 2;
+        return false;
       }
 
-      return state.Position;
+      position = state.Position;
+      errorKind = 0;
+      return true;
     }
 
-    throw new InvalidOperationException(
-        $"Cyclic alias encountered while resolving {contextDesc}.");
+    position = 0;
+    errorKind = 3;
+    return false;
+  }
+
+  private static InvalidOperationException CreateResolveError_(
+      int errorKind,
+      string prefix,
+      string? memberPath,
+      string? suffix) {
+    var desc = memberPath == null
+        ? prefix
+        : $"{prefix} '{memberPath}'{suffix}";
+    return errorKind switch {
+        1 => new InvalidOperationException($"Target position for {desc} was never created."),
+        2 => new InvalidOperationException($"Target position for {desc} was never marked."),
+        _ => new InvalidOperationException($"Cyclic alias encountered while resolving {desc}."),
+    };
   }
 }
 

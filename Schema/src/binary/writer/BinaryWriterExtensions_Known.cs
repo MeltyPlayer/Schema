@@ -12,10 +12,17 @@ public static partial class BinaryWriterExtensions {
       this IBinaryWriter bw,
       in T value)
       where T : unmanaged {
+#if NET8_0_OR_GREATER
+    var span = System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(
+        ref Unsafe.As<T, float>(ref Unsafe.AsRef(in value)),
+        Unsafe.SizeOf<T>() / sizeof(float));
+    bw.WriteSingles(span);
+#else
     fixed (T* ptr = &value) {
       var span = new Span<T>(ptr, 1);
       bw.WriteSingles(span.Cast<T, float>());
     }
+#endif
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -221,9 +228,24 @@ public static partial class BinaryWriterExtensions {
       return;
     }
 
+#if NET8_0_OR_GREATER
+    const int batchCount = 8;
+    Span<byte> buf = stackalloc byte[16 * batchCount];
+    var isBigEndian = bw.Endianness == Endianness.BigEndian;
+    var offset = 0;
+    while (offset < values.Length) {
+      var n = Math.Min(batchCount, values.Length - offset);
+      for (var i = 0; i < n; ++i) {
+        values[offset + i].TryWriteBytes(buf.Slice(i * 16, 16), isBigEndian, out _);
+      }
+      bw.WriteBytes(buf.Slice(0, n * 16));
+      offset += n;
+    }
+#else
     foreach (var value in values) {
       bw.WriteGuid(value);
     }
+#endif
   }
 
 #if !NET8_0_OR_GREATER
@@ -245,11 +267,9 @@ public static partial class BinaryWriterExtensions {
   public static void WriteSystemHalf(this IBinaryWriter bw, System.Half value)
     => bw.WriteUInt16(BitConverter.HalfToUInt16Bits(value));
 
-  public static void WriteSystemHalves(this IBinaryWriter bw, ReadOnlySpan<System.Half> values) {
-    foreach (var value in values) {
-      bw.WriteSystemHalf(value);
-    }
-  }
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteSystemHalves(this IBinaryWriter bw, ReadOnlySpan<System.Half> values)
+    => bw.WriteUInt16s(System.Runtime.InteropServices.MemoryMarshal.Cast<System.Half, ushort>(values));
 #endif
 
 
@@ -305,6 +325,15 @@ public static partial class BinaryWriterExtensions {
 
 #if NET7_0_OR_GREATER
   public static void WriteUInt128(this IBinaryWriter bw, UInt128 value) {
+#if NET8_0_OR_GREATER
+    Span<byte> raw = stackalloc byte[16];
+    if (bw.Endianness == Endianness.BigEndian) {
+      System.Buffers.Binary.BinaryPrimitives.WriteUInt128BigEndian(raw, value);
+    } else {
+      System.Buffers.Binary.BinaryPrimitives.WriteUInt128LittleEndian(raw, value);
+    }
+    bw.WriteBytes(raw);
+#else
     if (bw.Endianness == Endianness.BigEndian) {
       bw.WriteUInt64((ulong) (value >> 64));
       bw.WriteUInt64((ulong) value);
@@ -312,22 +341,49 @@ public static partial class BinaryWriterExtensions {
       bw.WriteUInt64((ulong) value);
       bw.WriteUInt64((ulong) (value >> 64));
     }
+#endif
   }
 
   public static void WriteUInt128s(this IBinaryWriter bw, ReadOnlySpan<UInt128> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+#if NET8_0_OR_GREATER
+    if (BitConverter.IsLittleEndian && bw.Endianness == Endianness.LittleEndian) {
+      bw.WriteBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
+      return;
+    }
+
+    const int batchCount = 16;
+    Span<byte> buf = stackalloc byte[16 * batchCount];
+    var isBigEndian = bw.Endianness == Endianness.BigEndian;
+    var offset = 0;
+    while (offset < values.Length) {
+      var n = Math.Min(batchCount, values.Length - offset);
+      for (var i = 0; i < n; ++i) {
+        var elem = buf.Slice(i * 16, 16);
+        if (isBigEndian) {
+          System.Buffers.Binary.BinaryPrimitives.WriteUInt128BigEndian(elem, values[offset + i]);
+        } else {
+          System.Buffers.Binary.BinaryPrimitives.WriteUInt128LittleEndian(elem, values[offset + i]);
+        }
+      }
+      bw.WriteBytes(buf.Slice(0, n * 16));
+      offset += n;
+    }
+#else
     foreach (var value in values) {
       bw.WriteUInt128(value);
     }
+#endif
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void WriteInt128(this IBinaryWriter bw, Int128 value)
     => bw.WriteUInt128(unchecked((UInt128) value));
 
-  public static void WriteInt128s(this IBinaryWriter bw, ReadOnlySpan<Int128> values) {
-    foreach (var value in values) {
-      bw.WriteInt128(value);
-    }
-  }
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteInt128s(this IBinaryWriter bw, ReadOnlySpan<Int128> values)
+    => bw.WriteUInt128s(System.Runtime.InteropServices.MemoryMarshal.Cast<Int128, UInt128>(values));
 #endif
 }

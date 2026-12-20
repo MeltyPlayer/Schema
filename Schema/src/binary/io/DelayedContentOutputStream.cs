@@ -43,7 +43,11 @@ public interface IDelayedContentOutputStream : IEndiannessStack, IDisposable {
 
   void CopyRangeTo(long startPosition, Span<byte> destination);
 
+  bool TryGetRangeSpan(long startPosition, int length, out ReadOnlySpan<byte> span);
+
   void CompleteAndCopyTo(ISizedWritableStream stream);
+  void CompleteAndCopyTo(IBufferWriter<byte> destination);
+  byte[] ToArray();
   Task CompleteAndCopyToAsync(Stream stream, CancellationToken cancellationToken = default);
 }
 
@@ -63,8 +67,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     public bool IsOppositeEndianness { get; } = isOppositeEndianness;
   }
 
-  private struct ByteChunk(byte[] bytes) {
+  private struct ByteChunk(byte[] bytes, long startOffset) {
     public byte[] Bytes = bytes;
+    public long StartOffset = startOffset;
     public int Count = 0;
   }
 
@@ -87,6 +92,34 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   public DelayedContentOutputStream(Endianness? endianness) {
     this.endiannessImpl_ = new EndiannessStackImpl(endianness);
     this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+  }
+
+  public void Reset(Endianness? endianness) {
+    this.endiannessImpl_.Reset(endianness);
+    this.isOppositeEndianness_ = this.endiannessImpl_.IsOppositeEndiannessOfSystem;
+    this.reservedSlots_?.Clear();
+    this.totalBytesWritten_ = 0;
+    this.isCompleted_ = false;
+    this.isDisposed_ = false;
+    if (this.overflowChunks_ is { Count: > 0 } overflow) {
+      for (var i = 0; i < overflow.Count; ++i) {
+        ArrayPool<byte>.Shared.Return(overflow[i].Bytes);
+      }
+      overflow.Clear();
+    }
+    if (this.hasFirstChunk_) {
+      this.firstChunk_.Count = 0;
+      this.firstChunk_.StartOffset = 0;
+      this.tailBytes_ = this.firstChunk_.Bytes;
+      this.tailCount_ = 0;
+      this.tailLength_ = this.tailBytes_.Length;
+      this.nextChunkSize_ = Math.Min(Math.Max(INITIAL_CHUNK_SIZE_, this.tailLength_ * 2), MAX_POOLED_CHUNK_SIZE_);
+    } else {
+      this.tailBytes_ = null;
+      this.tailCount_ = 0;
+      this.tailLength_ = 0;
+      this.nextChunkSize_ = INITIAL_CHUNK_SIZE_;
+    }
   }
 
   public long Position => this.totalBytesWritten_;
@@ -559,6 +592,51 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         allowNegativeUInt64Bits);
   }
 
+  public bool TryGetRangeSpan(
+      long startPosition,
+      int length,
+      out ReadOnlySpan<byte> span) {
+    this.AssertNotCompleted_();
+    if (length == 0) {
+      span = ReadOnlySpan<byte>.Empty;
+      return true;
+    }
+
+    if (startPosition < 0 || startPosition + length > this.totalBytesWritten_) {
+      throw new ArgumentOutOfRangeException(nameof(startPosition));
+    }
+
+    this.FlushTailChunk_();
+
+    if (this.hasFirstChunk_ && startPosition < this.firstChunk_.Count) {
+      if (startPosition + length <= this.firstChunk_.Count) {
+        span = new ReadOnlySpan<byte>(
+            this.firstChunk_.Bytes,
+            (int) startPosition,
+            length);
+        return true;
+      }
+
+      span = default;
+      return false;
+    }
+
+    if (this.overflowChunks_ is { Count: > 0 } overflow) {
+      var idx = FindOverflowChunkIndex_(overflow, startPosition);
+      if (idx >= 0) {
+        var chunk = overflow[idx];
+        var rel = startPosition - chunk.StartOffset;
+        if (rel + length <= chunk.Count) {
+          span = new ReadOnlySpan<byte>(chunk.Bytes, (int) rel, length);
+          return true;
+        }
+      }
+    }
+
+    span = default;
+    return false;
+  }
+
   public void CopyRangeTo(long startPosition, Span<byte> destination) {
     this.AssertNotCompleted_();
     if (startPosition < 0 || startPosition + destination.Length > this.totalBytesWritten_) {
@@ -576,22 +654,30 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     var chunkStart = 0L;
 
     if (this.hasFirstChunk_ && this.firstChunk_.Count > 0) {
-      CopyChunkOverlap_(
-          this.firstChunk_,
-          startPosition,
-          destination,
-          ref chunkStart,
-          ref dstOffset,
-          ref remaining);
+      if (startPosition < this.firstChunk_.Count) {
+        CopyChunkOverlap_(
+            this.firstChunk_,
+            startPosition,
+            destination,
+            ref chunkStart,
+            ref dstOffset,
+            ref remaining);
+      } else {
+        chunkStart = this.firstChunk_.Count;
+      }
     }
 
     if (remaining > 0 && this.overflowChunks_ is { Count: > 0 } overflow) {
-      for (var i = 0; i < overflow.Count; ++i) {
+      var startIdx = overflow.Count > 4
+          ? Math.Max(0, FindOverflowChunkIndex_(overflow, startPosition))
+          : 0;
+      for (var i = startIdx; i < overflow.Count; ++i) {
         var chunk = overflow[i];
         if (chunk.Count == 0) {
           continue;
         }
 
+        chunkStart = chunk.StartOffset;
         CopyChunkOverlap_(
             chunk,
             startPosition,
@@ -604,6 +690,26 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         }
       }
     }
+  }
+
+  private static int FindOverflowChunkIndex_(
+      List<ByteChunk> overflow,
+      long position) {
+    var lo = 0;
+    var hi = overflow.Count - 1;
+    while (lo <= hi) {
+      var mid = lo + ((hi - lo) >> 1);
+      var c = overflow[mid];
+      if (position < c.StartOffset) {
+        hi = mid - 1;
+      } else if (position >= c.StartOffset + c.Count) {
+        lo = mid + 1;
+      } else {
+        return mid;
+      }
+    }
+
+    return -1;
   }
 
   private static void CopyChunkOverlap_(
@@ -670,9 +776,68 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     }
   }
 
+  public void CompleteAndCopyTo(IBufferWriter<byte> destination) {
+    this.AssertNotCompleted_();
+    this.isCompleted_ = true;
+    this.FlushTailChunk_();
+
+    try {
+      if (this.hasFirstChunk_ && this.firstChunk_.Count > 0) {
+        destination.Write(this.firstChunk_.Bytes.AsSpan(0, this.firstChunk_.Count));
+      }
+      if (this.overflowChunks_ is { Count: > 0 } overflow) {
+        for (var i = 0; i < overflow.Count; ++i) {
+          var chunk = overflow[i];
+          if (chunk.Count > 0) {
+            destination.Write(chunk.Bytes.AsSpan(0, chunk.Count));
+          }
+        }
+      }
+    } finally {
+      this.ReturnPooledChunks_();
+    }
+  }
+
+  public byte[] ToArray() {
+    this.AssertNotCompleted_();
+    this.isCompleted_ = true;
+    this.FlushTailChunk_();
+
+    try {
+      var total = checked((int) this.totalBytesWritten_);
+      if (total == 0) {
+        return Array.Empty<byte>();
+      }
+
+#if NET8_0_OR_GREATER
+      var result = GC.AllocateUninitializedArray<byte>(total);
+#else
+      var result = new byte[total];
+#endif
+      var offset = 0;
+      if (this.hasFirstChunk_ && this.firstChunk_.Count > 0) {
+        Buffer.BlockCopy(this.firstChunk_.Bytes, 0, result, 0, this.firstChunk_.Count);
+        offset = this.firstChunk_.Count;
+      }
+      if (this.overflowChunks_ is { Count: > 0 } overflow) {
+        for (var i = 0; i < overflow.Count; ++i) {
+          var chunk = overflow[i];
+          if (chunk.Count > 0) {
+            Buffer.BlockCopy(chunk.Bytes, 0, result, offset, chunk.Count);
+            offset += chunk.Count;
+          }
+        }
+      }
+      return result;
+    } finally {
+      this.ReturnPooledChunks_();
+    }
+  }
+
   public void CompleteToTransformWriter(
       BinaryTransformHandler transform,
-      IBufferWriter<byte> output) {
+      IBufferWriter<byte> output,
+      bool keepFirstChunk = false) {
     this.AssertNotCompleted_();
     this.isCompleted_ = true;
     this.FlushTailChunk_();
@@ -709,7 +874,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         ArrayPool<byte>.Shared.Return(rented);
       }
     } finally {
-      this.ReturnPooledChunks_();
+      if (!keepFirstChunk) {
+        this.ReturnPooledChunks_();
+      }
     }
   }
 
@@ -792,10 +959,10 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
     var requested = Math.Max(this.nextChunkSize_, minRequired);
     var buffer = ArrayPool<byte>.Shared.Rent(requested);
     if (!this.hasFirstChunk_) {
-      this.firstChunk_ = new ByteChunk(buffer);
+      this.firstChunk_ = new ByteChunk(buffer, 0L);
       this.hasFirstChunk_ = true;
     } else {
-      (this.overflowChunks_ ??= []).Add(new ByteChunk(buffer));
+      (this.overflowChunks_ ??= []).Add(new ByteChunk(buffer, this.totalBytesWritten_));
     }
     this.tailBytes_ = buffer;
     this.tailCount_ = 0;

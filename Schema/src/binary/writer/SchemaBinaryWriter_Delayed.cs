@@ -20,15 +20,26 @@ public sealed partial class SchemaBinaryWriter {
 
   private Stack<(DelayedContentOutputStream Impl, WriteContext Context)>?
       transformWriteStack_;
+  private (DelayedContentOutputStream Impl, WriteContext Context)?
+      pooledTransformChild_;
+  private PooledByteBufferWriter? pooledTransformEncodedWriter_;
 
   public void BeginTransformWrite() {
     this.transformWriteStack_ ??=
         new Stack<(DelayedContentOutputStream, WriteContext)>();
     this.transformWriteStack_.Push((this.impl_, this.context_));
-    var childImpl = new DelayedContentOutputStream(this.impl_.Endianness);
-    var childContext = new WriteContext(this.context_.Provided);
-    this.impl_ = childImpl;
-    this.context_ = childContext;
+    var endianness = this.impl_.Endianness;
+    var provided = this.context_.RawProvided;
+    if (this.pooledTransformChild_ is { } cached) {
+      this.pooledTransformChild_ = null;
+      cached.Impl.Reset(endianness);
+      cached.Context.Reset(provided);
+      this.impl_ = cached.Impl;
+      this.context_ = cached.Context;
+    } else {
+      this.impl_ = new DelayedContentOutputStream(endianness);
+      this.context_ = new WriteContext(provided);
+    }
   }
 
   public void EndTransformWrite(BinaryTransformHandler transform) {
@@ -43,17 +54,27 @@ public sealed partial class SchemaBinaryWriter {
     var childImpl = this.impl_;
     var childContext = this.context_;
     var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
-    using var encodedWriter = new PooledByteBufferWriter();
+    var encodedWriter = this.pooledTransformEncodedWriter_ ??= new PooledByteBufferWriter();
+    encodedWriter.Reset();
+    var returnChildToPool = false;
     try {
       childContext.ResolveAll(childImpl);
-      childImpl.CompleteToTransformWriter(transform, encodedWriter);
+      returnChildToPool = this.pooledTransformChild_ == null;
+      childImpl.CompleteToTransformWriter(
+          transform,
+          encodedWriter,
+          keepFirstChunk: returnChildToPool);
+      prevImpl.WriteBytes(encodedWriter.WrittenSpan);
     } finally {
       this.impl_ = prevImpl;
       this.context_ = prevContext;
-      childImpl.Dispose();
+      encodedWriter.Reset();
+      if (returnChildToPool && this.pooledTransformChild_ == null) {
+        this.pooledTransformChild_ = (childImpl, childContext);
+      } else {
+        childImpl.Dispose();
+      }
     }
-
-    this.impl_.WriteBytes(encodedWriter.WrittenSpan);
   }
 
   public void AbortTransformWrite() {
@@ -63,10 +84,17 @@ public sealed partial class SchemaBinaryWriter {
     }
 
     var childImpl = this.impl_;
+    var childContext = this.context_;
     var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
     this.impl_ = prevImpl;
     this.context_ = prevContext;
-    childImpl.Dispose();
+    if (this.pooledTransformChild_ == null) {
+      childImpl.Reset(prevImpl.Endianness);
+      childContext.Reset(null);
+      this.pooledTransformChild_ = (childImpl, childContext);
+    } else {
+      childImpl.Dispose();
+    }
   }
 
   public void ScopedWrite(
@@ -101,7 +129,7 @@ public sealed partial class SchemaBinaryWriter {
     }
 
     var childImpl = new DelayedContentOutputStream(this.impl_.Endianness);
-    var childContext = new WriteContext(this.context_.Provided);
+    var childContext = new WriteContext(this.context_.RawProvided);
     var prevImpl = this.impl_;
     var prevContext = this.context_;
     try {
@@ -241,8 +269,32 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void CompleteAndCopyTo(Stream stream)
-    => this.CompleteAndCopyTo(new WritableStream(stream));
+  public void CompleteAndCopyTo(Stream stream) {
+    if (stream == null) {
+      throw new ArgumentNullException(nameof(stream));
+    }
+    if (!stream.CanWrite) {
+      throw new ArgumentException("Stream must be writable.", nameof(stream));
+    }
+
+    this.context_.ResolveAll(this.impl_);
+    this.impl_.CompleteAndCopyToStream(stream);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void CompleteAndCopyTo(IBufferWriter<byte> destination) {
+    if (destination == null) {
+      throw new ArgumentNullException(nameof(destination));
+    }
+
+    this.context_.ResolveAll(this.impl_);
+    this.impl_.CompleteAndCopyTo(destination);
+  }
+
+  public byte[] ToArray() {
+    this.context_.ResolveAll(this.impl_);
+    return this.impl_.ToArray();
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void CompleteAndCopyTo(ISizedWritableStream stream) {

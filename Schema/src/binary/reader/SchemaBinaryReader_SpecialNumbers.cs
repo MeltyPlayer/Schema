@@ -271,6 +271,26 @@ public sealed partial class SchemaBinaryReader {
   public ulong ReadULeb128() {
     ulong result = 0;
     var shift = 0;
+    var pos = this.windowPos_;
+    var availEnd = this.windowAvailableEnd_;
+    var bytes = this.windowArray_;
+    while (pos < availEnd) {
+      var b = bytes[pos++];
+      if (shift >= 63 && b > 0x01) {
+        this.windowPos_ = pos;
+        throw new OverflowException("ULeb128 value exceeds 64-bit range.");
+      }
+
+      result |= ((ulong) (b & 0x7F)) << shift;
+      if ((b & 0x80) == 0) {
+        this.windowPos_ = pos;
+        return result;
+      }
+
+      shift += 7;
+    }
+
+    this.windowPos_ = pos;
     while (true) {
       var b = this.ReadByte();
       if (shift >= 63 && b > 0x01) {
@@ -307,7 +327,29 @@ public sealed partial class SchemaBinaryReader {
   public long ReadSLeb128() {
     long result = 0;
     var shift = 0;
-    byte b;
+    byte b = 0;
+    var pos = this.windowPos_;
+    var availEnd = this.windowAvailableEnd_;
+    var bytes = this.windowArray_;
+    while (pos < availEnd) {
+      b = bytes[pos++];
+      if (shift >= 63 && b != 0x00 && b != 0x7F) {
+        this.windowPos_ = pos;
+        throw new OverflowException("SLeb128 value exceeds 64-bit range.");
+      }
+
+      result |= ((long) (b & 0x7F)) << shift;
+      shift += 7;
+      if ((b & 0x80) == 0) {
+        this.windowPos_ = pos;
+        if (shift < 64 && (b & 0x40) != 0) {
+          result |= -1L << shift;
+        }
+        return result;
+      }
+    }
+
+    this.windowPos_ = pos;
     while (true) {
       b = this.ReadByte();
       if (shift >= 63 && b != 0x00 && b != 0x7F) {
@@ -349,6 +391,29 @@ public sealed partial class SchemaBinaryReader {
   public ulong ReadVlq() {
     ulong result = 0;
     var byteCount = 0;
+    var pos = this.windowPos_;
+    var availEnd = this.windowAvailableEnd_;
+    var bytes = this.windowArray_;
+    while (pos < availEnd) {
+      var b = bytes[pos++];
+      if (result > (ulong.MaxValue >> 7)) {
+        this.windowPos_ = pos;
+        throw new OverflowException("VLQ value exceeds 64-bit range.");
+      }
+
+      result = (result << 7) | (ulong) (b & 0x7F);
+      if ((b & 0x80) == 0) {
+        this.windowPos_ = pos;
+        return result;
+      }
+
+      if (++byteCount >= 10) {
+        this.windowPos_ = pos;
+        throw new OverflowException("VLQ value exceeds 64-bit range.");
+      }
+    }
+
+    this.windowPos_ = pos;
     while (true) {
       var b = this.ReadByte();
       if (result > (ulong.MaxValue >> 7)) {

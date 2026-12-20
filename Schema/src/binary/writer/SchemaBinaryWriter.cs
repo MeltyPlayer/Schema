@@ -95,5 +95,9 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
 
     this.disposed_ = true;
     this.impl_.Dispose();
+    this.pooledTransformChild_?.Impl.Dispose();
+    this.pooledTransformChild_ = null;
+    this.pooledTransformEncodedWriter_?.Dispose();
+    this.pooledTransformEncodedWriter_ = null;
   }
 }
