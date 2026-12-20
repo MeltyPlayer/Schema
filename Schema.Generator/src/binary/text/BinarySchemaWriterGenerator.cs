@@ -55,8 +55,17 @@ public class BinarySchemaWriterGenerator {
   internal void WriteBody(
       ISourceWriter sw,
       IBinarySchemaContainer container) {
-    sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
     var steps = container.ToBinarySteps();
+    var constantFixups = ConstantFixupResolver.ComputeConstantFixups(container, steps);
+    this.WriteBody(sw, container, steps, constantFixups);
+  }
+
+  internal void WriteBody(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      EquatableArray<IBinaryStep> steps,
+      IReadOnlyDictionary<string, long> constantFixups) {
+    sw.EnterBlock($"public void Write(IBinaryWriter {WRITER})");
     ProvideCodegen.WriteInjectAssignments(sw, container, WRITER);
     ValidationCodegen.EmitContainerValidations(sw, container);
     foreach (var step in steps) {
@@ -67,8 +76,6 @@ public class BinarySchemaWriterGenerator {
             tagSyncStep.UnionMemberType);
       }
     }
-
-    var constantFixups = ConstantFixupResolver.ComputeConstantFixups(container, steps);
 
     CollectScopeTrackingInfo_(
         container,

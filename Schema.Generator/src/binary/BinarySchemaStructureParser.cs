@@ -7,6 +7,7 @@ using schema.binary.attributes;
 using schema.binary.parser;
 using schema.binary.parser.asserts;
 using schema.binary.validators;
+using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
 
@@ -18,12 +19,23 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
   public IBinarySchemaContainer StubContainer(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol)
-    => StubContainer_(containerBetterSymbol, suppressGeneration: false);
+    => StubContainer_(
+        containerBetterSymbol.TypedSymbol,
+        containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
+        suppressGeneration: false);
+
+  internal IBinarySchemaContainer StubContainer(
+      INamedTypeSymbol containerSymbol,
+      EquatableArray<DiagnosticModel> diagnostics)
+    => StubContainer_(
+        containerSymbol,
+        diagnostics,
+        suppressGeneration: false);
 
   private static BinarySchemaContainer StubContainer_(
-      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
+      INamedTypeSymbol containerSymbol,
+      EquatableArray<DiagnosticModel> diagnostics,
       bool suppressGeneration) {
-    var containerSymbol = containerBetterSymbol.TypedSymbol;
     bool needsRead = false;
     bool needsWrite = false;
     if (!suppressGeneration) {
@@ -32,8 +44,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       GetWriteNeeds_(containerSymbol, out needsWrite);
     }
     return new BinarySchemaContainer(
-        DiagnosticModels: containerBetterSymbol.DiagnosticModels
-                                               .ToEquatableArray(),
+        DiagnosticModels: diagnostics,
         Type: TypeDeclarationModel.FromSymbol(containerSymbol),
         NeedsRead: needsRead,
         NeedsWrite: needsWrite,
@@ -71,7 +82,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
     if (containerSymbol.HasAttribute<BitFieldSchemaAttribute>()) {
       // BitFieldParser already reports BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE.
-      return StubContainer_(containerBetterSymbol, suppressGeneration: true);
+      return StubContainer_(
+          containerSymbol,
+          containerBetterSymbol.DiagnosticModels.ToEquatableArray(),
+          suppressGeneration: true);
     }
 
     var preReadNew = ReadNewParser.AnalyzePreMemberParse(containerSymbol);

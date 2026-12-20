@@ -184,40 +184,40 @@ public static class IsExtensions {
 
     if (symbol.Implements(typeof(ImmutableArray<>),
                           out var immutableArrayTypeV2)) {
-      elementType = immutableArrayTypeV2.TypeArguments.ToArray()[0];
+      elementType = immutableArrayTypeV2.TypeArguments[0];
       sequenceType = SequenceType.IMMUTABLE_ARRAY;
       return true;
     }
 
     if (symbol.Implements(typeof(ISchemaSequence<,>), out var sequenceTypeV2)) {
-      elementType = sequenceTypeV2.TypeArguments.ToArray()[1];
+      elementType = sequenceTypeV2.TypeArguments[1];
       sequenceType = SequenceType.MUTABLE_SEQUENCE;
       return true;
     }
 
     if (symbol.Implements(typeof(IConstLengthSchemaSequence<,>),
                           out var constLengthSequenceTypeV2)) {
-      elementType = constLengthSequenceTypeV2.TypeArguments.ToArray()[1];
+      elementType = constLengthSequenceTypeV2.TypeArguments[1];
       sequenceType = SequenceType.CONST_LENGTH_MUTABLE_SEQUENCE;
       return true;
     }
 
     if (symbol.Implements(typeof(IReadOnlySchemaSequence<,>),
                           out var readOnlySequence)) {
-      elementType = readOnlySequence.TypeArguments.ToArray()[1];
+      elementType = readOnlySequence.TypeArguments[1];
       sequenceType = SequenceType.READ_ONLY_SEQUENCE;
       return true;
     }
 
     if (symbol.Implements(typeof(List<>), out var listTypeV2)) {
-      elementType = listTypeV2.TypeArguments.ToArray()[0];
+      elementType = listTypeV2.TypeArguments[0];
       sequenceType = SequenceType.MUTABLE_LIST;
       return true;
     }
 
     if (symbol.Implements(typeof(IReadOnlyList<>),
                           out var readonlyListTypeV2)) {
-      elementType = readonlyListTypeV2.TypeArguments.ToArray()[0];
+      elementType = readonlyListTypeV2.TypeArguments[0];
       sequenceType = SequenceType.READ_ONLY_LIST;
       return true;
     }

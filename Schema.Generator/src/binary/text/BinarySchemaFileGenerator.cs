@@ -71,7 +71,7 @@ internal sealed class BinarySchemaFileGenerator {
         container.Type,
         dependencies,
         sw => {
-          this.offsetsImpl_.WriteRemarks(sw, container, out var containerSize);
+          this.offsetsImpl_.WriteRemarks(sw, container, steps, out var containerSize);
           if (!string.IsNullOrEmpty(spanInterfaceSuffix)) {
             sw.WriteLine("#if NET8_0_OR_GREATER");
             sw.WriteLine($"{container.Type.DeclarationHeader}{spanInterfaceSuffix};");
@@ -107,7 +107,7 @@ internal sealed class BinarySchemaFileGenerator {
                 sw.WriteLine("");
               }
 
-              this.readerImpl_.WriteBody(sw, container);
+              this.readerImpl_.WriteBody(sw, container, steps);
               wroteBody = true;
             }
 
@@ -126,7 +126,7 @@ internal sealed class BinarySchemaFileGenerator {
               sw.WriteLine("");
             }
 
-            this.writerImpl_.WriteBody(sw, container);
+            this.writerImpl_.WriteBody(sw, container, steps, constantFixups);
             wroteBody = true;
           }
 

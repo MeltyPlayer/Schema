@@ -197,6 +197,22 @@ public static class SizeUtil {
       INamedTypeSymbol typeSymbol,
       BetterSymbolCache symbolCache,
       out int size) {
+    if (symbolCache.TryGetCachedContainerSize(
+            typeSymbol,
+            out var cachedHasSize,
+            out size)) {
+      return cachedHasSize;
+    }
+
+    var hasSize = TryGetSizeOfContainerUncached_(typeSymbol, symbolCache, out size);
+    symbolCache.CacheContainerSize(typeSymbol, hasSize, size);
+    return hasSize;
+  }
+
+  private static bool TryGetSizeOfContainerUncached_(
+      INamedTypeSymbol typeSymbol,
+      BetterSymbolCache symbolCache,
+      out int size) {
     if (typeSymbol.IsInterface()) {
       size = -1;
       return false;
@@ -241,8 +257,9 @@ public static class SizeUtil {
         return false;
       }
 
-      var container = BinarySchemaContainerParser.Instance.ParseContainer(
-          symbolCache.FromType(typeSymbol));
+      var container = symbolCache.GetOrParseContainer(
+          typeSymbol,
+          BinarySchemaContainerParser.Instance);
       container.ToBinarySteps()
                .TryToGetMemberOffsetsAndContainerSize(
                    out _,

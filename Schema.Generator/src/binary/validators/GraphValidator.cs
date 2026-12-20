@@ -30,6 +30,74 @@ public static class GraphValidator {
       Compilation compilation)
     => SchemaTypeGraphExtractor.ExtractNodesFromCompilation(compilation);
 
+  public static EquatableArray<ScopeTrackingNodeSummary> ExtractTrackingSummaries(
+      ImmutableArray<SchemaTypeGraphNode> rawNodes) {
+    if (rawNodes.IsDefaultOrEmpty) {
+      return EquatableArray<ScopeTrackingNodeSummary>.Empty;
+    }
+
+    var builder = ImmutableArray.CreateBuilder<ScopeTrackingNodeSummary>();
+    for (var i = 0; i < rawNodes.Length; ++i) {
+      var node = rawNodes[i];
+      if (node.ScopeTrackedTypeKeys.IsEmpty &&
+          node.DomainBaseAndInterfaceKeys.IsEmpty) {
+        continue;
+      }
+
+      builder.Add(
+          new ScopeTrackingNodeSummary(
+              node.TypeKey,
+              node.DomainBaseAndInterfaceKeys,
+              node.ScopeTrackedTypeKeys));
+    }
+
+    return builder.Count == 0
+        ? EquatableArray<ScopeTrackingNodeSummary>.Empty
+        : new EquatableArray<ScopeTrackingNodeSummary>(builder.ToImmutable());
+  }
+
+  public static EquatableArray<string> GetScopeTrackedTypeKeys(
+      ImmutableArray<EquatableArray<ScopeTrackingNodeSummary>> batches) {
+    if (batches.IsDefaultOrEmpty) {
+      return EquatableArray<string>.Empty;
+    }
+
+    var tracked = new HashSet<string>(StringComparer.Ordinal);
+    for (var b = 0; b < batches.Length; ++b) {
+      var batch = batches[b];
+      for (var n = 0; n < batch.Count; ++n) {
+        var keys = batch[n].ScopeTrackedTypeKeys;
+        for (var k = 0; k < keys.Count; ++k) {
+          tracked.Add(keys[k]);
+        }
+      }
+    }
+
+    if (tracked.Count == 0) {
+      return EquatableArray<string>.Empty;
+    }
+
+    for (var b = 0; b < batches.Length; ++b) {
+      var batch = batches[b];
+      for (var n = 0; n < batch.Count; ++n) {
+        var node = batch[n];
+        if (tracked.Contains(node.TypeKey)) {
+          continue;
+        }
+
+        var baseKeys = node.DomainBaseAndInterfaceKeys;
+        for (var i = 0; i < baseKeys.Count; ++i) {
+          if (tracked.Contains(baseKeys[i])) {
+            tracked.Add(node.TypeKey);
+            break;
+          }
+        }
+      }
+    }
+
+    return tracked.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray();
+  }
+
   public static EquatableArray<string> GetScopeTrackedTypeKeys(
       IReadOnlyList<SchemaTypeGraphNode> rawNodes) {
     if (rawNodes.Count == 0) {

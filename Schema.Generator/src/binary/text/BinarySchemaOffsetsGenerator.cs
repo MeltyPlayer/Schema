@@ -16,7 +16,8 @@ public class BinarySchemaOffsetsGenerator {
         type,
         [],
         sw => {
-          this.WriteRemarks(sw, container, out var containerSize);
+          var steps = container.ToBinarySteps();
+          this.WriteRemarks(sw, container, steps, out var containerSize);
 
           if (containerSize == null) {
             sw.WriteLine($"{type.DeclarationHeader};");
@@ -31,10 +32,17 @@ public class BinarySchemaOffsetsGenerator {
   internal void WriteRemarks(
       ISourceWriter sw,
       IBinarySchemaContainer container,
+      out int? containerSize)
+    => this.WriteRemarks(sw, container, container.ToBinarySteps(), out containerSize);
+
+  internal void WriteRemarks(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      schema.util.generators.EquatableArray<IBinaryStep> steps,
       out int? containerSize) {
     sw.WriteLine("/// <remarks>");
 
-    var layout = container.ToBinarySteps().BuildLayoutSpec();
+    var layout = steps.BuildLayoutSpec();
     containerSize = layout.ContainerSize;
 
     if (containerSize == null) {

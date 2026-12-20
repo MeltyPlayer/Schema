@@ -57,13 +57,18 @@ public class BinarySchemaReaderGenerator {
 
   internal void WriteBody(
       ISourceWriter sw,
-      IBinarySchemaContainer container) {
+      IBinarySchemaContainer container)
+    => this.WriteBody(sw, container, container.ToBinarySteps());
+
+  internal void WriteBody(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      schema.util.generators.EquatableArray<IBinaryStep> steps) {
     if (container.ReadNewModel is { UsesReadNewConstruction: true }) {
-      this.WriteReadNewBody(sw, container);
+      this.WriteReadNewBody(sw, container, steps);
       return;
     }
 
-    var steps = container.ToBinarySteps();
     sw.EnterBlock($"public void Read(IBinaryReader {READER})");
     ProvideCodegen.WriteInjectAssignments(sw, container, READER);
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
@@ -87,9 +92,14 @@ public class BinarySchemaReaderGenerator {
 
   internal void WriteReadNewBody(
       ISourceWriter sw,
-      IBinarySchemaContainer container) {
+      IBinarySchemaContainer container)
+    => this.WriteReadNewBody(sw, container, container.ToBinarySteps());
+
+  internal void WriteReadNewBody(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      schema.util.generators.EquatableArray<IBinaryStep> steps) {
     var readNew = container.ReadNewModel!;
-    var steps = container.ToBinarySteps();
     sw.EnterBlock(
         $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
     EmitReadNewLocalDeclarations_(sw, container);

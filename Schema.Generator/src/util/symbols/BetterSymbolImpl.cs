@@ -1,10 +1,11 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using System.Runtime.CompilerServices;
 
 using Microsoft.CodeAnalysis;
 
+using schema.binary;
 using schema.util.diagnostics;
 
 
@@ -16,6 +17,10 @@ public sealed class BetterSymbolCache {
 
   private readonly Dictionary<ISymbol, ImmutableArray<System.Attribute>>
       attributesBySymbol_ = new(SymbolEqualityComparer.Default);
+  private readonly Dictionary<INamedTypeSymbol, IBinarySchemaContainer>
+      parsedContainersBySymbol_ = new(SymbolEqualityComparer.Default);
+  private readonly Dictionary<INamedTypeSymbol, (bool HasSize, int Size)>
+      containerSizesBySymbol_ = new(SymbolEqualityComparer.Default);
 
   public static BetterSymbolCache GetOrCreate(Compilation compilation)
     => CACHE_BY_COMPILATION_.GetValue(
@@ -60,6 +65,50 @@ public sealed class BetterSymbolCache {
       attributes = builder.ToImmutable();
       this.attributesBySymbol_[symbol] = attributes;
       return attributes;
+    }
+  }
+
+  internal IBinarySchemaContainer GetOrParseContainer(
+      INamedTypeSymbol symbol,
+      IBinarySchemaContainerParser parser) {
+    lock (this.parsedContainersBySymbol_) {
+      if (this.parsedContainersBySymbol_.TryGetValue(symbol, out var cached)) {
+        return cached;
+      }
+    }
+
+    var parsed = parser.ParseContainer(this.FromType(symbol));
+    lock (this.parsedContainersBySymbol_) {
+      if (!this.parsedContainersBySymbol_.ContainsKey(symbol)) {
+        this.parsedContainersBySymbol_[symbol] = parsed;
+      }
+      return parsed;
+    }
+  }
+
+  internal bool TryGetCachedContainerSize(
+      INamedTypeSymbol symbol,
+      out bool hasSize,
+      out int size) {
+    lock (this.containerSizesBySymbol_) {
+      if (this.containerSizesBySymbol_.TryGetValue(symbol, out var entry)) {
+        hasSize = entry.HasSize;
+        size = entry.Size;
+        return true;
+      }
+    }
+
+    hasSize = false;
+    size = -1;
+    return false;
+  }
+
+  internal void CacheContainerSize(
+      INamedTypeSymbol symbol,
+      bool hasSize,
+      int size) {
+    lock (this.containerSizesBySymbol_) {
+      this.containerSizesBySymbol_[symbol] = (hasSize, size);
     }
   }
 
@@ -160,12 +209,10 @@ public static class BetterSymbolExtensions {
   extension(IBetterSymbol<ITypeSymbol> betterSymbol) {
     public bool TryGetMember(string childName, out IBetterSymbol memberSymbol) {
       var normalizedName = childName.TrimStart('@');
-      var members = betterSymbol.TypedSymbol is INamedTypeSymbol namedTypeSymbol
-          ? namedTypeSymbol.GetInstanceMembers()
-                           .Where(m => m.Name == normalizedName)
-          : betterSymbol.TypedSymbol.GetMembers(normalizedName);
-      var target = members.LastOrDefault();
-      if (target == null) {
+      if (!TryResolveInstanceMember_(
+              betterSymbol.TypedSymbol,
+              normalizedName,
+              out var target)) {
         memberSymbol = null!;
         return false;
       }
@@ -176,11 +223,144 @@ public static class BetterSymbolExtensions {
 
     public IBetterSymbol GetMember(string childName) {
       var normalizedName = childName.TrimStart('@');
-      var members = betterSymbol.TypedSymbol is INamedTypeSymbol namedTypeSymbol
-          ? namedTypeSymbol.GetInstanceMembers()
-                           .Where(m => m.Name == normalizedName)
-          : betterSymbol.TypedSymbol.GetMembers(normalizedName);
-      return betterSymbol.GetMember(members.Last());
+      if (!TryResolveInstanceMember_(
+              betterSymbol.TypedSymbol,
+              normalizedName,
+              out var target)) {
+        throw new InvalidOperationException(
+            $"Sequence contains no elements matching member '{normalizedName}'.");
+      }
+
+      return betterSymbol.GetMember(target);
     }
+  }
+
+  private static bool TryResolveInstanceMember_(
+      ITypeSymbol typeSymbol,
+      string normalizedName,
+      out ISymbol target) {
+    if (typeSymbol is not INamedTypeSymbol containerSymbol) {
+      var members = typeSymbol.GetMembers(normalizedName);
+      for (var i = members.Length - 1; i >= 0; --i) {
+        var member = members[i];
+        if (IsEligibleInstanceMember_(member, null, null, isDeclaredOnContainer: true)) {
+          target = member;
+          return true;
+        }
+      }
+
+      target = null!;
+      return false;
+    }
+
+    if (containerSymbol.TypeKind == TypeKind.Interface) {
+      if (TryFindInTypeMembers_(
+              containerSymbol,
+              containerSymbol,
+              normalizedName,
+              isDeclaredOnContainer: true,
+              out target)) {
+        return true;
+      }
+
+      var allIfaces = containerSymbol.AllInterfaces;
+      for (var i = allIfaces.Length - 1; i >= 0; --i) {
+        if (TryFindInTypeMembers_(
+                allIfaces[i],
+                containerSymbol,
+                normalizedName,
+                isDeclaredOnContainer: false,
+                out target)) {
+          return true;
+        }
+      }
+
+      target = null!;
+      return false;
+    }
+
+    for (var current = containerSymbol; current != null; current = current.BaseType) {
+      var isDeclaredOnContainer = ReferenceEquals(current, containerSymbol) ||
+                                  SymbolEqualityComparer.Default.Equals(
+                                      current,
+                                      containerSymbol);
+      if (TryFindInTypeMembers_(
+              current,
+              containerSymbol,
+              normalizedName,
+              isDeclaredOnContainer,
+              out target)) {
+        return true;
+      }
+    }
+
+    target = null!;
+    return false;
+  }
+
+  private static bool TryFindInTypeMembers_(
+      INamedTypeSymbol currentSymbol,
+      INamedTypeSymbol containerSymbol,
+      string normalizedName,
+      bool isDeclaredOnContainer,
+      out ISymbol target) {
+    var members = currentSymbol.GetMembers(normalizedName);
+    for (var i = members.Length - 1; i >= 0; --i) {
+      var member = members[i];
+      if (IsEligibleInstanceMember_(
+              member,
+              containerSymbol,
+              currentSymbol,
+              isDeclaredOnContainer)) {
+        target = member;
+        return true;
+      }
+    }
+
+    target = null!;
+    return false;
+  }
+
+  private static bool IsEligibleInstanceMember_(
+      ISymbol memberSymbol,
+      INamedTypeSymbol? containerSymbol,
+      INamedTypeSymbol? declaringSymbol,
+      bool isDeclaredOnContainer) {
+    if (memberSymbol.IsStatic) {
+      return false;
+    }
+
+    if (memberSymbol.Name.Contains("k__BackingField") ||
+        memberSymbol is IEventSymbol ||
+        memberSymbol is IFieldSymbol { AssociatedSymbol: IEventSymbol }) {
+      return false;
+    }
+
+    if (memberSymbol is IPropertySymbol {
+            ExplicitInterfaceImplementations.Length: > 0
+        } ||
+        memberSymbol is IMethodSymbol {
+            ExplicitInterfaceImplementations.Length: > 0
+        }) {
+      return false;
+    }
+
+    if (!isDeclaredOnContainer &&
+        containerSymbol != null &&
+        declaringSymbol != null) {
+      if (memberSymbol.DeclaredAccessibility == Accessibility.Private) {
+        return false;
+      }
+
+      if (!SymbolEqualityComparer.Default.Equals(
+              declaringSymbol.ContainingAssembly,
+              containerSymbol.ContainingAssembly) &&
+          memberSymbol.DeclaredAccessibility is Accessibility.Internal
+                                             or Accessibility.ProtectedAndInternal) {
+        return false;
+      }
+    }
+
+    return true;
   }
 }

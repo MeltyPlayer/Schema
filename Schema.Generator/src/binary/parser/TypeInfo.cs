@@ -320,7 +320,7 @@ public class TypeInfoParser {
     isNullable = false;
     if (typeSymbol.IsType(typeof(Nullable<>))) {
       Asserts.True(typeSymbol.IsGeneric(out _, out var genericArguments));
-      typeSymbol = genericArguments.ToArray()[0];
+      typeSymbol = genericArguments[0];
       isNullable = true;
     } else if (typeSymbol.IsNullable(out _)) {
       isNullable = true;

@@ -8,6 +8,7 @@ using NUnit.Framework;
 
 using schema.autoInterface;
 using schema.binary.validators;
+using schema.util.symbols;
 
 
 namespace schema.binary.text;
@@ -1006,5 +1007,134 @@ internal class BinarySchemaGeneratorPipelineTests {
                                           .RunGenerators(goodComp)
                                           .GetRunResult();
     Assert.IsEmpty(goodResult.Diagnostics);
+  }
+
+  [Test]
+  public void TestNarrowedTrackingProviderDoesNotInvalidateTrackedSchemasOnUnrelatedEdit() {
+    var srcLeaf = """
+                  using schema.binary;
+
+                  namespace foo.narrow;
+
+                  [BinarySchema]
+                  public partial class ReadOnlyLeaf : IBinaryDeserializable {
+                    public int Id { get; set; }
+                  }
+
+                  [BinarySchema]
+                  public partial class TrackedTarget : IBinaryConvertible {
+                    public uint Value { get; set; }
+                  }
+
+                  [BinarySchema]
+                  public partial class PointerParent : IBinaryConvertible {
+                    [WPointerTo("Child.Value")]
+                    private uint ptr_;
+
+                    public TrackedTarget Child { get; } = new();
+                  }
+                  """;
+    var srcUnrelated = """
+                       using schema.binary;
+
+                       namespace foo.narrow;
+
+                       [BinarySchema]
+                       public partial class UnrelatedSchema : IBinaryConvertible {
+                         public int First { get; set; }
+                       }
+                       """;
+
+    var treeLeaf = CSharpSyntaxTree.ParseText(srcLeaf, path: "LeafAndParent.cs");
+    var treeUnrelated = CSharpSyntaxTree.ParseText(srcUnrelated, path: "Unrelated.cs");
+    var comp1 = BinarySchemaTestUtil.Compilation.Clone()
+                                      .AddSyntaxTrees(treeLeaf, treeUnrelated);
+    GeneratorDriver driver = CSharpGeneratorDriver.Create(
+        [new BinarySchemaGenerator().AsSourceGenerator()],
+        driverOptions: new GeneratorDriverOptions(
+            IncrementalGeneratorOutputKind.None,
+            trackIncrementalGeneratorSteps: true));
+    driver = driver.RunGenerators(comp1);
+    Assert.IsEmpty(driver.GetRunResult().Diagnostics);
+
+    // Edit Unrelated.cs without changing any [WPointerTo]/scope-tracking edges.
+    var editedUnrelated = srcUnrelated.Replace(
+        "public int First { get; set; }",
+        "public int First { get; set; }\n  public byte Extra { get; set; }");
+    (_, _, var editedResult) = UpdateSourceAndRunIncremental_(
+        driver,
+        comp1,
+        editedUnrelated,
+        path: "Unrelated.cs");
+    Assert.IsEmpty(editedResult.Diagnostics);
+
+    var outputSteps = editedResult.Results[0].TrackedOutputSteps;
+    var reasons = outputSteps.SelectMany(kvp => kvp.Value)
+                             .SelectMany(s => s.Outputs)
+                             .Select(o => o.Reason)
+                             .ToArray();
+    Assert.AreEqual(1, reasons.Count(r => r == IncrementalStepRunReason.Modified));
+    Assert.AreEqual(3, reasons.Count(r => r is IncrementalStepRunReason.Cached
+                                            or IncrementalStepRunReason.Unchanged));
+  }
+
+  [Test]
+  public void TestSizeCacheAndDirectBaseChainTryGetMember() {
+    var source = """
+                 using schema.binary;
+
+                 namespace foo.lookup;
+
+                 public interface IBaseA { int Alpha { get; } }
+                 public interface ISubIface : IBaseA {
+                   int Beta { get; }
+                   new int Alpha { get; }
+                 }
+
+                 public class BaseHolder {
+                   private int privateBase_ = 1;
+                   protected int inheritedField_ = 2;
+                   public int Shadowed = 3;
+                 }
+
+                 public class DerivedHolder : BaseHolder, ISubIface {
+                   public new int Shadowed = 4;
+                   int IBaseA.Alpha => 10;
+                   public int Beta => 20;
+                   public int Alpha => 30;
+                 }
+
+                 [BinarySchema]
+                 public partial class FixedVec : IBinaryConvertible {
+                   public float X { get; set; }
+                   public float Y { get; set; }
+                   public float Z { get; set; }
+                 }
+                 """;
+    var tree = CSharpSyntaxTree.ParseText(source, path: "Lookup.cs");
+    var comp = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(tree);
+    var cache = schema.util.symbols.BetterSymbolCache.GetOrCreate(comp);
+
+    var fixedVecSym = comp.GetTypeByMetadataName("foo.lookup.FixedVec")!;
+    Assert.IsTrue(SizeUtil.TryGetSizeOfContainer(fixedVecSym, cache, out var size1));
+    Assert.IsTrue(SizeUtil.TryGetSizeOfContainer(fixedVecSym, cache, out var size2));
+    Assert.AreEqual(12, size1);
+    Assert.AreEqual(12, size2);
+
+    var derivedSym = cache.FromType(comp.GetTypeByMetadataName("foo.lookup.DerivedHolder")!);
+    Assert.IsTrue(derivedSym.TryGetMember("Shadowed", out var shadowed));
+    Assert.AreEqual("DerivedHolder", shadowed.Symbol.ContainingType.Name);
+
+    Assert.IsTrue(derivedSym.TryGetMember("inheritedField_", out var inherited));
+    Assert.AreEqual("BaseHolder", inherited.Symbol.ContainingType.Name);
+
+    Assert.IsFalse(derivedSym.TryGetMember("privateBase_", out _));
+    Assert.IsFalse(derivedSym.TryGetMember("NonExistent", out _));
+
+    var ifaceSym = cache.FromType(comp.GetTypeByMetadataName("foo.lookup.ISubIface")!);
+    Assert.IsTrue(ifaceSym.TryGetMember("Alpha", out var ifaceAlpha));
+    Assert.AreEqual("ISubIface", ifaceAlpha.Symbol.ContainingType.Name);
+    Assert.IsTrue(ifaceSym.TryGetMember("Beta", out var ifaceBeta));
+    Assert.AreEqual("ISubIface", ifaceBeta.Symbol.ContainingType.Name);
   }
 }

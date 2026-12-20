@@ -27,18 +27,18 @@ public class BinarySchemaGenerator
       TypeDeclarationSyntax syntax,
       INamedTypeSymbol typeSymbol,
       BetterSymbolCache symbolCache) {
-    var betterSymbol = symbolCache.FromType(typeSymbol);
     IBinarySchemaContainer mapped;
     try {
-      mapped = this.parser_.ParseContainer(betterSymbol);
+      mapped = symbolCache.GetOrParseContainer(typeSymbol, this.parser_);
     } catch (Exception e) {
+      var betterSymbol = symbolCache.FromType(typeSymbol);
       betterSymbol.ReportException(e);
-      mapped = this.parser_.StubContainer(betterSymbol);
+      return this.parser_.StubContainer(betterSymbol);
     }
 
     // If there's any errors, it's safest to just not generate anything.
-    if (betterSymbol.DiagnosticModels.Count > 0) {
-      mapped = this.parser_.StubContainer(betterSymbol);
+    if (mapped.DiagnosticModels.Count > 0) {
+      return this.parser_.StubContainer(typeSymbol, mapped.DiagnosticModels);
     }
 
     return mapped;
@@ -72,35 +72,46 @@ public class BinarySchemaGenerator
     var allNodes =
         nodesPerDecl
             .Collect()
-            .Select((batches, _) =>
+            .Select(static (batches, _) =>
                         batches.SelectMany(b => b)
                                .ToEquatableArray());
 
     var diags = allNodes.Select(
-        (nodes, _) =>
+        static (nodes, _) =>
             GraphValidator
                 .Validate(nodes)
                 .Select(d => d.Diagnostic)
                 .ToEquatableArray());
 
-    var trackedTypeKeys = allNodes.Select(
-        (nodes, _) => GraphValidator.GetScopeTrackedTypeKeys(nodes));
+    var trackingSummariesPerDecl =
+        nodesPerDecl
+            .Select(static (nodes, _) =>
+                        GraphValidator.ExtractTrackingSummaries(
+                            nodes.AsImmutableArray()))
+            .Where(static s => !s.IsEmpty);
+
+    var trackedTypeKeys =
+        trackingSummariesPerDecl
+            .Collect()
+            .Select(static (batches, _) =>
+                        GraphValidator.GetScopeTrackedTypeKeys(batches));
 
     return (diags, trackedTypeKeys);
   }
 
   protected override bool IsGenerationContextIndependent(
       IBinarySchemaContainer mapped)
-    => mapped.HasTrackMemberScopesAttribute;
+    => mapped.HasTrackMemberScopesAttribute || !mapped.NeedsWrite;
 
   protected override IBinarySchemaContainer ApplyGenerationContext(
       IBinarySchemaContainer mapped,
       EquatableArray<string> generationContext) {
-    if (mapped.HasTrackMemberScopesAttribute || generationContext.IsEmpty) {
+    if (mapped.HasTrackMemberScopesAttribute || !mapped.NeedsWrite) {
       return mapped;
     }
 
     return mapped.WithExternalMemberTracking(
+        !generationContext.IsEmpty &&
         generationContext.Contains(mapped.Type.FullTypeKey));
   }
 

@@ -19,26 +19,58 @@ public static partial class BetterSymbol {
     private readonly ImmutableArray<Attribute> attributes_;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool HasAttribute<TAttribute>() where TAttribute : Attribute
-      => this.GetAttributes<TAttribute>().Any();
+    public bool HasAttribute<TAttribute>() where TAttribute : Attribute {
+      var attrs = this.attributes_;
+      for (var i = 0; i < attrs.Length; ++i) {
+        if (attrs[i] is TAttribute) {
+          return true;
+        }
+      }
+      return false;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TAttribute? GetAttribute<TAttribute>()
-        where TAttribute : Attribute
-      => this.GetAttributes<TAttribute>()
-             .FirstOrDefault();
+        where TAttribute : Attribute {
+      var attrs = this.attributes_;
+      for (var i = 0; i < attrs.Length; ++i) {
+        if (attrs[i] is TAttribute typed) {
+          return typed;
+        }
+      }
+      return null;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetAttribute<TAttribute>(out TAttribute attribute)
         where TAttribute : Attribute {
-      attribute = this.GetAttribute<TAttribute>()!;
-      return attribute != null;
+      var attrs = this.attributes_;
+      for (var i = 0; i < attrs.Length; ++i) {
+        if (attrs[i] is TAttribute typed) {
+          attribute = typed;
+          return true;
+        }
+      }
+      attribute = null!;
+      return false;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public IEnumerable<TAttribute> GetAttributes<TAttribute>()
         where TAttribute : Attribute
-      => this.attributes_.OfType<TAttribute>();
+      => this.attributes_.IsEmpty
+          ? Array.Empty<TAttribute>()
+          : this.GetAttributesSlow_<TAttribute>();
+
+    private IEnumerable<TAttribute> GetAttributesSlow_<TAttribute>()
+        where TAttribute : Attribute {
+      var attrs = this.attributes_;
+      for (var i = 0; i < attrs.Length; ++i) {
+        if (attrs[i] is TAttribute typed) {
+          yield return typed;
+        }
+      }
+    }
   }
 }
 

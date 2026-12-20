@@ -29,6 +29,11 @@ public readonly record struct QueueSectionEntry(
     string QueueName,
     int MemberOrdinal);
 
+public readonly record struct ScopeTrackingNodeSummary(
+    string TypeKey,
+    EquatableArray<string> DomainBaseAndInterfaceKeys,
+    EquatableArray<string> ScopeTrackedTypeKeys);
+
 public enum RwRoleKind {
   R_SEQUENCE_LENGTH,
   W_LENGTH_OF_SEQUENCE,
