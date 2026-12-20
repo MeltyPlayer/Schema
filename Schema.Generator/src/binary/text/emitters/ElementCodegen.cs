@@ -119,7 +119,8 @@ internal static class ElementCodegen {
       var readExpr = StringCodegen.EmitReadElementExpr(
           sw,
           stringElementType,
-          includeOtherMemberLength: true);
+          includeOtherMemberLength: true,
+          targetPrefix: targetPrefix);
       sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
       sw.EnterBlock(
           $"if ({READER_}.TryGetShared<string>(_absPos, out var _shared))");
@@ -186,7 +187,8 @@ internal static class ElementCodegen {
         expr = StringCodegen.EmitReadElementExpr(
             sw,
             stringElementType,
-            includeOtherMemberLength: true);
+            includeOtherMemberLength: true,
+            targetPrefix: targetPrefix);
         return true;
       }
       default: {

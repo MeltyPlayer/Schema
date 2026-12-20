@@ -91,6 +91,7 @@ internal static class ExtensionFeatureParsers {
         HasAccessibleParameterlessCtor_(namedConverter)) {
       isValid = namedConverter.AllInterfaces.Any(iface =>
           iface.Name == "IBinaryConverter" &&
+          iface.ContainingNamespace?.ToDisplayString() == "schema.binary" &&
           iface.TypeArguments.Length == 1 &&
           SymbolEqualityComparer.Default.Equals(
               iface.TypeArguments[0],
@@ -221,10 +222,18 @@ internal static class ExtensionFeatureParsers {
 
     var isOrderedValid = true;
     try {
-      var minDec = Convert.ToDouble(minArg, CultureInfo.InvariantCulture);
-      var maxDec = Convert.ToDouble(maxArg, CultureInfo.InvariantCulture);
-      if (double.IsNaN(minDec) || double.IsNaN(maxDec) || minDec > maxDec) {
-        isOrderedValid = false;
+      if (minArg is float or double || maxArg is float or double) {
+        var minD = Convert.ToDouble(minArg, CultureInfo.InvariantCulture);
+        var maxD = Convert.ToDouble(maxArg, CultureInfo.InvariantCulture);
+        if (double.IsNaN(minD) || double.IsNaN(maxD) || minD > maxD) {
+          isOrderedValid = false;
+        }
+      } else {
+        var minDec = Convert.ToDecimal(minArg, CultureInfo.InvariantCulture);
+        var maxDec = Convert.ToDecimal(maxArg, CultureInfo.InvariantCulture);
+        if (minDec > maxDec) {
+          isOrderedValid = false;
+        }
       }
     } catch {
       isOrderedValid = false;

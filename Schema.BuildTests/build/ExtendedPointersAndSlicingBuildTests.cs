@@ -111,6 +111,29 @@ public partial class ExtendedPointersAndSlicingBuildTests {
     await BinarySchemaAssert.WritesAndReadsIdentically(nullableSrc, assertExactLength: false);
   }
 
+  [BinarySchema]
+  [WEmitDeferredAtEnd("Strings")]
+  public partial class UInt24ExcludedTerminatorPtrTableModel : IBinaryConvertible {
+    [PointersToElements(IntegerType.UInt24)]
+    [UntilSentinel(0xFFFFFF, IncludeTerminator = false)]
+    [WDeferTo("Strings")]
+    [NullTerminated]
+    public string[] Entries { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class EndOffsetSliceArchive : IBinaryDeserializable {
+    public byte Count { get; private set; }
+    public uint EndOff { get; private set; }
+
+    [RElementCount(nameof(Count))]
+    public uint[] Offsets { get; set; } = [];
+
+    [RElementCount(nameof(Count))]
+    [RScopedToNextOffset(nameof(Offsets), EndOffset = nameof(EndOff))]
+    public AdjacentSliceEntry[] Chunks { get; set; } = [];
+  }
+
   [Test]
   public async Task TestAdjacentOffsetSlicingRead() {
     var bw = new SchemaBinaryWriter();
@@ -141,5 +164,33 @@ public partial class ExtendedPointersAndSlicingBuildTests {
     CollectionAssert.AreEqual(new byte[] { 0x10, 0x20 }, archive.Chunks[0].Bytes);
     CollectionAssert.AreEqual(new byte[] { 0x30, 0x40, 0x50 }, archive.Chunks[1].Bytes);
     CollectionAssert.AreEqual(new byte[] { 0x60 }, archive.Chunks[2].Bytes);
+  }
+
+  [Test]
+  public async Task TestUInt24UntilSentinelAndEndOffsetSlicingRoundTrip() {
+    var src = new UInt24ExcludedTerminatorPtrTableModel { Entries = ["hi", "u24"] };
+    await BinarySchemaAssert.WritesAndReadsIdentically(src, assertExactLength: false);
+
+    var bw = new SchemaBinaryWriter();
+    bw.WriteByte(2); // Count
+    var endPatch = bw.ReservePatch(IntegerType.UInt32);
+    var l0 = bw.CreateLabel();
+    var l1 = bw.CreateLabel();
+    bw.WritePointerToLabel(IntegerType.UInt32, l0);
+    bw.WritePointerToLabel(IntegerType.UInt32, l1);
+    bw.MarkLabel(l0);
+    bw.WriteBytes([1, 2]);
+    bw.MarkLabel(l1);
+    bw.WriteBytes([3, 4, 5]);
+    bw.ResolvePatch(endPatch, bw.GetLocalPosition());
+    bw.WriteBytes([0xFF, 0xEE]); // trailing bytes after EndOff
+
+    using var ms = new System.IO.MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    using var br = new SchemaBinaryReader(ms.ToArray());
+    var sliced = br.ReadNew<EndOffsetSliceArchive>();
+    Assert.AreEqual(2, sliced.Chunks.Length);
+    CollectionAssert.AreEqual(new byte[] { 1, 2 }, sliced.Chunks[0].Bytes);
+    CollectionAssert.AreEqual(new byte[] { 3, 4, 5 }, sliced.Chunks[1].Bytes);
   }
 }

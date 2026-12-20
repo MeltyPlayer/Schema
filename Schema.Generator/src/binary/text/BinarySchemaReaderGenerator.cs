@@ -143,7 +143,10 @@ public class BinarySchemaReaderGenerator {
     var hasProvides = container.HasAnyProvides;
     var hasOrderedChunks =
         BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks);
-    var needsResultVar = hasContainerAsserts || hasProvides || hasOrderedChunks;
+    var hasReadOnlyPositions = container.Members.OfType<ISchemaValueMember>().Any(
+        vm => !vm.IsSkipped && vm.IsPosition && vm.MemberType.IsReadOnly);
+    var needsResultVar =
+        hasContainerAsserts || hasProvides || hasOrderedChunks || hasReadOnlyPositions;
 
     var createExpr = $"new {container.Type.FullTypeKey}({ctorArgs})";
     void EmitCreateResult(ISourceWriter writer, bool forceVar) {
@@ -178,6 +181,17 @@ public class BinarySchemaReaderGenerator {
 
     if (!constructedBeforeChunks) {
       EmitCreateResult(sw, forceVar: needsResultVar);
+    }
+
+    foreach (var roPos in container.Members.OfType<ISchemaValueMember>()) {
+      if (!roPos.IsSkipped && roPos.IsPosition && roPos.MemberType.IsReadOnly) {
+        var cleanName = roPos.Name.TrimStart('@');
+        sw.EnterBlock(
+            $"if (_posAssert_{cleanName} is {{ }} _expectedPos_{cleanName})");
+        sw.WriteLine(
+            $"Asserts.Equal(_result.{roPos.Name.EscapeKeyword()}, _expectedPos_{cleanName});");
+        sw.ExitBlock();
+      }
     }
 
     ValidationCodegen.EmitContainerValidations(sw, container, "_result");
@@ -215,9 +229,12 @@ public class BinarySchemaReaderGenerator {
       if (string.IsNullOrEmpty(vm.MemberTypeQualifiedName)) {
         continue;
       }
-      if ((vm.IsPosition && vm.MemberType.IsReadOnly) ||
-          (vm.IsChunkMember &&
-           BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks))) {
+      if (vm.IsChunkMember &&
+          BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks)) {
+        continue;
+      }
+      if (vm.IsPosition && vm.MemberType.IsReadOnly) {
+        sw.WriteLine($"long? _posAssert_{vm.Name.TrimStart('@')} = null;");
         continue;
       }
 
@@ -693,7 +710,11 @@ public class BinarySchemaReaderGenerator {
     var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
     if (member.IsPosition) {
       if (member.MemberType.IsReadOnly) {
-        sw.WriteLine($"{READER}.AssertPosition({targetExpr});");
+        if (targetPrefix == "_m_") {
+          sw.WriteLine($"_posAssert_{member.Name.TrimStart('@')} = {READER}.Position;");
+        } else {
+          sw.WriteLine($"{READER}.AssertPosition({targetExpr});");
+        }
       } else {
         sw.WriteLine($"{targetExpr} = {READER}.Position;");
       }

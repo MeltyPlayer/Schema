@@ -207,7 +207,7 @@ internal static class ReadNewParser {
     }
 
     var needsExplicitInterfaceReadStub =
-        containerSymbol.Implements<IBinaryDeserializable>() &&
+        DirectlyImplementsInstanceDeserializable_(containerSymbol) &&
         containerSymbol.MemberNames.All(m => m != "Read");
 
     return new ReadNewModel(
@@ -257,18 +257,51 @@ internal static class ReadNewParser {
     }
   }
 
+  private static bool DirectlyImplementsInstanceDeserializable_(
+      INamedTypeSymbol containerSymbol) {
+    foreach (var iface in containerSymbol.Interfaces) {
+      if (iface.Implements<IBinaryDeserializable>()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private static IMethodSymbol? FindPrimaryConstructor_(INamedTypeSymbol containerSymbol) {
     ParameterListSyntax? primaryParams = null;
+    var isRecordPrimary = false;
     foreach (var syntaxRef in containerSymbol.DeclaringSyntaxReferences) {
-      if (syntaxRef.GetSyntax() is RecordDeclarationSyntax {
-              ParameterList: { Parameters.Count: > 0 } plist
+      var syntax = syntaxRef.GetSyntax();
+      if (syntax is RecordDeclarationSyntax {
+              ParameterList: { Parameters.Count: > 0 } rplist
           }) {
+        primaryParams = rplist;
+        isRecordPrimary = true;
+        break;
+      }
+      if (syntax is TypeDeclarationSyntax &&
+          syntax.ChildNodes().OfType<ParameterListSyntax>().FirstOrDefault() is {
+              Parameters.Count: > 0
+          } plist) {
         primaryParams = plist;
         break;
       }
     }
     if (primaryParams == null) {
       return null;
+    }
+
+    if (!isRecordPrimary) {
+      var serializableMemberNames = new HashSet<string>(
+          containerSymbol.GetMembers()
+                         .Where(m => m is IPropertySymbol or IFieldSymbol && !m.IsStatic && !m.HasAttribute<IgnoreAttribute>())
+                         .Select(m => m.Name),
+          StringComparer.OrdinalIgnoreCase);
+      foreach (var p in primaryParams.Parameters) {
+        if (!serializableMemberNames.Contains(p.Identifier.ValueText)) {
+          return null;
+        }
+      }
     }
 
     var paramCount = primaryParams.Parameters.Count;
@@ -345,19 +378,23 @@ internal static class ReadNewParser {
   }
 
   private static bool HasNonIgnoredInitOnlyProperty_(INamedTypeSymbol containerSymbol) {
-    foreach (var prop in containerSymbol.GetMembers().OfType<IPropertySymbol>()) {
-      if (prop.IsStatic || prop.IsIndexer) {
-        continue;
+    var current = containerSymbol;
+    while (current != null && current.SpecialType != SpecialType.System_Object) {
+      foreach (var prop in current.GetMembers().OfType<IPropertySymbol>()) {
+        if (prop.IsStatic || prop.IsIndexer) {
+          continue;
+        }
+        if (current.IsRecord && prop.Name == "EqualityContract") {
+          continue;
+        }
+        if (prop.HasAttribute<IgnoreAttribute>()) {
+          continue;
+        }
+        if (prop.SetMethod is { IsInitOnly: true }) {
+          return true;
+        }
       }
-      if (containerSymbol.IsRecord && prop.Name == "EqualityContract") {
-        continue;
-      }
-      if (prop.HasAttribute<IgnoreAttribute>()) {
-        continue;
-      }
-      if (prop.SetMethod is { IsInitOnly: true }) {
-        return true;
-      }
+      current = current.BaseType;
     }
     return false;
   }
@@ -365,13 +402,17 @@ internal static class ReadNewParser {
   private static bool HasSetterOrNonReadOnlyField_(
       INamedTypeSymbol containerSymbol,
       string memberName) {
-    foreach (var sym in containerSymbol.GetMembers(memberName)) {
-      if (sym is IPropertySymbol prop && prop.SetMethod != null) {
-        return true;
+    var current = containerSymbol;
+    while (current != null && current.SpecialType != SpecialType.System_Object) {
+      foreach (var sym in current.GetMembers(memberName)) {
+        if (sym is IPropertySymbol prop && prop.SetMethod != null) {
+          return true;
+        }
+        if (sym is IFieldSymbol field && !field.IsReadOnly) {
+          return true;
+        }
       }
-      if (sym is IFieldSymbol field && !field.IsReadOnly) {
-        return true;
-      }
+      current = current.BaseType;
     }
     return false;
   }

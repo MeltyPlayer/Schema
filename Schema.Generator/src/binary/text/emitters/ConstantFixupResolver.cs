@@ -283,6 +283,8 @@ internal static class ConstantFixupResolver {
           case AtPositionBinarySteps ats: {
             CollectCandidatesOnly(ats.ValidOffsetChildren);
             CollectCandidatesOnly(ats.InvalidValidOffsetChildren);
+            segmentId++;
+            offsetInSegment = 0;
             break;
           }
           case ClearMemberBinaryStep or CapturePositionBinaryStep

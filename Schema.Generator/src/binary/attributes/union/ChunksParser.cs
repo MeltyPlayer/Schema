@@ -388,8 +388,15 @@ internal static class ChunksParser {
 
       var effectiveValueType =
           m.ChunkValueType is IStringType { LengthSourceType: not StringCountType.Unspecified }
-              or IIntegerMemberType { UseAltFormat: true }
+              or IPrimitiveMemberType { UseAltFormat: true }
+              or IPrimitiveMemberType { DynamicFormatNumberChain: not null }
+              or IIntegerMemberType { DynamicFormatWidthChain: not null }
+              or IFloatMemberType { FixedPoint: not null }
               or IKnownStructMemberType { IsColumnMajor: true }
+              or IKnownStructMemberType {
+                  NumberFormat: not (NumberType.Undefined or NumberType.Single)
+              }
+              or IKnownStructMemberType { DynamicFormatNumberChain: not null }
               ? m.ChunkValueType
               : m.ParsedTarget.InlineMemberType ?? m.ChunkValueType;
 

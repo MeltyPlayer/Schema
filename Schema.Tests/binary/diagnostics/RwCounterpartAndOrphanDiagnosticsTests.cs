@@ -839,5 +839,107 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
     Assert.IsTrue(parsed.Diagnostics.Any(d =>
         d.Id == Rules.AllMembersInChainMustUseSchema.Id));
   }
+
+  [Test]
+  public void TestSlice2ValidatorEdgeCaseDiagnostics() {
+    var listOffsets = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadOffsetsHost : IBinaryConvertible {
+          public byte Count { get; set; }
+
+          [RElementCount(nameof(Count))]
+          public List<uint> Offsets { get; } = [];
+
+          [RElementCount(nameof(Count))]
+          [RScopedToNextOffset(nameof(Offsets))]
+          public byte[][] Items { get; set; } = [];
+        }
+        """);
+    Assert.IsTrue(listOffsets.Any(d =>
+        d.Id == ScopedToNextOffsetValidator
+            .SCOPED_TO_NEXT_OFFSET_INVALID_OFFSETS_MEMBER_RULE
+            .DiagnosticDescriptor.Id));
+
+    var roVecGeneric = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Numerics;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class GenericReadOnlyVec : IBinaryConvertible<GenericReadOnlyVec> {
+          public Vector3 Anchor { get; } = new(1, 2, 3);
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        roVecGeneric,
+        KnownStructCannotBeReadOnlyValidator
+            .READ_ONLY_KNOWN_STRUCT_NOT_SUPPORTED_RULE
+            .DiagnosticDescriptor);
+
+    var uint24Tag = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class UInt24SwitchHost : IBinaryConvertible {
+          [WElementCountOf(nameof(Values))]
+          public byte Count { get; private set; }
+
+          [RElementCount(nameof(Count))]
+          [SwitchOnElements(IntegerType.UInt24)]
+          [SwitchCase(16777216u, typeof(int))]
+          public int[] Values { get; set; } = [];
+        }
+        """);
+    Assert.IsTrue(uint24Tag.Any(d =>
+        d.Id == UnionValidator.UNION_CASE_TAG_OUT_OF_RANGE_RULE.DiagnosticDescriptor.Id));
+
+    var int64Range = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class Int64PrecisionRangeHost : IBinaryConvertible {
+          [ValidateRange(9007199254740993L, 9007199254740992L)]
+          public long Value { get; set; }
+        }
+        """);
+    Assert.IsTrue(int64Range.Any(d =>
+        d.Id == ExtensionFeatureValidators.VALIDATE_RANGE_INVALID_RULE.DiagnosticDescriptor.Id));
+
+    var fakeConverter = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public interface IBinaryConverter<T> { }
+        public sealed class FakeConv : IBinaryConverter<int> { }
+
+        [BinarySchema]
+        public sealed partial class FakeConvHost : IBinaryConvertible {
+          [BinaryConverter<FakeConv>]
+          public int Value { get; set; }
+        }
+        """);
+    Assert.IsTrue(fakeConverter.Any(d =>
+        d.Id == ExtensionFeatureValidators.BINARY_CONVERTER_INVALID_TYPE_RULE.DiagnosticDescriptor.Id));
+  }
 }
 

@@ -718,6 +718,33 @@ internal static class UnionParser {
       }
     }
 
+    if (unwrappedTagType == null &&
+        tagIntType is IntegerType.Int24 or IntegerType.UInt24) {
+      if (valueType.SpecialType is not (SpecialType.System_SByte
+                                     or SpecialType.System_Byte
+                                     or SpecialType.System_Int16
+                                     or SpecialType.System_UInt16
+                                     or SpecialType.System_Int32
+                                     or SpecialType.System_UInt32
+                                     or SpecialType.System_Int64
+                                     or SpecialType.System_UInt64)) {
+        return UnionTagValidationStatus.TYPE_MISMATCH;
+      }
+
+      if (tagConstant.Value is ulong ul24) {
+        var fits = tagIntType == IntegerType.Int24
+            ? ul24 <= 8388607
+            : ul24 <= 16777215;
+        return fits ? UnionTagValidationStatus.VALID : UnionTagValidationStatus.OUT_OF_RANGE;
+      }
+
+      var signed24 = Convert.ToInt64(tagConstant.Value, CultureInfo.InvariantCulture);
+      var fits24 = tagIntType == IntegerType.Int24
+          ? signed24 is >= -8388608 and <= 8388607
+          : signed24 is >= 0 and <= 16777215;
+      return fits24 ? UnionTagValidationStatus.VALID : UnionTagValidationStatus.OUT_OF_RANGE;
+    }
+
     var targetSpecialType =
         unwrappedTagType?.SpecialType is { } sp && sp != SpecialType.None
             ? sp

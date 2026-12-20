@@ -423,4 +423,43 @@ internal class MemberTests {
 
         """);
   }
+
+  [Test]
+  public void TestExcludesStaticConstFieldsAndExplicitInterfaceMembers() {
+    InterfaceGeneratorTestUtil.AssertGenerated(
+        """
+        using System;
+        using schema.autoInterface;
+
+        namespace foo.bar;
+
+        [GenerateInterface]
+        public partial class ServiceImpl : IDisposable {
+          public const int MaxCount = 10;
+          public static string SharedName { get; set; } = "";
+          public static void Helper() { }
+          public int PublicField;
+
+          void IDisposable.Dispose() { }
+
+          public void Compute(ref int a, out int b, in int c) {
+            b = a + c;
+          }
+
+          public T Echo<T>(T value) where T : notnull => value;
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        public partial class ServiceImpl : IServiceImpl;
+
+        #nullable enable
+        public interface IServiceImpl : System.IDisposable {
+          public void Compute(ref int a, out int b, in int c);
+          public T Echo<T>(T value) where T : notnull;
+        }
+
+        """);
+  }
 }

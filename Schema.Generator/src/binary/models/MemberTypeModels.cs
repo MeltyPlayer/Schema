@@ -15,6 +15,7 @@ public interface IPrimitiveMemberType : IMemberType {
   NumberType AltFormat { get; }
   string EnumQualifiedName { get; }
   byte EnumUnderlyingByteSize { get; }
+  bool EnumIsSigned { get; }
   IChain<IAccessChainNode>? DynamicFormatNumberChain { get; }
   bool HasInvalidDynamicFormatNumber { get; }
 }
@@ -274,7 +275,8 @@ public sealed record IntegerMemberType(
     IChain<IAccessChainNode>? DynamicFormatNumberChain = null,
     bool HasInvalidDynamicFormatNumber = false,
     ChecksumModel? Checksum = null,
-    byte EnumUnderlyingByteSize = 0) : IIntegerMemberType;
+    byte EnumUnderlyingByteSize = 0,
+    bool EnumIsSigned = false) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -286,7 +288,8 @@ public sealed record FloatMemberType(
     FixedPointModel? FixedPoint,
     IChain<IAccessChainNode>? DynamicFormatNumberChain = null,
     bool HasInvalidDynamicFormatNumber = false,
-    byte EnumUnderlyingByteSize = 0) : IFloatMemberType;
+    byte EnumUnderlyingByteSize = 0,
+    bool EnumIsSigned = false) : IFloatMemberType;
 
 public sealed record ContainerMemberType(
     bool IsReadOnly,

@@ -312,5 +312,38 @@ internal class SpanFastPathAndConstantFixupTests {
     StringAssert.DoesNotContain("class ParentHoldingGuidListChild : ISchemaSpanFast", generated);
     StringAssert.DoesNotContain("class ParentHoldingDeferredChild : ISchemaSpanFast", generated);
   }
+
+  [Test]
+  public void TestConstantFixupAccountsForInlineAtPositionSteps() {
+    var generated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [BasePositionScope]
+        public partial class InlineAtPointerStreamSizePacket : IBinaryConvertible {
+          [WSizeOfBasePositionScope]
+          public uint ScopeSize { get; private set; }
+
+          [WPointerTo(nameof(TargetVal))]
+          public uint Ptr { get; private set; }
+
+          [RAtPointer(nameof(Ptr))]
+          public uint TargetVal { get; set; }
+
+          [WPointerTo(nameof(Tail))]
+          public uint TailPtr { get; private set; }
+
+          public ushort Tail { get; set; }
+        }
+        """);
+
+    // Inline AtPositionBinarySteps interrupts fixed segment math, so ScopeSize and TailPtr must not emit wrong constant offsets.
+    StringAssert.Contains("bw.WriteSizeOfBasePositionScope(IntegerType.UInt32);", generated);
+    StringAssert.Contains("bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, \"Tail\");", generated);
+  }
 }
 

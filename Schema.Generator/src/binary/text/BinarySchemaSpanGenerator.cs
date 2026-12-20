@@ -41,7 +41,17 @@ internal static class BinarySchemaSpanGenerator {
         sw.WriteLine("return false;");
         sw.ExitBlock();
         sw.WriteLine("value = _v;");
-        sw.WriteLine("return true;");
+        foreach (var member in container.Members) {
+      if (member is ISchemaValueMember { IsSkipped: false, IsPosition: true } roPos &&
+          roPos.MemberType.IsReadOnly) {
+        var cleanName = roPos.Name.TrimStart('@');
+        sw.EnterBlock(
+            $"if (_posAssert_{cleanName} is {{ }} _expectedPos_{cleanName} && _expectedPos_{cleanName} != value.{roPos.Name.EscapeKeyword()})");
+        sw.WriteLine("return false;");
+        sw.ExitBlock();
+      }
+    }
+    sw.WriteLine("return true;");
         sw.ExitBlock();
       }
     }
@@ -111,6 +121,16 @@ internal static class BinarySchemaSpanGenerator {
     sw.EnterBlock($"public {newPrefix}bool TryReadFast(ref SchemaSpanReader sr)");
     var runId = 0;
     EmitReadStepList_(sw, steps, "this.", null, ref runId);
+    foreach (var member in container.Members) {
+      if (member is ISchemaValueMember { IsSkipped: false, IsPosition: true } roPos &&
+          roPos.MemberType.IsReadOnly) {
+        var cleanName = roPos.Name.TrimStart('@');
+        sw.EnterBlock(
+            $"if (_posAssert_{cleanName} is {{ }} _expectedPos_{cleanName} && _expectedPos_{cleanName} != value.{roPos.Name.EscapeKeyword()})");
+        sw.WriteLine("return false;");
+        sw.ExitBlock();
+      }
+    }
     sw.WriteLine("return true;");
     sw.ExitBlock();
   }
@@ -129,6 +149,7 @@ internal static class BinarySchemaSpanGenerator {
       }
 
       if (vm.IsPosition && vm.MemberType.IsReadOnly) {
+        sw.WriteLine($"long? _posAssert_{vm.Name.TrimStart('@')} = null;");
         continue;
       }
 
@@ -157,6 +178,16 @@ internal static class BinarySchemaSpanGenerator {
         sw.WriteLine($"{initName.EscapeKeyword()} = _m_{initName.TrimStart('@')},");
       }
       sw.ExitBlock(";");
+    }
+    foreach (var member in container.Members) {
+      if (member is ISchemaValueMember { IsSkipped: false, IsPosition: true } roPos &&
+          roPos.MemberType.IsReadOnly) {
+        var cleanName = roPos.Name.TrimStart('@');
+        sw.EnterBlock(
+            $"if (_posAssert_{cleanName} is {{ }} _expectedPos_{cleanName} && _expectedPos_{cleanName} != value.{roPos.Name.EscapeKeyword()})");
+        sw.WriteLine("return false;");
+        sw.ExitBlock();
+      }
     }
     sw.WriteLine("return true;");
     sw.ExitBlock();
@@ -548,9 +579,13 @@ internal static class BinarySchemaSpanGenerator {
         if (vm.IsPosition) {
           var posTarget = CodegenFormatting.FormatMemberAccess(vm.Name, targetPrefix);
           if (vm.MemberType.IsReadOnly) {
-            sw.EnterBlock($"if (sr.StreamPosition != {posTarget})");
-            EmitFailReturn_(sw, targetPrefix);
-            sw.ExitBlock();
+            if (targetPrefix == "_m_") {
+              sw.WriteLine($"_posAssert_{vm.Name.TrimStart('@')} = sr.StreamPosition;");
+            } else {
+              sw.EnterBlock($"if (sr.StreamPosition != {posTarget})");
+              EmitFailReturn_(sw, targetPrefix);
+              sw.ExitBlock();
+            }
           } else {
             sw.WriteLine($"{posTarget} = sr.StreamPosition;");
           }

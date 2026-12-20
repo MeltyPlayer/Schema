@@ -20,9 +20,10 @@ public sealed class KnownStructCannotBeReadOnlyValidator
       memberType = genericMemberType.ConstraintType;
     }
 
-    if (memberType is IKnownStructMemberType { IsReadOnly: true } &&
+    if (!valueMember.IsChunkMember &&
+        memberType is IKnownStructMemberType { IsReadOnly: true } &&
         (memberSymbol.GetContainingType()
-                     ?.TypedSymbol.Implements<IBinaryDeserializable>() ??
+                     ?.TypedSymbol.IsBinaryDeserializable() ??
          true)) {
       memberSymbol.Report(READ_ONLY_KNOWN_STRUCT_NOT_SUPPORTED_RULE);
     }

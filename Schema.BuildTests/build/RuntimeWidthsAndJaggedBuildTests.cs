@@ -292,6 +292,53 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
     public byte Footer { get; set; }
   }
 
+  public enum SignedShortEnum : short {
+    NEG_TWO = -2,
+    POS_THREE = 3,
+  }
+
+  public enum UnsignedUlongEnum : ulong {
+    SMALL = 5,
+    HIGH_BIT = 0x8000_0000_0000_0001UL,
+  }
+
+  [BinarySchema]
+  public partial class DynamicEnumFormatPacket : IBinaryConvertible {
+    public IntegerType SignedWidth { get; set; }
+    public IntegerType UnsignedWidth { get; set; }
+
+    [IntegerFormat(nameof(SignedWidth))]
+    public SignedShortEnum SignedVal { get; set; }
+
+    [IntegerFormat(nameof(UnsignedWidth))]
+    public UnsignedUlongEnum UnsignedVal { get; set; }
+  }
+
+  [Test]
+  public async Task TestSignedAndUnsignedEnumDynamicIntegerFormatRoundTrip() {
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEnumFormatPacket {
+            SignedWidth = IntegerType.Int16,
+            UnsignedWidth = IntegerType.UInt32,
+            SignedVal = SignedShortEnum.NEG_TWO,
+            UnsignedVal = UnsignedUlongEnum.SMALL,
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEnumFormatPacket {
+            SignedWidth = IntegerType.Int24,
+            UnsignedWidth = IntegerType.UInt64,
+            SignedVal = SignedShortEnum.NEG_TWO,
+            UnsignedVal = UnsignedUlongEnum.HIGH_BIT,
+        });
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new DynamicEnumFormatPacket {
+            SignedWidth = IntegerType.SLeb128,
+            UnsignedWidth = IntegerType.ULeb128,
+            SignedVal = SignedShortEnum.NEG_TWO,
+            UnsignedVal = UnsignedUlongEnum.HIGH_BIT,
+        });
+  }
+
   [Test]
   public async Task TestDynamicNumberFormatAndDynamicSequencesRoundTrip() {
     var halfPacket = new DynamicNumberAndSequencePacket {

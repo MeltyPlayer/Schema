@@ -530,10 +530,7 @@ internal static class PrimitiveCodegen {
       if (dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
         return $"{READER_}.ReadUInt64({widthExpr}) != 0";
       }
-      var isSigned = dynInt.PrimitiveType is SchemaPrimitiveType.SByte
-                                          or SchemaPrimitiveType.Int16
-                                          or SchemaPrimitiveType.Int32
-                                          or SchemaPrimitiveType.Int64;
+      var isSigned = IsSignedDynamicWidthType_(dynInt);
       var method = isSigned ? "ReadInt64" : "ReadUInt64";
       var targetCast = dynInt.PrimitiveType == SchemaPrimitiveType.Enum
           ? dynInt.EnumQualifiedName
@@ -597,10 +594,16 @@ internal static class PrimitiveCodegen {
       return $"{assertIntegerText}({castPrefix}{convertedExpr})";
     }
 
-    if (memberType is IKnownStructMemberType { DynamicFormatNumberChain: { } dynKsNumChain } dynKs) {
-      var fmtExpr = CodegenFormatting.FormatMemberAccess(dynKsNumChain.RawPath, targetPrefix);
-      var name = SchemaGeneratorUtil.GetKnownStructName(dynKs.KnownStruct);
-      return $"{READER_}.Assert{name}({accessText}, {fmtExpr})";
+    if (memberType is IKnownStructMemberType dynKs) {
+      if (dynKs.DynamicFormatNumberChain is { } dynKsNumChain) {
+        var fmtExpr = CodegenFormatting.FormatMemberAccess(dynKsNumChain.RawPath, targetPrefix);
+        var name = SchemaGeneratorUtil.GetKnownStructName(dynKs.KnownStruct);
+        return $"{READER_}.Assert{name}({accessText}, {fmtExpr})";
+      }
+      if (dynKs.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+        var name = SchemaGeneratorUtil.GetKnownStructName(dynKs.KnownStruct);
+        return $"{READER_}.Assert{name}({accessText}, NumberType.{dynKs.NumberFormat})";
+      }
     }
 
     if (memberType is IPrimitiveMemberType { DynamicFormatNumberChain: { } dynPrimNumChain } dynPrim) {
@@ -626,10 +629,7 @@ internal static class PrimitiveCodegen {
       if (dynInt.PrimitiveType == SchemaPrimitiveType.Boolean) {
         return $"{READER_}.AssertUInt64({widthExpr}, ({accessText}) ? 1UL : 0UL)";
       }
-      var isSigned = dynInt.PrimitiveType is SchemaPrimitiveType.SByte
-                                          or SchemaPrimitiveType.Int16
-                                          or SchemaPrimitiveType.Int32
-                                          or SchemaPrimitiveType.Int64;
+      var isSigned = IsSignedDynamicWidthType_(dynInt);
       return isSigned
           ? $"{READER_}.AssertInt64({widthExpr}, (long) ({accessText}))"
           : $"{READER_}.AssertUInt64({widthExpr}, (ulong) ({accessText}))";
@@ -769,14 +769,19 @@ internal static class PrimitiveCodegen {
       return $"{writerName}.WriteUInt64({widthExpr}, ({accessText}) ? 1UL : 0UL)";
     }
 
-    var isSigned = dynInt.PrimitiveType is SchemaPrimitiveType.SByte
-                                        or SchemaPrimitiveType.Int16
-                                        or SchemaPrimitiveType.Int32
-                                        or SchemaPrimitiveType.Int64;
+    var isSigned = IsSignedDynamicWidthType_(dynInt);
     return isSigned
         ? $"{writerName}.WriteInt64({widthExpr}, (long) ({accessText}))"
         : $"{writerName}.WriteUInt64({widthExpr}, (ulong) ({accessText}))";
   }
+
+  private static bool IsSignedDynamicWidthType_(IIntegerMemberType dynInt)
+    => dynInt.PrimitiveType is SchemaPrimitiveType.SByte
+                            or SchemaPrimitiveType.Int16
+                            or SchemaPrimitiveType.Int24
+                            or SchemaPrimitiveType.Int32
+                            or SchemaPrimitiveType.Int64 ||
+       (dynInt.PrimitiveType == SchemaPrimitiveType.Enum && dynInt.EnumIsSigned);
 
   public static string GetWritePrimitiveText(
       bool useAltFormat,

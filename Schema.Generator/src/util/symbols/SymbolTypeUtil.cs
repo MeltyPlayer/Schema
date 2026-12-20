@@ -156,11 +156,12 @@ public static class SymbolTypeUtil {
     };
 
   public static string GetRefKindString(this RefKind refKind)
-    => refKind switch {
-        RefKind.In  => "in",
-        RefKind.Out => "out",
-        RefKind.Ref => "ref",
-        _           => "",
+    => (int) refKind switch {
+        (int) RefKind.In  => "in",
+        (int) RefKind.Out => "out",
+        (int) RefKind.Ref => "ref",
+        4                 => "ref readonly",
+        _                 => "",
     };
 
   public static string GetQualifiedNameFromCurrentSymbol(

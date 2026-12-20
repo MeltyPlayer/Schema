@@ -83,6 +83,8 @@ public sealed class ScopedToNextOffsetValidator : IValueMemberValidator {
             out _,
             out var offsetsTypeInfo) ||
         offsetsTypeInfo is not ISequenceTypeInfo {
+            SequenceType: SequenceType.MUTABLE_ARRAY
+                       or SequenceType.IMMUTABLE_ARRAY,
             ArrayRank: 1,
             IsNullable: false,
             ElementTypeInfo: IIntegerTypeInfo {

@@ -122,7 +122,8 @@ internal static class StringCodegen {
   public static string EmitReadElementExpr(
       ISourceWriter sw,
       IStringType stringElementType,
-      bool includeOtherMemberLength) {
+      bool includeOtherMemberLength,
+      string targetPrefix = "this.") {
     var (encodingArg, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(stringElementType.EncodingType);
 
@@ -160,13 +161,15 @@ internal static class StringCodegen {
     if (includeOtherMemberLength &&
         stringElementType.LengthSourceType == StringCountType.OtherMember) {
       var lenMember = stringElementType.LengthMember!;
-      var lenPath = CodegenFormatting.FormatEscapedMemberPath(lenMember.Name);
+      var lenAccess = targetPrefix == "_m_"
+          ? CodegenFormatting.FormatMemberAccess(lenMember.Name, "_m_")
+          : $"this.{CodegenFormatting.FormatEscapedMemberPath(lenMember.Name)}";
       var castText = lenMember.PrimitiveType == SchemaPrimitiveType.UInt64
           ? "(long) "
           : "";
       return FormatFixedReadCall_(
           encodingWithComma,
-          $"{castText}this.{lenPath}",
+          $"{castText}{lenAccess}",
           stringElementType);
     }
 

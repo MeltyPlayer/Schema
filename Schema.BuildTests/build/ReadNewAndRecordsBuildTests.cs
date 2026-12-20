@@ -184,11 +184,145 @@ public partial class ReadNewAndRecordsBuildTests {
     Assert.AreEqual(src.Name, dst.Name);
   }
 
+  [BinarySchema]
+  public partial class PrimaryCtorClass(int id, string tag)
+      : IBinaryConvertible<PrimaryCtorClass> {
+    public int Id { get; init; } = id;
+
+    [CharCount(4)]
+    public string Tag { get; init; } = tag;
+  }
+
+  [BinarySchema]
+  public partial struct PrimaryCtorStruct(
+      ushort a,
+      byte b) : IBinaryConvertible<PrimaryCtorStruct> {
+    public ushort A { get; init; } = a;
+    public byte B { get; init; } = b;
+  }
+
+  [BinarySchema]
+  public partial class BaseWithInitProp : IBinaryConvertible {
+    public uint Magic { get; init; }
+  }
+
+  [BinarySchema]
+  public sealed partial class DerivedFromInitBase : BaseWithInitProp {
+    public byte Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial record ReadNewEdgeCasesPacket(
+      uint Header,
+      [property: RPosition] long ExpectedAfterHeader,
+      byte TagLen,
+      [property: WElementCountOf(nameof(ReadNewEdgeCasesPacket.Values))] byte ValueCount)
+      : IBinaryConvertible<ReadNewEdgeCasesPacket> {
+    public long ExpectedAfterHeader { get; } = ExpectedAfterHeader;
+
+    [RElementCount(nameof(ValueCount))]
+    public int[] Values { get; init; } = [];
+
+    [WElementCountOf(nameof(InlineSwitchStrings))]
+    public byte SwitchCount { get; init; }
+
+    [RElementCount(nameof(SwitchCount))]
+    [SwitchOnElements(IntegerType.Byte)]
+    [SwitchCase(1, typeof(string))]
+    [RCharCount(nameof(TagLen))]
+    public string[] InlineSwitchStrings { get; init; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ReadNewPositionAndPtrsPacket : IBinaryConvertible<ReadNewPositionAndPtrsPacket> {
+    public uint Header { get; init; }
+
+    [RPosition]
+    public long Four { get; } = 4;
+
+    public IntegerType CountWidth { get; init; }
+
+    [ElementCount(IntegerType.Byte)]
+    [IntegerFormat(nameof(CountWidth))]
+    public System.Collections.Immutable.ImmutableArray<int> Items { get; init; } =
+        System.Collections.Immutable.ImmutableArray<int>.Empty;
+
+    public byte TagLen { get; init; }
+
+    [PointersToElements(IntegerType.UInt32)]
+    [UntilSentinel(0)]
+    [RCharCount(nameof(TagLen))]
+    public List<string> PtrStrings { get; init; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ReadOnlyImmVecPacket : IBinaryConvertible {
+    public NumberType VecFmt { get; set; }
+
+    [NumberFormat(nameof(VecFmt))]
+    public System.Collections.Immutable.ImmutableArray<System.Numerics.Vector3> ReadOnlyVecs { get; } =
+        [new System.Numerics.Vector3(1f, 2f, 3f)];
+  }
+
   [Test]
   public async Task TestInjectFromContextWithWElementCountOfCounterpart() {
     var doc = new ContextLengthParent();
     doc.Child.Values = [10, 20, 30];
     await BinarySchemaAssert.WritesAndReadsIdentically(doc);
+  }
+
+  [Test]
+  public async Task TestPrimaryCtorsInheritedInitAndReadNewFixesRoundTrip() {
+    var pClass = new PrimaryCtorClass(123456, "ABCD");
+    var rtClass = await BinarySchemaAssert.WritesAndReadsIdenticallyNew(pClass);
+    Assert.AreEqual(pClass.Id, rtClass.Id);
+    Assert.AreEqual(pClass.Tag, rtClass.Tag);
+
+    var pStruct = new PrimaryCtorStruct(0xBEEF, 0x42);
+    var rtStruct = await BinarySchemaAssert.WritesAndReadsIdenticallyNew(pStruct);
+    Assert.AreEqual(pStruct.A, rtStruct.A);
+    Assert.AreEqual(pStruct.B, rtStruct.B);
+
+    var derived = new DerivedFromInitBase { Magic = 0x11223344u, Value = 0x77 };
+    using (var bwDerived = new SchemaBinaryWriter()) {
+      derived.Write(bwDerived);
+      var rawDerived = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwDerived);
+      using var brDerived = new SchemaBinaryReader(rawDerived);
+      var rtDerived = DerivedFromInitBase.ReadNew(brDerived);
+      Assert.AreEqual(derived.Magic, rtDerived.Magic);
+      Assert.AreEqual(derived.Value, rtDerived.Value);
+    }
+
+    var edge = new ReadNewEdgeCasesPacket(0xAABBCCDDu, 4, 3, 2) {
+        Values = [10, -20],
+        SwitchCount = 2,
+        InlineSwitchStrings = ["foo", "bar"],
+    };
+    var rtEdge = await BinarySchemaAssert.WritesAndReadsIdenticallyNew(edge);
+    Assert.AreEqual(edge.Header, rtEdge.Header);
+    CollectionAssert.AreEqual(edge.Values, rtEdge.Values);
+    CollectionAssert.AreEqual(edge.InlineSwitchStrings, rtEdge.InlineSwitchStrings);
+
+    var ptrPacket = new ReadNewPositionAndPtrsPacket {
+        Header = 0xDEADBEEFu,
+        CountWidth = IntegerType.UInt16,
+        Items = [5, 6, 7],
+        TagLen = 3,
+        PtrStrings = ["one", "two"],
+    };
+    // Build and verify ReadNew compiles and round-trips (pointer table followed by string pool)
+    using (var bw = new SchemaBinaryWriter()) {
+      ptrPacket.Write(bw);
+      var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      using var br = new SchemaBinaryReader(raw);
+      var rtPtr = ReadNewPositionAndPtrsPacket.ReadNew(br);
+      Assert.AreEqual(ptrPacket.Header, rtPtr.Header);
+      CollectionAssert.AreEqual(ptrPacket.Items.ToArray(), rtPtr.Items.ToArray());
+      CollectionAssert.AreEqual(ptrPacket.PtrStrings, rtPtr.PtrStrings);
+    }
+
+    var roVec = new ReadOnlyImmVecPacket { VecFmt = NumberType.Half };
+    await BinarySchemaAssert.WritesAndReadsIdentically(roVec);
   }
 }
 

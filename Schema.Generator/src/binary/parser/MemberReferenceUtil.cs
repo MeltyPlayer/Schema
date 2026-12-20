@@ -32,9 +32,15 @@ internal static class MemberReferenceUtil {
                     primitiveTypeInfo.TypeSymbol)
                 : "";
         byte enumUnderlyingByteSize = 0;
+        var enumIsSigned = false;
         if (primitiveTypeInfo.PrimitiveType == SchemaPrimitiveType.Enum &&
             primitiveTypeInfo.TypeSymbol.IsEnum(out var enumUnderlying)) {
           enumUnderlyingByteSize = (byte) SizeUtil.GetSize(enumUnderlying);
+          enumIsSigned = enumUnderlying is IntegerType.SByte
+                                        or IntegerType.Int16
+                                        or IntegerType.Int24
+                                        or IntegerType.Int32
+                                        or IntegerType.Int64;
         }
         return new IntegerMemberType(
             PrimitiveType: primitiveTypeInfo.PrimitiveType,
@@ -48,7 +54,8 @@ internal static class MemberReferenceUtil {
             LengthOfSequenceMembers: EquatableArray<IMemberReference>.Empty,
             AccessChainToSizeOf: null,
             PointerToAttribute: null,
-            EnumUnderlyingByteSize: enumUnderlyingByteSize);
+            EnumUnderlyingByteSize: enumUnderlyingByteSize,
+            EnumIsSigned: enumIsSigned);
       }
       case INumberTypeInfo: {
         var primitiveTypeInfo =

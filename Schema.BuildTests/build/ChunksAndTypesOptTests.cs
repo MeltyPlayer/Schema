@@ -246,5 +246,48 @@ internal partial class ChunksAndTypesOptTests {
     var badChunk = new MagicChunk32<TagLeaf>("M32!", includedHeaderBytes: 4);
     Assert.Throws<InvalidDataException>(() => badChunk.Read(badBr));
   }
+
+  [BinarySchema]
+  [Chunks<uint>(IntegerType.UInt32)]
+  public partial class FormattedChunkCasesDoc : IBinaryConvertible {
+    public IntegerType DynWidth { get; set; } = IntegerType.UInt16;
+
+    [ChunkCase(1u)]
+    [NumberFormat(NumberType.Half)]
+    public partial float? HalfScalar { get; }
+
+    [ChunkCase(2u)]
+    [FixedPoint(1, 7, 8)]
+    public partial float? FixedScalar { get; }
+
+    [ChunkCase(3u)]
+    [NumberFormat(NumberType.Half)]
+    public partial System.Numerics.Vector3? HalfVector { get; }
+
+    [ChunkCase(4u)]
+    [IntegerFormat(nameof(DynWidth))]
+    public partial uint? DynWidthVal { get; }
+  }
+
+  [Test]
+  public async Task TestChunkCaseFormattedPrimitivesAndKnownStructsRoundTrip() {
+    var doc = new FormattedChunkCasesDoc { DynWidth = IntegerType.UInt16 };
+    doc.AddChunk(1u, 1.5f);
+    doc.AddChunk(2u, -2.5f);
+    doc.AddChunk(3u, new System.Numerics.Vector3(1.5f, -2.0f, 3.25f));
+    doc.AddChunk(4u, 0xBEEFu);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc);
+
+    using var bw = new SchemaBinaryWriter();
+    doc.Write(bw);
+    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(raw);
+    var rt = br.ReadNew<FormattedChunkCasesDoc>();
+    Assert.That(rt.HalfScalar, Is.EqualTo(1.5f));
+    Assert.That(rt.FixedScalar, Is.EqualTo(-2.5f));
+    Assert.That(rt.HalfVector, Is.EqualTo(new System.Numerics.Vector3(1.5f, -2.0f, 3.25f)));
+    Assert.That(rt.DynWidthVal, Is.EqualTo(0xBEEFu));
+  }
 }
 

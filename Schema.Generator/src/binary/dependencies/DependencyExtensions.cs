@@ -129,7 +129,10 @@ public static class DependencyExtensions {
                           } ||
                           member.MemberType is ISequenceMemberType {
                               ScopedToNextOffset: not null,
-                          });
+                          } ||
+                          (member.IsPosition &&
+                           member.MemberType.IsReadOnly &&
+                           container.ReadNewModel is { UsesReadNewConstruction: true }));
 
 
   public static bool DependsOnSchemaUtilAsserts(

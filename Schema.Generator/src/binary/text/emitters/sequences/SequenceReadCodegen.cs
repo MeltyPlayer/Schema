@@ -91,9 +91,14 @@ internal static class SequenceReadCodegen {
 
       sw.EnterBlock();
       if (isImmediate) {
-        var readType = SchemaGeneratorUtil.GetIntLabel(
-            arrayType.ImmediateLengthType);
-        sw.WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
+        if (arrayType.LengthWidthChain is { } lengthWidthChain) {
+          var widthExpr = target.FormatSelfPath(lengthWidthChain.RawPath);
+          sw.WriteLine($"var {rawLengthName} = {READER_}.ReadUInt64({widthExpr});");
+        } else {
+          var readType = SchemaGeneratorUtil.GetIntLabel(
+              arrayType.ImmediateLengthType);
+          sw.WriteLine($"var {rawLengthName} = {READER_}.Read{readType}();");
+        }
       }
 
       if (arrayType.IsByteLength &&
@@ -459,13 +464,14 @@ internal static class SequenceReadCodegen {
     if ((sequenceType is SequenceType.IMMUTABLE_ARRAY
                       or SequenceType.READ_ONLY_MEMORY) &&
         !target.HasExplicitTarget) {
+      var roTargetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
       var loopExpr = sequenceType == SequenceType.READ_ONLY_MEMORY
           ? $"{target.Target}.Span"
           : target.Target;
       if (elementType is IPrimitiveMemberType readonlyPrimType) {
         sw.EnterBlock($"foreach (var e in {loopExpr})");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
-        sw.WriteLine($"{PrimitiveCodegen.GetAssertOneViaMethodText(readonlyPrimType, "e")};");
+        sw.WriteLine($"{PrimitiveCodegen.GetAssertOneViaMethodText(readonlyPrimType, "e", roTargetPrefix)};");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       } else if (elementType is IKnownStructMemberType readonlyKnownStructType) {
@@ -473,15 +479,9 @@ internal static class SequenceReadCodegen {
           throw new NotSupportedException(
               "Read-only [ColumnMajor] known struct sequence assertions are not supported.");
         }
-        var knownStructName = SchemaGeneratorUtil.GetKnownStructName(
-            readonlyKnownStructType.KnownStruct);
-        var extraFormatArg =
-            readonlyKnownStructType.NumberFormat is not (NumberType.Undefined or NumberType.Single)
-                ? $", NumberType.{readonlyKnownStructType.NumberFormat}"
-                : "";
         sw.EnterBlock($"foreach (var e in {loopExpr})");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
-        sw.WriteLine($"{READER_}.Assert{knownStructName}(e{extraFormatArg});");
+        sw.WriteLine($"{PrimitiveCodegen.GetAssertOneViaMethodText(readonlyKnownStructType, "e", roTargetPrefix)};");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       } else if (elementType is IStringType readonlyStringType) {

@@ -88,6 +88,7 @@ internal static class PointersToElementsCodegen {
       }
     }
 
+    var targetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
     if (target.NeedsSpanSafeDeferredPointerAssign) {
       sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _ptrElem = default!;");
       sw.WriteLine($"var _prevPos = {READER_}.Position;");
@@ -98,7 +99,8 @@ internal static class PointersToElementsCodegen {
           sequenceMemberType.ElementNonNullableQualifiedName,
           "_ptrElem = ",
           ";",
-          member.IsShared);
+          member.IsShared,
+          targetPrefix: targetPrefix);
       sw.WriteLine($"{READER_}.Position = _prevPos;");
       sw.WriteLine($"{target.WriteIndexExpr("i")} = _ptrElem;");
     } else {
@@ -110,7 +112,8 @@ internal static class PointersToElementsCodegen {
           sequenceMemberType.ElementNonNullableQualifiedName,
           $"{target.Target}[i] = ",
           ";",
-          member.IsShared);
+          member.IsShared,
+          targetPrefix: targetPrefix);
       sw.WriteLine($"{READER_}.Position = _prevPos;");
     }
     sw.ExitBlock();
@@ -186,7 +189,8 @@ internal static class PointersToElementsCodegen {
         "_ptrElem = ",
         ";",
         member.IsShared,
-        isIndexed ? "i" : null);
+        isIndexed ? "i" : null,
+        target.SelfAccessor == "_m_" ? "_m_" : "this.");
     sw.WriteLine($"{READER_}.Position = _prevPos;");
     sw.WriteLine($"{listTarget}.Add(_ptrElem);");
     if (isIndexed) {
@@ -265,7 +269,8 @@ internal static class PointersToElementsCodegen {
       string assignPrefix,
       string assignSuffix,
       bool isShared,
-      string? indexExpr) {
+      string? indexExpr,
+      string targetPrefix = "this.") {
     if (isShared || indexExpr is null or "i") {
       ElementCodegen.EmitReadPointerElement(
           sw,
@@ -273,7 +278,8 @@ internal static class PointersToElementsCodegen {
           elemNonNullableQualifiedName,
           assignPrefix,
           assignSuffix,
-          isShared);
+          isShared,
+          targetPrefix: targetPrefix);
       return;
     }
 
@@ -283,7 +289,8 @@ internal static class PointersToElementsCodegen {
         elemNonNullableQualifiedName,
         assignPrefix,
         assignSuffix,
-        indexExpr);
+        indexExpr,
+        targetPrefix: targetPrefix);
   }
 
   public static void EmitWriteArray(

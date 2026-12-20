@@ -21,17 +21,18 @@ internal static class UnionCodegen {
         unionMemberType.AccessChainToTag.RawPath,
         targetPrefix);
 
+    var selfAccessor = targetPrefix == "_m_" ? "_m_" : "this";
     sw.EnterBlock($"switch ({tagAccessor})");
     foreach (var unionCase in unionMemberType.Cases) {
       sw.EnterBlock($"case {unionCase.TagLiteral}:");
-      EmitReadCasePayload(sw, unionCase, targetExpr);
+      EmitReadCasePayload(sw, unionCase, targetExpr, selfAccessor);
       sw.WriteLine("break;");
       sw.ExitBlock();
     }
 
     sw.EnterBlock("default:");
     if (unionMemberType.DefaultCase is { } defaultCase) {
-      EmitReadCasePayload(sw, defaultCase, targetExpr);
+      EmitReadCasePayload(sw, defaultCase, targetExpr, selfAccessor);
       sw.WriteLine("break;");
     } else {
       sw.WriteLine(
@@ -59,7 +60,8 @@ internal static class UnionCodegen {
           unionCase.NonNullableTargetQualifiedName,
           $"{assignTargetExpr} = ",
           ";",
-          isShared: false);
+          isShared: false,
+          targetPrefix: selfAccessor == "_m_" ? "_m_" : "this.");
       return;
     }
 
@@ -439,7 +441,7 @@ internal static class UnionCodegen {
         } else {
           sw.EnterBlock($"case {unionCase.TagLiteral}:");
         }
-        EmitReadCasePayload(sw, unionCase, "_elem");
+        EmitReadCasePayload(sw, unionCase, "_elem", target.SelfAccessor);
         sw.WriteLine("break;");
         sw.ExitBlock();
       }
@@ -452,7 +454,7 @@ internal static class UnionCodegen {
             !hasFixedCount) {
           sw.WriteLine("continue;");
         } else {
-          EmitReadCasePayload(sw, defaultCase, "_elem");
+          EmitReadCasePayload(sw, defaultCase, "_elem", target.SelfAccessor);
           sw.WriteLine("break;");
         }
       } else {
@@ -495,7 +497,7 @@ internal static class UnionCodegen {
 
     sw.EnterBlock();
     if (hasFixedCount) {
-      var countExpr = ResolveFixedCountExpr_(sequenceMemberType);
+      var countExpr = ResolveFixedCountExpr_(sequenceMemberType, target.SelfAccessor);
       if (target.Kind == SequenceType.MUTABLE_LIST) {
         target.EmitInitializeNullableIfNeeded(sw);
         sw.WriteLine($"var _count = (int) ({countExpr});");
@@ -530,7 +532,7 @@ internal static class UnionCodegen {
         sw.WriteLine($"var temp = new List<{elementQualified}>();");
       }
       var listTarget = isMutableList ? target.Target : "temp";
-      var byteCountExpr = ResolveByteLengthExpr_(sequenceMemberType);
+      var byteCountExpr = ResolveByteLengthExpr_(sequenceMemberType, target.SelfAccessor);
       sw.WriteLine($"var _seqEnd = {READER_}.BeginScopedRead((long) ({byteCountExpr}));");
       sw.EnterBlock("try");
       sw.EnterBlock($"while (!{READER_}.Eof)");
@@ -693,26 +695,32 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
-  private static string ResolveFixedCountExpr_(ISequenceMemberType seq) {
+  private static string ResolveFixedCountExpr_(
+      ISequenceMemberType seq,
+      string selfAccessor = "this") {
+    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
     if (seq.LengthSourceType == SequenceCountType.ConstLength) {
       return $"{seq.ConstLength}";
     }
     if (seq.LengthSourceType == SequenceCountType.OtherMember) {
-      return $"this.{CodegenFormatting.FormatEscapedMemberPath(seq.LengthMember!.Name)}";
+      return CodegenFormatting.FormatMemberAccess(seq.LengthMember!.Name, targetPrefix);
     }
     if (seq.LengthWidthChain is { } widthChain) {
-      return $"{READER_}.ReadUInt64(this.{CodegenFormatting.FormatEscapedMemberPath(widthChain.RawPath)})";
+      return $"{READER_}.ReadUInt64({CodegenFormatting.FormatMemberAccess(widthChain.RawPath, targetPrefix)})";
     }
     var immLabel = SchemaGeneratorUtil.GetIntLabel(seq.ImmediateLengthType);
     return $"{READER_}.Read{immLabel}()";
   }
 
-  private static string ResolveByteLengthExpr_(ISequenceMemberType seq) {
+  private static string ResolveByteLengthExpr_(
+      ISequenceMemberType seq,
+      string selfAccessor = "this") {
+    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
     if (seq.LengthSourceType == SequenceCountType.ConstLength) {
       return $"{seq.ConstLength}";
     }
     if (seq.LengthSourceType == SequenceCountType.OtherMember) {
-      return $"this.{CodegenFormatting.FormatEscapedMemberPath(seq.LengthMember!.Name)}";
+      return CodegenFormatting.FormatMemberAccess(seq.LengthMember!.Name, targetPrefix);
     }
     var immLabel = SchemaGeneratorUtil.GetIntLabel(seq.ImmediateLengthType);
     return $"{READER_}.Read{immLabel}()";
