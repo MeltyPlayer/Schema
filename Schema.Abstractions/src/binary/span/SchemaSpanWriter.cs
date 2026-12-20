@@ -16,8 +16,8 @@ public ref struct SchemaSpanWriter {
   private int committedBytes_;
   private readonly long basePosition_;
   private IBufferWriter<byte>? bufferWriter_;
-  private readonly Endianness endianness_;
-  private readonly bool isOppositeEndianness_;
+  private Endianness endianness_;
+  private bool isOppositeEndianness_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public SchemaSpanWriter(
@@ -88,6 +88,15 @@ public ref struct SchemaSpanWriter {
   public readonly int BytesWritten {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get => this.committedBytes_ + this.pos_;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void SetEndianness(Endianness endianness) {
+    this.endianness_ = endianness;
+    var hostEndian = BitConverter.IsLittleEndian
+        ? Endianness.LittleEndian
+        : Endianness.BigEndian;
+    this.isOppositeEndianness_ = endianness != hostEndian;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -223,6 +232,21 @@ public ref struct SchemaSpanWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void WriteUInt24(Span<byte> d, int offset, uint value, bool reverse) {
+    ref var r = ref Unsafe.Add(ref MemoryMarshal.GetReference(d), offset);
+    var isLittleWire = BitConverter.IsLittleEndian ^ reverse;
+    if (isLittleWire) {
+      r = (byte) value;
+      Unsafe.Add(ref r, 1) = (byte) (value >> 8);
+      Unsafe.Add(ref r, 2) = (byte) (value >> 16);
+    } else {
+      r = (byte) (value >> 16);
+      Unsafe.Add(ref r, 1) = (byte) (value >> 8);
+      Unsafe.Add(ref r, 2) = (byte) value;
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static void WriteInt32(Span<byte> d, int offset, int value, bool reverse) {
     var v = reverse ? BinaryPrimitives.ReverseEndianness(value) : value;
     Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetReference(d), offset), v);
@@ -277,6 +301,10 @@ public ref struct SchemaSpanWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUInt16(ushort value)
     => WriteUInt16(this.AllocateSpan(2), 0, value, this.isOppositeEndianness_);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WriteUInt24(uint value)
+    => WriteUInt24(this.AllocateSpan(3), 0, value, this.isOppositeEndianness_);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteInt32(int value)

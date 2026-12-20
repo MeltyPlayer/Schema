@@ -135,6 +135,7 @@ internal static class BulkStructClassifier {
     }
 
     var pack = 8;
+    int? explicitSize = null;
     foreach (var attr in structSymbol.GetAttributes()) {
       var attrClass = attr.AttributeClass;
       if (attrClass == null) {
@@ -159,6 +160,10 @@ internal static class BulkStructClassifier {
               named.Value.Value is int packVal &&
               packVal > 0) {
             pack = packVal;
+          } else if (named.Key == nameof(StructLayoutAttribute.Size) &&
+                     named.Value.Value is int sizeVal &&
+                     sizeVal > 0) {
+            explicitSize = sizeVal;
           }
         }
       }
@@ -227,6 +232,10 @@ internal static class BulkStructClassifier {
     }
 
     if (maxAlign > 1 && offset % maxAlign != 0) {
+      return default;
+    }
+
+    if (explicitSize is { } exSize && exSize != offset) {
       return default;
     }
 

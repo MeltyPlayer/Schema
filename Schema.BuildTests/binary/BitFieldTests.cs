@@ -264,5 +264,55 @@ public partial class BitFieldTests {
 
     await BinarySchemaAssert.WritesAndReadsIdentically(bf);
   }
+
+  [BitFieldSchema(IntegerType.UInt24)]
+  [Endianness(Endianness.BigEndian)]
+  public partial struct Packed24BigEndian : IBinaryConvertible {
+    [Bits(1)]
+    public partial bool Flag { get; set; }
+
+    [Bits(11, SignExtend = true)]
+    public partial int SignedVal { get; set; }
+
+    [Bits(12)]
+    public partial ushort UnsignedVal { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ParentWithBitField24 : IBinaryConvertible {
+    public byte Header { get; set; }
+    public Packed24BigEndian Bf24 { get; set; }
+  }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public async Task TestUInt24BitFieldStandaloneAndEmbeddedSpanRoundTrip(
+      Endianness streamEndianness) {
+    var bf = new Packed24BigEndian {
+        Flag = true,
+        SignedVal = -321,
+        UnsignedVal = 0xABC,
+    };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(bf, streamEndianness);
+
+    var parent = new ParentWithBitField24 {
+        Header = 0x42,
+        Bf24 = bf,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(parent, streamEndianness);
+
+#if NET8_0_OR_GREATER
+    var serialized = SchemaSerializer.ToArray(parent, streamEndianness);
+    var decoded = SchemaSerializer.Deserialize<ParentWithBitField24>(
+        serialized,
+        streamEndianness);
+    Assert.AreEqual(0x42, decoded.Header);
+    Assert.IsTrue(decoded.Bf24.Flag);
+    Assert.AreEqual(-321, decoded.Bf24.SignedVal);
+    Assert.AreEqual((ushort) 0xABC, decoded.Bf24.UnsignedVal);
+#endif
+  }
 }
 

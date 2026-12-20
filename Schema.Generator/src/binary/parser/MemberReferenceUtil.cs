@@ -114,11 +114,18 @@ internal static class MemberReferenceUtil {
         var bulk = namedContainer != null && containerTypeInfo.TypeSymbol.IsStruct()
             ? BulkStructClassifier.Classify(namedContainer, symbolCache)
             : default;
-        var isSpanFastPathEligible =
+        var isSpanFastPathReadEligible =
             namedContainer != null &&
             SpanFastPathClassifier.IsNestedSymbolEligible(
                 namedContainer,
-                bulk);
+                bulk,
+                forRead: true);
+        var isSpanFastPathWriteEligible =
+            namedContainer != null &&
+            SpanFastPathClassifier.IsNestedSymbolEligible(
+                namedContainer,
+                bulk,
+                forRead: false);
 
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,
@@ -134,7 +141,8 @@ internal static class MemberReferenceUtil {
             BulkComponentStride: bulk.ComponentStride,
             BulkFixedEndianness: bulk.FixedEndianness,
             BitFieldBackingType: bulk.BitFieldBackingType,
-            IsSpanFastPathEligible: isSpanFastPathEligible);
+            IsSpanFastPathReadEligible: isSpanFastPathReadEligible,
+            IsSpanFastPathWriteEligible: isSpanFastPathWriteEligible);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;

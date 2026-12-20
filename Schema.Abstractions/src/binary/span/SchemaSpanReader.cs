@@ -13,8 +13,8 @@ public ref struct SchemaSpanReader {
   private readonly ReadOnlySpan<byte> span_;
   private int pos_;
   private readonly long basePosition_;
-  private readonly Endianness endianness_;
-  private readonly bool isOppositeEndianness_;
+  private Endianness endianness_;
+  private bool isOppositeEndianness_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public SchemaSpanReader(
@@ -79,6 +79,15 @@ public ref struct SchemaSpanReader {
   public readonly bool IsOppositeEndiannessOfSystem {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     get => this.isOppositeEndianness_;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void SetEndianness(Endianness endianness) {
+    this.endianness_ = endianness;
+    var hostEndian = BitConverter.IsLittleEndian
+        ? Endianness.LittleEndian
+        : Endianness.BigEndian;
+    this.isOppositeEndianness_ = endianness != hostEndian;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -183,6 +192,18 @@ public ref struct SchemaSpanReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static uint ReadUInt24(ReadOnlySpan<byte> s, int offset, bool reverse) {
+    ref var r = ref Unsafe.Add(ref MemoryMarshal.GetReference(s), offset);
+    uint b0 = r;
+    uint b1 = Unsafe.Add(ref r, 1);
+    uint b2 = Unsafe.Add(ref r, 2);
+    var isLittleWire = BitConverter.IsLittleEndian ^ reverse;
+    return isLittleWire
+        ? (b0 | (b1 << 8) | (b2 << 16))
+        : ((b0 << 16) | (b1 << 8) | b2);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static int ReadInt32(ReadOnlySpan<byte> s, int offset, bool reverse) {
     var v = Unsafe.ReadUnaligned<int>(
         ref Unsafe.Add(ref MemoryMarshal.GetReference(s), offset));
@@ -267,6 +288,16 @@ public ref struct SchemaSpanReader {
       return false;
     }
     value = ReadUInt16(s, 0, this.isOppositeEndianness_);
+    return true;
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public bool TryReadUInt24(out uint value) {
+    if (!this.TryConsumeSpan(3, out var s)) {
+      value = 0;
+      return false;
+    }
+    value = ReadUInt24(s, 0, this.isOppositeEndianness_);
     return true;
   }
 

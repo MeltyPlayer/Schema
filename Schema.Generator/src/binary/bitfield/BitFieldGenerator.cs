@@ -223,6 +223,11 @@ public sealed class BitFieldGenerator
   private static void EmitReverseRaw_(
       ISourceWriter sw,
       IntegerType backingType) {
+    if (backingType == IntegerType.UInt24) {
+      sw.WriteLine("_raw = ((_raw & 0xFFu) << 16) | (_raw & 0xFF00u) | ((_raw >> 16) & 0xFFu);");
+      return;
+    }
+
     sw.WriteLine("#if NET8_0_OR_GREATER");
     sw.WriteLine("_raw = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(_raw);");
     sw.WriteLine("#else");

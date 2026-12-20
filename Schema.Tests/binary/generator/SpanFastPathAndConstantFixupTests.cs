@@ -13,7 +13,8 @@ internal class SpanFastPathAndConstantFixupTests {
     var compilation = BinarySchemaTestUtil.Compilation.Clone()
                                           .AddSyntaxTrees(syntaxTree);
     var driver = CSharpGeneratorDriver.Create(
-        new BinarySchemaGenerator().AsSourceGenerator());
+        new BinarySchemaGenerator().AsSourceGenerator(),
+        new schema.binary.bitfield.BitFieldGenerator().AsSourceGenerator());
     var result = driver.RunGenerators(compilation).GetRunResult();
     Assert.IsEmpty(result.Diagnostics);
     return string.Join("\n", result.GeneratedTrees.Select(t => t.ToString()));
@@ -259,6 +260,57 @@ internal class SpanFastPathAndConstantFixupTests {
     StringAssert.Contains("ref var _e = ref this.Items.AsSpan()[i];", structSeqs);
     StringAssert.DoesNotContain("ref var _e = ref this.Items[i];", structSeqs);
     StringAssert.Contains("this.RoItems = _arr_cnt", structSeqs);
+  }
+
+  [Test]
+  public void TestNestedIneligibleTypesAndBitFieldUInt24Codegen() {
+    var generated = GenerateAllSources_(
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitFieldSchema(IntegerType.UInt24)]
+        [Endianness(Endianness.BigEndian)]
+        public partial struct Bf24Be : IBinaryConvertible {
+          [Bits(24)]
+          public partial uint Raw { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ChildWithGuidList : IBinaryConvertible {
+          [ElementCount(IntegerType.Byte)]
+          public List<Guid> Ids { get; } = [];
+        }
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd("deferred")]
+        public partial class DeferredChild : IBinaryConvertible {
+          [WPointerTo(nameof(Data), BaseQueue = "deferred")]
+          public uint Ptr { get; private set; }
+
+          [WDeferTo("deferred")]
+          [RAtPointer(nameof(Ptr))]
+          public uint Data { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class ParentHoldingGuidListChild : IBinaryConvertible {
+          public ChildWithGuidList Nested { get; } = new();
+        }
+
+        [BinarySchema]
+        public partial class ParentHoldingDeferredChild : IBinaryConvertible {
+          public DeferredChild Nested { get; } = new();
+        }
+        """);
+
+    StringAssert.Contains("((_raw & 0xFFu) << 16)", generated);
+    StringAssert.DoesNotContain("class ParentHoldingGuidListChild : ISchemaSpanFast", generated);
+    StringAssert.DoesNotContain("class ParentHoldingDeferredChild : ISchemaSpanFast", generated);
   }
 }
 

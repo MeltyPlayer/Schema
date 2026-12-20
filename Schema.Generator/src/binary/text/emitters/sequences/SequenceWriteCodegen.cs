@@ -395,11 +395,14 @@ internal static class SequenceWriteCodegen {
             ? $"{spanText}.AsSpan()"
             : spanText;
         if (bulkElement.BulkStructKind == parser.BulkStructKind.MIXED_WIDTH) {
+          var loopTarget = target.Kind is SequenceType.MEMORY or SequenceType.READ_ONLY_MEMORY
+              ? spanArg
+              : target.Target;
           sw.EnterBlock($"if (!{writerName}.IsOppositeEndiannessOfSystem)");
           sw.WriteLine($"{writerName}.WriteUnmanagedStructs({spanArg}, 1);");
           sw.ExitBlock();
           sw.EnterBlock("else");
-          sw.EnterBlock($"foreach (var e in {target.Target})");
+          sw.EnterBlock($"foreach (var e in {loopTarget})");
           sw.WriteLine($"e.Write({writerName});");
           sw.ExitBlock();
           sw.ExitBlock();

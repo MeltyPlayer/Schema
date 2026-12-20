@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 using NUnit.Framework;
@@ -616,6 +617,100 @@ internal partial class SpanAndBulkStructTests {
     var emptyTarget = new SpanEmptyFallbackPacket { Tail = [1, 2] };
     SchemaSerializer.DeserializeInto(ReadOnlySpan<byte>.Empty, emptyTarget, endianness);
     Assert.That(emptyTarget.Tail.Length, Is.EqualTo(0));
+  }
+
+  [BinarySchema]
+  [StructLayout(LayoutKind.Sequential, Size = 16)]
+  public partial struct ExplicitSizePaddedStruct : IBinaryConvertible {
+    public int X { get; set; }
+    public int Y { get; set; }
+  }
+
+  [BinarySchema]
+  public partial struct MixedWidthItem : IBinaryConvertible {
+    public uint A { get; set; }
+    public byte B { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class MixedWidthAndExplicitSizeContainer : IBinaryConvertible {
+    [ElementCount(IntegerType.Byte)]
+    public Memory<MixedWidthItem> MemItems { get; set; }
+
+    [ElementCount(IntegerType.Byte)]
+    public ReadOnlyMemory<MixedWidthItem> RoMemItems { get; set; }
+
+    [ElementCount(IntegerType.Byte)]
+    public ExplicitSizePaddedStruct[] SizedItems { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class InheritingChildPacket : IBinaryConvertible {
+    public uint Val { get; set; }
+
+    [ElementCount(IntegerType.UInt16)]
+    public ushort[] Shorts { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [BigEndian]
+  public partial class BigEndianParentWithChildPacket : IBinaryConvertible {
+    public InheritingChildPacket Child { get; set; } = new();
+    public byte Tail { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class OtherMemberByteLengthPacket : IBinaryConvertible {
+    [WSequenceByteCountOf(nameof(Values))]
+    public byte ByteLen { get; private set; }
+
+    [RSequenceByteCount(nameof(ByteLen))]
+    public uint[] Values { get; set; } = [];
+  }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public async Task TestMixedMemoryExplicitStructSizeParentEndiannessAndDivisibility(
+      Endianness endianness) {
+    var mixed = new MixedWidthAndExplicitSizeContainer {
+        MemItems = new[] { new MixedWidthItem { A = 0x11223344, B = 0x55 } },
+        RoMemItems = new[] { new MixedWidthItem { A = 0x66778899, B = 0xAA } },
+        SizedItems = [new ExplicitSizePaddedStruct { X = 10, Y = 20 }],
+    };
+    // MixedWidthItem has Const size 5 (not padded 8), ExplicitSizePaddedStruct writes 8 bytes (not Size=16)
+    await BinarySchemaAssert.WritesAndReadsIdentically(mixed, endianness);
+
+    var parentBe = new BigEndianParentWithChildPacket {
+        Child = new InheritingChildPacket {
+            Val = 0x12345678,
+            Shorts = [0xABCD, 0x1234],
+        },
+        Tail = 0x77,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(parentBe, Endianness.LittleEndian);
+
+    // Explicitly verify child values + big-endian wire bytes via SchemaSerializer when caller passes LittleEndian
+    var beBytes = SchemaSerializer.ToArray(parentBe, Endianness.LittleEndian);
+    CollectionAssert.AreEqual(
+        new byte[] {
+            0x12, 0x34, 0x56, 0x78,
+            0x00, 0x02,
+            0xAB, 0xCD, 0x12, 0x34,
+            0x77,
+        },
+        beBytes);
+    var decodedParent = SchemaSerializer.Deserialize<BigEndianParentWithChildPacket>(
+        beBytes,
+        Endianness.LittleEndian);
+    Assert.That(decodedParent.Child.Val, Is.EqualTo(0x12345678u));
+    CollectionAssert.AreEqual(new ushort[] { 0xABCD, 0x1234 }, decodedParent.Child.Shorts);
+
+    // Non-divisible OtherMember byte length fails cleanly in TryDeserializeFast
+    byte[] badDivisible = [5, 1, 2, 3, 4, 5];
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<OtherMemberByteLengthPacket>(badDivisible, out _),
+        Is.False);
   }
 #endif
 }

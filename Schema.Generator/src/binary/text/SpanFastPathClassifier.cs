@@ -17,6 +17,7 @@ internal static class SpanFastPathClassifier {
   public static bool IsNestedSymbolEligible(
       INamedTypeSymbol symbol,
       BulkStructClassification bulk,
+      bool forRead,
       HashSet<INamedTypeSymbol>? visited = null,
       bool allowAbstract = false) {
     if (symbol.IsInterface() ||
@@ -30,10 +31,12 @@ internal static class SpanFastPathClassifier {
     }
 
     if (symbol.Locations.All(l => !l.IsInSource)) {
-      return symbol.Interfaces.Any(
-          i => i.Name is "ISchemaSpanFastWritable"
-                      or "ISchemaSpanFastMutableReadable"
-                      or "ISchemaSpanFastReadable");
+      if (forRead) {
+        return symbol.Interfaces.Any(
+            i => i.Name is "ISchemaSpanFastMutableReadable"
+                        or "ISchemaSpanFastReadable");
+      }
+      return symbol.Interfaces.Any(i => i.Name == "ISchemaSpanFastWritable");
     }
 
     if (!symbol.HasAttribute<BinarySchemaAttribute>()) {
@@ -74,7 +77,12 @@ internal static class SpanFastPathClassifier {
                  or nameof(TransformAttribute)
                  or nameof(ProvideToContextAttribute)
                  or nameof(ScopedSizeAttribute)
+                 or nameof(WEmitDeferredAtEndAttribute)
                  or nameof(AssertAttribute)) {
+          return false;
+        }
+        if (name == nameof(EndiannessAttribute) &&
+            attr.ConstructorArguments.Any(a => a.Value is string)) {
           return false;
         }
       }
@@ -97,12 +105,21 @@ internal static class SpanFastPathClassifier {
           continue;
         }
 
+        int wHasValueCount = 0;
+        int wElemCountOfCount = 0;
+        int wSeqByteCountOfCount = 0;
+        bool hasCharCount = false;
+        TextEncoding? stringEnc = null;
         foreach (var attr in member.GetAttributes()) {
           var name = attr.AttributeClass?.Name;
           if (name is nameof(RAtPointerAttribute)
                    or nameof(RAtPointerOrNullAttribute)
                    or nameof(WPointerToAttribute)
+                   or nameof(WPointerToOrNullAttribute)
                    or nameof(PointersToElementsAttribute)
+                   or nameof(PointersToElementsOrNullAttribute)
+                   or nameof(RPointersToElementsAttribute)
+                   or nameof(RPointersToElementsOrNullAttribute)
                    or nameof(WSizeOfMemberAttribute)
                    or nameof(WSizeOfStreamAttribute)
                    or nameof(WSizeOfBasePositionScopeAttribute)
@@ -112,6 +129,7 @@ internal static class SpanFastPathClassifier {
                    or nameof(ElementAlignStartAttribute)
                    or nameof(ElementAlignEndAttribute)
                    or nameof(ScopedSizeAttribute)
+                   or nameof(RScopedSizeAttribute)
                    or nameof(RScopedToNextOffsetAttribute)
                    or nameof(TransformAttribute)
                    or nameof(ProvideToContextAttribute)
@@ -131,10 +149,25 @@ internal static class SpanFastPathClassifier {
                    or nameof(IntegerFormatAttribute)
                    or nameof(FixedPointAttribute)
                    or nameof(UntilSentinelAttribute)
+                   or nameof(UntilPredicateAttribute)
                    or nameof(TerminatedByAttribute)
-                   or "RUntilPredicateAttribute"
-                   or "WSizeOfMemberInBytesAttribute"
-                   or "RScopedAttribute") {
+                   or nameof(ColumnMajorAttribute)
+                   or nameof(RCharCountAttribute)
+                   or nameof(WCharCountOfAttribute)
+                   or nameof(WStringByteCountOfAttribute)
+                   or nameof(StringByteCountAttribute)
+                   or nameof(RStringByteCountAttribute)
+                   or nameof(RSequenceByteCountAttribute)) {
+            return false;
+          }
+
+          if (name == nameof(WHasValueAttribute) && ++wHasValueCount > 1) {
+            return false;
+          }
+          if (name == nameof(WElementCountOfAttribute) && ++wElemCountOfCount > 1) {
+            return false;
+          }
+          if (name == nameof(WSequenceByteCountOfAttribute) && ++wSeqByteCountOfCount > 1) {
             return false;
           }
 
@@ -142,6 +175,49 @@ internal static class SpanFastPathClassifier {
               attr.ConstructorArguments.Any(a => a.Value is string)) {
             return false;
           }
+
+          if (name is nameof(ElementCountAttribute) or nameof(SequenceByteCountAttribute)) {
+            if (attr.ConstructorArguments.Any(a => a.Value is string)) {
+              return false;
+            }
+            if (attr.ConstructorArguments.Length > 0 &&
+                attr.ConstructorArguments[0].Type?.Name == nameof(IntegerType) &&
+                attr.ConstructorArguments[0].Value is int intTypeVal &&
+                (IntegerType) intTypeVal is not (IntegerType.Byte
+                                              or IntegerType.SByte
+                                              or IntegerType.Int16
+                                              or IntegerType.UInt16
+                                              or IntegerType.Int32
+                                              or IntegerType.UInt32
+                                              or IntegerType.Int64
+                                              or IntegerType.UInt64)) {
+              return false;
+            }
+          }
+
+          if (name == nameof(CharCountAttribute)) {
+            hasCharCount = true;
+            if (attr.ConstructorArguments.Length > 0 &&
+                attr.ConstructorArguments[0].Value is not uint) {
+              return false;
+            }
+          }
+
+          if (name == nameof(StringEncodingAttribute) &&
+              attr.ConstructorArguments.Length > 0 &&
+              attr.ConstructorArguments[0].Value is int encVal) {
+            var enc = (TextEncoding) encVal;
+            stringEnc = enc;
+            if (enc is not (TextEncoding.Ascii
+                         or TextEncoding.Utf8
+                         or TextEncoding.Latin1)) {
+              return false;
+            }
+          }
+        }
+
+        if (hasCharCount && stringEnc == TextEncoding.Utf8) {
+          return false;
         }
 
         var memberType = member switch {
@@ -149,11 +225,19 @@ internal static class SpanFastPathClassifier {
             IFieldSymbol fs   => fs.Type,
             _                 => null,
         };
-        if (memberType is IArrayTypeSymbol arrType) {
-          if (arrType.Rank > 1 || arrType.ElementType is IArrayTypeSymbol) {
+        if (memberType != null && memberType.IsSequence(out var seqElem, out var seqKind)) {
+          if (seqKind is not (SequenceType.MUTABLE_ARRAY
+                           or SequenceType.IMMUTABLE_ARRAY
+                           or SequenceType.MUTABLE_LIST
+                           or SequenceType.MEMORY
+                           or SequenceType.READ_ONLY_MEMORY)) {
             return false;
           }
-          memberType = arrType.ElementType;
+          if ((memberType is IArrayTypeSymbol arr && arr.Rank > 1) ||
+              seqElem!.IsSequence(out _, out _)) {
+            return false;
+          }
+          memberType = seqElem;
         }
 
         if (memberType is INamedTypeSymbol namedMember) {
@@ -179,19 +263,43 @@ internal static class SpanFastPathClassifier {
           if (namedMember.NullableAnnotation == NullableAnnotation.Annotated &&
               namedMember.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T &&
               namedMember.TypeArguments.Length == 1) {
+            namedMember = namedMember.TypeArguments[0] as INamedTypeSymbol ?? namedMember;
+            if (namedMember.SpecialType is SpecialType.System_Byte
+                                        or SpecialType.System_SByte
+                                        or SpecialType.System_Int16
+                                        or SpecialType.System_UInt16
+                                        or SpecialType.System_Int32
+                                        or SpecialType.System_UInt32
+                                        or SpecialType.System_Int64
+                                        or SpecialType.System_UInt64
+                                        or SpecialType.System_Single
+                                        or SpecialType.System_Double
+                                        or SpecialType.System_Boolean ||
+                namedMember.TypeKind == TypeKind.Enum) {
+              continue;
+            }
+          }
+
+          if (IsKnownFloatStructSymbol_(namedMember)) {
             continue;
           }
 
-          if (namedMember.AsNonNullable() is INamedTypeSymbol unmasked &&
-              (unmasked.HasAttribute<BinarySchemaAttribute>() ||
-               unmasked.HasAttribute<BitFieldSchemaAttribute>())) {
+          if (namedMember.AsNonNullable() is INamedTypeSymbol unmasked) {
             if (unmasked.IsStruct() && unmasked.HasAttribute<BitFieldSchemaAttribute>()) {
+              if (unmasked.MemberNames.Any(mn => mn is "Read" or "Write")) {
+                return false;
+              }
               continue;
             }
-            if (!IsNestedSymbolEligible(unmasked, default, visited)) {
-              return false;
+            if (unmasked.HasAttribute<BinarySchemaAttribute>()) {
+              if (!IsNestedSymbolEligible(unmasked, default, forRead, visited)) {
+                return false;
+              }
+              continue;
             }
           }
+
+          return false;
         }
       }
     }
@@ -199,6 +307,11 @@ internal static class SpanFastPathClassifier {
     visited.Remove(symbol);
     return true;
   }
+
+  private static bool IsKnownFloatStructSymbol_(INamedTypeSymbol symbol)
+    => symbol.ContainingNamespace.ToDisplayString() == "System.Numerics" &&
+       symbol.Name is "Vector2" or "Vector3" or "Vector4"
+                   or "Matrix3x2" or "Matrix4x4" or "Quaternion";
 
   public static void EvaluateContainer(
       IBinarySchemaContainer container,
@@ -480,7 +593,7 @@ internal static class SpanFastPathClassifier {
       case IContainerMemberType child:
         return !child.IsChild &&
                !child.IsIndexed &&
-               child.IsSpanFastPathEligible &&
+               (forRead ? child.IsSpanFastPathReadEligible : child.IsSpanFastPathWriteEligible) &&
                (!child.IsNullable || child.ImplementsInstanceRead || !forRead);
       case ISequenceMemberType seq:
         if (seq.ArrayRank > 1 ||

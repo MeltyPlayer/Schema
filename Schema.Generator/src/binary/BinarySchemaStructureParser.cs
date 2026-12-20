@@ -374,6 +374,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         if (!SpanFastPathClassifier.IsNestedSymbolEligible(
                 b,
                 default,
+                forRead: true,
+                allowAbstract: true) ||
+            !SpanFastPathClassifier.IsNestedSymbolEligible(
+                b,
+                default,
+                forRead: false,
                 allowAbstract: true)) {
           hasBaseCustomOrIneligibleSchema = true;
         }

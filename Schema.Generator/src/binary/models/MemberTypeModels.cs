@@ -66,7 +66,8 @@ public interface IContainerMemberType : IMemberType {
   int BulkComponentStride { get; }
   Endianness? BulkFixedEndianness { get; }
   IntegerType? BitFieldBackingType { get; }
-  bool IsSpanFastPathEligible { get; }
+  bool IsSpanFastPathReadEligible { get; }
+  bool IsSpanFastPathWriteEligible { get; }
 }
 
 public enum KnownStruct {
@@ -301,7 +302,8 @@ public sealed record ContainerMemberType(
     int BulkComponentStride = 0,
     Endianness? BulkFixedEndianness = null,
     IntegerType? BitFieldBackingType = null,
-    bool IsSpanFastPathEligible = false) : IContainerMemberType;
+    bool IsSpanFastPathReadEligible = false,
+    bool IsSpanFastPathWriteEligible = false) : IContainerMemberType;
 
 public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }

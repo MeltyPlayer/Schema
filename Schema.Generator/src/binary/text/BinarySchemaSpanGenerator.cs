@@ -362,23 +362,51 @@ internal static class BinarySchemaSpanGenerator {
         break;
       }
       case ContainerEndiannessBinaryStep endStep: {
-        EmitReadStepList_(
-            sw,
-            endStep.Children,
-            targetPrefix,
-            endStep.Endianness.StaticEndianness,
-            ref runId,
-            forReadNew);
+        if (endStep.Endianness.StaticEndianness is { } stepEndian) {
+          var prevEndVar = $"_prevEnd{runId++}";
+          sw.WriteLine($"var {prevEndVar} = sr.Endianness;");
+          sw.WriteLine($"sr.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
+          EmitReadStepList_(
+              sw,
+              endStep.Children,
+              targetPrefix,
+              stepEndian,
+              ref runId,
+              forReadNew);
+          sw.WriteLine($"sr.SetEndianness({prevEndVar});");
+        } else {
+          EmitReadStepList_(
+              sw,
+              endStep.Children,
+              targetPrefix,
+              null,
+              ref runId,
+              forReadNew);
+        }
         break;
       }
       case MemberEndiannessBinaryStep memberEndStep: {
-        EmitReadStepList_(
-            sw,
-            memberEndStep.Children,
-            targetPrefix,
-            memberEndStep.Endianness.StaticEndianness,
-            ref runId,
-            forReadNew);
+        if (memberEndStep.Endianness.StaticEndianness is { } stepEndian) {
+          var prevEndVar = $"_prevEnd{runId++}";
+          sw.WriteLine($"var {prevEndVar} = sr.Endianness;");
+          sw.WriteLine($"sr.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
+          EmitReadStepList_(
+              sw,
+              memberEndStep.Children,
+              targetPrefix,
+              stepEndian,
+              ref runId,
+              forReadNew);
+          sw.WriteLine($"sr.SetEndianness({prevEndVar});");
+        } else {
+          EmitReadStepList_(
+              sw,
+              memberEndStep.Children,
+              targetPrefix,
+              null,
+              ref runId,
+              forReadNew);
+        }
         break;
       }
       case AlignStartBinaryStep alignStartStep: {
@@ -653,7 +681,12 @@ internal static class BinarySchemaSpanGenerator {
       var lenPath = seq.LengthMember!.Name.StartsWith("_") || selfPrefix == "_m_"
           ? CodegenFormatting.FormatMemberAccess(seq.LengthMember.Name, selfPrefix)
           : $"this.{seq.LengthMember.Name.EscapeKeyword()}";
-      var lenExpr = elemBytes > 1 ? $"checked((int) ({lenPath} / {elemBytes}))" : $"checked((int) {lenPath})";
+      if (elemBytes > 1) {
+        sw.EnterBlock($"if (({lenPath}) % {elemBytes} != 0)");
+        EmitFailReturn_(sw, targetPrefix);
+        sw.ExitBlock();
+      }
+      var lenExpr = elemBytes > 1 ? $"checked((int) (({lenPath}) / {elemBytes}))" : $"checked((int) ({lenPath}))";
       sw.WriteLine($"var {countVar} = {lenExpr};");
     } else {
       // UntilEndOfStream
@@ -758,7 +791,7 @@ internal static class BinarySchemaSpanGenerator {
       var id = runId++;
       var dstSpanVar = $"_bd{id}";
       var esVar = $"_es{id}";
-      sw.EnterBlock($"if (!sr.TryConsumeSpan({countVar} * {elSize}, out var {esVar}))");
+      sw.EnterBlock($"if (!sr.TryConsumeSpan(checked({countVar} * {elSize}), out var {esVar}))");
       EmitFailReturn_(sw, targetPrefix);
       sw.ExitBlock();
       sw.WriteLine($"var {dstSpanVar} = {spanExpr};");
@@ -1028,21 +1061,47 @@ internal static class BinarySchemaSpanGenerator {
         break;
       }
       case ContainerEndiannessBinaryStep endStep: {
-        EmitWriteStepList_(
-            sw,
-            endStep.Children,
-            endStep.Endianness.StaticEndianness,
-            constantFixups,
-            ref runId);
+        if (endStep.Endianness.StaticEndianness is { } stepEndian) {
+          var prevEndVar = $"_prevEnd{runId++}";
+          sw.WriteLine($"var {prevEndVar} = sw.Endianness;");
+          sw.WriteLine($"sw.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
+          EmitWriteStepList_(
+              sw,
+              endStep.Children,
+              stepEndian,
+              constantFixups,
+              ref runId);
+          sw.WriteLine($"sw.SetEndianness({prevEndVar});");
+        } else {
+          EmitWriteStepList_(
+              sw,
+              endStep.Children,
+              null,
+              constantFixups,
+              ref runId);
+        }
         break;
       }
       case MemberEndiannessBinaryStep memberEndStep: {
-        EmitWriteStepList_(
-            sw,
-            memberEndStep.Children,
-            memberEndStep.Endianness.StaticEndianness,
-            constantFixups,
-            ref runId);
+        if (memberEndStep.Endianness.StaticEndianness is { } stepEndian) {
+          var prevEndVar = $"_prevEnd{runId++}";
+          sw.WriteLine($"var {prevEndVar} = sw.Endianness;");
+          sw.WriteLine($"sw.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
+          EmitWriteStepList_(
+              sw,
+              memberEndStep.Children,
+              stepEndian,
+              constantFixups,
+              ref runId);
+          sw.WriteLine($"sw.SetEndianness({prevEndVar});");
+        } else {
+          EmitWriteStepList_(
+              sw,
+              memberEndStep.Children,
+              null,
+              constantFixups,
+              ref runId);
+        }
         break;
       }
       case AlignStartBinaryStep alignStartStep: {
