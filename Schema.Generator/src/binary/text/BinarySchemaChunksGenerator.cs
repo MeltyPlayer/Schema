@@ -67,23 +67,31 @@ internal sealed class BinarySchemaChunksGenerator {
     sw.ExitBlock(";");
     sw.WriteLine("");
 
-    // 2. Canonical ordered backing list & struct helpers.
+    // 2. Canonical ordered backing list & cached case-tag metadata.
+    var hasRepeatableDefault = defaultEntry is { IsRepeatableList: true };
+    if (hasRepeatableDefault) {
+      var caseTagArrayExpr = caseEntries.Count > 0
+          ? $"new {tagType}[] {{ {string.Join(", ", caseEntries.Select(c => c.TagLiteral))} }}"
+          : $"Array.Empty<{tagType}>()";
+      sw.WriteLine(
+          $"private static readonly {tagType}[] __schemaCaseTags = {caseTagArrayExpr};");
+    }
+
     if (container.IsValueType) {
       sw.WriteLine("#pragma warning disable CS8618");
       sw.WriteLine(
-          $"private List<ChunkEntry<{tagType}, {valType}>> __schemaChunks;");
+          $"private SchemaChunkList<{tagType}, {valType}> __schemaChunks;");
       sw.WriteLine(
-          $"private List<ChunkEntry<{tagType}, {valType}>> GetSchemaChunks_() => this.__schemaChunks ??= new();");
+          $"private SchemaChunkList<{tagType}, {valType}> GetSchemaChunks_() => this.__schemaChunks ??= new();");
     } else {
       sw.WriteLine(
-          $"private readonly List<ChunkEntry<{tagType}, {valType}>> __schemaChunks = new();");
+          $"private readonly SchemaChunkList<{tagType}, {valType}> __schemaChunks = new();");
       sw.WriteLine(
-          $"private ChunkEntryObjectList<{tagType}, {valType}> __schemaObjectChunks = null!;");
-      sw.WriteLine(
-          $"private List<ChunkEntry<{tagType}, {valType}>> GetSchemaChunks_() => this.__schemaChunks;");
+          $"private SchemaChunkList<{tagType}, {valType}> GetSchemaChunks_() => this.__schemaChunks;");
     }
 
     // 3. Per-member backing fields & partial property implementations.
+    //    Repeatable chunk lists are lazy filtered views over __schemaChunks (single source of truth).
     foreach (var entry in validEntries) {
       var cleanName = entry.MemberName.TrimStart('@');
       var propName = entry.MemberName.EscapeKeyword();
@@ -91,18 +99,17 @@ internal sealed class BinarySchemaChunksGenerator {
       var propType = entry.DeclaredPropertyTypeQualifiedName;
 
       if (entry.IsRepeatableList) {
+        sw.WriteLine(
+            $"private ChunkFilteredList<{tagType}, {valType}, {elemType}>? _chunkView_{cleanName};");
+        var factoryExpr = entry.IsDefault
+            ? $"ChunkFilteredList<{tagType}, {valType}, {elemType}>.ForDefault(this.__schemaChunks, __schemaCaseTags)"
+            : $"ChunkFilteredList<{tagType}, {valType}, {elemType}>.ForTag(this.__schemaChunks, {entry.TagLiteral})";
         if (container.IsValueType) {
-          sw.WriteLine($"private List<{elemType}> _chunk_{cleanName};");
           sw.WriteLine(
-              $"private List<{elemType}> GetChunkList_{cleanName}_() => this._chunk_{cleanName} ??= new();");
-          sw.WriteLine(
-              $"{entry.MemberAccessibility} partial {propType} {propName} => this._chunk_{cleanName} ?? (IReadOnlyList<{elemType}>) Array.Empty<{elemType}>();");
+              $"{entry.MemberAccessibility} partial {propType} {propName} => this.__schemaChunks != null ? (this._chunkView_{cleanName} ??= {factoryExpr}) : (IReadOnlyList<{elemType}>) Array.Empty<{elemType}>();");
         } else {
-          sw.WriteLine($"private readonly List<{elemType}> _chunk_{cleanName} = new();");
           sw.WriteLine(
-              $"private List<{elemType}> GetChunkList_{cleanName}_() => this._chunk_{cleanName};");
-          sw.WriteLine(
-              $"{entry.MemberAccessibility} partial {propType} {propName} => this._chunk_{cleanName};");
+              $"{entry.MemberAccessibility} partial {propType} {propName} => this._chunkView_{cleanName} ??= {factoryExpr};");
         }
       } else {
         sw.WriteLine($"private {propType} _chunk_{cleanName};");
@@ -135,10 +142,10 @@ internal sealed class BinarySchemaChunksGenerator {
         "IReadOnlyList<ChunkMemberDescriptor> IChunks.ChunkDescriptors => __schemaChunkDescriptors;");
     if (container.IsValueType) {
       sw.WriteLine(
-          $"IReadOnlyList<ChunkEntry<object, object>> IChunks.Chunks => new ChunkEntryObjectList<{tagType}, {valType}>(this.Chunks);");
+          $"IReadOnlyList<ChunkEntry<object, object>> IChunks.Chunks => this.__schemaChunks != null ? this.__schemaChunks.AsObjectList() : Array.Empty<ChunkEntry<object, object>>();");
     } else {
       sw.WriteLine(
-          $"IReadOnlyList<ChunkEntry<object, object>> IChunks.Chunks => this.__schemaObjectChunks ??= new(this.__schemaChunks);");
+          $"IReadOnlyList<ChunkEntry<object, object>> IChunks.Chunks => this.__schemaChunks.AsObjectList();");
     }
 
     sw.EnterBlock("private void AddUntypedChunk_(object tag, object value)");
@@ -200,9 +207,8 @@ internal sealed class BinarySchemaChunksGenerator {
           if (!entry.IsElementStruct) {
             sw.WriteLine("if (value is null) throw new ArgumentNullException(nameof(value));");
           }
-          sw.WriteLine($"this.GetChunkList_{cleanName}_().Add(value);");
           sw.WriteLine(
-              $"this.GetSchemaChunks_().Add(new ChunkEntry<{tagType}, {valType}>(tag, value));");
+              $"this.GetSchemaChunks_().AddWithVersion(new ChunkEntry<{tagType}, {valType}>(tag, value));");
           sw.ExitBlock();
 
           if (entry.IsChunkEntryByteArray) {
@@ -219,7 +225,7 @@ internal sealed class BinarySchemaChunksGenerator {
           sw.EnterBlock("for (var _i = 0; _i < _chunks.Count; ++_i)");
           sw.EnterBlock(
               $"if (EqualityComparer<{tagType}>.Default.Equals(_chunks[_i].Tag, this._chunkTag_{cleanName}))");
-          sw.WriteLine("_chunks.RemoveAt(_i);");
+          sw.WriteLine("_chunks.RemoveAtWithVersion(_i);");
           sw.WriteLine("break;");
           sw.ExitBlock();
           sw.ExitBlock();
@@ -244,7 +250,7 @@ internal sealed class BinarySchemaChunksGenerator {
           sw.EnterBlock("for (var _i = 0; _i < _chunks.Count; ++_i)");
           sw.EnterBlock(
               $"if (EqualityComparer<{tagType}>.Default.Equals(_chunks[_i].Tag, this._chunkTag_{cleanName}))");
-          sw.WriteLine($"_chunks[_i] = new ChunkEntry<{tagType}, {valType}>(tag, _nonNull);");
+          sw.WriteLine($"_chunks.ReplaceAtWithVersion(_i, new ChunkEntry<{tagType}, {valType}>(tag, _nonNull));");
           sw.WriteLine("break;");
           sw.ExitBlock();
           sw.ExitBlock();
@@ -256,7 +262,7 @@ internal sealed class BinarySchemaChunksGenerator {
           sw.WriteLine($"this._hasChunk_{cleanName} = true;");
           sw.WriteLine($"this._chunkTag_{cleanName} = tag;");
           sw.WriteLine(
-              $"_chunks.Add(new ChunkEntry<{tagType}, {valType}>(tag, _nonNull));");
+              $"_chunks.AddWithVersion(new ChunkEntry<{tagType}, {valType}>(tag, _nonNull));");
           sw.ExitBlock();
         }
       } else if (entry.IsRepeatableList) {
@@ -264,9 +270,8 @@ internal sealed class BinarySchemaChunksGenerator {
         if (!entry.IsElementStruct) {
           sw.WriteLine("if (value is null) throw new ArgumentNullException(nameof(value));");
         }
-        sw.WriteLine($"this.GetChunkList_{cleanName}_().Add(value);");
         sw.WriteLine(
-            $"this.GetSchemaChunks_().Add(new ChunkEntry<{tagType}, {valType}>({entry.TagLiteral}, value));");
+            $"this.GetSchemaChunks_().AddWithVersion(new ChunkEntry<{tagType}, {valType}>({entry.TagLiteral}, value));");
         sw.ExitBlock();
       } else {
         sw.EnterBlock($"{entry.MemberAccessibility} void Set{cleanName}({propType} value)");
@@ -276,7 +281,7 @@ internal sealed class BinarySchemaChunksGenerator {
         sw.EnterBlock("for (var _i = 0; _i < _chunks.Count; ++_i)");
         sw.EnterBlock(
             $"if (EqualityComparer<{tagType}>.Default.Equals(_chunks[_i].Tag, {entry.TagLiteral}))");
-        sw.WriteLine("_chunks.RemoveAt(_i);");
+        sw.WriteLine("_chunks.RemoveAtWithVersion(_i);");
         sw.WriteLine("break;");
         sw.ExitBlock();
         sw.ExitBlock();
@@ -292,7 +297,7 @@ internal sealed class BinarySchemaChunksGenerator {
         sw.EnterBlock(
             $"if (EqualityComparer<{tagType}>.Default.Equals(_chunks[_i].Tag, {entry.TagLiteral}))");
         sw.WriteLine(
-            $"_chunks[_i] = new ChunkEntry<{tagType}, {valType}>({entry.TagLiteral}, _nonNull);");
+            $"_chunks.ReplaceAtWithVersion(_i, new ChunkEntry<{tagType}, {valType}>({entry.TagLiteral}, _nonNull));");
         sw.WriteLine("break;");
         sw.ExitBlock();
         sw.ExitBlock();
@@ -302,7 +307,7 @@ internal sealed class BinarySchemaChunksGenerator {
 
         sw.WriteLine($"this._chunk_{cleanName} = value;");
         sw.WriteLine(
-            $"_chunks.Add(new ChunkEntry<{tagType}, {valType}>({entry.TagLiteral}, _nonNull));");
+            $"_chunks.AddWithVersion(new ChunkEntry<{tagType}, {valType}>({entry.TagLiteral}, _nonNull));");
         sw.ExitBlock();
       }
     }
@@ -390,65 +395,57 @@ internal sealed class BinarySchemaChunksGenerator {
     sw.ExitBlock();
 
     // 9. RemoveChunkAt(int index).
+    var singletonCaseEntries = caseEntries.Where(e => !e.IsRepeatableList).ToList();
+    var hasSingletonDefault = defaultEntry is { IsRepeatableList: false };
     sw.WriteLine("");
     sw.EnterBlock("public void RemoveChunkAt(int index)");
     sw.WriteLine("var _chunks = this.GetSchemaChunks_();");
     sw.EnterBlock("if ((uint) index >= (uint) _chunks.Count)");
     sw.WriteLine("throw new ArgumentOutOfRangeException(nameof(index));");
     sw.ExitBlock();
-    sw.WriteLine("var _removedTag = _chunks[index].Tag;");
-    if (caseEntries.Any(e => e.IsRepeatableList)) {
-      sw.WriteLine("var _sameTagOrdinal = 0;");
-      sw.EnterBlock("for (var _i = 0; _i < index; ++_i)");
-      sw.EnterBlock(
-          $"if (EqualityComparer<{tagType}>.Default.Equals(_chunks[_i].Tag, _removedTag))");
-      sw.WriteLine("++_sameTagOrdinal;");
-      sw.ExitBlock();
-      sw.ExitBlock();
+    if (singletonCaseEntries.Count > 0 || hasSingletonDefault) {
+      sw.WriteLine("var _removedTag = _chunks[index].Tag;");
     }
-    if (defaultEntry is { IsRepeatableList: true }) {
-      sw.WriteLine("var _defaultOrdinal = 0;");
-      sw.EnterBlock("for (var _i = 0; _i < index; ++_i)");
-      if (caseEntries.Count > 0) {
-        sw.EnterBlock("switch (_chunks[_i].Tag)");
-        foreach (var caseEntry in caseEntries) {
-          sw.WriteLine($"case {caseEntry.TagLiteral}:");
+    sw.WriteLine("_chunks.RemoveAtWithVersion(index);");
+    if (singletonCaseEntries.Count > 0 || hasSingletonDefault) {
+      sw.EnterBlock("switch (_removedTag)");
+      foreach (var entry in caseEntries) {
+        if (entry.IsRepeatableList) {
+          continue;
         }
-        sw.WriteLine("  break;");
-        sw.WriteLine("default: ++_defaultOrdinal; break;");
+        var cleanName = entry.MemberName.TrimStart('@');
+        sw.EnterBlock($"case {entry.TagLiteral}:");
+        sw.WriteLine($"this._chunk_{cleanName} = null;");
+        sw.WriteLine("break;");
         sw.ExitBlock();
-      } else {
-        sw.WriteLine("++_defaultOrdinal;");
+      }
+      if (defaultEntry is { IsRepeatableList: false }) {
+        var cleanName = defaultEntry.MemberName.TrimStart('@');
+        sw.EnterBlock("default:");
+        if (caseEntries.Any(e => e.IsRepeatableList)) {
+          // Repeatable case tags only need to be ignored in default branch
+          sw.EnterBlock("switch (_removedTag)");
+          foreach (var entry in caseEntries.Where(e => e.IsRepeatableList)) {
+            sw.WriteLine($"case {entry.TagLiteral}:");
+          }
+          sw.WriteLine("  break;");
+          sw.EnterBlock("default:");
+          sw.WriteLine($"this._chunk_{cleanName} = null;");
+          sw.WriteLine($"this._hasChunk_{cleanName} = false;");
+          sw.WriteLine($"this._chunkTag_{cleanName} = default!;");
+          sw.WriteLine("break;");
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else {
+          sw.WriteLine($"this._chunk_{cleanName} = null;");
+          sw.WriteLine($"this._hasChunk_{cleanName} = false;");
+          sw.WriteLine($"this._chunkTag_{cleanName} = default!;");
+        }
+        sw.WriteLine("break;");
+        sw.ExitBlock();
       }
       sw.ExitBlock();
     }
-    sw.WriteLine("_chunks.RemoveAt(index);");
-    sw.EnterBlock("switch (_removedTag)");
-    foreach (var entry in caseEntries) {
-      var cleanName = entry.MemberName.TrimStart('@');
-      sw.EnterBlock($"case {entry.TagLiteral}:");
-      if (entry.IsRepeatableList) {
-        sw.WriteLine($"this.GetChunkList_{cleanName}_().RemoveAt(_sameTagOrdinal);");
-      } else {
-        sw.WriteLine($"this._chunk_{cleanName} = null;");
-      }
-      sw.WriteLine("break;");
-      sw.ExitBlock();
-    }
-    if (defaultEntry != null) {
-      var cleanName = defaultEntry.MemberName.TrimStart('@');
-      sw.EnterBlock("default:");
-      if (defaultEntry.IsRepeatableList) {
-        sw.WriteLine($"this.GetChunkList_{cleanName}_().RemoveAt(_defaultOrdinal);");
-      } else {
-        sw.WriteLine($"this._chunk_{cleanName} = null;");
-        sw.WriteLine($"this._hasChunk_{cleanName} = false;");
-        sw.WriteLine($"this._chunkTag_{cleanName} = default!;");
-      }
-      sw.WriteLine("break;");
-      sw.ExitBlock();
-    }
-    sw.ExitBlock();
     sw.ExitBlock();
 
     // 10. MoveChunk(int oldIndex, int newIndex).
@@ -465,68 +462,23 @@ internal sealed class BinarySchemaChunksGenerator {
     sw.WriteLine("return;");
     sw.ExitBlock();
     sw.WriteLine("var _moved = _chunks[oldIndex];");
-    sw.WriteLine("_chunks.RemoveAt(oldIndex);");
-    sw.WriteLine("_chunks.Insert(newIndex, _moved);");
-    if (validEntries.Any(e => e.IsRepeatableList)) {
-      sw.EnterBlock("switch (_moved.Tag)");
-      foreach (var entry in caseEntries) {
-        if (!entry.IsRepeatableList) {
-          continue;
-        }
-        var cleanName = entry.MemberName.TrimStart('@');
-        var elemType = entry.NonNullableElementQualifiedName;
-        sw.EnterBlock($"case {entry.TagLiteral}:");
-        sw.WriteLine($"var _list = this.GetChunkList_{cleanName}_();");
-        sw.WriteLine("_list.Clear();");
-        sw.EnterBlock("foreach (var _e in _chunks)");
-        sw.EnterBlock(
-            $"if (EqualityComparer<{tagType}>.Default.Equals(_e.Tag, {entry.TagLiteral}))");
-        sw.WriteLine($"_list.Add(({elemType}) _e.Value!);");
-        sw.ExitBlock();
-        sw.ExitBlock();
-        sw.WriteLine("break;");
-        sw.ExitBlock();
-      }
-      if (defaultEntry is { IsRepeatableList: true }) {
-        var cleanName = defaultEntry.MemberName.TrimStart('@');
-        var elemType = defaultEntry.NonNullableElementQualifiedName;
-        sw.EnterBlock("default:");
-        sw.WriteLine($"var _list = this.GetChunkList_{cleanName}_();");
-        sw.WriteLine("_list.Clear();");
-        sw.EnterBlock("foreach (var _e in _chunks)");
-        if (caseEntries.Count > 0) {
-          sw.EnterBlock("switch (_e.Tag)");
-          foreach (var caseEntry in caseEntries) {
-            sw.WriteLine($"case {caseEntry.TagLiteral}:");
-          }
-          sw.WriteLine("  break;");
-          sw.WriteLine($"default: _list.Add(({elemType}) _e.Value!); break;");
-          sw.ExitBlock();
-        } else {
-          sw.WriteLine($"_list.Add(({elemType}) _e.Value!);");
-        }
-        sw.ExitBlock();
-        sw.WriteLine("break;");
-        sw.ExitBlock();
-      }
-      sw.ExitBlock();
-    }
+    sw.WriteLine("_chunks.RemoveAtWithVersion(oldIndex);");
+    sw.WriteLine("_chunks.InsertWithVersion(newIndex, _moved);");
     sw.ExitBlock();
 
     // 11. ClearChunks().
     sw.WriteLine("");
     sw.EnterBlock("public void ClearChunks()");
-    sw.WriteLine("this.__schemaChunks?.Clear();");
+    sw.WriteLine("this.__schemaChunks?.ClearWithVersion();");
     foreach (var entry in validEntries) {
-      var cleanName = entry.MemberName.TrimStart('@');
       if (entry.IsRepeatableList) {
-        sw.WriteLine($"this._chunk_{cleanName}?.Clear();");
-      } else {
-        sw.WriteLine($"this._chunk_{cleanName} = null;");
-        if (entry.IsDefault) {
-          sw.WriteLine($"this._hasChunk_{cleanName} = false;");
-          sw.WriteLine($"this._chunkTag_{cleanName} = default!;");
-        }
+        continue;
+      }
+      var cleanName = entry.MemberName.TrimStart('@');
+      sw.WriteLine($"this._chunk_{cleanName} = null;");
+      if (entry.IsDefault) {
+        sw.WriteLine($"this._hasChunk_{cleanName} = false;");
+        sw.WriteLine($"this._chunkTag_{cleanName} = default!;");
       }
     }
     sw.ExitBlock();

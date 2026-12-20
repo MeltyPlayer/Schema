@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using schema.binary;
+using schema.binary.attributes;
+using schema.binary.testing;
+using schema.binary.types.color;
+using schema.binary.types.data;
+
+namespace build;
+
+internal partial class ChunksAndTypesOptTests {
+  [BinarySchema]
+  public partial class TagLeaf : IBinaryConvertible {
+    public uint Value { get; set; }
+  }
+
+  [BinarySchema]
+  [Chunks<string>(IntegerType.UInt32, TagCharCount = 4, Align = 4, EndTag = "END ", EndTagIncludesSize = true)]
+  public partial class OrderedSingleListDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial TagLeaf? Header { get; }
+
+    [ChunkCase("AB")]
+    public partial IReadOnlyList<TagLeaf> ShortTags { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<TagLeaf> Items { get; }
+
+    [ChunkDefault]
+    public partial IReadOnlyList<ChunkEntry<string, byte[]>> Unknowns { get; }
+  }
+
+  [BinarySchema]
+  [Chunks<string>(IntegerType.UInt16, TagCharCount = 8)]
+  public partial struct StructOrderedChunkDoc : IBinaryConvertible {
+    [ChunkCase("LONGNAME")]
+    public partial TagLeaf? First { get; }
+
+    [ChunkCase("SHORT")]
+    public partial IReadOnlyList<TagLeaf> Repeat { get; }
+  }
+
+  [BinarySchema]
+  public partial class InlineStringSwitchPacket : IBinaryConvertible {
+    [SwitchOnElements<string>(EndTag = "STOP", TagCharCount = 4)]
+    [SwitchCase("LEAF", typeof(TagLeaf))]
+    [SwitchCase("Z", null)]
+    public List<TagLeaf?> Elements { get; } = [];
+  }
+
+  [Test]
+  public async Task TestSingleListChunksViewsSyncAcrossMutationsAndShortAsciiTags() {
+    var doc = new OrderedSingleListDoc();
+    var itemsView = doc.Items;
+    var shortView = doc.ShortTags;
+    var unkView = doc.Unknowns;
+
+    Assert.That(itemsView.Count, Is.EqualTo(0));
+    Assert.That(shortView.Count, Is.EqualTo(0));
+    Assert.That(unkView.Count, Is.EqualTo(0));
+
+    doc.AddItems(new TagLeaf { Value = 10 });
+    doc.SetHeader(new TagLeaf { Value = 1 });
+    doc.AddShortTags(new TagLeaf { Value = 22 });
+    doc.AddUnknowns("UNKN", [0xDE, 0xAD]);
+    doc.AddItems(new TagLeaf { Value = 20 });
+
+    Assert.That(itemsView.Count, Is.EqualTo(2));
+    Assert.That(itemsView[0].Value, Is.EqualTo(10u));
+    Assert.That(itemsView[1].Value, Is.EqualTo(20u));
+    Assert.That(shortView.Count, Is.EqualTo(1));
+    Assert.That(shortView[0].Value, Is.EqualTo(22u));
+    Assert.That(unkView.Count, Is.EqualTo(1));
+    Assert.That(unkView[0].Tag, Is.EqualTo("UNKN"));
+    CollectionAssert.AreEqual(new byte[] { 0xDE, 0xAD }, unkView[0].Value);
+
+    doc.MoveChunk(4, 0);
+    Assert.That(itemsView.Count, Is.EqualTo(2));
+    Assert.That(itemsView[0].Value, Is.EqualTo(20u));
+    Assert.That(itemsView[1].Value, Is.EqualTo(10u));
+
+    doc.RemoveChunkAt(1);
+    Assert.That(itemsView.Count, Is.EqualTo(1));
+    Assert.That(itemsView[0].Value, Is.EqualTo(20u));
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(doc);
+
+    using var bw = new SchemaBinaryWriter();
+    doc.Write(bw);
+    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(raw);
+    var decoded = br.ReadNew<OrderedSingleListDoc>();
+
+    Assert.That(decoded.Header?.Value, Is.EqualTo(1u));
+    Assert.That(decoded.ShortTags.Count, Is.EqualTo(1));
+    Assert.That(decoded.ShortTags[0].Value, Is.EqualTo(22u));
+    Assert.That(decoded.Items.Count, Is.EqualTo(1));
+    Assert.That(decoded.Items[0].Value, Is.EqualTo(20u));
+    Assert.That(decoded.Unknowns.Count, Is.EqualTo(1));
+    CollectionAssert.AreEqual(new byte[] { 0xDE, 0xAD }, decoded.Unknowns[0].Value);
+
+    decoded.ClearChunks();
+    Assert.That(decoded.Header, Is.Null);
+    Assert.That(decoded.Items.Count, Is.EqualTo(0));
+    Assert.That(decoded.Unknowns.Count, Is.EqualTo(0));
+  }
+
+  [Test]
+  public async Task TestStructOrderedChunksCachesObjectListAndPacked64BitTags() {
+    var empty = default(StructOrderedChunkDoc);
+    Assert.That(empty.Chunks.Count, Is.EqualTo(0));
+    Assert.That(empty.Repeat.Count, Is.EqualTo(0));
+    Assert.That(((IChunks) empty).Chunks.Count, Is.EqualTo(0));
+
+    var s = new StructOrderedChunkDoc();
+    s.SetFirst(new TagLeaf { Value = 0x11223344 });
+    s.AddRepeat(new TagLeaf { Value = 7 });
+    s.AddRepeat(new TagLeaf { Value = 8 });
+
+    IChunks boxed = s;
+    Assert.That(ReferenceEquals(boxed.Chunks, boxed.Chunks), Is.True);
+    Assert.That(boxed.Chunks.Count, Is.EqualTo(3));
+
+    using var bw = new SchemaBinaryWriter();
+    s.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(bytes);
+    var decoded = br.ReadNew<StructOrderedChunkDoc>();
+
+    Assert.That(decoded.First?.Value, Is.EqualTo(0x11223344u));
+    Assert.That(decoded.Repeat.Count, Is.EqualTo(2));
+    Assert.That(decoded.Repeat[0].Value, Is.EqualTo(7u));
+    Assert.That(decoded.Repeat[1].Value, Is.EqualTo(8u));
+  }
+
+  [Test]
+  public async Task TestSwitchOnElementsPackedAsciiAndUnknownThrowsUnpackedTag() {
+    var packet = new InlineStringSwitchPacket();
+    packet.Elements.Add(new TagLeaf { Value = 42 });
+    packet.Elements.Add(null);
+    packet.Elements.Add(new TagLeaf { Value = 99 });
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(packet);
+
+    using var br = new SchemaBinaryReader("BAD!"u8.ToArray());
+    var ex = Assert.Throws<InvalidOperationException>(() => _ = br.ReadNew<InlineStringSwitchPacket>());
+    Assert.That(ex!.Message, Does.Contain("BAD!"));
+  }
+
+  [Test]
+  public async Task TestSchemaTypesZeroClosureChunksFourCcAndColorBitFields() {
+    var magic16 = new MagicChunk16<TagLeaf>("M16!", new TagLeaf { Value = 1 }, includedHeaderBytes: 2);
+    var magic32 = new MagicChunk32<TagLeaf>("M32!", new TagLeaf { Value = 2 }, includedHeaderBytes: 4);
+    var magic64 = new MagicChunk64<TagLeaf>("M64!", new TagLeaf { Value = 3 }, includedHeaderBytes: 8);
+    var sized16 = new SizedChunk16<TagLeaf>(new TagLeaf { Value = 4 });
+    var sized32 = new SizedChunk32<TagLeaf>(new TagLeaf { Value = 5 });
+    var sized64 = new SizedChunk64<TagLeaf>(new TagLeaf { Value = 6 });
+    var unknown = new UnknownChunk(new FourCc("UNK!"), [1, 2, 3, 4], includedHeaderBytes: 4);
+
+    async Task RoundTripMagicChunkAsync<TChunk>(
+        TChunk chunk,
+        Func<TChunk> createEmpty)
+        where TChunk : IMagicChunk<TagLeaf> {
+      using var bw = new SchemaBinaryWriter();
+      chunk.Write(bw);
+      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      using var br = new SchemaBinaryReader(bytes);
+      var decoded = createEmpty();
+      decoded.Read(br);
+      Assert.That(decoded.Data.Value, Is.EqualTo(chunk.Data.Value));
+      Assert.That(br.Eof, Is.True);
+    }
+
+    await RoundTripMagicChunkAsync(magic16, () => new MagicChunk16<TagLeaf>("M16!", includedHeaderBytes: 2));
+    await RoundTripMagicChunkAsync(magic32, () => new MagicChunk32<TagLeaf>("M32!", includedHeaderBytes: 4));
+    await RoundTripMagicChunkAsync(magic64, () => new MagicChunk64<TagLeaf>("M64!", includedHeaderBytes: 8));
+    await BinarySchemaAssert.WritesAndReadsIdentically(sized16);
+    await BinarySchemaAssert.WritesAndReadsIdentically(sized32);
+    await BinarySchemaAssert.WritesAndReadsIdentically(sized64);
+
+    // Explicitly test UnknownChunk & SizedChunk with includedHeaderBytes > 0
+    using (var bwUnk = new SchemaBinaryWriter()) {
+      unknown.Write(bwUnk);
+      var unkBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwUnk);
+      using var brUnk = new SchemaBinaryReader(unkBytes);
+      var decodedUnk = new UnknownChunk(includedHeaderBytes: 4);
+      decodedUnk.Read(brUnk);
+      Assert.That(decodedUnk.Magic, Is.EqualTo(unknown.Magic));
+      CollectionAssert.AreEqual(unknown.Data, decodedUnk.Data);
+      Assert.That(brUnk.Eof, Is.True);
+    }
+
+    using (var bwSz = new SchemaBinaryWriter()) {
+      var sized32Hdr = new SizedChunk32<TagLeaf>(new TagLeaf { Value = 77 }, includedHeaderBytes: 4);
+      sized32Hdr.Write(bwSz);
+      var szBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwSz);
+      using var brSz = new SchemaBinaryReader(szBytes);
+      var decodedSz = new SizedChunk32<TagLeaf>(includedHeaderBytes: 4);
+      decodedSz.Read(brSz);
+      Assert.That(decodedSz.Data.Value, Is.EqualTo(77u));
+      Assert.That(brSz.Eof, Is.True);
+    }
+
+    Assert.That(new FourCc("RIFF").ToAsciiString(), Is.EqualTo("RIFF"));
+
+    Assert.That(new Rgb565(31, 63, 31).RawValue, Is.EqualTo((ushort) 0xFFFF));
+    Assert.That(new Rgb565(1, 2, 3), Is.EqualTo(new Rgb565 { R = 1, G = 2, B = 3 }));
+
+    Assert.That(new Rgba5551(31, 0, 1, 1), Is.EqualTo(new Rgba5551 { R = 31, G = 0, B = 1, A = 1 }));
+    Assert.That(new Rgba4444(15, 2, 3, 4), Is.EqualTo(new Rgba4444 { R = 15, G = 2, B = 3, A = 4 }));
+    Assert.That(new Rgba1010102(1023, 512, 1, 2), Is.EqualTo(new Rgba1010102 { R = 1023, G = 512, B = 1, A = 2 }));
+
+    using var badBr = new SchemaBinaryReader([0x4D, 0x33, 0x32, 0x21, 0, 0, 0, 0]);
+    var badChunk = new MagicChunk32<TagLeaf>("M32!", includedHeaderBytes: 4);
+    Assert.Throws<InvalidDataException>(() => badChunk.Read(badBr));
+  }
+}
+

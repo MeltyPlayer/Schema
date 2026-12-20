@@ -25,12 +25,12 @@ public partial struct Rgba1010102
   [Bits(2)]
   public partial byte A { get; set; }
 
-  public Rgba1010102(ushort r, ushort g, ushort b, byte a = 3) {
-    this.R = r;
-    this.G = g;
-    this.B = b;
-    this.A = a;
-  }
+  public Rgba1010102(ushort r, ushort g, ushort b, byte a = 3)
+    => this.RawValue =
+        (r & 0x3FFu) |
+        ((uint) (g & 0x3FF) << 10) |
+        ((uint) (b & 0x3FF) << 20) |
+        ((uint) (a & 0x3) << 30);
 
   public static Rgba1010102 FromNormalized(float r, float g, float b, float a = 1f)
     => new(

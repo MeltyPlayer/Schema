@@ -22,6 +22,8 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
     this.context_ = new WriteContext();
   }
 
+  public bool IsCurrentScopeTracked => this.context_.IsCurrentScopeTracked;
+
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt) => this.Align(amt, 0);
 

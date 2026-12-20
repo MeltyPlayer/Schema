@@ -274,6 +274,77 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
+  private static bool TryParseSimpleStringLiteral_(
+      string csharpLiteral,
+      out string value) {
+    value = string.Empty;
+    if (csharpLiteral.Length < 2 ||
+        csharpLiteral[0] != '"' ||
+        csharpLiteral[csharpLiteral.Length - 1] != '"') {
+      return false;
+    }
+
+    var sb = new System.Text.StringBuilder(csharpLiteral.Length - 2);
+    for (var i = 1; i < csharpLiteral.Length - 1; ++i) {
+      var ch = csharpLiteral[i];
+      if (ch == '\\') {
+        if (++i >= csharpLiteral.Length - 1) {
+          return false;
+        }
+        switch (csharpLiteral[i]) {
+          case '0': sb.Append('\0'); break;
+          case 'n': sb.Append('\n'); break;
+          case 'r': sb.Append('\r'); break;
+          case 't': sb.Append('\t'); break;
+          case '\\': sb.Append('\\'); break;
+          case '"': sb.Append('"'); break;
+          default: return false;
+        }
+      } else {
+        sb.Append(ch);
+      }
+    }
+
+    value = sb.ToString();
+    return true;
+  }
+
+  private static bool TryPackAsciiTagLiteral_(
+      string? csharpLiteral,
+      uint tagCharCount,
+      out ulong packed) {
+    packed = 0;
+    if (csharpLiteral == null ||
+        tagCharCount == 0 ||
+        tagCharCount > 8 ||
+        !TryParseSimpleStringLiteral_(csharpLiteral, out var raw)) {
+      return false;
+    }
+
+    // ReadString(tagCharCount) trims at first '\0'; disallow embedded NUL followed by chars
+    var zeroIdx = raw.IndexOf('\0');
+    var trimmedLen = zeroIdx >= 0 ? zeroIdx : raw.Length;
+    if (raw.Length > (int) tagCharCount ||
+        (zeroIdx >= 0 && zeroIdx != raw.Length - 1 && raw.Substring(zeroIdx).Any(c => c != '\0'))) {
+      return false;
+    }
+
+    for (var i = 0; i < trimmedLen; ++i) {
+      var c = raw[i];
+      if (c is < '\x01' or > '\x7F') {
+        return false;
+      }
+      packed |= (ulong) c << (i << 3);
+    }
+
+    return true;
+  }
+
+  private static string FormatPackedTagLiteral_(ulong packed, uint tagCharCount)
+    => tagCharCount <= 4
+        ? $"0x{(uint) packed:X8}u"
+        : $"0x{packed:X16}UL";
+
   public static void EmitSwitchOnElementsReadSequence(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
@@ -306,16 +377,35 @@ internal static class UnionCodegen {
         }
       }
 
-      var readTagExpr = GetReadSwitchTagExpr(
-          inlineTag.TagKind,
-          inlineTag.TagIntegerType,
-          inlineTag.TagQualifiedName,
-          inlineTag.TagCharCount);
-      sw.WriteLine($"var _tag = {readTagExpr};");
-
       var endTagLit = inlineTag.EndTagLiteral ?? sequenceMemberType.Until?.SentinelLiteral;
+      var usePackedAsciiTag =
+          inlineTag.TagKind == SwitchTagKind.STRING &&
+          inlineTag.TagCharCount is > 0 and <= 8 &&
+          (endTagLit == null || TryPackAsciiTagLiteral_(endTagLit, inlineTag.TagCharCount, out _)) &&
+          inlineTag.Cases.All(c => TryPackAsciiTagLiteral_(c.TagLiteral, inlineTag.TagCharCount, out _));
+
+      if (usePackedAsciiTag) {
+        var helperMethod = inlineTag.TagCharCount <= 4
+            ? "ReadPackedAsciiTag32"
+            : "ReadPackedAsciiTag64";
+        sw.WriteLine(
+            $"var _tagKey = SchemaBinaryTagHelper.{helperMethod}({READER_}, {inlineTag.TagCharCount});");
+      } else {
+        var readTagExpr = GetReadSwitchTagExpr(
+            inlineTag.TagKind,
+            inlineTag.TagIntegerType,
+            inlineTag.TagQualifiedName,
+            inlineTag.TagCharCount);
+        sw.WriteLine($"var _tag = {readTagExpr};");
+      }
+
       if (endTagLit != null) {
-        sw.EnterBlock($"if (_tag == {endTagLit})");
+        if (usePackedAsciiTag &&
+            TryPackAsciiTagLiteral_(endTagLit, inlineTag.TagCharCount, out var endPacked)) {
+          sw.EnterBlock($"if (_tagKey == {FormatPackedTagLiteral_(endPacked, inlineTag.TagCharCount)})");
+        } else {
+          sw.EnterBlock($"if (_tag == {endTagLit})");
+        }
         if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
           var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
           sw.WriteLine($"var _endSize = {READER_}.Read{sizeLabel}();");
@@ -341,9 +431,14 @@ internal static class UnionCodegen {
         sw.EnterBlock("try");
       }
 
-      sw.EnterBlock("switch (_tag)");
+      sw.EnterBlock(usePackedAsciiTag ? "switch (_tagKey)" : "switch (_tag)");
       foreach (var unionCase in inlineTag.Cases) {
-        sw.EnterBlock($"case {unionCase.TagLiteral}:");
+        if (usePackedAsciiTag &&
+            TryPackAsciiTagLiteral_(unionCase.TagLiteral, inlineTag.TagCharCount, out var casePacked)) {
+          sw.EnterBlock($"case {FormatPackedTagLiteral_(casePacked, inlineTag.TagCharCount)}:");
+        } else {
+          sw.EnterBlock($"case {unionCase.TagLiteral}:");
+        }
         EmitReadCasePayload(sw, unionCase, "_elem");
         sw.WriteLine("break;");
         sw.ExitBlock();
@@ -361,6 +456,13 @@ internal static class UnionCodegen {
           sw.WriteLine("break;");
         }
       } else {
+        if (usePackedAsciiTag) {
+          var unpackMethod = inlineTag.TagCharCount <= 4
+              ? "UnpackAsciiTag32"
+              : "UnpackAsciiTag64";
+          sw.WriteLine(
+              $"var _tag = SchemaBinaryTagHelper.{unpackMethod}(_tagKey);");
+        }
         sw.WriteLine(
             $"throw new InvalidOperationException(\"Unsupported inline switch tag '\" + _tag + \"' for member '{member.Name}'.\");");
       }
@@ -638,18 +740,56 @@ internal static class UnionCodegen {
       }
     }
 
+    var caseChunks = chunkLoop.Chunks
+        .Where(c => !c.IsDefault &&
+                    c.IsTagValid &&
+                    c.IsSupportedMemberType &&
+                    !c.HasCombinedCaseAndDefault &&
+                    !c.HasChunkEntryOnChunkCase &&
+                    !c.HasDisallowedByteArrayWithoutSize)
+        .ToList();
+    var defaultChunk = chunkLoop.Chunks.FirstOrDefault(
+        c => c.IsDefault &&
+             c.IsSupportedMemberType &&
+             !c.HasCombinedCaseAndDefault &&
+             !c.HasDefaultWithoutSizeType &&
+             !c.HasDisallowedByteArrayWithoutSize &&
+             !c.HasInvalidChunkEntryTagType);
+
+    var usePackedAsciiTag =
+        chunkLoop.TagKind == SwitchTagKind.STRING &&
+        chunkLoop.TagCharCount is > 0 and <= 8 &&
+        (chunkLoop.EndTagLiteral == null ||
+         TryPackAsciiTagLiteral_(chunkLoop.EndTagLiteral, chunkLoop.TagCharCount, out _)) &&
+        caseChunks.All(c => TryPackAsciiTagLiteral_(c.TagLiteral, chunkLoop.TagCharCount, out _));
+
     var condition = chunkLoop.EndTagLiteral != null
         ? $"!{READER_}.Eof"
         : $"!{READER_}.Eof";
     sw.EnterBlock($"while ({condition})");
-    var readTagExpr = GetReadSwitchTagExpr(
-        chunkLoop.TagKind,
-        chunkLoop.TagIntegerType,
-        chunkLoop.TagQualifiedName,
-        chunkLoop.TagCharCount);
-    sw.WriteLine($"var _chunkTag = {readTagExpr};");
+    if (usePackedAsciiTag) {
+      var helperMethod = chunkLoop.TagCharCount <= 4
+          ? "ReadPackedAsciiTag32"
+          : "ReadPackedAsciiTag64";
+      sw.WriteLine(
+          $"var _chunkTagKey = SchemaBinaryTagHelper.{helperMethod}({READER_}, {chunkLoop.TagCharCount});");
+    } else {
+      var readTagExpr = GetReadSwitchTagExpr(
+          chunkLoop.TagKind,
+          chunkLoop.TagIntegerType,
+          chunkLoop.TagQualifiedName,
+          chunkLoop.TagCharCount);
+      sw.WriteLine($"var _chunkTag = {readTagExpr};");
+    }
+
     if (chunkLoop.EndTagLiteral is { } endTagLit) {
-      sw.EnterBlock($"if (_chunkTag == {endTagLit})");
+      if (usePackedAsciiTag &&
+          TryPackAsciiTagLiteral_(endTagLit, chunkLoop.TagCharCount, out var endPacked)) {
+        sw.EnterBlock(
+            $"if (_chunkTagKey == {FormatPackedTagLiteral_(endPacked, chunkLoop.TagCharCount)})");
+      } else {
+        sw.EnterBlock($"if (_chunkTag == {endTagLit})");
+      }
       if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
         var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
         sw.WriteLine($"var _endChunkSize = {READER_}.Read{sizeLabel}();");
@@ -705,28 +845,16 @@ internal static class UnionCodegen {
       EmitReadCasePayload(sw, fakeCase, tempVar, selfExpr);
     }
 
-    var caseChunks = chunkLoop.Chunks.Where(c => !c.IsDefault).ToList();
-    var defaultChunk = chunkLoop.Chunks.FirstOrDefault(
-        c => c.IsDefault &&
-             c.IsSupportedMemberType &&
-             !c.HasCombinedCaseAndDefault &&
-             !c.HasDefaultWithoutSizeType &&
-             !c.HasDisallowedByteArrayWithoutSize &&
-             !c.HasInvalidChunkEntryTagType);
-
-    sw.EnterBlock("switch (_chunkTag)");
+    sw.EnterBlock(usePackedAsciiTag ? "switch (_chunkTagKey)" : "switch (_chunkTag)");
     foreach (var chunk in caseChunks) {
-      if (!chunk.IsTagValid ||
-          !chunk.IsSupportedMemberType ||
-          chunk.HasCombinedCaseAndDefault ||
-          chunk.HasChunkEntryOnChunkCase ||
-          chunk.HasDisallowedByteArrayWithoutSize) {
-        continue;
-      }
-
       var memAccess = CodegenFormatting.FormatMemberAccess(chunk.MemberName, targetPrefix);
       var tempVar = $"_chunkVal_{chunk.MemberName.TrimStart('@')}";
-      sw.EnterBlock($"case {chunk.TagLiteral}:");
+      if (usePackedAsciiTag &&
+          TryPackAsciiTagLiteral_(chunk.TagLiteral, chunkLoop.TagCharCount, out var casePacked)) {
+        sw.EnterBlock($"case {FormatPackedTagLiteral_(casePacked, chunkLoop.TagCharCount)}:");
+      } else {
+        sw.EnterBlock($"case {chunk.TagLiteral}:");
+      }
       var selfExpr = targetPrefix == "this."
           ? "this"
           : targetPrefix.TrimEnd('.');
@@ -745,9 +873,23 @@ internal static class UnionCodegen {
     }
     sw.EnterBlock("default:");
     if (!hasSizedPayload) {
+      if (usePackedAsciiTag) {
+        var unpackMethod = chunkLoop.TagCharCount <= 4
+            ? "UnpackAsciiTag32"
+            : "UnpackAsciiTag64";
+        sw.WriteLine(
+            $"var _chunkTag = SchemaBinaryTagHelper.{unpackMethod}(_chunkTagKey);");
+      }
       sw.WriteLine(
           "throw new InvalidOperationException(\"Unknown unsized chunk tag '\" + _chunkTag + \"'.\");");
     } else if (defaultChunk != null && !chunkLoop.HasMultipleChunkDefaults) {
+      if (usePackedAsciiTag) {
+        var unpackMethod = chunkLoop.TagCharCount <= 4
+            ? "UnpackAsciiTag32"
+            : "UnpackAsciiTag64";
+        sw.WriteLine(
+            $"var _chunkTag = SchemaBinaryTagHelper.{unpackMethod}(_chunkTagKey);");
+      }
       var memAccess = CodegenFormatting.FormatMemberAccess(defaultChunk.MemberName, targetPrefix);
       var tempVar = $"_chunkVal_{defaultChunk.MemberName.TrimStart('@')}";
       var selfExpr = targetPrefix == "this."

@@ -25,12 +25,12 @@ public partial struct Rgba4444
   [Bits(4)]
   public partial byte R { get; set; }
 
-  public Rgba4444(byte r, byte g, byte b, byte a = 15) {
-    this.A = a;
-    this.B = b;
-    this.G = g;
-    this.R = r;
-  }
+  public Rgba4444(byte r, byte g, byte b, byte a = 15)
+    => this.RawValue =
+        (ushort) ((a & 0xF) |
+                  ((b & 0xF) << 4) |
+                  ((g & 0xF) << 8) |
+                  ((r & 0xF) << 12));
 
   public static Rgba4444 FromRgba32(byte r, byte g, byte b, byte a = 255)
     => new((byte) (r >> 4), (byte) (g >> 4), (byte) (b >> 4), (byte) (a >> 4));

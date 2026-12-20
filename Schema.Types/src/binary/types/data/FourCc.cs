@@ -73,8 +73,28 @@ public partial struct FourCc
        ((uint) this.B2 << 8) |
        (uint) this.B3;
 
-  public string ToAsciiString()
-    => new([(char) this.B0, (char) this.B1, (char) this.B2, (char) this.B3]);
+  public string ToAsciiString() {
+#if NET8_0_OR_GREATER
+    return string.Create(
+        4,
+        this,
+        static (chars, value) => {
+          chars[0] = (char) value.B0;
+          chars[1] = (char) value.B1;
+          chars[2] = (char) value.B2;
+          chars[3] = (char) value.B3;
+        });
+#else
+    unsafe {
+      char* chars = stackalloc char[4];
+      chars[0] = (char) this.B0;
+      chars[1] = (char) this.B1;
+      chars[2] = (char) this.B2;
+      chars[3] = (char) this.B3;
+      return new string(chars, 0, 4);
+    }
+#endif
+  }
 
   public override string ToString() => this.ToAsciiString();
 

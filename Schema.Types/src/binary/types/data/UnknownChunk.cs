@@ -35,26 +35,43 @@ public class UnknownChunk : IBinaryConvertible {
     this.Magic = magic;
 
     this.size_ = br.ReadUInt32();
-    ChunkIoHelper.ReadScopedPayload(
+    var scopedEnd = ChunkIoHelper.BeginChunkScopedRead(
         br,
         this.size_,
-        this.includedHeaderBytes_,
-        (r, useSize) => this.Data = r.ReadBytes(useSize));
+        this.includedHeaderBytes_);
+    var useSize = checked((int) ((long) this.size_ - this.includedHeaderBytes_));
+    try {
+      this.Data = br.ReadBytes(useSize);
+    } finally {
+      ChunkIoHelper.EndChunkScopedRead(br, scopedEnd);
+    }
   }
 
   public void Write(IBinaryWriter bw) {
-    var adjustedLong = ChunkIoHelper.WritePatchedPayload(
-        bw,
-        IntegerType.UInt32,
-        nameof(this.size_),
-        nameof(this.Data),
-        this.includedHeaderBytes_,
-        () => bw.WriteBytes(this.Data),
-        w => {
-          w.MarkStartOfMember(nameof(this.Magic));
-          this.Magic.Write(w);
-          w.MarkEndOfMember();
-        });
-    this.size_ = checked((uint) adjustedLong);
+    bw.PushContainerScope();
+    try {
+      var isTracked = bw.IsCurrentScopeTracked;
+      if (isTracked) bw.MarkStartOfMember(nameof(this.Magic));
+      this.Magic.Write(bw);
+      if (isTracked) bw.MarkEndOfMember();
+
+      if (isTracked) bw.MarkStartOfMember(nameof(this.size_));
+      var patch = bw.ReservePatch(IntegerType.UInt32);
+      if (isTracked) bw.MarkEndOfMember();
+
+      if (isTracked) bw.MarkStartOfMember(nameof(this.Data));
+      var startPos = bw.GetAbsolutePosition();
+      bw.WriteBytes(this.Data);
+      var writtenSize = bw.GetAbsolutePosition() - startPos;
+      if (isTracked) bw.MarkEndOfMember();
+
+      var adjustedLong = ChunkIoHelper.ComputeAdjustedWrittenSize(
+          writtenSize,
+          this.includedHeaderBytes_);
+      bw.ResolvePatch(patch, adjustedLong);
+      this.size_ = checked((uint) adjustedLong);
+    } finally {
+      bw.PopContainerScope();
+    }
   }
 }

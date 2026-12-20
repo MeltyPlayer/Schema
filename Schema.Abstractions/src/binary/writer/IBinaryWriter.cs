@@ -254,6 +254,7 @@ public interface IBinaryWriter
 
   // Container & Member Scopes
 
+  bool IsCurrentScopeTracked { get; }
   void PushContainerScope();
   void PushTrackedContainerScope(bool cascadeToChildren = false);
   void PopContainerScope();

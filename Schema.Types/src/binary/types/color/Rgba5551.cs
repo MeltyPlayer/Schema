@@ -23,12 +23,12 @@ public partial struct Rgba5551 : IBinaryConvertible, IEquatable<Rgba5551> {
   [Bits(5)]
   public partial byte R { get; set; }
 
-  public Rgba5551(byte r5, byte g5, byte b5, byte a1 = 1) {
-    this.A = a1;
-    this.B = b5;
-    this.G = g5;
-    this.R = r5;
-  }
+  public Rgba5551(byte r5, byte g5, byte b5, byte a1 = 1)
+    => this.RawValue =
+        (ushort) ((a1 & 0x1) |
+                  ((b5 & 0x1F) << 1) |
+                  ((g5 & 0x1F) << 6) |
+                  ((r5 & 0x1F) << 11));
 
   public static Rgba5551 FromRgba32(Rgba32 rgba)
     => new(

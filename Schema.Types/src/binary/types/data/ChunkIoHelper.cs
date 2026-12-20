@@ -5,6 +5,36 @@ using System.IO;
 namespace schema.binary.types.data;
 
 internal static class ChunkIoHelper {
+  public static long BeginChunkScopedRead(
+      IBinaryReader br,
+      long storedSize,
+      int includedHeaderBytes) {
+    var useSize = storedSize - includedHeaderBytes;
+    if (useSize < 0) {
+      throw new InvalidDataException(
+          $"Adjusted chunk size ({useSize}) cannot be negative.");
+    }
+
+    return br.BeginScopedRead(useSize);
+  }
+
+  public static void EndChunkScopedRead(IBinaryReader br, long scopedEnd) {
+    br.EndScopedRead();
+    br.Position = scopedEnd;
+  }
+
+  public static long ComputeAdjustedWrittenSize(
+      long writtenSize,
+      int includedHeaderBytes) {
+    var adjustedSizeLong = checked(writtenSize + includedHeaderBytes);
+    if (adjustedSizeLong < 0) {
+      throw new InvalidDataException(
+          $"Adjusted chunk size ({adjustedSizeLong}) cannot be negative.");
+    }
+
+    return adjustedSizeLong;
+  }
+
   public static void ReadScopedPayload(
       IBinaryReader br,
       long storedSize,
@@ -16,7 +46,12 @@ internal static class ChunkIoHelper {
           $"Adjusted chunk size ({useSize}) cannot be negative.");
     }
 
-    br.ScopedRead(useSize, () => readPayload(br, useSize));
+    var scopedEnd = br.BeginScopedRead(useSize);
+    try {
+      readPayload(br, useSize);
+    } finally {
+      EndChunkScopedRead(br, scopedEnd);
+    }
   }
 
   public static long WritePatchedPayload(

@@ -276,7 +276,7 @@ internal class UnionAndChunkLoopTests {
         public partial class Entry : IBinaryConvertible { public uint Id { get; set; } }
         """);
 
-    Assert.That(stringChunkLoops.Reader, Does.Contain("br.ReadString(4)"));
+    Assert.That(stringChunkLoops.Reader, Does.Contain("SchemaBinaryTagHelper.ReadPackedAsciiTag32(br, 4)"));
     Assert.That(stringChunkLoops.Writer, Does.Contain("WriteStringWithExactCharCount(_chunkEntry.Tag, 4)"));
   }
 

@@ -22,11 +22,9 @@ public partial struct Rgb565
   [Bits(5)]
   public partial byte R { get; set; }
 
-  public Rgb565(byte r, byte g, byte b) {
-    this.B = b;
-    this.G = g;
-    this.R = r;
-  }
+  public Rgb565(byte r, byte g, byte b)
+    => this.RawValue =
+        (ushort) ((b & 0x1F) | ((g & 0x3F) << 5) | ((r & 0x1F) << 11));
 
   public static Rgb565 FromRgba32(byte r, byte g, byte b)
     => new((byte) (r >> 3), (byte) (g >> 2), (byte) (b >> 3));

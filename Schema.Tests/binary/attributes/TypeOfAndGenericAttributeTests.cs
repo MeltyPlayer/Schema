@@ -605,7 +605,7 @@ internal class TypeOfAndGenericAttributeTests {
 
         {{commonTypes}}
         """);
-    Assert.That(stringChunkGen.Reader, Does.Contain("br.ReadString(4)"));
+    Assert.That(stringChunkGen.Reader, Does.Contain("SchemaBinaryTagHelper.ReadPackedAsciiTag32(br, 4)"));
 
     var switchGen = BinarySchemaTestUtil.GenerateAll(
         $$"""

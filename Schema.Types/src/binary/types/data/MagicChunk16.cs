@@ -1,7 +1,5 @@
 using System;
 
-using System;
-
 using schema.binary.attributes;
 
 
@@ -43,30 +41,44 @@ public partial class MagicChunk16<T> : IMagicChunk<T>, ISizedChunk<T>
   public void Read(IBinaryReader br) {
     br.AssertString(this.Magic);
     this.size_ = br.ReadUInt16();
-    ChunkIoHelper.ReadScopedPayload(
+    var scopedEnd = ChunkIoHelper.BeginChunkScopedRead(
         br,
         this.size_,
-        this.includedHeaderBytes_,
-        (r, _) => {
-          var data = this.Data;
-          data.Read(r);
-          this.Data = data;
-        });
+        this.includedHeaderBytes_);
+    try {
+      var data = this.Data;
+      data.Read(br);
+      this.Data = data;
+    } finally {
+      ChunkIoHelper.EndChunkScopedRead(br, scopedEnd);
+    }
   }
 
   public void Write(IBinaryWriter bw) {
-    var adjustedLong = ChunkIoHelper.WritePatchedPayload(
-        bw,
-        IntegerType.UInt16,
-        nameof(this.size_),
-        nameof(this.Data),
-        this.includedHeaderBytes_,
-        () => this.Data.Write(bw),
-        w => {
-          w.MarkStartOfMember(nameof(this.Magic));
-          w.WriteString(this.Magic);
-          w.MarkEndOfMember();
-        });
-    this.size_ = checked((ushort) adjustedLong);
+    bw.PushContainerScope();
+    try {
+      var isTracked = bw.IsCurrentScopeTracked;
+      if (isTracked) bw.MarkStartOfMember(nameof(this.Magic));
+      bw.WriteString(this.Magic);
+      if (isTracked) bw.MarkEndOfMember();
+
+      if (isTracked) bw.MarkStartOfMember(nameof(this.size_));
+      var patch = bw.ReservePatch(IntegerType.UInt16);
+      if (isTracked) bw.MarkEndOfMember();
+
+      if (isTracked) bw.MarkStartOfMember(nameof(this.Data));
+      var startPos = bw.GetAbsolutePosition();
+      this.Data.Write(bw);
+      var writtenSize = bw.GetAbsolutePosition() - startPos;
+      if (isTracked) bw.MarkEndOfMember();
+
+      var adjustedLong = ChunkIoHelper.ComputeAdjustedWrittenSize(
+          writtenSize,
+          this.includedHeaderBytes_);
+      bw.ResolvePatch(patch, adjustedLong);
+      this.size_ = checked((ushort) adjustedLong);
+    } finally {
+      bw.PopContainerScope();
+    }
   }
 }
