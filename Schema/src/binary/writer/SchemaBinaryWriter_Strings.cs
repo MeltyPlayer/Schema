@@ -50,6 +50,15 @@ public sealed partial class SchemaBinaryWriter {
       return;
     }
 
+#if NET8_0_OR_GREATER
+    var maxByteCount = encoding.GetMaxByteCount(values.Length);
+    if (this.impl_.TryGetWriteSpan(maxByteCount, out var direct)) {
+      var written = encoding.GetBytes(values, direct);
+      this.impl_.AdvanceWriteSpan(written);
+      return;
+    }
+#endif
+
     var byteCount = encoding.GetByteCount(values);
     byte[]? rentedBuffer = null;
     Span<byte> dstSpan = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
@@ -76,9 +85,12 @@ public sealed partial class SchemaBinaryWriter {
 
 #if NET8_0_OR_GREATER
     if (this.impl_.TryGetWriteSpan(len, out var direct)) {
-      for (var i = 0; i < len; ++i) {
-        var c = values[i];
-        direct[i] = c <= 0x7F ? (byte) c : (byte) '?';
+      if (System.Text.Ascii.FromUtf16(values, direct, out var written) !=
+          OperationStatus.Done) {
+        for (var i = written; i < len; ++i) {
+          var c = values[i];
+          direct[i] = c <= 0x7F ? (byte) c : (byte) '?';
+        }
       }
       this.impl_.AdvanceWriteSpan(len);
       return;
@@ -293,25 +305,39 @@ public sealed partial class SchemaBinaryWriter {
         this.WriteAsciiChars_(source);
         decodedCharsWritten = charsToWrite;
       } else {
-        var byteCount = encoding.GetByteCount(source);
-        byte[]? rentedBytes = null;
-        Span<byte> encoded = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
-            ? stackalloc byte[byteCount]
-            : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(
-                0,
-                byteCount);
-        try {
-          encoding.GetBytes(source, encoded);
-          this.WriteBytes(encoded);
+#if NET8_0_OR_GREATER
+        var maxBytes = encoding.GetMaxByteCount(source.Length);
+        if (this.impl_.TryGetWriteSpan(maxBytes, out var direct)) {
+          var encodedCount = encoding.GetBytes(source, direct);
+          this.impl_.AdvanceWriteSpan(encodedCount);
           decodedCharsWritten = encoding.IsSingleByte ||
                                 encoding.CodePage is 1200 or 1201 or 12000 or 12001
               ? charsToWrite
-              : encoding.GetCharCount(encoded);
-        } finally {
-          if (rentedBytes != null) {
-            ArrayPool<byte>.Shared.Return(rentedBytes);
+              : encoding.GetCharCount(direct.Slice(0, encodedCount));
+        } else {
+#endif
+          var byteCount = encoding.GetByteCount(source);
+          byte[]? rentedBytes = null;
+          Span<byte> encoded = byteCount <= MAX_STACKALLOC_BYTE_COUNT_
+              ? stackalloc byte[byteCount]
+              : (rentedBytes = ArrayPool<byte>.Shared.Rent(byteCount)).AsSpan(
+                  0,
+                  byteCount);
+          try {
+            encoding.GetBytes(source, encoded);
+            this.WriteBytes(encoded);
+            decodedCharsWritten = encoding.IsSingleByte ||
+                                  encoding.CodePage is 1200 or 1201 or 12000 or 12001
+                ? charsToWrite
+                : encoding.GetCharCount(encoded);
+          } finally {
+            if (rentedBytes != null) {
+              ArrayPool<byte>.Shared.Return(rentedBytes);
+            }
           }
+#if NET8_0_OR_GREATER
         }
+#endif
       }
     }
 
@@ -428,6 +454,29 @@ public sealed partial class SchemaBinaryWriter {
             nameof(padChar));
       }
     }
+
+#if NET8_0_OR_GREATER
+    if (byteCount > 0 && this.impl_.TryGetWriteSpan(byteCount, out var direct)) {
+      if (encodedByteCount > 0) {
+        encoding.GetBytes(values, direct);
+      }
+      if (remainingBytes > 0) {
+        var tail = direct.Slice(encodedByteCount, remainingBytes);
+        if (padChar == '\0') {
+          tail.Clear();
+        } else if (padUnitLen == 1) {
+          tail.Fill(padUnitBuf[0]);
+        } else {
+          var directPadUnit = padUnitBuf.Slice(0, padUnitLen);
+          for (var p = 0; p < tail.Length; p += padUnitLen) {
+            directPadUnit.CopyTo(tail.Slice(p));
+          }
+        }
+      }
+      this.impl_.AdvanceWriteSpan(byteCount);
+      return;
+    }
+#endif
 
     if (encodedByteCount > 0) {
       byte[]? rentedBytes = null;

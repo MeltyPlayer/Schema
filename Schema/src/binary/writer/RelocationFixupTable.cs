@@ -45,12 +45,17 @@ internal sealed class RelocationFixupTable {
     public WriterLabel BaseQueueLabel { get; init; }
   }
 
+  private static readonly Comparison<(Fixup Fixup, long StartPos, long Length)>
+      COMPARE_COMPUTED_BY_LENGTH_ = static (a, b) => a.Length.CompareTo(b.Length);
+
   private readonly List<Fixup> fixups_ = [];
   private List<Fixup>? computedFixups_;
+  private List<(Fixup Fixup, long StartPos, long Length)>? resolvedComputedScratch_;
 
   public void Reset() {
     this.fixups_.Clear();
     this.computedFixups_?.Clear();
+    this.resolvedComputedScratch_?.Clear();
   }
 
   private static uint ValidateBytesPerUnit_(uint bytesPerUnit) {
@@ -409,8 +414,10 @@ internal sealed class RelocationFixupTable {
     }
 
     // Resolve nested/smaller computed ranges before outer ranges that enclose them.
-    var resolvedComputed = new List<(Fixup Fixup, long StartPos, long Length)>(
-        this.computedFixups_.Count);
+    var resolvedComputed = this.resolvedComputedScratch_ ??=
+        new List<(Fixup Fixup, long StartPos, long Length)>(
+            this.computedFixups_.Count);
+    resolvedComputed.Clear();
     foreach (var fixup in this.computedFixups_) {
       long startPos, endPos;
       if (fixup.Kind == FixupKind.MEMBER_COMPUTED) {
@@ -450,7 +457,7 @@ internal sealed class RelocationFixupTable {
       resolvedComputed.Add((fixup, startPos, endPos - startPos));
     }
 
-    resolvedComputed.Sort((a, b) => a.Length.CompareTo(b.Length));
+    resolvedComputed.Sort(COMPARE_COMPUTED_BY_LENGTH_);
     Span<byte> stackBuffer = stackalloc byte[MAX_STACKALLOC_BYTES_];
     foreach (var (fixup, startPos, lengthLong) in resolvedComputed) {
       var length = checked((int) lengthLong);

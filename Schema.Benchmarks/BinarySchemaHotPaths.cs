@@ -571,6 +571,24 @@ public partial class BinarySchemaHotPaths {
   }
 
   [Benchmark]
+  public long WriteDeferredQueuesVarintsAndStrings() {
+    var bw = this.pooledWriter_!;
+    bw.Reset(Endianness.LittleEndian);
+    bw.PushQueueScope("items");
+    for (var i = 0; i < 64; ++i) {
+      bw.DeferToQueue(
+          "items",
+          i,
+          static (w, idx) => {
+            w.WriteULeb128((ulong) (idx * 1234));
+            w.WriteStringWithExactByteCount(TextEncoding.Ascii, "item_name", 12);
+          });
+    }
+    bw.PopAndEmitQueueScope("items");
+    return bw.ToArray().Length;
+  }
+
+  [Benchmark]
   public float ReadTextSinglesArray_Reset() {
     var tr = this.pooledTextReader_!;
     tr.Reset(this.textSinglesPayload_);

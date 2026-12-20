@@ -64,7 +64,9 @@ public partial class SchemaBinaryReader {
     public PooledByteBufferWriter? OwnedPooledWriter { get; } = ownedPooledWriter;
   }
 
+  private const int MAX_POOLED_TRANSFORM_WRITER_BYTES_ = 1024 * 1024;
   private Stack<TransformReadFrame>? transformReadStack_;
+  private PooledByteBufferWriter? pooledTransformWriter_;
 
   internal void ReadUnboundedToPooled_(PooledByteBufferWriter dst) {
     while (!this.Eof) {
@@ -95,7 +97,13 @@ public partial class SchemaBinaryReader {
       throw new ArgumentNullException(nameof(transform));
     }
 
-    var decodedWriter = new PooledByteBufferWriter();
+    var decodedWriter = this.pooledTransformWriter_;
+    this.pooledTransformWriter_ = null;
+    if (decodedWriter != null) {
+      decodedWriter.Reset();
+    } else {
+      decodedWriter = new PooledByteBufferWriter();
+    }
     var pushed = false;
     try {
       if (this.IsUnboundedNonSeekableScope_) {
@@ -145,8 +153,22 @@ public partial class SchemaBinaryReader {
       pushed = true;
     } finally {
       if (!pushed) {
-        decodedWriter.Dispose();
+        this.ReturnTransformWriter_(decodedWriter);
       }
+    }
+  }
+
+  private void ReturnTransformWriter_(PooledByteBufferWriter? writer) {
+    if (writer == null) {
+      return;
+    }
+
+    writer.Reset();
+    if (writer.Buffer.Length <= MAX_POOLED_TRANSFORM_WRITER_BYTES_ &&
+        this.pooledTransformWriter_ == null) {
+      this.pooledTransformWriter_ = writer;
+    } else {
+      writer.Dispose();
     }
   }
 
@@ -188,7 +210,7 @@ public partial class SchemaBinaryReader {
 
     frame.SubStream?.Dispose();
     frame.OwnedStream?.Dispose();
-    frame.OwnedPooledWriter?.Dispose();
+    this.ReturnTransformWriter_(frame.OwnedPooledWriter);
   }
 
   private void PushArraySubFrame_(
@@ -252,7 +274,7 @@ public partial class SchemaBinaryReader {
     this.currentScopeMinPositionStackCount_ = 1;
   }
 
-  public void ScopedRead(Stream transformedStream, Action scopedRead) {
+  private void BeginTransformedStreamRead_(Stream transformedStream) {
     if (transformedStream == null) {
       throw new ArgumentNullException(nameof(transformedStream));
     }
@@ -269,6 +291,10 @@ public partial class SchemaBinaryReader {
     }
 
     this.PushSubStream_(seekable, bufferedCopy);
+  }
+
+  public void ScopedRead(Stream transformedStream, Action scopedRead) {
+    this.BeginTransformedStreamRead_(transformedStream);
     try {
       scopedRead();
     } finally {
@@ -277,9 +303,12 @@ public partial class SchemaBinaryReader {
   }
 
   public T ScopedRead<T>(Stream transformedStream, Func<T> scopedRead) {
-    T value = default!;
-    this.ScopedRead(transformedStream, () => { value = scopedRead(); });
-    return value;
+    this.BeginTransformedStreamRead_(transformedStream);
+    try {
+      return scopedRead();
+    } finally {
+      this.EndTransformRead();
+    }
   }
 
   public void ScopedRead(long len, Action scopedRead) {
@@ -293,9 +322,15 @@ public partial class SchemaBinaryReader {
   }
 
   public T ScopedRead<T>(long len, Func<T> scopedRead) {
-    T value = default!;
-    this.ScopedRead(len, () => { value = scopedRead(); });
-    return value;
+    var endPosition = this.BeginScopedRead(len);
+    T result;
+    try {
+      result = scopedRead();
+    } finally {
+      this.EndScopedRead();
+    }
+    this.Position = endPosition;
+    return result;
   }
 
   public void ScopedReadAt(long position, long len, Action scopedRead) {
@@ -327,15 +362,31 @@ public partial class SchemaBinaryReader {
   }
 
   public T ScopedReadAt<T>(long position, long len, Func<T> scopedRead) {
-    T value = default!;
-    this.ScopedReadAt(position, len, () => { value = scopedRead(); });
-    return value;
+    var tempPos = this.Position;
+    var pushed = false;
+
+    try {
+      this.Position = position;
+
+      this.PushScopedReadAbsolute_(this.currentBaseOffset_ + position, len);
+      pushed = true;
+      return scopedRead();
+    } finally {
+      if (pushed) {
+        this.PopScopedRead_();
+      }
+      this.Position = tempPos;
+    }
   }
 
   public T ScopedReadAt<T>(long position, Func<T> scopedRead) {
-    T value = default!;
-    this.ScopedReadAt(position, () => { value = scopedRead(); });
-    return value;
+    var tempPos = this.Position;
+    try {
+      this.Position = position;
+      return scopedRead();
+    } finally {
+      this.Position = tempPos;
+    }
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -365,9 +416,12 @@ public partial class SchemaBinaryReader {
   public T ScopedRead<T>(
       BinaryTransformHandler transform,
       Func<T> scopedRead) {
-    T value = default!;
-    this.ScopedRead(transform, () => { value = scopedRead(); });
-    return value;
+    this.BeginTransformRead(transform);
+    try {
+      return scopedRead();
+    } finally {
+      this.EndTransformRead();
+    }
   }
 
   public readonly ref struct ScopedReadGuard {

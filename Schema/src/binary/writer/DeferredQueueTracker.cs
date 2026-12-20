@@ -9,15 +9,48 @@ using schema.util.asserts;
 namespace schema.binary;
 
 internal sealed class DeferredQueueTracker {
-  private sealed class QueueScope(WriterLabel startLabel) {
-    public WriterLabel StartLabel { get; } = startLabel;
+  private abstract class DeferredCallBase {
+    public abstract void Invoke(IBinaryWriter writer);
+    public abstract void Return();
+  }
+
+  private sealed class TypedDeferredCall<TState> : DeferredCallBase {
+    [ThreadStatic]
+    private static Stack<TypedDeferredCall<TState>>? t_pool_;
+
+    private Action<IBinaryWriter, TState>? write_;
+    private TState state_ = default!;
+
+    public static TypedDeferredCall<TState> Rent(
+        TState state,
+        Action<IBinaryWriter, TState> write) {
+      var node = t_pool_ is { Count: > 0 } pool ? pool.Pop() : new();
+      node.state_ = state;
+      node.write_ = write;
+      return node;
+    }
+
+    public override void Invoke(IBinaryWriter writer) => this.write_!(writer, this.state_);
+
+    public override void Return() {
+      this.write_ = null;
+      this.state_ = default!;
+      var pool = t_pool_ ??= new();
+      if (pool.Count < 64) {
+        pool.Push(this);
+      }
+    }
+  }
+
+  private sealed class QueueScope {
+    public WriterLabel StartLabel { get; set; }
     public List<QueueEntry> Entries { get; } = [];
     public bool IsEmitting { get; set; }
   }
 
-  private sealed class PositionScopeFrame(long localBase, WriterLabel endLabel) {
-    public long LocalBase { get; } = localBase;
-    public WriterLabel EndLabel { get; } = endLabel;
+  private sealed class PositionScopeFrame {
+    public long LocalBase { get; set; }
+    public WriterLabel EndLabel { get; set; }
 
     public Dictionary<string, Stack<QueueScope>>? QueueScopes { get; set; }
 
@@ -36,6 +69,7 @@ internal sealed class DeferredQueueTracker {
       Delegate? WriteWithState,
       object? State,
       Action<IBinaryWriter, Delegate, object?>? Invoker,
+      DeferredCallBase? UnboxedCall,
       int CapturedContainerNodeId,
       int CapturedMemberNodeId,
       bool CapturedIsTracked,
@@ -44,16 +78,74 @@ internal sealed class DeferredQueueTracker {
 
   private readonly WriterLabelTable labels_;
   private readonly Stack<PositionScopeFrame> frames_ = new();
+  private Stack<QueueScope>? queueScopePool_;
+  private Stack<List<QueueEntry>>? entryListPool_;
+  private Stack<PositionScopeFrame>? framePool_;
   private HashSet<string>? unemittedPositionScopeQueueNames_;
 
   public DeferredQueueTracker(WriterLabelTable labels) {
     this.labels_ = labels;
-    this.frames_.Push(new PositionScopeFrame(0L, default));
+    this.frames_.Push(this.RentFrame_(0L, default));
+  }
+
+  private PositionScopeFrame RentFrame_(long localBase, WriterLabel endLabel) {
+    var frame = this.framePool_ is { Count: > 0 } pool
+        ? pool.Pop()
+        : new PositionScopeFrame();
+    frame.LocalBase = localBase;
+    frame.EndLabel = endLabel;
+    return frame;
+  }
+
+  private void ReturnEntriesList_(List<QueueEntry> list) {
+    for (var i = 0; i < list.Count; ++i) {
+      list[i].UnboxedCall?.Return();
+    }
+    list.Clear();
+    var pool = this.entryListPool_ ??= new();
+    if (pool.Count < 32) {
+      pool.Push(list);
+    }
+  }
+
+  private void ReturnScope_(QueueScope scope) {
+    for (var i = 0; i < scope.Entries.Count; ++i) {
+      scope.Entries[i].UnboxedCall?.Return();
+    }
+    scope.Entries.Clear();
+    scope.IsEmitting = false;
+    var pool = this.queueScopePool_ ??= new();
+    if (pool.Count < 32) {
+      pool.Push(scope);
+    }
+  }
+
+  private void ReturnFrame_(PositionScopeFrame frame) {
+    if (frame.UnemittedQueues != null) {
+      foreach (var pair in frame.UnemittedQueues) {
+        this.ReturnEntriesList_(pair.Value);
+      }
+      frame.UnemittedQueues.Clear();
+    }
+    if (frame.QueueScopes != null) {
+      foreach (var pair in frame.QueueScopes) {
+        while (pair.Value.Count > 0) {
+          this.ReturnScope_(pair.Value.Pop());
+        }
+      }
+      frame.QueueScopes.Clear();
+    }
+    var pool = this.framePool_ ??= new();
+    if (pool.Count < 16) {
+      pool.Push(frame);
+    }
   }
 
   public void Reset() {
-    this.frames_.Clear();
-    this.frames_.Push(new PositionScopeFrame(0L, default));
+    while (this.frames_.Count > 0) {
+      this.ReturnFrame_(this.frames_.Pop());
+    }
+    this.frames_.Push(this.RentFrame_(0L, default));
     this.unemittedPositionScopeQueueNames_?.Clear();
   }
 
@@ -73,7 +165,7 @@ internal sealed class DeferredQueueTracker {
     => absolutePosition - this.frames_.Peek().LocalBase;
 
   public void PushBasePositionScope(long absolutePosition)
-    => this.frames_.Push(new PositionScopeFrame(absolutePosition, this.labels_.Create()));
+    => this.frames_.Push(this.RentFrame_(absolutePosition, this.labels_.Create()));
 
   public void PopBasePositionScope(long absolutePosition) {
     Asserts.True(this.frames_.Count >= 2);
@@ -97,6 +189,8 @@ internal sealed class DeferredQueueTracker {
         }
       }
     }
+
+    this.ReturnFrame_(closing);
   }
 
   public void PushQueueScope(string queueName) {
@@ -107,7 +201,12 @@ internal sealed class DeferredQueueTracker {
       queueScopes[queueName] = stack;
     }
 
-    stack.Push(new QueueScope(this.labels_.Create()));
+    var scope = this.queueScopePool_ is { Count: > 0 } pool
+        ? pool.Pop()
+        : new QueueScope();
+    scope.StartLabel = this.labels_.Create();
+    scope.IsEmitting = false;
+    stack.Push(scope);
   }
 
   public void DeferToQueue(
@@ -121,6 +220,7 @@ internal sealed class DeferredQueueTracker {
     => this.GetOrCreateQueueEntryList_(queueName).Add(
         new QueueEntry(
             write,
+            null,
             null,
             null,
             null,
@@ -138,18 +238,36 @@ internal sealed class DeferredQueueTracker {
       int memberNodeId,
       bool isTracked,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
-      ProvidedNode? providedHead)
-    => this.GetOrCreateQueueEntryList_(queueName).Add(
+      ProvidedNode? providedHead) {
+    if (typeof(TState).IsValueType) {
+      this.GetOrCreateQueueEntryList_(queueName).Add(
+          new QueueEntry(
+              null,
+              null,
+              null,
+              null,
+              TypedDeferredCall<TState>.Rent(state, write),
+              containerNodeId,
+              memberNodeId,
+              isTracked,
+              endiannessFrame,
+              providedHead));
+      return;
+    }
+
+    this.GetOrCreateQueueEntryList_(queueName).Add(
         new QueueEntry(
             null,
             write,
             state,
             QueueInvoker<TState>.Invoke,
+            null,
             containerNodeId,
             memberNodeId,
             isTracked,
             endiannessFrame,
             providedHead));
+  }
 
   private List<QueueEntry> GetOrCreateQueueEntryList_(string queueName) {
     var frame = this.frames_.Peek();
@@ -172,7 +290,9 @@ internal sealed class DeferredQueueTracker {
     if (targetQueue == null) {
       var unemittedQueues = frame.UnemittedQueues ??= new(StringComparer.Ordinal);
       if (!unemittedQueues.TryGetValue(queueName, out targetQueue!)) {
-        targetQueue = [];
+        targetQueue = this.entryListPool_ is { Count: > 0 } pool
+            ? pool.Pop()
+            : [];
         unemittedQueues[queueName] = targetQueue;
       }
     }
@@ -220,6 +340,8 @@ internal sealed class DeferredQueueTracker {
         try {
           if (entry.Write != null) {
             entry.Write(writer);
+          } else if (entry.UnboxedCall != null) {
+            entry.UnboxedCall.Invoke(writer);
           } else {
             entry.Invoker!(writer, entry.WriteWithState!, entry.State);
           }
@@ -233,7 +355,7 @@ internal sealed class DeferredQueueTracker {
         }
       }
     } finally {
-      stack.Pop();
+      this.ReturnScope_(stack.Pop());
     }
   }
 

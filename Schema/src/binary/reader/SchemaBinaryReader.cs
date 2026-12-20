@@ -615,6 +615,9 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
       this.readAheadBuf_ = null;
     }
 
+    this.pooledTransformWriter_?.Dispose();
+    this.pooledTransformWriter_ = null;
+
     this.windowArray_ = Array.Empty<byte>();
     this.windowStartIndex_ = 0;
     this.windowBaseAbsPos_ = 0;

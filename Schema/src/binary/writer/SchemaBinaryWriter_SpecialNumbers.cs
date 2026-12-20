@@ -35,8 +35,16 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUInt24(uint value) {
+    var isLittleEndian = this.Endianness == Endianness.LittleEndian;
+#if NET8_0_OR_GREATER
+    if (this.impl_.TryGetWriteSpan(3, out var span)) {
+      WriteInt24Bytes_(value, isLittleEndian, span);
+      this.impl_.AdvanceWriteSpan(3);
+      return;
+    }
+#endif
     Span<byte> bytes = stackalloc byte[3];
-    WriteInt24Bytes_(value, this.Endianness == Endianness.LittleEndian, bytes);
+    WriteInt24Bytes_(value, isLittleEndian, bytes);
     this.impl_.WriteBytes(bytes);
   }
 
@@ -247,61 +255,135 @@ public sealed partial class SchemaBinaryWriter {
   }
 
 
-  public void WriteULeb128(ulong value) {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static int EncodeULeb128_(ulong value, Span<byte> dst) {
+    var idx = 0;
     do {
       var b = (byte) (value & 0x7F);
       value >>= 7;
       if (value != 0) {
         b |= 0x80;
       }
-      this.WriteByte(b);
+      dst[idx++] = b;
     } while (value != 0);
+    return idx;
   }
 
-  public void WriteULeb128s(ReadOnlySpan<ulong> values) {
-    foreach (var value in values) {
-      this.WriteULeb128(value);
-    }
-  }
-
-
-  public void WriteSLeb128(long value) {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static int EncodeSLeb128_(long value, Span<byte> dst) {
+    var idx = 0;
     while (true) {
       var b = (byte) (value & 0x7F);
       value >>= 7;
       var signBitSet = (b & 0x40) != 0;
       if ((value == 0 && !signBitSet) || (value == -1 && signBitSet)) {
-        this.WriteByte(b);
-        return;
+        dst[idx++] = b;
+        return idx;
       }
 
-      this.WriteByte((byte) (b | 0x80));
+      dst[idx++] = (byte) (b | 0x80);
     }
   }
 
-  public void WriteSLeb128s(ReadOnlySpan<long> values) {
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static int EncodeVlq_(ulong value, Span<byte> dst10) {
+    var idx = 9;
+    dst10[idx] = (byte) (value & 0x7F);
+    value >>= 7;
+    while (value != 0) {
+      dst10[--idx] = (byte) ((value & 0x7F) | 0x80);
+      value >>= 7;
+    }
+    return idx;
+  }
+
+  public void WriteULeb128(ulong value) {
+#if NET8_0_OR_GREATER
+    if (this.impl_.TryGetWriteSpan(10, out var direct)) {
+      this.impl_.AdvanceWriteSpan(EncodeULeb128_(value, direct));
+      return;
+    }
+#endif
+    Span<byte> buf = stackalloc byte[10];
+    var len = EncodeULeb128_(value, buf);
+    this.impl_.WriteBytes(buf.Slice(0, len));
+  }
+
+  public void WriteULeb128s(ReadOnlySpan<ulong> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+    Span<byte> buf = stackalloc byte[256];
+    var pos = 0;
     foreach (var value in values) {
-      this.WriteSLeb128(value);
+      if (pos > buf.Length - 10) {
+        this.impl_.WriteBytes(buf.Slice(0, pos));
+        pos = 0;
+      }
+      pos += EncodeULeb128_(value, buf.Slice(pos));
+    }
+    if (pos > 0) {
+      this.impl_.WriteBytes(buf.Slice(0, pos));
+    }
+  }
+
+
+  public void WriteSLeb128(long value) {
+#if NET8_0_OR_GREATER
+    if (this.impl_.TryGetWriteSpan(10, out var direct)) {
+      this.impl_.AdvanceWriteSpan(EncodeSLeb128_(value, direct));
+      return;
+    }
+#endif
+    Span<byte> buf = stackalloc byte[10];
+    var len = EncodeSLeb128_(value, buf);
+    this.impl_.WriteBytes(buf.Slice(0, len));
+  }
+
+  public void WriteSLeb128s(ReadOnlySpan<long> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+    Span<byte> buf = stackalloc byte[256];
+    var pos = 0;
+    foreach (var value in values) {
+      if (pos > buf.Length - 10) {
+        this.impl_.WriteBytes(buf.Slice(0, pos));
+        pos = 0;
+      }
+      pos += EncodeSLeb128_(value, buf.Slice(pos));
+    }
+    if (pos > 0) {
+      this.impl_.WriteBytes(buf.Slice(0, pos));
     }
   }
 
 
   public void WriteVlq(ulong value) {
     Span<byte> buffer = stackalloc byte[10];
-    var idx = buffer.Length - 1;
-    buffer[idx] = (byte) (value & 0x7F);
-    value >>= 7;
-    while (value != 0) {
-      buffer[--idx] = (byte) ((value & 0x7F) | 0x80);
-      value >>= 7;
-    }
-
-    this.WriteBytes(buffer.Slice(idx));
+    var idx = EncodeVlq_(value, buffer);
+    this.impl_.WriteBytes(buffer.Slice(idx));
   }
 
   public void WriteVlqs(ReadOnlySpan<ulong> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+    Span<byte> buf = stackalloc byte[256];
+    Span<byte> tmp = stackalloc byte[10];
+    var pos = 0;
     foreach (var value in values) {
-      this.WriteVlq(value);
+      var idx = EncodeVlq_(value, tmp);
+      var len = 10 - idx;
+      if (pos + len > buf.Length) {
+        this.impl_.WriteBytes(buf.Slice(0, pos));
+        pos = 0;
+      }
+      tmp.Slice(idx).CopyTo(buf.Slice(pos));
+      pos += len;
+    }
+    if (pos > 0) {
+      this.impl_.WriteBytes(buf.Slice(0, pos));
     }
   }
 
@@ -310,8 +392,21 @@ public sealed partial class SchemaBinaryWriter {
     => this.WriteULeb128(unchecked((uint) ((value << 1) ^ (value >> 31))));
 
   public void WriteZigZag32s(ReadOnlySpan<int> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+    Span<byte> buf = stackalloc byte[256];
+    var pos = 0;
     foreach (var value in values) {
-      this.WriteZigZag32(value);
+      if (pos > buf.Length - 10) {
+        this.impl_.WriteBytes(buf.Slice(0, pos));
+        pos = 0;
+      }
+      var encoded = unchecked((uint) ((value << 1) ^ (value >> 31)));
+      pos += EncodeULeb128_(encoded, buf.Slice(pos));
+    }
+    if (pos > 0) {
+      this.impl_.WriteBytes(buf.Slice(0, pos));
     }
   }
 
@@ -320,8 +415,21 @@ public sealed partial class SchemaBinaryWriter {
     => this.WriteULeb128(unchecked((ulong) ((value << 1) ^ (value >> 63))));
 
   public void WriteZigZag64s(ReadOnlySpan<long> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+    Span<byte> buf = stackalloc byte[256];
+    var pos = 0;
     foreach (var value in values) {
-      this.WriteZigZag64(value);
+      if (pos > buf.Length - 10) {
+        this.impl_.WriteBytes(buf.Slice(0, pos));
+        pos = 0;
+      }
+      var encoded = unchecked((ulong) ((value << 1) ^ (value >> 63)));
+      pos += EncodeULeb128_(encoded, buf.Slice(pos));
+    }
+    if (pos > 0) {
+      this.impl_.WriteBytes(buf.Slice(0, pos));
     }
   }
 
@@ -338,9 +446,25 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   public void WriteDecimals(ReadOnlySpan<decimal> values) {
+    if (values.IsEmpty) {
+      return;
+    }
+#if NET5_0_OR_GREATER
+    Span<int> chunk = stackalloc int[64]; // 16 decimals
+    var offset = 0;
+    while (offset < values.Length) {
+      var batch = Math.Min(16, values.Length - offset);
+      for (var i = 0; i < batch; ++i) {
+        decimal.GetBits(values[offset + i], chunk.Slice(i * 4, 4));
+      }
+      this.WriteInt32s(chunk.Slice(0, batch * 4));
+      offset += batch;
+    }
+#else
     foreach (var value in values) {
       this.WriteDecimal(value);
     }
+#endif
   }
 
   public void WriteFixedPoint(

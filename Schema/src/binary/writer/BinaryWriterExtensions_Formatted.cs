@@ -215,21 +215,71 @@ public static partial class BinaryWriterExtensions {
         }
         return;
       }
-      case NumberType.ULeb128:
-        foreach (var v in values) { bw.WriteULeb128((ulong) v); }
+      case NumberType.ULeb128: {
+        Span<ulong> chunk = stackalloc ulong[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (ulong) values[offset + i];
+          }
+          bw.WriteULeb128s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.SLeb128:
-        foreach (var v in values) { bw.WriteSLeb128((long) v); }
+      }
+      case NumberType.SLeb128: {
+        Span<long> chunk = stackalloc long[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (long) values[offset + i];
+          }
+          bw.WriteSLeb128s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.Vlq:
-        foreach (var v in values) { bw.WriteVlq((ulong) v); }
+      }
+      case NumberType.Vlq: {
+        Span<ulong> chunk = stackalloc ulong[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (ulong) values[offset + i];
+          }
+          bw.WriteVlqs(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.ZigZag32:
-        foreach (var v in values) { bw.WriteZigZag32((int) v); }
+      }
+      case NumberType.ZigZag32: {
+        Span<int> chunk = stackalloc int[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (int) values[offset + i];
+          }
+          bw.WriteZigZag32s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.ZigZag64:
-        foreach (var v in values) { bw.WriteZigZag64((long) v); }
+      }
+      case NumberType.ZigZag64: {
+        Span<long> chunk = stackalloc long[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (long) values[offset + i];
+          }
+          bw.WriteZigZag64s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
+      }
       default:
         throw new ArgumentOutOfRangeException(nameof(format), format, null);
     }
@@ -305,21 +355,71 @@ public static partial class BinaryWriterExtensions {
     }
 
     switch (format) {
-      case NumberType.ULeb128:
-        foreach (var v in values) { bw.WriteULeb128((ulong) v); }
+      case NumberType.ULeb128: {
+        Span<ulong> chunk = stackalloc ulong[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (ulong) values[offset + i];
+          }
+          bw.WriteULeb128s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.SLeb128:
-        foreach (var v in values) { bw.WriteSLeb128((long) v); }
+      }
+      case NumberType.SLeb128: {
+        Span<long> chunk = stackalloc long[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (long) values[offset + i];
+          }
+          bw.WriteSLeb128s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.Vlq:
-        foreach (var v in values) { bw.WriteVlq((ulong) v); }
+      }
+      case NumberType.Vlq: {
+        Span<ulong> chunk = stackalloc ulong[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (ulong) values[offset + i];
+          }
+          bw.WriteVlqs(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.ZigZag32:
-        foreach (var v in values) { bw.WriteZigZag32((int) v); }
+      }
+      case NumberType.ZigZag32: {
+        Span<int> chunk = stackalloc int[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (int) values[offset + i];
+          }
+          bw.WriteZigZag32s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
-      case NumberType.ZigZag64:
-        foreach (var v in values) { bw.WriteZigZag64((long) v); }
+      }
+      case NumberType.ZigZag64: {
+        Span<long> chunk = stackalloc long[64];
+        var offset = 0;
+        while (offset < values.Length) {
+          var batch = Math.Min(chunk.Length, values.Length - offset);
+          for (var i = 0; i < batch; ++i) {
+            chunk[i] = (long) values[offset + i];
+          }
+          bw.WriteZigZag64s(chunk.Slice(0, batch));
+          offset += batch;
+        }
         return;
+      }
     }
 
     Span<float> fChunk = stackalloc float[128];

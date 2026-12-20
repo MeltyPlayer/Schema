@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Unicode;
 
 namespace schema.binary;
 
@@ -456,12 +457,16 @@ public ref struct SchemaSpanWriter {
   }
 
   public void WriteNullTerminatedString(string value, TextEncoding encodingType) {
-    if (!string.IsNullOrEmpty(value)) {
-      var encoding = GetEncoding_(encodingType);
-      var byteCount = encoding.GetByteCount(value);
-      encoding.GetBytes(value.AsSpan(), this.AllocateSpan(byteCount));
+    if (string.IsNullOrEmpty(value)) {
+      this.WriteByte(0);
+      return;
     }
-    this.WriteByte(0);
+
+    var encoding = GetEncoding_(encodingType);
+    var byteCount = encoding.GetByteCount(value);
+    var dst = this.AllocateSpan(byteCount + 1);
+    encoding.GetBytes(value.AsSpan(), dst);
+    dst[byteCount] = 0;
   }
 
   public void WriteStringWithExactByteCount(
@@ -481,6 +486,10 @@ public ref struct SchemaSpanWriter {
       var actualByteCount = encoding.GetByteCount(src);
       if (actualByteCount <= byteCount) {
         written = encoding.GetBytes(src, dst);
+      } else if (encodingType == TextEncoding.Utf8) {
+        Utf8.FromUtf16(src, dst, out _, out written, replaceInvalidSequences: true);
+      } else if (encodingType is TextEncoding.Ascii or TextEncoding.Latin1) {
+        written = encoding.GetBytes(src.Slice(0, byteCount), dst);
       } else {
         encoding.GetEncoder().Convert(src, dst, flush: true, out _, out written, out _);
       }
