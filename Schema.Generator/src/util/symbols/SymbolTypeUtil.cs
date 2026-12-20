@@ -18,17 +18,22 @@ namespace schema.util.symbols;
 public static class SymbolTypeUtil {
   public static INamedTypeSymbol[] GetDeclaringTypesDownward(
       this ISymbol type) {
-    var declaringTypes = new List<INamedTypeSymbol>();
-
-    var declaringType = type.ContainingType;
-    while (declaringType != null) {
-      declaringTypes.Add(declaringType);
-      declaringType = declaringType.ContainingType;
+    var count = 0;
+    for (var dt = type.ContainingType; dt != null; dt = dt.ContainingType) {
+      count++;
     }
 
-    declaringTypes.Reverse();
+    if (count == 0) {
+      return [];
+    }
 
-    return declaringTypes.ToArray();
+    var result = new INamedTypeSymbol[count];
+    var idx = count;
+    for (var dt = type.ContainingType; dt != null; dt = dt.ContainingType) {
+      result[--idx] = dt;
+    }
+
+    return result;
   }
 
   public static string GetGenericParameters(
@@ -121,10 +126,18 @@ public static class SymbolTypeUtil {
              });
   }
 
-  private static bool IsFileLocal_(INamedTypeSymbol typeSymbol)
-    => typeSymbol.DeclaringSyntaxReferences.Any(
-        r => r.GetSyntax() is BaseTypeDeclarationSyntax typeDecl &&
-             typeDecl.Modifiers.Any(m => m.Text == "file"));
+  private static bool IsFileLocal_(INamedTypeSymbol typeSymbol) {
+    foreach (var r in typeSymbol.DeclaringSyntaxReferences) {
+      if (r.GetSyntax() is BaseTypeDeclarationSyntax typeDecl) {
+        foreach (var m in typeDecl.Modifiers) {
+          if (m.Text == "file") {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static string AccessibilityToModifier(Accessibility accessibility)
@@ -261,15 +274,10 @@ public static class SymbolTypeUtil {
       return sb.ToString();
     }
 
-    var currentNamespace = sourceSymbol.GetContainingNamespaces()
-                                       ?.Select(EscapeKeyword)
-                                       .ToArray();
-    var referencedNamespace =
-        (getNamespaceParts != null
-            ? getNamespaceParts(referencedSymbol)
-            : referencedSymbol.GetContainingNamespaces())?
-        .Select(EscapeKeyword)
-        .ToArray();
+    var currentNamespace = sourceSymbol.GetContainingNamespaceArray_();
+    var referencedNamespace = getNamespaceParts != null
+        ? getNamespaceParts(referencedSymbol)?.Select(EscapeKeyword).ToArray()
+        : referencedSymbol.GetContainingNamespaceArray_();
 
     string mergedNamespaceText;
     if ((currentNamespace?.Length ?? 0) == 0 &&

@@ -100,12 +100,46 @@ public sealed class ChunkFilteredList<TTag, TValueBase, TElement> : IReadOnlyLis
     }
   }
 
-  public IEnumerator<TElement> GetEnumerator() {
-    this.EnsureSynced_();
-    for (var i = 0; i < this.indices_.Count; ++i) {
-      yield return (TElement) (object) this.store_[this.indices_[i]].Value!;
+  public struct Enumerator : IEnumerator<TElement> {
+    private readonly SchemaChunkList<TTag, TValueBase> store_;
+    private readonly List<int> indices_;
+    private int index_;
+    private TElement current_;
+
+    internal Enumerator(ChunkFilteredList<TTag, TValueBase, TElement> list) {
+      list.EnsureSynced_();
+      this.store_ = list.store_;
+      this.indices_ = list.indices_;
+      this.index_ = -1;
+      this.current_ = default!;
     }
+
+    public TElement Current => this.current_;
+    object? IEnumerator.Current => this.current_;
+
+    public bool MoveNext() {
+      var next = this.index_ + 1;
+      if (next < this.indices_.Count) {
+        this.index_ = next;
+        this.current_ = (TElement) (object) this.store_[this.indices_[next]].Value!;
+        return true;
+      }
+
+      this.current_ = default!;
+      return false;
+    }
+
+    public void Reset() {
+      this.index_ = -1;
+      this.current_ = default!;
+    }
+
+    public void Dispose() { }
   }
+
+  public Enumerator GetEnumerator() => new(this);
+
+  IEnumerator<TElement> IEnumerable<TElement>.GetEnumerator() => this.GetEnumerator();
 
   IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
 

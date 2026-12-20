@@ -1,6 +1,7 @@
 ﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 
 using Microsoft.CodeAnalysis;
@@ -12,6 +13,72 @@ using schema.util.asserts;
 namespace schema.util;
 
 public static class AttributeUtil {
+  private readonly struct CachedConstructor_(
+      ConstructorInfo constructor,
+      ParameterInfo[] parameters) {
+    public readonly ConstructorInfo Constructor = constructor;
+    public readonly ParameterInfo[] Parameters = parameters;
+  }
+
+  private sealed class AttributeTypeMetadata_(Type attributeType) {
+    public readonly CachedConstructor_[] Constructors = InitializeConstructors_(attributeType);
+    private readonly Dictionary<string, PropertyInfo> properties_ =
+        InitializeProperties_(attributeType);
+    private readonly Dictionary<string, FieldInfo> fields_ =
+        InitializeFields_(attributeType);
+
+    private static CachedConstructor_[] InitializeConstructors_(Type type) {
+      var raw = type.GetConstructors();
+      var cached = new CachedConstructor_[raw.Length];
+      for (var i = 0; i < raw.Length; ++i) {
+        cached[i] = new CachedConstructor_(raw[i], raw[i].GetParameters());
+      }
+      return cached;
+    }
+
+    private static Dictionary<string, PropertyInfo> InitializeProperties_(Type type) {
+      var props = type.GetProperties(
+          BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+      var dict = new Dictionary<string, PropertyInfo>(
+          props.Length,
+          StringComparer.Ordinal);
+      for (var i = 0; i < props.Length; ++i) {
+        var p = props[i];
+        if (!dict.ContainsKey(p.Name)) {
+          dict[p.Name] = p;
+        }
+      }
+      return dict;
+    }
+
+    private static Dictionary<string, FieldInfo> InitializeFields_(Type type) {
+      var fields = type.GetFields(
+          BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+      var dict = new Dictionary<string, FieldInfo>(
+          fields.Length,
+          StringComparer.Ordinal);
+      for (var i = 0; i < fields.Length; ++i) {
+        var f = fields[i];
+        if (!dict.ContainsKey(f.Name)) {
+          dict[f.Name] = f;
+        }
+      }
+      return dict;
+    }
+
+    public PropertyInfo? GetProperty(string name)
+      => this.properties_.TryGetValue(name, out var prop) ? prop : null;
+
+    public FieldInfo? GetField(string name)
+      => this.fields_.TryGetValue(name, out var field) ? field : null;
+  }
+
+  private static readonly ConcurrentDictionary<Type, AttributeTypeMetadata_> METADATA_CACHE_ =
+      new();
+
+  private static AttributeTypeMetadata_ GetMetadata_(Type attributeType)
+    => METADATA_CACHE_.GetOrAdd(attributeType, static t => new AttributeTypeMetadata_(t));
+
   public static TAttribute Instantiate<TAttribute>(
       this AttributeData attributeData,
       ISymbol attachedSymbol)
@@ -26,6 +93,9 @@ public static class AttributeUtil {
       return null;
     }
 
+    var metadata = GetMetadata_(attributeType);
+    var ctors = metadata.Constructors;
+
     var isGenericAttr =
         attributeData.AttributeClass is {
             IsGenericType: true,
@@ -38,7 +108,8 @@ public static class AttributeUtil {
 
     var parameters = attributeData.AttributeConstructor.Parameters;
 
-    ConstructorInfo? constructor;
+    ConstructorInfo? constructor = null;
+    ParameterInfo[]? ctorParams = null;
     object? wireEnumArg0 = null;
     if (isGenericAttr || hasTypeofArg0) {
       var targetWireTypeSymbol = isGenericAttr
@@ -53,8 +124,7 @@ public static class AttributeUtil {
       var expectedTailParamOffset = isGenericAttr ? 0 : 1;
       var expectedTailCount = parameters.Length - expectedTailParamOffset;
 
-      bool MatchesSignature_(ConstructorInfo c, Type expectedArg0Type) {
-        var cParameters = c.GetParameters();
+      bool MatchesSignature_(ParameterInfo[] cParameters, Type expectedArg0Type) {
         if (cParameters.Length != 1 + expectedTailCount ||
             cParameters[0].ParameterType != expectedArg0Type) {
           return false;
@@ -70,12 +140,14 @@ public static class AttributeUtil {
         return true;
       }
 
-      constructor = null;
       if (targetWireTypeSymbol?.SpecialType == SpecialType.System_String) {
-        constructor = attributeType.GetConstructors()
-                                   .FirstOrDefault(c => MatchesSignature_(c, typeof(Type)));
-        if (constructor != null) {
-          wireEnumArg0 = typeof(string);
+        for (var i = 0; i < ctors.Length; ++i) {
+          if (MatchesSignature_(ctors[i].Parameters, typeof(Type))) {
+            constructor = ctors[i].Constructor;
+            ctorParams = ctors[i].Parameters;
+            wireEnumArg0 = typeof(string);
+            break;
+          }
         }
       }
 
@@ -92,113 +164,100 @@ public static class AttributeUtil {
           wireEnumArg0 = integerType;
         }
 
-        constructor = attributeType.GetConstructors()
-                                   .FirstOrDefault(c => MatchesSignature_(c, targetEnumType));
+        for (var i = 0; i < ctors.Length; ++i) {
+          if (MatchesSignature_(ctors[i].Parameters, targetEnumType)) {
+            constructor = ctors[i].Constructor;
+            ctorParams = ctors[i].Parameters;
+            break;
+          }
+        }
       }
     } else {
-      constructor =
-          attributeType.GetConstructors()
-                       .FirstOrDefault(c => {
-                                         var cParameters = c.GetParameters();
-                                         if (cParameters.Length !=
-                                             parameters.Length) {
-                                           return false;
-                                         }
+      for (var i = 0; i < ctors.Length; ++i) {
+        var cParameters = ctors[i].Parameters;
+        if (cParameters.Length != parameters.Length) {
+          continue;
+        }
 
-                                         for (var i = 0;
-                                              i < parameters.Length;
-                                              ++i) {
-                                           if (parameters[i].Name !=
-                                               cParameters[i].Name) {
-                                             return false;
-                                           }
-                                         }
+        var match = true;
+        for (var j = 0; j < parameters.Length; ++j) {
+          if (parameters[j].Name != cParameters[j].Name) {
+            match = false;
+            break;
+          }
+        }
 
-                                         return true;
-                                       });
+        if (match) {
+          constructor = ctors[i].Constructor;
+          ctorParams = cParameters;
+          break;
+        }
+      }
     }
 
-    if (constructor == null) {
+    if (constructor == null || ctorParams == null) {
       return null;
     }
 
-    var attributeSyntax =
-        attributeData.ApplicationSyntaxReference?.GetSyntax() as
-            AttributeSyntax;
-    var constructorArgSyntaxes =
-        attributeSyntax?.ArgumentList?.Arguments
-                        .Where(arg => arg.NameEquals == null)
-                        .ToArray();
-
-    ISymbol parentType;
-    if (attachedSymbol is IMethodSymbol or IFieldSymbol or IPropertySymbol) {
-      parentType = attachedSymbol.ContainingType;
-    } else {
-      parentType = attachedSymbol;
+    AttributeSyntax? cachedSyntax = null;
+    var syntaxLoaded = false;
+    SeparatedSyntaxList<AttributeArgumentSyntax>? GetArgListSyntax_() {
+      if (!syntaxLoaded) {
+        syntaxLoaded = true;
+        cachedSyntax =
+            attributeData.ApplicationSyntaxReference?.GetSyntax() as AttributeSyntax;
+      }
+      return cachedSyntax?.ArgumentList?.Arguments;
     }
 
-    var expectedParameterCount = constructor.GetParameters().Length;
-    object?[] arguments;
+    var parentType = attachedSymbol is IMethodSymbol or IFieldSymbol or IPropertySymbol
+        ? attachedSymbol.ContainingType
+        : attachedSymbol;
+
+    var expectedParameterCount = ctorParams.Length;
+    var arguments = new object?[expectedParameterCount];
+    var ctorArgs = attributeData.ConstructorArguments;
     if (isGenericAttr) {
-      arguments =
-          new[] { wireEnumArg0 }
-              .Concat(
-                  attributeData
-                      .ConstructorArguments
-                      .Select((a, i) => GetConstructorArgumentValue_(
-                                  a,
-                                  i,
-                                  parameters[i].Name,
-                                  constructorArgSyntaxes,
-                                  parentType)))
-              .Concat(
-                  Enumerable.Repeat(Type.Missing,
-                                    Math.Max(0,
-                                             expectedParameterCount -
-                                             (1 +
-                                              attributeData.ConstructorArguments
-                                                  .Length))))
-              .ToArray();
+      arguments[0] = wireEnumArg0;
+      for (var i = 0; i < ctorArgs.Length; ++i) {
+        arguments[1 + i] = GetConstructorArgumentValue_(
+            ctorArgs[i],
+            i,
+            parameters[i].Name,
+            GetArgListSyntax_,
+            parentType);
+      }
+      for (var i = 1 + ctorArgs.Length; i < expectedParameterCount; ++i) {
+        arguments[i] = Type.Missing;
+      }
     } else if (hasTypeofArg0) {
-      arguments =
-          new[] { wireEnumArg0 }
-              .Concat(
-                  attributeData
-                      .ConstructorArguments
-                      .Skip(1)
-                      .Select((a, i) => GetConstructorArgumentValue_(
-                                  a,
-                                  i + 1,
-                                  parameters[i + 1].Name,
-                                  constructorArgSyntaxes,
-                                  parentType)))
-              .Concat(
-                  Enumerable.Repeat(Type.Missing,
-                                    Math.Max(0,
-                                             expectedParameterCount -
-                                             attributeData.ConstructorArguments
-                                                 .Length)))
-              .ToArray();
+      arguments[0] = wireEnumArg0;
+      for (var i = 1; i < ctorArgs.Length; ++i) {
+        arguments[i] = GetConstructorArgumentValue_(
+            ctorArgs[i],
+            i,
+            parameters[i].Name,
+            GetArgListSyntax_,
+            parentType);
+      }
+      for (var i = ctorArgs.Length; i < expectedParameterCount; ++i) {
+        arguments[i] = Type.Missing;
+      }
     } else {
-      arguments =
-          attributeData
-              .ConstructorArguments
-              .Select((a, i) => GetConstructorArgumentValue_(
-                          a,
-                          i,
-                          parameters[i].Name,
-                          constructorArgSyntaxes,
-                          parentType))
-              .Concat(
-                  Enumerable.Repeat(Type.Missing,
-                                    Math.Max(0,
-                                             expectedParameterCount -
-                                             attributeData.ConstructorArguments
-                                                 .Length)))
-              .ToArray();
+      for (var i = 0; i < ctorArgs.Length; ++i) {
+        arguments[i] = GetConstructorArgumentValue_(
+            ctorArgs[i],
+            i,
+            parameters[i].Name,
+            GetArgListSyntax_,
+            parentType);
+      }
+      for (var i = ctorArgs.Length; i < expectedParameterCount; ++i) {
+        arguments[i] = Type.Missing;
+      }
     }
 
-   var instance = Asserts.AsA<Attribute>(constructor.Invoke(
+    var instance = Asserts.AsA<Attribute>(constructor.Invoke(
         BindingFlags.OptionalParamBinding |
         BindingFlags.InvokeMethod |
         BindingFlags.CreateInstance,
@@ -206,42 +265,36 @@ public static class AttributeUtil {
         arguments,
         CultureInfo.InvariantCulture));
 
-   var namedArgSyntaxes =
-       attributeSyntax?.ArgumentList?.Arguments
-                       .Where(arg => arg.NameEquals != null)
-                       .ToArray();
-   foreach (var namedArg in attributeData.NamedArguments) {
-     if (namedArg.Value.Kind == TypedConstantKind.Type) {
-       continue;
-     }
+    var namedArgs = attributeData.NamedArguments;
+    for (var i = 0; i < namedArgs.Length; ++i) {
+      var namedArg = namedArgs[i];
+      if (namedArg.Value.Kind == TypedConstantKind.Type) {
+        continue;
+      }
 
-     var value = GetNamedArgumentValue_(
-         namedArg.Key,
-         namedArg.Value,
-         namedArgSyntaxes,
-         parentType);
+      var value = GetNamedArgumentValue_(
+          namedArg.Key,
+          namedArg.Value,
+          GetArgListSyntax_,
+          parentType);
 
-     var property = attributeType.GetProperty(
-         namedArg.Key,
-         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-     if (property != null && property.CanWrite && property.PropertyType != typeof(Type)) {
-       property.SetValue(instance, value);
-       continue;
-     }
+      var property = metadata.GetProperty(namedArg.Key);
+      if (property != null && property.CanWrite && property.PropertyType != typeof(Type)) {
+        property.SetValue(instance, value);
+        continue;
+      }
 
-     var field = attributeType.GetField(
-         namedArg.Key,
-         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-     field?.SetValue(instance, value);
-   }
+      var field = metadata.GetField(namedArg.Key);
+      field?.SetValue(instance, value);
+    }
 
-   return instance;
+    return instance;
   }
 
   private static object? GetNamedArgumentValue_(
       string propertyName,
       TypedConstant argument,
-      AttributeArgumentSyntax[]? namedArgSyntaxes,
+      Func<SeparatedSyntaxList<AttributeArgumentSyntax>?> getArgListSyntax,
       ISymbol parentType) {
     if (argument.Kind == TypedConstantKind.Array) {
       return ConvertArrayConstant_(argument);
@@ -251,14 +304,20 @@ public static class AttributeUtil {
       return argument.Value;
     }
 
-    var matchingArgSyntax = namedArgSyntaxes?.FirstOrDefault(
-        arg => arg.NameEquals?.Name.Identifier.ValueText == propertyName);
-    if (matchingArgSyntax?.Expression is InvocationExpressionSyntax {
-            Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
-        } invocation) {
-      return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
-          parentType,
-          invocation.ToString());
+    var argsSyntax = getArgListSyntax();
+    if (argsSyntax is { Count: > 0 } argList) {
+      foreach (var arg in argList) {
+        if (arg.NameEquals?.Name.Identifier.ValueText == propertyName) {
+          if (arg.Expression is InvocationExpressionSyntax {
+                  Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
+              } invocation) {
+            return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
+                parentType,
+                invocation.ToString());
+          }
+          break;
+        }
+      }
     }
 
     return stringValue;
@@ -268,7 +327,7 @@ public static class AttributeUtil {
       TypedConstant argument,
       int index,
       string parameterName,
-      AttributeArgumentSyntax[]? constructorArgSyntaxes,
+      Func<SeparatedSyntaxList<AttributeArgumentSyntax>?> getArgListSyntax,
       ISymbol parentType) {
     if (argument.Kind == TypedConstantKind.Array) {
       return ConvertArrayConstant_(argument);
@@ -278,21 +337,33 @@ public static class AttributeUtil {
       return argument.Value;
     }
 
-    var matchingArgSyntax =
-        constructorArgSyntaxes?.FirstOrDefault(
-            arg => arg.NameColon?.Name.Identifier.ValueText == parameterName) ??
-        (constructorArgSyntaxes != null &&
-         index < constructorArgSyntaxes.Length &&
-         constructorArgSyntaxes[index].NameColon == null
-            ? constructorArgSyntaxes[index]
-            : null);
+    var argsSyntax = getArgListSyntax();
+    if (argsSyntax is { Count: > 0 } argList) {
+      AttributeArgumentSyntax? matchingArgSyntax = null;
+      var positionalIdx = 0;
+      foreach (var arg in argList) {
+        if (arg.NameEquals != null) {
+          continue;
+        }
 
-    if (matchingArgSyntax?.Expression is InvocationExpressionSyntax {
-            Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
-        } invocation) {
-      return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
-          parentType,
-          invocation.ToString());
+        if (arg.NameColon?.Name.Identifier.ValueText == parameterName) {
+          matchingArgSyntax = arg;
+          break;
+        }
+
+        if (positionalIdx == index && arg.NameColon == null) {
+          matchingArgSyntax = arg;
+        }
+        positionalIdx++;
+      }
+
+      if (matchingArgSyntax?.Expression is InvocationExpressionSyntax {
+              Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
+          } invocation) {
+        return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
+            parentType,
+            invocation.ToString());
+      }
     }
 
     return stringValue;

@@ -21,11 +21,47 @@ public sealed class ChunkEntryObjectList<TTag, TValueBase>(
     }
   }
 
-  public IEnumerator<ChunkEntry<object, object>> GetEnumerator() {
-    for (var i = 0; i < inner.Count; ++i) {
-      yield return this[i];
+  public struct Enumerator : IEnumerator<ChunkEntry<object, object>> {
+    private readonly IReadOnlyList<ChunkEntry<TTag, TValueBase>> inner_;
+    private readonly int count_;
+    private int index_;
+    private ChunkEntry<object, object> current_;
+
+    internal Enumerator(IReadOnlyList<ChunkEntry<TTag, TValueBase>> inner) {
+      this.inner_ = inner;
+      this.count_ = inner.Count;
+      this.index_ = -1;
+      this.current_ = default;
     }
+
+    public ChunkEntry<object, object> Current => this.current_;
+    object IEnumerator.Current => this.current_;
+
+    public bool MoveNext() {
+      var next = this.index_ + 1;
+      if (next < this.count_) {
+        this.index_ = next;
+        var entry = this.inner_[next];
+        this.current_ = new ChunkEntry<object, object>(entry.Tag!, entry.Value!);
+        return true;
+      }
+
+      this.current_ = default;
+      return false;
+    }
+
+    public void Reset() {
+      this.index_ = -1;
+      this.current_ = default;
+    }
+
+    public void Dispose() { }
   }
+
+  public Enumerator GetEnumerator() => new(inner);
+
+  IEnumerator<ChunkEntry<object, object>> IEnumerable<ChunkEntry<object, object>>.GetEnumerator()
+    => this.GetEnumerator();
 
   IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
 }

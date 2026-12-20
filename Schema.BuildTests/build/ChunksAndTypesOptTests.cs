@@ -126,6 +126,33 @@ internal partial class ChunksAndTypesOptTests {
     Assert.That(ReferenceEquals(boxed.Chunks, boxed.Chunks), Is.True);
     Assert.That(boxed.Chunks.Count, Is.EqualTo(3));
 
+    var boxedTags = new System.Collections.Generic.List<object>();
+    foreach (var entry in boxed.Chunks) {
+      boxedTags.Add(entry.Tag);
+    }
+    Assert.That(boxedTags.Count, Is.EqualTo(3));
+
+    if (s.Repeat is ChunkFilteredList<string, object, TagLeaf> filteredList) {
+      var sum = 0u;
+      foreach (var item in filteredList) {
+        sum += item.Value;
+      }
+      Assert.That(sum, Is.EqualTo(15u));
+    }
+    if (boxed.Chunks is ChunkEntryObjectList<string, object> objList) {
+      var objCount = 0;
+      foreach (var _ in objList) {
+        objCount++;
+      }
+      Assert.That(objCount, Is.EqualTo(3));
+    }
+    int[] seqA = [1, 2, 3];
+    int[] seqB = [1, 2, 3];
+    schema.util.asserts.Asserts.Equal(seqA, seqB);
+    schema.util.asserts.Asserts.Equal((System.ReadOnlySpan<int>) seqA, seqB);
+    schema.util.asserts.Asserts.AllEqual(5, 5, 5);
+    schema.util.asserts.Asserts.AllEqual((System.ReadOnlySpan<int>) [7, 7, 7]);
+
     using var bw = new SchemaBinaryWriter();
     s.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);

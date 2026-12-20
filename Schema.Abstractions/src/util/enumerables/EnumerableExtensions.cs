@@ -10,10 +10,13 @@ public static class EnumerableExtensions {
   }
 
   public static IEnumerable<T> WhereNonnull<T>(
-      this IEnumerable<T?> enumerable)
-    => enumerable.Select(v => (v != null, v))
-                 .Where(pair => pair.Item1)
-                 .Select(pair => pair.v!);
+      this IEnumerable<T?> enumerable) {
+    foreach (var v in enumerable) {
+      if (v != null) {
+        yield return v;
+      }
+    }
+  }
 
   public static IEnumerable<T> Resized<T>(
       this IEnumerable<T>? enumerable,

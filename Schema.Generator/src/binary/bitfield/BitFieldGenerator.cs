@@ -57,7 +57,7 @@ public sealed class BitFieldGenerator
   }
 
   public static string GenerateCode(BitFieldContainerModel container) {
-    var sb = new StringBuilder();
+    var sb = new StringBuilder(2048);
     using var sw = new SourceWriter(new StringWriter(sb));
 
     sw.WriteLine("using System;");

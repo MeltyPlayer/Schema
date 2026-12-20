@@ -64,9 +64,8 @@ public static class NamespaceExtensions {
   }
 
   public static string? GetNamespaceBlockLabel(this ISymbol symbol) {
-    var containingNamespaces
-        = Asserts.CastNonnull(symbol.GetContainingNamespaces()).ToArray();
-    if (containingNamespaces.Length == 0) {
+    var containingNamespaces = GetContainingNamespaceArray_(symbol);
+    if (containingNamespaces is not { Length: > 0 }) {
       return null;
     }
 
@@ -74,7 +73,7 @@ public static class NamespaceExtensions {
   }
 
   public static string? GetFullyQualifiedNamespace(this ISymbol symbol) {
-    var containingNamespaces = symbol.GetContainingNamespaces()?.ToArray();
+    var containingNamespaces = GetContainingNamespaceArray_(symbol);
     if (containingNamespaces == null) {
       return null;
     }
@@ -83,11 +82,14 @@ public static class NamespaceExtensions {
       return "global::";
     }
 
-    return string.Join(".", containingNamespaces!);
+    return string.Join(".", containingNamespaces);
   }
 
   public static IEnumerable<string>? GetContainingNamespaces(
-      this ISymbol symbol) {
+      this ISymbol symbol)
+    => GetContainingNamespaceArray_(symbol);
+
+  internal static string[]? GetContainingNamespaceArray_(this ISymbol symbol) {
     var namespaceSymbol = symbol.ContainingNamespace;
     if (namespaceSymbol == null) {
       return null;
@@ -96,19 +98,26 @@ public static class NamespaceExtensions {
     if (namespaceSymbol.IsGlobalNamespace) {
       return [];
     }
-    
-    return symbol.GetContainingNamespacesReversed_().Reverse();
-  }
 
-  private static IEnumerable<string> GetContainingNamespacesReversed_(
-      this ISymbol symbol) {
-    var namespaceSymbol = symbol.ContainingNamespace;
-    while (!namespaceSymbol?.IsGlobalNamespace ?? true) {
-      if (namespaceSymbol.Name.Length > 0) {
-        yield return namespaceSymbol.Name.EscapeKeyword();
+    var count = 0;
+    for (var ns = namespaceSymbol; !ns.IsGlobalNamespace; ns = ns.ContainingNamespace) {
+      if (ns.Name.Length > 0) {
+        count++;
       }
-
-      namespaceSymbol = namespaceSymbol.ContainingNamespace;
     }
+
+    if (count == 0) {
+      return [];
+    }
+
+    var arr = new string[count];
+    var idx = count;
+    for (var ns = namespaceSymbol; !ns.IsGlobalNamespace; ns = ns.ContainingNamespace) {
+      if (ns.Name.Length > 0) {
+        arr[--idx] = ns.Name.EscapeKeyword();
+      }
+    }
+
+    return arr;
   }
 }

@@ -41,19 +41,20 @@ public static class NamedTypeSymbolUtil {
 
   public static IEnumerable<ISymbol> GetInstanceMembers(
       this INamedTypeSymbol containerSymbol) {
-    var typesToInspect = new LinkedList<INamedTypeSymbol>();
+    var typesToInspect = new List<INamedTypeSymbol>(4);
     if (containerSymbol.TypeKind == TypeKind.Interface) {
       foreach (var iface in containerSymbol.AllInterfaces) {
-        typesToInspect.AddLast(iface);
+        typesToInspect.Add(iface);
       }
 
-      typesToInspect.AddLast(containerSymbol);
+      typesToInspect.Add(containerSymbol);
     } else {
       var currentSymbol = containerSymbol;
       while (currentSymbol != null) {
-        typesToInspect.AddFirst(currentSymbol);
+        typesToInspect.Add(currentSymbol);
         currentSymbol = currentSymbol.BaseType;
       }
+      typesToInspect.Reverse();
     }
 
     var members = new List<ISymbol?>();
@@ -142,7 +143,13 @@ public static class NamedTypeSymbolUtil {
       }
     }
 
-    return members.Where(m => m != null)!;
+    var result = new List<ISymbol>(members.Count);
+    for (var i = 0; i < members.Count; ++i) {
+      if (members[i] is { } nonNull) {
+        result.Add(nonNull);
+      }
+    }
+    return result;
   }
 
   public static string GetQualifiersAndNameAndGenericParametersFor(

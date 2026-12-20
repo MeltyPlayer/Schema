@@ -2,8 +2,8 @@
 
 public static class SourceWriterExtensions {
   public static ISourceWriter WriteLine(this ISourceWriter sw, string text)
-    => sw.Write($"{text}\n");
+    => sw.WriteLine(text);
 
   public static ISourceWriter WriteLine(this ISourceWriter sw)
-    => sw.Write("\n");
+    => sw.WriteLine();
 }

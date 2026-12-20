@@ -111,17 +111,17 @@ public class AutoInterfaceTypeGenerator
     var accessibilityModifier = SymbolTypeUtil.AccessibilityToModifier(
         typeSymbol.DeclaredAccessibility);
 
-    var blockPrefix = interfaceName;
-    blockPrefix += typeSymbol.GetGenericParametersWithVariance();
-    var parentInterfaceNames =
-        typeSymbol.Interfaces
-                  .Select(i => typeSymbol
-                              .GetQualifiedNameAndGenericsOrReadOnlyFromCurrentSymbol(
-                                  i,
-                                  semanticModel,
-                                  syntax))
-                  .ToArray();
-    if (parentInterfaceNames.Length > 0) {
+    var blockPrefix = interfaceName + typeSymbol.GetGenericParametersWithVariance();
+    var interfaces = typeSymbol.Interfaces;
+    if (interfaces.Length > 0) {
+      var parentInterfaceNames = new string[interfaces.Length];
+      for (var i = 0; i < interfaces.Length; ++i) {
+        parentInterfaceNames[i] =
+            typeSymbol.GetQualifiedNameAndGenericsOrReadOnlyFromCurrentSymbol(
+                interfaces[i],
+                semanticModel,
+                syntax);
+      }
       blockPrefix += " : " + string.Join(", ", parentInterfaceNames);
     }
 
@@ -149,7 +149,7 @@ public class AutoInterfaceTypeGenerator
   }
 
   private static string GenerateSource(InterfaceGenerationModel model) {
-    var sb = new StringBuilder();
+    var sb = new StringBuilder(1024);
     using var sw = new SourceWriter(new StringWriter(sb));
 
     sw.WriteNamespaceAndParentTypeBlocks(

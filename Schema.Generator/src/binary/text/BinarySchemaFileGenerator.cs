@@ -43,10 +43,13 @@ internal sealed class BinarySchemaFileGenerator {
         out var eligibleSpanRead,
         out var eligibleSpanWrite);
 
-    if ((eligibleSpanRead || eligibleSpanWrite) &&
-        container.Members.OfType<ISchemaValueMember>().Any(
-            m => m.MemberType is ISequenceMemberType)) {
-      dependencies.Add("schema.util.sequences");
+    if (eligibleSpanRead || eligibleSpanWrite) {
+      foreach (var member in container.Members) {
+        if (member is ISchemaValueMember { MemberType: ISequenceMemberType }) {
+          dependencies.Add("schema.util.sequences");
+          break;
+        }
+      }
     }
 
     var declarationHeader = container.Type.DeclarationHeader;
@@ -230,7 +233,7 @@ internal sealed class BinarySchemaFileGenerator {
       TypeDeclarationModel type,
       IEnumerable<string> dependencies,
       Action<ISourceWriter> writeTypeDeclaration) {
-    var sb = new StringBuilder();
+    var sb = new StringBuilder(4096);
     using var sw = new SourceWriter(new StringWriter(sb));
 
     var sorted = new List<string>(dependencies);

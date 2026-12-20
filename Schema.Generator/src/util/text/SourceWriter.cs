@@ -6,32 +6,53 @@ namespace schema.util.text;
 
 public interface ISourceWriter : IDisposable {
   ISourceWriter Write(string text);
+  ISourceWriter WriteLine(string text);
+  ISourceWriter WriteLine();
   ISourceWriter EnterBlock(string prefix = "");
   ISourceWriter ExitBlock(string suffix = "");
 }
 
 public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
+  private static readonly string[] INDENT_STRINGS_ = [
+      "",
+      "  ",
+      "    ",
+      "      ",
+      "        ",
+      "          ",
+      "            ",
+      "              ",
+      "                ",
+  ];
+
   private int indentLevel_;
   private bool hasIndentedOnCurrentLine_;
+  private char[]? scratchChars_;
 
-  ~SourceWriter() => this.ReleaseUnmanagedResources_();
-
-  public void Dispose() {
-    this.ReleaseUnmanagedResources_();
-    GC.SuppressFinalize(this);
-  }
-
-  private void ReleaseUnmanagedResources_() {
-    impl.Dispose();
-  }
+  public void Dispose() => impl.Dispose();
 
   public ISourceWriter EnterBlock(string prefix = "") {
     if (prefix.Length > 0) {
+      if (prefix.IndexOf('\n') < 0) {
+        this.TryToPrintIndent_();
+        impl.Write(prefix);
+        impl.WriteLine(" {");
+        this.hasIndentedOnCurrentLine_ = false;
+        ++this.indentLevel_;
+        return this;
+      }
+
       this.Write(prefix);
-      this.Write(" ");
+      this.TryToPrintIndent_();
+      impl.WriteLine(" {");
+      this.hasIndentedOnCurrentLine_ = false;
+      ++this.indentLevel_;
+      return this;
     }
 
-    this.Write("{\n");
+    this.TryToPrintIndent_();
+    impl.WriteLine("{");
+    this.hasIndentedOnCurrentLine_ = false;
     ++this.indentLevel_;
     return this;
   }
@@ -41,35 +62,90 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
       throw new Exception("Exited an extra block!");
     }
 
-    this.Write("}");
+    this.TryToPrintIndent_();
+    impl.Write("}");
     if (suffix.Length > 0) {
       this.Write(suffix);
     }
 
-    return this.Write("\n");
+    impl.WriteLine();
+    this.hasIndentedOnCurrentLine_ = false;
+    return this;
+  }
+
+  public ISourceWriter WriteLine(string text) {
+    if (text.Length == 0) {
+      return this.WriteLine();
+    }
+
+    if (text.IndexOf('\n') < 0) {
+      this.TryToPrintIndent_();
+      impl.WriteLine(text);
+      this.hasIndentedOnCurrentLine_ = false;
+      return this;
+    }
+
+    this.Write(text);
+    this.TryToPrintIndent_();
+    impl.WriteLine();
+    this.hasIndentedOnCurrentLine_ = false;
+    return this;
+  }
+
+  public ISourceWriter WriteLine() {
+    this.TryToPrintIndent_();
+    impl.WriteLine();
+    this.hasIndentedOnCurrentLine_ = false;
+    return this;
   }
 
   public ISourceWriter Write(string text) {
-    var lines = text.Split('\n');
-    for (var i = 0; i < lines.Length; ++i) {
-      var line = lines[i];
-      var isLastLine = !(i < lines.Length - 1);
+    if (text.Length == 0) {
+      return this;
+    }
 
-      if (isLastLine && line.Length == 0) {
-        break;
+    var nl = text.IndexOf('\n');
+    if (nl < 0) {
+      this.TryToPrintIndent_();
+      impl.Write(text);
+      return this;
+    }
+
+    var pos = 0;
+    while (nl >= 0) {
+      var segLen = nl - pos;
+      this.TryToPrintIndent_();
+      if (segLen > 0) {
+        this.WriteSubstring_(text, pos, segLen);
+      }
+      impl.WriteLine();
+      this.hasIndentedOnCurrentLine_ = false;
+      pos = nl + 1;
+      if (pos >= text.Length) {
+        return this;
       }
 
-      if (!isLastLine) {
-        this.TryToPrintIndent_();
-        impl.WriteLine(line);
-        this.hasIndentedOnCurrentLine_ = false;
-      } else {
-        this.TryToPrintIndent_();
-        impl.Write(line);
-      }
+      nl = text.IndexOf('\n', pos);
+    }
+
+    var tailLen = text.Length - pos;
+    if (tailLen > 0) {
+      this.TryToPrintIndent_();
+      this.WriteSubstring_(text, pos, tailLen);
     }
 
     return this;
+  }
+
+  private void WriteSubstring_(string text, int start, int length) {
+    var buf = this.scratchChars_;
+    if (buf == null || buf.Length < length) {
+      buf = new char[Math.Max(128, length)];
+      this.scratchChars_ = buf;
+    }
+
+    text.CopyTo(start, buf, 0, length);
+    impl.Write(buf, 0, length);
   }
 
   private void TryToPrintIndent_() {
@@ -78,7 +154,15 @@ public sealed class SourceWriter(TextWriter impl) : ISourceWriter {
     }
 
     this.hasIndentedOnCurrentLine_ = true;
-    for (var i = 0; i < this.indentLevel_; ++i) {
+    var level = this.indentLevel_;
+    if ((uint) level < (uint) INDENT_STRINGS_.Length) {
+      if (level > 0) {
+        impl.Write(INDENT_STRINGS_[level]);
+      }
+      return;
+    }
+
+    for (var i = 0; i < level; ++i) {
       impl.Write("  ");
     }
   }
