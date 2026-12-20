@@ -49,6 +49,72 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private void ReadMultiByteElements_<T>(Span<T> dst) where T : unmanaged {
+    if (dst.IsEmpty) {
+      return;
+    }
+
+    var byteSpan = dst.AsBytes();
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= byteSpan.Length) {
+      var src = new ReadOnlySpan<byte>(this.windowArray_, pos, byteSpan.Length);
+      this.windowPos_ = pos + byteSpan.Length;
+      CopyOrReverseElements_<T>(src, dst, this.isOppositeEndianness_);
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ &&
+        this.TryReadFixedSpan(byteSpan.Length, out var directSrc)) {
+      CopyOrReverseElements_<T>(directSrc, dst, this.isOppositeEndianness_);
+      return;
+    }
+#endif
+
+    this.ReadBytesSlow_(byteSpan);
+    if (this.isOppositeEndianness_) {
+      SpanElementReverser.ReverseElementsStatic(byteSpan, Unsafe.SizeOf<T>());
+    }
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static void CopyOrReverseElements_<T>(
+      ReadOnlySpan<byte> src,
+      Span<T> dst,
+      bool reverse) where T : unmanaged {
+    var byteDst = dst.AsBytes();
+    if (!reverse) {
+      src.CopyTo(byteDst);
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    var elemSize = Unsafe.SizeOf<T>();
+    if (elemSize == 2) {
+      BinaryPrimitives.ReverseEndianness(
+          MemoryMarshal.Cast<byte, short>(src),
+          MemoryMarshal.Cast<byte, short>(byteDst));
+      return;
+    }
+    if (elemSize == 4) {
+      BinaryPrimitives.ReverseEndianness(
+          MemoryMarshal.Cast<byte, int>(src),
+          MemoryMarshal.Cast<byte, int>(byteDst));
+      return;
+    }
+    if (elemSize == 8) {
+      BinaryPrimitives.ReverseEndianness(
+          MemoryMarshal.Cast<byte, long>(src),
+          MemoryMarshal.Cast<byte, long>(byteDst));
+      return;
+    }
+#endif
+
+    src.CopyTo(byteDst);
+    SpanElementReverser.ReverseElementsStatic(byteDst, Unsafe.SizeOf<T>());
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void AssertByte(byte expectedValue)
     => SchemaBinaryReader.Assert_(expectedValue, this.ReadByte());
 
@@ -144,13 +210,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadInt16s(Span<short> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(short));
-    }
-  }
+  public void ReadInt16s(Span<short> dst) => this.ReadMultiByteElements_(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -174,13 +234,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUInt16s(Span<ushort> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(ushort));
-    }
-  }
+  public void ReadUInt16s(Span<ushort> dst) => this.ReadMultiByteElements_(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -204,13 +258,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadInt32s(Span<int> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(int));
-    }
-  }
+  public void ReadInt32s(Span<int> dst) => this.ReadMultiByteElements_(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -234,13 +282,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUInt32s(Span<uint> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(uint));
-    }
-  }
+  public void ReadUInt32s(Span<uint> dst) => this.ReadMultiByteElements_(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -294,13 +336,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadUInt64s(Span<ulong> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(ulong));
-    }
-  }
+  public void ReadUInt64s(Span<ulong> dst) => this.ReadMultiByteElements_(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -330,13 +366,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadSingles(Span<float> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(float));
-    }
-  }
+  public void ReadSingles(Span<float> dst) => this.ReadMultiByteElements_(dst);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -366,13 +396,7 @@ public sealed partial class SchemaBinaryReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void ReadDoubles(Span<double> dst) {
-    var byteSpan = dst.AsBytes();
-    this.ReadBytesCore_(byteSpan);
-    if (this.isOppositeEndianness_) {
-      SpanElementReverser.ReverseElementsStatic(byteSpan, sizeof(double));
-    }
-  }
+  public void ReadDoubles(Span<double> dst) => this.ReadMultiByteElements_(dst);
 
   public long ReadInt64(IntegerType integerType)
     => integerType switch {

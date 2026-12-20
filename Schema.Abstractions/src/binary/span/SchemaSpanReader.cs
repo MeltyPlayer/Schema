@@ -325,6 +325,42 @@ public ref struct SchemaSpanReader {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static void CopyAndMaybeReverse_(
+      ReadOnlySpan<byte> src,
+      Span<byte> dst,
+      int stride,
+      bool reverse) {
+    if (!reverse || stride <= 1) {
+      src.CopyTo(dst);
+      return;
+    }
+
+    if (stride == 2) {
+      BinaryPrimitives.ReverseEndianness(
+          MemoryMarshal.Cast<byte, short>(src),
+          MemoryMarshal.Cast<byte, short>(dst));
+      return;
+    }
+
+    if (stride == 4) {
+      BinaryPrimitives.ReverseEndianness(
+          MemoryMarshal.Cast<byte, int>(src),
+          MemoryMarshal.Cast<byte, int>(dst));
+      return;
+    }
+
+    if (stride == 8) {
+      BinaryPrimitives.ReverseEndianness(
+          MemoryMarshal.Cast<byte, long>(src),
+          MemoryMarshal.Cast<byte, long>(dst));
+      return;
+    }
+
+    src.CopyTo(dst);
+    ReverseSpanElements(dst, stride);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryReadPrimitives<T>(Span<T> dst) where T : unmanaged
     => this.TryReadPrimitives(dst, this.isOppositeEndianness_);
 
@@ -340,10 +376,7 @@ public ref struct SchemaSpanReader {
       return false;
     }
 
-    src.CopyTo(bytes);
-    if (reverse && Unsafe.SizeOf<T>() > 1) {
-      ReverseSpanElements(bytes, Unsafe.SizeOf<T>());
-    }
+    CopyAndMaybeReverse_(src, bytes, Unsafe.SizeOf<T>(), reverse);
     return true;
   }
 
@@ -367,10 +400,7 @@ public ref struct SchemaSpanReader {
       return false;
     }
 
-    src.CopyTo(bytes);
-    if (componentStride > 1 && reverse) {
-      ReverseSpanElements(bytes, componentStride);
-    }
+    CopyAndMaybeReverse_(src, bytes, componentStride, reverse);
     return true;
   }
 
@@ -389,13 +419,10 @@ public ref struct SchemaSpanReader {
       return false;
     }
 
-    src.CopyTo(bytes);
     var hostEndian = BitConverter.IsLittleEndian
         ? Endianness.LittleEndian
         : Endianness.BigEndian;
-    if (componentStride > 1 && fixedEndianness != hostEndian) {
-      ReverseSpanElements(bytes, componentStride);
-    }
+    CopyAndMaybeReverse_(src, bytes, componentStride, fixedEndianness != hostEndian);
     return true;
   }
 

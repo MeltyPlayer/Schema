@@ -1,5 +1,10 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+#if NET8_0_OR_GREATER
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+#endif
 
 using CommunityToolkit.HighPerformance;
 
@@ -203,7 +208,20 @@ public static partial class BinaryReaderExtensions {
       case NumberType.Byte: {
         var raw = dst.Cast<float, byte>().Slice(dst.Length * 3);
         br.ReadBytes(raw);
-        for (var i = 0; i < dst.Length; ++i) {
+        var i = 0;
+#if NET8_0_OR_GREATER
+        if (Avx2.IsSupported) {
+          ref var rawRef = ref MemoryMarshal.GetReference(raw);
+          ref var dstRef = ref MemoryMarshal.GetReference(dst);
+          var limit = dst.Length - 8;
+          for (; i <= limit; i += 8) {
+            var raw64 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref rawRef, i));
+            var vInt = Avx2.ConvertToVector256Int32(Vector128.CreateScalar(raw64).AsByte());
+            Avx.ConvertToVector256Single(vInt).StoreUnsafe(ref dstRef, (nuint) i);
+          }
+        }
+#endif
+        for (; i < dst.Length; ++i) {
           dst[i] = raw[i];
         }
         return;
@@ -211,7 +229,20 @@ public static partial class BinaryReaderExtensions {
       case NumberType.SByte: {
         var raw = dst.Cast<float, sbyte>().Slice(dst.Length * 3);
         br.ReadSBytes(raw);
-        for (var i = 0; i < dst.Length; ++i) {
+        var i = 0;
+#if NET8_0_OR_GREATER
+        if (Avx2.IsSupported) {
+          ref var rawRef = ref Unsafe.As<sbyte, byte>(ref MemoryMarshal.GetReference(raw));
+          ref var dstRef = ref MemoryMarshal.GetReference(dst);
+          var limit = dst.Length - 8;
+          for (; i <= limit; i += 8) {
+            var raw64 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref rawRef, i));
+            var vInt = Avx2.ConvertToVector256Int32(Vector128.CreateScalar(raw64).AsSByte());
+            Avx.ConvertToVector256Single(vInt).StoreUnsafe(ref dstRef, (nuint) i);
+          }
+        }
+#endif
+        for (; i < dst.Length; ++i) {
           dst[i] = raw[i];
         }
         return;
@@ -219,7 +250,19 @@ public static partial class BinaryReaderExtensions {
       case NumberType.Int16: {
         var raw = dst.Cast<float, short>().Slice(dst.Length);
         br.ReadInt16s(raw);
-        for (var i = 0; i < dst.Length; ++i) {
+        var i = 0;
+#if NET8_0_OR_GREATER
+        if (Avx2.IsSupported) {
+          ref var rawRef = ref MemoryMarshal.GetReference(raw);
+          ref var dstRef = ref MemoryMarshal.GetReference(dst);
+          var limit = dst.Length - 8;
+          for (; i <= limit; i += 8) {
+            var vInt = Avx2.ConvertToVector256Int32(Vector128.LoadUnsafe(ref rawRef, (nuint) i));
+            Avx.ConvertToVector256Single(vInt).StoreUnsafe(ref dstRef, (nuint) i);
+          }
+        }
+#endif
+        for (; i < dst.Length; ++i) {
           dst[i] = raw[i];
         }
         return;
@@ -227,7 +270,19 @@ public static partial class BinaryReaderExtensions {
       case NumberType.UInt16: {
         var raw = dst.Cast<float, ushort>().Slice(dst.Length);
         br.ReadUInt16s(raw);
-        for (var i = 0; i < dst.Length; ++i) {
+        var i = 0;
+#if NET8_0_OR_GREATER
+        if (Avx2.IsSupported) {
+          ref var rawRef = ref MemoryMarshal.GetReference(raw);
+          ref var dstRef = ref MemoryMarshal.GetReference(dst);
+          var limit = dst.Length - 8;
+          for (; i <= limit; i += 8) {
+            var vInt = Avx2.ConvertToVector256Int32(Vector128.LoadUnsafe(ref rawRef, (nuint) i));
+            Avx.ConvertToVector256Single(vInt).StoreUnsafe(ref dstRef, (nuint) i);
+          }
+        }
+#endif
+        for (; i < dst.Length; ++i) {
           dst[i] = raw[i];
         }
         return;
@@ -251,7 +306,19 @@ public static partial class BinaryReaderExtensions {
       case NumberType.Int32: {
         var raw = dst.Cast<float, int>();
         br.ReadInt32s(raw);
-        for (var i = 0; i < dst.Length; ++i) {
+        var i = 0;
+#if NET8_0_OR_GREATER
+        if (Avx.IsSupported) {
+          ref var rawRef = ref MemoryMarshal.GetReference(raw);
+          ref var dstRef = ref MemoryMarshal.GetReference(dst);
+          var limit = dst.Length - 8;
+          for (; i <= limit; i += 8) {
+            Avx.ConvertToVector256Single(Vector256.LoadUnsafe(ref rawRef, (nuint) i))
+               .StoreUnsafe(ref dstRef, (nuint) i);
+          }
+        }
+#endif
+        for (; i < dst.Length; ++i) {
           dst[i] = raw[i];
         }
         return;
@@ -346,7 +413,19 @@ public static partial class BinaryReaderExtensions {
       case NumberType.Single: {
         var raw = dst.Cast<double, float>().Slice(dst.Length);
         br.ReadSingles(raw);
-        for (var i = 0; i < dst.Length; ++i) {
+        var i = 0;
+#if NET8_0_OR_GREATER
+        if (Avx.IsSupported) {
+          ref var rawRef = ref MemoryMarshal.GetReference(raw);
+          ref var dstRef = ref MemoryMarshal.GetReference(dst);
+          var limit = dst.Length - 4;
+          for (; i <= limit; i += 4) {
+            Avx.ConvertToVector256Double(Vector128.LoadUnsafe(ref rawRef, (nuint) i))
+               .StoreUnsafe(ref dstRef, (nuint) i);
+          }
+        }
+#endif
+        for (; i < dst.Length; ++i) {
           dst[i] = raw[i];
         }
         return;

@@ -1,5 +1,11 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+#if NET8_0_OR_GREATER
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+#endif
 
 using CommunityToolkit.HighPerformance;
 
@@ -56,14 +62,53 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
+    var needed = dst.Length * 3;
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= needed) {
+      DecodeInt24s_(new ReadOnlySpan<byte>(this.windowArray_, pos, needed), dst, isBigEndian);
+      this.windowPos_ = pos + needed;
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(needed, out var directSrc)) {
+      DecodeInt24s_(directSrc, dst, isBigEndian);
+      return;
+    }
+#endif
+
     // Store raw 3-byte records at the tail [dst.Length .. 4*dst.Length) and decode
     // forward; write offset (4*i) always trails read offset (dst.Length + 3*i).
     var rawBytes = dst.AsBytes().Slice(dst.Length);
-    this.ReadBytes(rawBytes);
-    var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = SchemaBinaryReader.ConvertInt24_(rawBytes, i, isBigEndian);
+    this.ReadBytesSlow_(rawBytes);
+    DecodeInt24s_(rawBytes, dst, isBigEndian);
+  }
+
+  private static void DecodeInt24s_(
+      ReadOnlySpan<byte> src,
+      Span<int> dst,
+      bool isBigEndian) {
+    var count = dst.Length;
+    ref var srcRef = ref MemoryMarshal.GetReference(src);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+    var offset = 0;
+    var limit = count - 1;
+    if (isBigEndian) {
+      for (var i = 0; i < limit; ++i) {
+        var raw = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref srcRef, offset));
+        offset += 3;
+        Unsafe.Add(ref dstRef, i) = ((int) ReverseUInt32_(raw)) >> 8;
+      }
+    } else {
+      for (var i = 0; i < limit; ++i) {
+        var raw = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref srcRef, offset));
+        offset += 3;
+        Unsafe.Add(ref dstRef, i) = ((int) (raw << 8)) >> 8;
+      }
     }
+
+    Unsafe.Add(ref dstRef, limit) = ConvertInt24_(src, limit, isBigEndian);
   }
 
 
@@ -105,13 +150,55 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
-    var rawBytes = dst.AsBytes().Slice(dst.Length);
-    this.ReadBytes(rawBytes);
     var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = SchemaBinaryReader.ConvertUInt24_(rawBytes, i, isBigEndian);
+    var needed = dst.Length * 3;
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= needed) {
+      DecodeUInt24s_(new ReadOnlySpan<byte>(this.windowArray_, pos, needed), dst, isBigEndian);
+      this.windowPos_ = pos + needed;
+      return;
     }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(needed, out var directSrc)) {
+      DecodeUInt24s_(directSrc, dst, isBigEndian);
+      return;
+    }
+#endif
+
+    var rawBytes = dst.AsBytes().Slice(dst.Length);
+    this.ReadBytesSlow_(rawBytes);
+    DecodeUInt24s_(rawBytes, dst, isBigEndian);
   }
+
+  private static void DecodeUInt24s_(
+      ReadOnlySpan<byte> src,
+      Span<uint> dst,
+      bool isBigEndian) {
+    var count = dst.Length;
+    ref var srcRef = ref MemoryMarshal.GetReference(src);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+    var offset = 0;
+    var limit = count - 1;
+    if (isBigEndian) {
+      for (var i = 0; i < limit; ++i) {
+        var raw = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref srcRef, offset));
+        offset += 3;
+        Unsafe.Add(ref dstRef, i) = ReverseUInt32_(raw) >> 8;
+      }
+    } else {
+      for (var i = 0; i < limit; ++i) {
+        var raw = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref srcRef, offset));
+        offset += 3;
+        Unsafe.Add(ref dstRef, i) = raw & 0x00FFFFFFu;
+      }
+    }
+
+    Unsafe.Add(ref dstRef, limit) = ConvertUInt24_(src, limit, isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  private static uint ReverseUInt32_(uint v) => BinaryPrimitives.ReverseEndianness(v);
 
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -136,10 +223,87 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var needed = dst.Length * sizeof(ushort);
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= needed) {
+      DecodeHalves_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, needed),
+          dst,
+          this.isOppositeEndianness_);
+      this.windowPos_ = pos + needed;
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(needed, out var directSrc)) {
+      DecodeHalves_(directSrc, dst, this.isOppositeEndianness_);
+      return;
+    }
+#endif
+
     var shorts = dst.Cast<float, ushort>().Slice(dst.Length);
     this.ReadUInt16s(shorts);
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = SchemaBinaryReader.ConvertHalf_(shorts[i]);
+    DecodeHalves_(MemoryMarshal.AsBytes(shorts), dst, reverse: false);
+  }
+
+  private static void DecodeHalves_(
+      ReadOnlySpan<byte> srcBytes,
+      Span<float> dst,
+      bool reverse) {
+    var i = 0;
+    ref var srcRef = ref MemoryMarshal.GetReference(srcBytes);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+#if NET8_0_OR_GREATER
+    if (Avx2.IsSupported) {
+      var swapMask = Vector128.Create(
+          (byte) 1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+      var v0x8000 = Vector256.Create(0x8000);
+      var v0x7FFF = Vector256.Create(0x7FFF);
+      var v0x7C00 = Vector256.Create(0x7C00);
+      var v0x1C000 = Vector256.Create(0x1C000);
+      var vZero = Vector256<int>.Zero;
+      var limit = dst.Length - 8;
+      for (; i <= limit; i += 8) {
+        var v = Vector128.LoadUnsafe(ref srcRef, (nuint) (i * 2));
+        if (reverse) {
+          v = Ssse3.Shuffle(v, swapMask);
+        }
+
+        var h = Avx2.ConvertToVector256Int32(v.AsUInt16());
+        var em = Avx2.And(h, v0x7FFF);
+        var exp = Avx2.And(em, v0x7C00);
+        var isZero = Avx2.CompareEqual(em, vZero);
+        var isNormal = Avx2.And(
+            Avx2.CompareGreaterThan(exp, vZero),
+            Avx2.CompareGreaterThan(v0x7C00, exp));
+        var ok = Avx2.Or(isZero, isNormal);
+        if (Avx2.MoveMask(ok.AsByte()) == -1) {
+          var sign = Avx2.ShiftLeftLogical(Avx2.And(h, v0x8000), 16);
+          var shifted = Avx2.ShiftLeftLogical(Avx2.Add(em, v0x1C000), 13);
+          var bits = Avx2.Or(sign, Avx2.AndNot(isZero, shifted));
+          bits.AsSingle().StoreUnsafe(ref dstRef, (nuint) i);
+          continue;
+        }
+
+        for (var j = 0; j < 8; ++j) {
+          var lane = i + j;
+          var raw = Unsafe.ReadUnaligned<ushort>(
+              ref Unsafe.Add(ref srcRef, lane * sizeof(ushort)));
+          if (reverse) {
+            raw = BinaryPrimitives.ReverseEndianness(raw);
+          }
+          Unsafe.Add(ref dstRef, lane) = SchemaBinaryReader.ConvertHalf_(raw);
+        }
+      }
+    }
+#endif
+    for (; i < dst.Length; ++i) {
+      var raw = Unsafe.ReadUnaligned<ushort>(
+          ref Unsafe.Add(ref srcRef, i * sizeof(ushort)));
+      if (reverse) {
+        raw = BinaryPrimitives.ReverseEndianness(raw);
+      }
+      Unsafe.Add(ref dstRef, i) = SchemaBinaryReader.ConvertHalf_(raw);
     }
   }
 
@@ -165,11 +329,46 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= dst.Length) {
+      DecodeSNorm8s_(new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length), dst);
+      this.windowPos_ = pos + dst.Length;
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(dst.Length, out var directSrc)) {
+      DecodeSNorm8s_(directSrc, dst);
+      return;
+    }
+#endif
+
     var bytes = dst.AsBytes().Slice(dst.Length * 3);
-    this.ReadBytes(bytes);
+    this.ReadBytesSlow_(bytes);
+    DecodeSNorm8s_(bytes, dst);
+  }
+
+  private static void DecodeSNorm8s_(ReadOnlySpan<byte> src, Span<float> dst) {
+    var i = 0;
+    ref var srcRef = ref MemoryMarshal.GetReference(src);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+#if NET8_0_OR_GREATER
+    if (Avx2.IsSupported) {
+      var divisor = Vector256.Create(127f);
+      var negOne = Vector256.Create(-1f);
+      var limit = dst.Length - 8;
+      for (; i <= limit; i += 8) {
+        var raw64 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref srcRef, i));
+        var vSByte = Vector128.CreateScalar(raw64).AsSByte();
+        var vInt = Avx2.ConvertToVector256Int32(vSByte);
+        var vFloat = Avx.Divide(Avx.ConvertToVector256Single(vInt), divisor);
+        Avx.Max(vFloat, negOne).StoreUnsafe(ref dstRef, (nuint) i);
+      }
+    }
+#endif
     var lut = SN8_LUT_;
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = lut[bytes[i]];
+    for (; i < dst.Length; ++i) {
+      Unsafe.Add(ref dstRef, i) = lut[Unsafe.Add(ref srcRef, i)];
     }
   }
 
@@ -195,11 +394,45 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= dst.Length) {
+      DecodeUNorm8s_(new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length), dst);
+      this.windowPos_ = pos + dst.Length;
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(dst.Length, out var directSrc)) {
+      DecodeUNorm8s_(directSrc, dst);
+      return;
+    }
+#endif
+
     var bytes = dst.AsBytes().Slice(dst.Length * 3);
-    this.ReadBytes(bytes);
+    this.ReadBytesSlow_(bytes);
+    DecodeUNorm8s_(bytes, dst);
+  }
+
+  private static void DecodeUNorm8s_(ReadOnlySpan<byte> src, Span<float> dst) {
+    var i = 0;
+    ref var srcRef = ref MemoryMarshal.GetReference(src);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+#if NET8_0_OR_GREATER
+    if (Avx2.IsSupported) {
+      var divisor = Vector256.Create(255f);
+      var limit = dst.Length - 8;
+      for (; i <= limit; i += 8) {
+        var raw64 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref srcRef, i));
+        var vByte = Vector128.CreateScalar(raw64).AsByte();
+        var vInt = Avx2.ConvertToVector256Int32(vByte);
+        Avx.Divide(Avx.ConvertToVector256Single(vInt), divisor)
+           .StoreUnsafe(ref dstRef, (nuint) i);
+      }
+    }
+#endif
     var lut = UN8_LUT_;
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = lut[bytes[i]];
+    for (; i < dst.Length; ++i) {
+      Unsafe.Add(ref dstRef, i) = lut[Unsafe.Add(ref srcRef, i)];
     }
   }
 
@@ -226,10 +459,61 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var needed = dst.Length * sizeof(short);
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= needed) {
+      DecodeSNorm16s_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, needed),
+          dst,
+          this.isOppositeEndianness_);
+      this.windowPos_ = pos + needed;
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(needed, out var directSrc)) {
+      DecodeSNorm16s_(directSrc, dst, this.isOppositeEndianness_);
+      return;
+    }
+#endif
+
     var shorts = dst.Cast<float, short>().Slice(dst.Length);
     this.ReadInt16s(shorts);
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = SchemaBinaryReader.ConvertSn16_(shorts[i]);
+    DecodeSNorm16s_(MemoryMarshal.AsBytes(shorts), dst, reverse: false);
+  }
+
+  private static void DecodeSNorm16s_(
+      ReadOnlySpan<byte> srcBytes,
+      Span<float> dst,
+      bool reverse) {
+    var i = 0;
+    ref var srcRef = ref MemoryMarshal.GetReference(srcBytes);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+#if NET8_0_OR_GREATER
+    if (Avx2.IsSupported) {
+      var swapMask = Vector128.Create(
+          (byte) 1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+      var divisor = Vector256.Create(32767f);
+      var negOne = Vector256.Create(-1f);
+      var limit = dst.Length - 8;
+      for (; i <= limit; i += 8) {
+        var v = Vector128.LoadUnsafe(ref srcRef, (nuint) (i * 2));
+        if (reverse) {
+          v = Ssse3.Shuffle(v, swapMask);
+        }
+        var vInt = Avx2.ConvertToVector256Int32(v.AsInt16());
+        var vFloat = Avx.Divide(Avx.ConvertToVector256Single(vInt), divisor);
+        Avx.Max(vFloat, negOne).StoreUnsafe(ref dstRef, (nuint) i);
+      }
+    }
+#endif
+    for (; i < dst.Length; ++i) {
+      var raw = Unsafe.ReadUnaligned<short>(
+          ref Unsafe.Add(ref srcRef, i * sizeof(short)));
+      if (reverse) {
+        raw = BinaryPrimitives.ReverseEndianness(raw);
+      }
+      Unsafe.Add(ref dstRef, i) = SchemaBinaryReader.ConvertSn16_(raw);
     }
   }
 
@@ -256,10 +540,60 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    var needed = dst.Length * sizeof(ushort);
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= needed) {
+      DecodeUNorm16s_(
+          new ReadOnlySpan<byte>(this.windowArray_, pos, needed),
+          dst,
+          this.isOppositeEndianness_);
+      this.windowPos_ = pos + needed;
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    if (this.hasDirectMemory_ && this.TryReadFixedSpan(needed, out var directSrc)) {
+      DecodeUNorm16s_(directSrc, dst, this.isOppositeEndianness_);
+      return;
+    }
+#endif
+
     var shorts = dst.Cast<float, ushort>().Slice(dst.Length);
     this.ReadUInt16s(shorts);
-    for (var i = 0; i < dst.Length; ++i) {
-      dst[i] = SchemaBinaryReader.ConvertUn16_(shorts[i]);
+    DecodeUNorm16s_(MemoryMarshal.AsBytes(shorts), dst, reverse: false);
+  }
+
+  private static void DecodeUNorm16s_(
+      ReadOnlySpan<byte> srcBytes,
+      Span<float> dst,
+      bool reverse) {
+    var i = 0;
+    ref var srcRef = ref MemoryMarshal.GetReference(srcBytes);
+    ref var dstRef = ref MemoryMarshal.GetReference(dst);
+#if NET8_0_OR_GREATER
+    if (Avx2.IsSupported) {
+      var swapMask = Vector128.Create(
+          (byte) 1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+      var divisor = Vector256.Create(65535f);
+      var limit = dst.Length - 8;
+      for (; i <= limit; i += 8) {
+        var v = Vector128.LoadUnsafe(ref srcRef, (nuint) (i * 2));
+        if (reverse) {
+          v = Ssse3.Shuffle(v, swapMask);
+        }
+        var vInt = Avx2.ConvertToVector256Int32(v.AsUInt16());
+        Avx.Divide(Avx.ConvertToVector256Single(vInt), divisor)
+           .StoreUnsafe(ref dstRef, (nuint) i);
+      }
+    }
+#endif
+    for (; i < dst.Length; ++i) {
+      var raw = Unsafe.ReadUnaligned<ushort>(
+          ref Unsafe.Add(ref srcRef, i * sizeof(ushort)));
+      if (reverse) {
+        raw = BinaryPrimitives.ReverseEndianness(raw);
+      }
+      Unsafe.Add(ref dstRef, i) = SchemaBinaryReader.ConvertUn16_(raw);
     }
   }
 
