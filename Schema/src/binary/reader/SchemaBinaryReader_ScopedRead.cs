@@ -11,14 +11,15 @@ using schema.util.streams;
 namespace schema.binary;
 
 public partial class SchemaBinaryReader {
-  private sealed class TransformReadFrame(
+  private readonly struct TransformReadFrame(
       ISeekableReadableStream? baseStream,
+      Stream? rawStream,
       bool isSeekable,
-      byte[]? windowArray,
+      byte[] windowArray,
       int windowStartIndex,
-      long windowStartAbsPos,
+      long windowBaseAbsPos,
       int windowPos,
-      int windowValidLen,
+      int windowValidEnd,
       int windowAvailableEnd,
       bool isArrayBacked,
       byte[]? readAheadBuf,
@@ -37,12 +38,13 @@ public partial class SchemaBinaryReader {
       MemoryStream? ownedStream,
       PooledByteBufferWriter? ownedPooledWriter) {
     public ISeekableReadableStream? BaseStream { get; } = baseStream;
+    public Stream? RawStream { get; } = rawStream;
     public bool IsSeekable { get; } = isSeekable;
-    public byte[]? WindowArray { get; } = windowArray;
+    public byte[] WindowArray { get; } = windowArray;
     public int WindowStartIndex { get; } = windowStartIndex;
-    public long WindowStartAbsPos { get; } = windowStartAbsPos;
+    public long WindowBaseAbsPos { get; } = windowBaseAbsPos;
     public int WindowPos { get; } = windowPos;
-    public int WindowValidLen { get; } = windowValidLen;
+    public int WindowValidEnd { get; } = windowValidEnd;
     public int WindowAvailableEnd { get; } = windowAvailableEnd;
     public bool IsArrayBacked { get; } = isArrayBacked;
     public byte[]? ReadAheadBuf { get; } = readAheadBuf;
@@ -69,13 +71,21 @@ public partial class SchemaBinaryReader {
       var avail = this.windowAvailableEnd_ - this.windowPos_;
       if (avail > 0) {
         var span = dst.GetSpan(avail);
-        new ReadOnlySpan<byte>(
-                this.windowArray_!,
-                this.windowStartIndex_ + this.windowPos_,
-                avail)
+        new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail)
             .CopyTo(span);
         dst.Advance(avail);
         this.windowPos_ += avail;
+      } else if (this.hasDirectMemory_) {
+        var directRem = (int) Math.Min(
+            int.MaxValue,
+            this.currentScopeEnd_ - this.windowPos_);
+        if (directRem <= 0) {
+          break;
+        }
+        var span = dst.GetSpan(directRem);
+        this.directMemory_.Span.Slice(this.windowPos_, directRem).CopyTo(span);
+        dst.Advance(directRem);
+        this.windowPos_ += directRem;
       }
     }
   }
@@ -101,14 +111,15 @@ public partial class SchemaBinaryReader {
         var pos = this.windowPos_;
         if (remaining == 0) {
           transform(ReadOnlySpan<byte>.Empty, decodedWriter);
-        } else if (this.windowArray_ != null &&
-                   this.windowAvailableEnd_ - pos >= remaining) {
+        } else if (this.windowAvailableEnd_ - pos >= remaining) {
           this.windowPos_ = pos + remaining;
           transform(
-              new ReadOnlySpan<byte>(
-                  this.windowArray_,
-                  this.windowStartIndex_ + pos,
-                  remaining),
+              new ReadOnlySpan<byte>(this.windowArray_, pos, remaining),
+              decodedWriter);
+        } else if (this.hasDirectMemory_) {
+          this.windowPos_ = pos + remaining;
+          transform(
+              this.directMemory_.Span.Slice(pos, remaining),
               decodedWriter);
         } else if (remaining <= 4096) {
           Span<byte> buf = stackalloc byte[remaining];
@@ -154,12 +165,13 @@ public partial class SchemaBinaryReader {
     }
 
     this.baseStream_ = frame.BaseStream;
+    this.rawStream_ = frame.RawStream;
     this.isSeekable_ = frame.IsSeekable;
     this.windowArray_ = frame.WindowArray;
     this.windowStartIndex_ = frame.WindowStartIndex;
-    this.windowStartAbsPos_ = frame.WindowStartAbsPos;
+    this.windowBaseAbsPos_ = frame.WindowBaseAbsPos;
     this.windowPos_ = frame.WindowPos;
-    this.windowValidLen_ = frame.WindowValidLen;
+    this.windowValidEnd_ = frame.WindowValidEnd;
     this.windowAvailableEnd_ = frame.WindowAvailableEnd;
     this.isArrayBacked_ = frame.IsArrayBacked;
     this.readAheadBuf_ = frame.ReadAheadBuf;
@@ -186,15 +198,16 @@ public partial class SchemaBinaryReader {
       PooledByteBufferWriter ownedPooledWriter) {
     this.PushTransformFrameState_(subStream: null, ownedStream: null, ownedPooledWriter);
     this.baseStream_ = null;
+    this.rawStream_ = null;
     this.InitArrayWindow_(buffer, startOffset, count, 0);
   }
 
   private void PushSubStream_(Stream stream, MemoryStream? ownedStream) {
-    var subStream = new ReadableStream(stream, leaveOpen: true);
-    this.PushTransformFrameState_(subStream, ownedStream, ownedPooledWriter: null);
-    this.InitFromReadableStream_(
-        subStream,
-        (subStream as ReadableStream)?.Impl);
+    this.PushTransformFrameState_(
+        subStream: null,
+        ownedStream,
+        ownedPooledWriter: null);
+    this.InitFromRawStream_(stream);
   }
 
   private void PushTransformFrameState_(
@@ -205,12 +218,13 @@ public partial class SchemaBinaryReader {
     this.transformReadStack_ ??= new Stack<TransformReadFrame>();
     this.transformReadStack_.Push(new TransformReadFrame(
         this.baseStream_,
+        this.rawStream_,
         this.isSeekable_,
         this.windowArray_,
         this.windowStartIndex_,
-        this.windowStartAbsPos_,
+        this.windowBaseAbsPos_,
         this.windowPos_,
-        this.windowValidLen_,
+        this.windowValidEnd_,
         this.windowAvailableEnd_,
         this.isArrayBacked_,
         this.readAheadBuf_,
@@ -268,7 +282,6 @@ public partial class SchemaBinaryReader {
     return value;
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ScopedRead(long len, Action scopedRead) {
     var endPosition = this.BeginScopedRead(len);
     try {
@@ -285,7 +298,6 @@ public partial class SchemaBinaryReader {
     return value;
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ScopedReadAt(long position, long len, Action scopedRead) {
     var tempPos = this.Position;
     var pushed = false;
@@ -304,7 +316,6 @@ public partial class SchemaBinaryReader {
     }
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ScopedReadAt(long position, Action scopedRead) {
     var tempPos = this.Position;
     try {

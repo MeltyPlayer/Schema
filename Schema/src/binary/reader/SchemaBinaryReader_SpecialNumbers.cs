@@ -26,17 +26,19 @@ public sealed partial class SchemaBinaryReader {
   public int ReadInt24() {
     var pos = this.windowPos_;
     var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
-    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= 3) {
+    if (this.windowAvailableEnd_ - pos >= 3) {
       this.windowPos_ = pos + 3;
-      var span = new ReadOnlySpan<byte>(
-          this.windowArray_,
-          this.windowStartIndex_ + pos,
-          3);
+      var span = new ReadOnlySpan<byte>(this.windowArray_, pos, 3);
       return SchemaBinaryReader.ConvertInt24_(span, 0, isBigEndian);
     }
 
+    return this.ReadInt24Slow_(isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private int ReadInt24Slow_(bool isBigEndian) {
     Span<byte> buffer = stackalloc byte[3];
-    this.ReadBytes(buffer);
+    this.ReadBytesSlow_(buffer);
     return SchemaBinaryReader.ConvertInt24_(buffer, 0, isBigEndian);
   }
 
@@ -73,17 +75,19 @@ public sealed partial class SchemaBinaryReader {
   public uint ReadUInt24() {
     var pos = this.windowPos_;
     var isBigEndian = this.currentEndianness_ == Endianness.BigEndian;
-    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= 3) {
+    if (this.windowAvailableEnd_ - pos >= 3) {
       this.windowPos_ = pos + 3;
-      var span = new ReadOnlySpan<byte>(
-          this.windowArray_,
-          this.windowStartIndex_ + pos,
-          3);
+      var span = new ReadOnlySpan<byte>(this.windowArray_, pos, 3);
       return SchemaBinaryReader.ConvertUInt24_(span, 0, isBigEndian);
     }
 
+    return this.ReadUInt24Slow_(isBigEndian);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private uint ReadUInt24Slow_(bool isBigEndian) {
     Span<byte> buffer = stackalloc byte[3];
-    this.ReadBytes(buffer);
+    this.ReadBytesSlow_(buffer);
     return SchemaBinaryReader.ConvertUInt24_(buffer, 0, isBigEndian);
   }
 

@@ -5,21 +5,20 @@ using System.Runtime.CompilerServices;
 namespace schema.binary;
 
 public class EndiannessStackImpl : IEndiannessStack {
-  private readonly Stack<(EndiannessSource, Endianness)?> endiannessStack_ =
-      new();
+  private (EndiannessSource Source, Endianness Endianness)? currentFrame_;
+  private Stack<(EndiannessSource Source, Endianness Endianness)?>?
+      endiannessStack_;
 
   public EndiannessStackImpl(Endianness? streamEndianness) {
-    this.endiannessStack_.Push(
-        streamEndianness != null
-            ? (EndiannessSource.Stream, streamEndianness.Value)
-            : null);
+    this.currentFrame_ = streamEndianness != null
+        ? (EndiannessSource.Stream, streamEndianness.Value)
+        : null;
     this.UpdateReverse_();
   }
 
   public Endianness Endianness {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.endiannessStack_.Peek()?.Item2 ??
-           EndiannessUtil.SystemEndianness;
+    get => this.currentFrame_?.Endianness ?? EndiannessUtil.SystemEndianness;
   }
 
   public bool IsOppositeEndiannessOfSystem { get; private set; }
@@ -31,10 +30,11 @@ public class EndiannessStackImpl : IEndiannessStack {
   /// </summary>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushContainerEndianness(Endianness endianness) {
-    this.endiannessStack_.Push(
-        PickSuperior_(
-            this.endiannessStack_.Peek(),
-            (EndiannessSource.Container, endianness)));
+    var prev = this.currentFrame_;
+    (this.endiannessStack_ ??= new()).Push(prev);
+    this.currentFrame_ = PickSuperior_(
+        prev,
+        (EndiannessSource.Container, endianness));
     this.UpdateReverse_();
   }
 
@@ -45,24 +45,26 @@ public class EndiannessStackImpl : IEndiannessStack {
   /// <param name="endianness"></param>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushMemberEndianness(Endianness endianness) {
-    this.endiannessStack_.Push((EndiannessSource.Member, endianness));
+    (this.endiannessStack_ ??= new()).Push(this.currentFrame_);
+    this.currentFrame_ = (EndiannessSource.Member, endianness);
     this.UpdateReverse_();
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopEndianness() {
-    this.endiannessStack_.Pop();
+    this.currentFrame_ = this.endiannessStack_!.Pop();
     this.UpdateReverse_();
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   internal (EndiannessSource Source, Endianness Endianness)? PeekFrame()
-    => this.endiannessStack_.Peek();
+    => this.currentFrame_;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   internal void PushFrame(
       (EndiannessSource Source, Endianness Endianness)? frame) {
-    this.endiannessStack_.Push(frame);
+    (this.endiannessStack_ ??= new()).Push(this.currentFrame_);
+    this.currentFrame_ = frame;
     this.UpdateReverse_();
   }
 

@@ -36,6 +36,14 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
     }
 
     var localPos = this.context_.GetLocalPosition(this.impl_.Position);
+    if ((amt & (amt - 1)) == 0) {
+      var delta = (uint) ((-localPos) & (amt - 1));
+      if (delta != 0) {
+        this.impl_.Fill(delta, fillByte);
+      }
+      return;
+    }
+
     var rem = localPos % amt;
     if (rem < 0) {
       rem += amt;

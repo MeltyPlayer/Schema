@@ -110,7 +110,11 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUNorm8(float value) {
     var clamped = Math.Min(Math.Max(value, 0f), 1f);
+#if NET8_0_OR_GREATER
+    var un8 = (byte) MathF.Round(clamped * 255f);
+#else
     var un8 = (byte) Math.Round(clamped * 255f);
+#endif
     this.WriteByte(un8);
   }
 
@@ -125,7 +129,11 @@ public sealed partial class SchemaBinaryWriter {
       var batch = Math.Min(scratch.Length, values.Length - offset);
       for (var i = 0; i < batch; ++i) {
         var clamped = Math.Min(Math.Max(values[offset + i], 0f), 1f);
+#if NET8_0_OR_GREATER
+        scratch[i] = (byte) MathF.Round(clamped * 255f);
+#else
         scratch[i] = (byte) Math.Round(clamped * 255f);
+#endif
       }
 
       this.impl_.WriteBytes(scratch.Slice(0, batch));
@@ -137,7 +145,11 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSNorm8(float value) {
     var clamped = Math.Min(Math.Max(value, -1f), 1f);
+#if NET8_0_OR_GREATER
+    var sn8 = (byte) (sbyte) MathF.Round(clamped * 127f);
+#else
     var sn8 = (byte) (sbyte) Math.Round(clamped * 127f);
+#endif
     this.WriteByte(sn8);
   }
 
@@ -152,7 +164,11 @@ public sealed partial class SchemaBinaryWriter {
       var batch = Math.Min(scratch.Length, values.Length - offset);
       for (var i = 0; i < batch; ++i) {
         var clamped = Math.Min(Math.Max(values[offset + i], -1f), 1f);
+#if NET8_0_OR_GREATER
+        scratch[i] = (byte) (sbyte) MathF.Round(clamped * 127f);
+#else
         scratch[i] = (byte) (sbyte) Math.Round(clamped * 127f);
+#endif
       }
 
       this.impl_.WriteBytes(scratch.Slice(0, batch));
@@ -164,7 +180,11 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteUNorm16(float value) {
     var clamped = Math.Min(Math.Max(value, 0f), 1f);
+#if NET8_0_OR_GREATER
+    var un16 = (ushort) MathF.Round(clamped * 65535f);
+#else
     var un16 = (ushort) Math.Round(clamped * 65535f);
+#endif
     this.WriteUInt16(un16);
   }
 
@@ -179,7 +199,11 @@ public sealed partial class SchemaBinaryWriter {
       var batch = Math.Min(scratch.Length, values.Length - offset);
       for (var i = 0; i < batch; ++i) {
         var clamped = Math.Min(Math.Max(values[offset + i], 0f), 1f);
+#if NET8_0_OR_GREATER
+        scratch[i] = (ushort) MathF.Round(clamped * 65535f);
+#else
         scratch[i] = (ushort) Math.Round(clamped * 65535f);
+#endif
       }
 
       this.impl_.WriteAndFlip<ushort>(scratch.Slice(0, batch));
@@ -191,7 +215,11 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteSNorm16(float value) {
     var clamped = Math.Min(Math.Max(value, -1f), 1f);
+#if NET8_0_OR_GREATER
+    var sn16 = (short) MathF.Round(clamped * 32767f);
+#else
     var sn16 = (short) Math.Round(clamped * 32767f);
+#endif
     this.WriteInt16(sn16);
   }
 
@@ -206,7 +234,11 @@ public sealed partial class SchemaBinaryWriter {
       var batch = Math.Min(scratch.Length, values.Length - offset);
       for (var i = 0; i < batch; ++i) {
         var clamped = Math.Min(Math.Max(values[offset + i], -1f), 1f);
+#if NET8_0_OR_GREATER
+        scratch[i] = (short) MathF.Round(clamped * 32767f);
+#else
         scratch[i] = (short) Math.Round(clamped * 32767f);
+#endif
       }
 
       this.impl_.WriteAndFlip<short>(scratch.Slice(0, batch));

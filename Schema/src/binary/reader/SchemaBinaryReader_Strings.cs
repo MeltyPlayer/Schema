@@ -41,12 +41,8 @@ public sealed partial class SchemaBinaryReader {
     }
 
     var pos = this.windowPos_;
-    if (this.windowArray_ != null &&
-        this.windowAvailableEnd_ - pos >= dst.Length) {
-      var src = new ReadOnlySpan<byte>(
-          this.windowArray_,
-          this.windowStartIndex_ + pos,
-          dst.Length);
+    if (this.windowAvailableEnd_ - pos >= dst.Length) {
+      var src = new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length);
       this.windowPos_ = pos + dst.Length;
       for (var i = 0; i < src.Length; ++i) {
         var b = src[i];
@@ -55,6 +51,11 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
+    this.ReadCharsSlow_(dst);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private void ReadCharsSlow_(Span<char> dst) {
     byte[]? rentedBytes = null;
     Span<byte> bytes = dst.Length <= MAX_STACKALLOC_COUNT_
         ? stackalloc byte[dst.Length]
@@ -63,7 +64,7 @@ public sealed partial class SchemaBinaryReader {
             dst.Length);
 
     try {
-      this.ReadBytes(bytes);
+      this.ReadBytesSlow_(bytes);
 
       for (var i = 0; i < dst.Length; ++i) {
         var b = bytes[i];
@@ -123,12 +124,8 @@ public sealed partial class SchemaBinaryReader {
     if (encoding.IsSingleByte) {
       this.AssertCanReadElements_(dst.Length, 1);
       var pos = this.windowPos_;
-      if (this.windowArray_ != null &&
-          this.windowAvailableEnd_ - pos >= dst.Length) {
-        var src = new ReadOnlySpan<byte>(
-            this.windowArray_,
-            this.windowStartIndex_ + pos,
-            dst.Length);
+      if (this.windowAvailableEnd_ - pos >= dst.Length) {
+        var src = new ReadOnlySpan<byte>(this.windowArray_, pos, dst.Length);
         this.windowPos_ = pos + dst.Length;
         encoding.GetChars(src, dst);
         return;
@@ -155,12 +152,8 @@ public sealed partial class SchemaBinaryReader {
       var byteCount = dst.Length * 2;
       this.AssertCanReadElements_(byteCount, 1);
       var pos = this.windowPos_;
-      if (this.windowArray_ != null &&
-          this.windowAvailableEnd_ - pos >= byteCount) {
-        var src = new ReadOnlySpan<byte>(
-            this.windowArray_,
-            this.windowStartIndex_ + pos,
-            byteCount);
+      if (this.windowAvailableEnd_ - pos >= byteCount) {
+        var src = new ReadOnlySpan<byte>(this.windowArray_, pos, byteCount);
         this.windowPos_ = pos + byteCount;
         encoding.GetChars(src, dst);
         return;
@@ -307,12 +300,12 @@ public sealed partial class SchemaBinaryReader {
 
   // Read Up To
   public string ReadUpTo(char endToken) {
-    if (endToken <= 0x7F && endToken != '?' && this.windowArray_ != null) {
+    if (endToken <= 0x7F && endToken != '?') {
       var avail = this.windowAvailableEnd_ - this.windowPos_;
       if (avail > 0) {
         var span = new ReadOnlySpan<byte>(
             this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
+            this.windowPos_,
             avail);
         var idx = span.IndexOf((byte) endToken);
         if (idx >= 0) {
@@ -326,6 +319,11 @@ public sealed partial class SchemaBinaryReader {
       }
     }
 
+    return this.ReadUpToSlow_(endToken);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private string ReadUpToSlow_(char endToken) {
     using var sb = new ValueStringBuilder(stackalloc char[256]);
     char c;
     if (this.IsUnboundedNonSeekableScope_) {
@@ -399,32 +397,27 @@ public sealed partial class SchemaBinaryReader {
     => encoding.CodePage is 12000 or 12001;
 
   private string ReadByteZeroTerminatedString_(Encoding encoding) {
-    if (this.windowArray_ != null) {
-      var avail = this.windowAvailableEnd_ - this.windowPos_;
-      if (avail > 0) {
-        var span = new ReadOnlySpan<byte>(
-            this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
-            avail);
-        var zeroIdx = span.IndexOf((byte) 0);
-        if (zeroIdx >= 0) {
-          this.windowPos_ += zeroIdx + 1;
-          return zeroIdx == 0
-              ? string.Empty
-              : encoding.GetString(span.Slice(0, zeroIdx));
-        }
-
-        if (this.AbsolutePositionInternal_ + avail >= this.currentScopeEnd_) {
-          this.windowPos_ += avail;
-          return encoding.GetString(span);
-        }
-      } else if (this.Eof) {
-        return string.Empty;
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail > 0) {
+      var span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail);
+      var zeroIdx = span.IndexOf((byte) 0);
+      if (zeroIdx >= 0) {
+        this.windowPos_ += zeroIdx + 1;
+        return zeroIdx == 0
+            ? string.Empty
+            : encoding.GetString(span.Slice(0, zeroIdx));
       }
+
+      if (this.AbsolutePositionInternal_ + avail >= this.currentScopeEnd_) {
+        this.windowPos_ += avail;
+        return encoding.GetString(span);
+      }
+    } else if (this.Eof) {
+      return string.Empty;
     }
 
     // Multi-chunk or non-array fallback: gather raw bytes up to 0x00 or EOF.
-    if (this.windowArray_ == null && !this.hasDirectMemory_) {
+    if (this.windowArray_.Length == 0 && !this.hasDirectMemory_) {
       this.RefillWindowAtCurrentPos_();
     }
 
@@ -432,8 +425,8 @@ public sealed partial class SchemaBinaryReader {
     var len = 0;
     try {
       while (!this.Eof) {
-        if (this.windowArray_ != null) {
-          var avail = this.windowAvailableEnd_ - this.windowPos_;
+        if (!this.hasDirectMemory_) {
+          avail = this.windowAvailableEnd_ - this.windowPos_;
           if (avail <= 0) {
             this.RefillWindowAtCurrentPos_();
             avail = this.windowAvailableEnd_ - this.windowPos_;
@@ -442,10 +435,7 @@ public sealed partial class SchemaBinaryReader {
             }
           }
 
-          var span = new ReadOnlySpan<byte>(
-              this.windowArray_,
-              this.windowStartIndex_ + this.windowPos_,
-              avail);
+          var span = new ReadOnlySpan<byte>(this.windowArray_, this.windowPos_, avail);
           var zeroIdx = span.IndexOf((byte) 0);
           var copyLen = zeroIdx >= 0 ? zeroIdx : avail;
           if (len + copyLen > rented.Length) {
@@ -483,13 +473,13 @@ public sealed partial class SchemaBinaryReader {
   }
 
   private string ReadUtf16ZeroTerminatedString_(Encoding encoding) {
-    if (this.windowArray_ != null) {
-      var avail = this.windowAvailableEnd_ - this.windowPos_;
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail > 0) {
       var evenBytes = avail & ~1;
       if (evenBytes >= 2) {
         var byteSpan = new ReadOnlySpan<byte>(
             this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
+            this.windowPos_,
             evenBytes);
         var ushortIdx = MemoryMarshal.Cast<byte, ushort>(byteSpan).IndexOf((ushort) 0);
         if (ushortIdx >= 0) {
@@ -505,7 +495,7 @@ public sealed partial class SchemaBinaryReader {
           this.AbsolutePositionInternal_ + avail >= this.currentScopeEnd_) {
         var byteSpan = new ReadOnlySpan<byte>(
             this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
+            this.windowPos_,
             avail);
         this.windowPos_ += avail;
         return avail < 2 ? string.Empty : encoding.GetString(byteSpan.Slice(0, evenBytes));
@@ -527,13 +517,13 @@ public sealed partial class SchemaBinaryReader {
   }
 
   private string ReadUtf32ZeroTerminatedString_(Encoding encoding) {
-    if (this.windowArray_ != null) {
-      var avail = this.windowAvailableEnd_ - this.windowPos_;
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail > 0) {
       var quadBytes = avail & ~3;
       if (quadBytes >= 4) {
         var byteSpan = new ReadOnlySpan<byte>(
             this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
+            this.windowPos_,
             quadBytes);
         var uintIdx = MemoryMarshal.Cast<byte, uint>(byteSpan).IndexOf(0u);
         if (uintIdx >= 0) {
@@ -549,7 +539,7 @@ public sealed partial class SchemaBinaryReader {
           this.AbsolutePositionInternal_ + avail >= this.currentScopeEnd_) {
         var byteSpan = new ReadOnlySpan<byte>(
             this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
+            this.windowPos_,
             avail);
         this.windowPos_ += avail;
         return avail < 4 ? string.Empty : encoding.GetString(byteSpan.Slice(0, quadBytes));
@@ -790,12 +780,8 @@ public sealed partial class SchemaBinaryReader {
     this.AssertCanReadElements_(count, 1);
     var intCount = checked((int) count);
     var pos = this.windowPos_;
-    if (this.windowArray_ != null &&
-        this.windowAvailableEnd_ - pos >= intCount) {
-      var slice = new ReadOnlySpan<byte>(
-          this.windowArray_,
-          this.windowStartIndex_ + pos,
-          intCount);
+    if (this.windowAvailableEnd_ - pos >= intCount) {
+      var slice = new ReadOnlySpan<byte>(this.windowArray_, pos, intCount);
       this.windowPos_ = pos + intCount;
       var zeroIdx = slice.IndexOf((byte) 0);
       if (zeroIdx >= 0) {
@@ -1040,24 +1026,22 @@ public sealed partial class SchemaBinaryReader {
 
 
   public void AssertNullTerminatedString(string expectedValue) {
-    if (this.windowArray_ != null) {
-      var avail = this.windowAvailableEnd_ - this.windowPos_;
-      if (avail > 0) {
-        var span = new ReadOnlySpan<byte>(
-            this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
-            avail);
-        var zeroIdx = span.IndexOf((byte) 0);
-        if (zeroIdx >= 0 && zeroIdx <= MAX_STACKALLOC_COUNT_) {
-          this.windowPos_ += zeroIdx + 1;
-          Span<char> chars = stackalloc char[zeroIdx];
-          for (var i = 0; i < zeroIdx; ++i) {
-            var b = span[i];
-            chars[i] = b <= 0x7F ? (char) b : '?';
-          }
-          SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), chars);
-          return;
+    var avail = this.windowAvailableEnd_ - this.windowPos_;
+    if (avail > 0) {
+      var span = new ReadOnlySpan<byte>(
+          this.windowArray_,
+          this.windowPos_,
+          avail);
+      var zeroIdx = span.IndexOf((byte) 0);
+      if (zeroIdx >= 0 && zeroIdx <= MAX_STACKALLOC_COUNT_) {
+        this.windowPos_ += zeroIdx + 1;
+        Span<char> chars = stackalloc char[zeroIdx];
+        for (var i = 0; i < zeroIdx; ++i) {
+          var b = span[i];
+          chars[i] = b <= 0x7F ? (char) b : '?';
         }
+        SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), chars);
+        return;
       }
     }
 
@@ -1083,12 +1067,12 @@ public sealed partial class SchemaBinaryReader {
 
 
   public void AssertNullTerminatedString(Encoding encoding, string expectedValue) {
-    if (IsByteZeroTerminatedEncoding_(encoding) && this.windowArray_ != null) {
+    if (IsByteZeroTerminatedEncoding_(encoding)) {
       var avail = this.windowAvailableEnd_ - this.windowPos_;
       if (avail > 0) {
         var span = new ReadOnlySpan<byte>(
             this.windowArray_,
-            this.windowStartIndex_ + this.windowPos_,
+            this.windowPos_,
             avail);
         var zeroIdx = span.IndexOf((byte) 0);
         if (zeroIdx >= 0 && zeroIdx <= MAX_STACKALLOC_COUNT_) {

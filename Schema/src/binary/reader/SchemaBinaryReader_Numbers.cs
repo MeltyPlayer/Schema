@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 using CommunityToolkit.HighPerformance;
 
@@ -13,10 +14,33 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private T ReadScalarSpan_<T>(int size) where T : unmanaged {
     var pos = this.windowPos_;
-    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= size) {
+    if (this.windowAvailableEnd_ - pos >= size) {
+      this.windowPos_ = pos + size;
+#if NET8_0_OR_GREATER
+      return Unsafe.ReadUnaligned<T>(
+          ref Unsafe.Add(
+              ref MemoryMarshal.GetArrayDataReference(this.windowArray_),
+              pos));
+#else
+      return Unsafe.ReadUnaligned<T>(ref this.windowArray_[pos]);
+#endif
+    }
+
+    return this.ReadScalarSpanSlow_<T>(size);
+  }
+
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  private T ReadScalarSpanSlow_<T>(int size) where T : unmanaged {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (size > remaining) {
+        this.ThrowInsufficientBytes_(size, remaining);
+      }
       this.windowPos_ = pos + size;
       return Unsafe.ReadUnaligned<T>(
-          ref this.windowArray_[this.windowStartIndex_ + pos]);
+          ref MemoryMarshal.GetReference(
+              this.directMemory_.Span.Slice(pos, size)));
     }
 
     Span<byte> buf = stackalloc byte[size];
@@ -37,9 +61,15 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public byte ReadByte() {
     var pos = this.windowPos_;
-    if (this.windowArray_ != null && this.windowAvailableEnd_ - pos >= 1) {
+    if (pos < this.windowAvailableEnd_) {
       this.windowPos_ = pos + 1;
-      return this.windowArray_[this.windowStartIndex_ + pos];
+#if NET8_0_OR_GREATER
+      return Unsafe.Add(
+          ref MemoryMarshal.GetArrayDataReference(this.windowArray_),
+          pos);
+#else
+      return this.windowArray_[pos];
+#endif
     }
 
     return this.ReadByteSlow_();
@@ -47,6 +77,16 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.NoInlining)]
   private byte ReadByteSlow_() {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var remaining = this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (remaining < 1) {
+        this.ThrowInsufficientBytes_(1, remaining);
+      }
+      this.windowPos_ = pos + 1;
+      return this.directMemory_.Span[pos];
+    }
+
     Span<byte> b = stackalloc byte[1];
     this.ReadBytesSlow_(b);
     return b[0];

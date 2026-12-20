@@ -45,6 +45,7 @@ internal sealed class WriteContext {
   private RelocationFixupTable GetOrCreateFixups_()
     => this.fixups_ ??= new();
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetLocalPosition(long absolutePosition)
     => this.queues_ != null
         ? this.queues_.GetLocalPosition(absolutePosition)
@@ -72,6 +73,7 @@ internal sealed class WriteContext {
     }
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PushContainerScope() {
     var parentNodeId = this.pendingMemberContainerPaths_ is { Count: > 0 } ||
                        this.pendingTrackedPaths_ is { Count: > 0 }
@@ -110,6 +112,7 @@ internal sealed class WriteContext {
     }
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void PopContainerScope() {
     var (tracked, cascaded) = this.PopScopeTrackingState_();
     if (cascaded) {
@@ -120,6 +123,7 @@ internal sealed class WriteContext {
     }
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkStartOfMember(string memberName, long absolutePosition) {
     if (!this.IsCurrentScopeTracked) {
       return;
@@ -128,6 +132,7 @@ internal sealed class WriteContext {
     this.MarkStartOfTrackedPathMember_(memberName, absolutePosition);
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkEndOfMember(long absolutePosition) {
     if (!this.IsCurrentScopeTracked) {
       return;

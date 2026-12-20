@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -11,7 +12,7 @@ namespace schema.binary;
 public sealed partial class SchemaBinaryReader {
   private long AbsolutePositionInternal_ {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.windowStartAbsPos_ + this.windowPos_;
+    get => this.windowBaseAbsPos_ + this.windowPos_;
   }
 
   public long Position {
@@ -24,9 +25,10 @@ public sealed partial class SchemaBinaryReader {
         ThrowSeekBeforeScope_();
       }
 
-      var localInWindow = targetAbsolute - this.windowStartAbsPos_;
-      if ((ulong) localInWindow <= (ulong) (uint) this.windowValidLen_) {
-        this.windowPos_ = (int) localInWindow;
+      var targetLocal = targetAbsolute - this.windowBaseAbsPos_;
+      if ((ulong) (targetLocal - this.windowStartIndex_) <=
+          (ulong) (uint) (this.windowValidEnd_ - this.windowStartIndex_)) {
+        this.windowPos_ = (int) targetLocal;
         return;
       }
 
@@ -43,7 +45,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.NoInlining)]
   private void SeekOutOfWindow_(long targetAbsolute) {
     if (this.isArrayBacked_ || this.hasDirectMemory_) {
-      this.windowPos_ = checked((int) targetAbsolute);
+      this.windowPos_ = checked((int) (targetAbsolute - this.windowBaseAbsPos_));
       return;
     }
 
@@ -58,16 +60,18 @@ public sealed partial class SchemaBinaryReader {
         throw new EndOfStreamException();
       }
 
-      var skip = targetAbsolute - (this.windowStartAbsPos_ + this.windowValidLen_);
+      var skip = targetAbsolute - (this.windowBaseAbsPos_ + this.windowValidEnd_);
+      this.windowStartIndex_ = 0;
       this.windowPos_ = 0;
-      this.windowValidLen_ = 0;
+      this.windowValidEnd_ = 0;
       this.windowAvailableEnd_ = 0;
-      this.windowStartAbsPos_ = targetAbsolute;
+      this.windowBaseAbsPos_ = targetAbsolute;
 
-      Span<byte> discard = stackalloc byte[256];
+      var buf = this.readAheadBuf_ ??=
+          ArrayPool<byte>.Shared.Rent(READ_AHEAD_BUFFER_SIZE_);
       while (skip > 0) {
-        var chunk = (int) Math.Min(skip, discard.Length);
-        var read = this.baseStream_!.TryToReadIntoBuffer(discard.Slice(0, chunk));
+        var chunk = (int) Math.Min(skip, buf.Length);
+        var read = this.ReadOnceFromSource_(buf, 0, chunk);
         if (read <= 0) {
           throw new EndOfStreamException();
         }
@@ -76,10 +80,15 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
-    this.baseStream_!.Position = targetAbsolute;
-    this.windowStartAbsPos_ = targetAbsolute;
+    if (this.rawStream_ != null) {
+      this.rawStream_.Position = targetAbsolute;
+    } else {
+      this.baseStream_!.Position = targetAbsolute;
+    }
+    this.windowStartIndex_ = 0;
+    this.windowBaseAbsPos_ = targetAbsolute;
     this.windowPos_ = 0;
-    this.windowValidLen_ = 0;
+    this.windowValidEnd_ = 0;
     this.windowAvailableEnd_ = 0;
   }
 
@@ -122,7 +131,6 @@ public sealed partial class SchemaBinaryReader {
     --this.positionStackCount_;
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   private void PushScopedReadAbsolute_(long offset, long length) {
     if (offset < 0) {
       throw new ArgumentOutOfRangeException(nameof(offset),
@@ -179,7 +187,7 @@ public sealed partial class SchemaBinaryReader {
   [MethodImpl(MethodImplOptions.NoInlining)]
   private bool IsEofUnboundedNonSeekableSlow_() {
     this.RefillWindowAtCurrentPos_();
-    return this.windowAvailableEnd_ <= 0;
+    return this.windowAvailableEnd_ <= this.windowPos_;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -212,7 +220,16 @@ public sealed partial class SchemaBinaryReader {
       return;
     }
 
-    var rem = this.Position % amt;
+    var pos = this.Position;
+    if ((amt & (amt - 1)) == 0) {
+      var delta = (uint) ((-pos) & (amt - 1));
+      if (delta != 0) {
+        this.SkipPadding(delta, fillByte);
+      }
+      return;
+    }
+
+    var rem = pos % amt;
     if (rem < 0) {
       rem += amt;
     }
