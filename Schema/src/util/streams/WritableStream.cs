@@ -22,6 +22,10 @@ public class WritableStream : ISeekableWritableStream {
       throw new ArgumentException("Stream must be writable.", nameof(impl));
     }
 
+    if (!impl.CanSeek) {
+      throw new ArgumentException("Stream must be seekable.", nameof(impl));
+    }
+
     this.impl_ = impl;
     this.leaveOpen_ = leaveOpen;
   }

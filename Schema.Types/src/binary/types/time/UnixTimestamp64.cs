@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 using schema.binary.attributes;
@@ -48,7 +49,15 @@ public partial struct UnixTimestamp64
   public override int GetHashCode() => this.Seconds.GetHashCode();
   public int CompareTo(UnixTimestamp64 other) => this.Seconds.CompareTo(other.Seconds);
 
-  public override string ToString() => this.ToDateTimeOffset().ToString("O");
+  public override string ToString() {
+    const long MIN_UNIX_SECONDS = -62135596800L;
+    const long MAX_UNIX_SECONDS = 253402300799L;
+    if (this.Seconds is < MIN_UNIX_SECONDS or > MAX_UNIX_SECONDS) {
+      return FormattableString.Invariant($"{this.Seconds}s");
+    }
+
+    return this.ToDateTimeOffset().ToString("O", CultureInfo.InvariantCulture);
+  }
 
   public static bool operator ==(UnixTimestamp64 left, UnixTimestamp64 right) => left.Equals(right);
   public static bool operator !=(UnixTimestamp64 left, UnixTimestamp64 right) => !left.Equals(right);

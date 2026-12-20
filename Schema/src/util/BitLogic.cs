@@ -94,10 +94,28 @@ namespace schema.util {
                                                     byte signBits,
                                                     byte integerBits,
                                                     byte fractionBits) {
+      if (double.IsNaN(x)) {
+        return 0UL;
+      }
       var scaled = x * GetPosPow2_(fractionBits);
-      var raw = signBits == 0 && scaled >= 0
-          ? (scaled >= 18446744073709551616.0 ? ulong.MaxValue : (ulong) scaled)
-          : unchecked((ulong) (long) scaled);
+      ulong raw;
+      if (signBits == 0) {
+        if (scaled <= 0.0) {
+          raw = 0UL;
+        } else if (scaled >= 18446744073709551616.0) {
+          raw = ulong.MaxValue;
+        } else {
+          raw = (ulong) scaled;
+        }
+      } else {
+        if (scaled >= 9223372036854775808.0) {
+          raw = unchecked((ulong) long.MaxValue);
+        } else if (scaled <= -9223372036854775808.0) {
+          raw = unchecked((ulong) long.MinValue);
+        } else {
+          raw = unchecked((ulong) (long) scaled);
+        }
+      }
       return raw & BitLogic.CreateMask64(signBits + integerBits + fractionBits);
     }
 
@@ -170,6 +188,15 @@ namespace schema.util {
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong ConvertDoubleToUNorm64(double x, byte bits) {
+      if (bits == 0 || bits > 64) {
+        throw new ArgumentOutOfRangeException(
+            nameof(bits),
+            bits,
+            "Bit count must be between 1 and 64.");
+      }
+      if (double.IsNaN(x)) {
+        return 0UL;
+      }
       var clamped = Math.Min(Math.Max(x, 0.0), 1.0);
       var max = bits >= 64 ? ulong.MaxValue : (1UL << bits) - 1;
       var scaled = clamped * max;
@@ -184,6 +211,12 @@ namespace schema.util {
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double ConvertSNormToDouble(ulong x, byte bits) {
+      if (bits == 0 || bits > 64) {
+        throw new ArgumentOutOfRangeException(
+            nameof(bits),
+            bits,
+            "Bit count must be between 1 and 64.");
+      }
       var signMask = 1UL << (bits - 1);
       var signed = (x & signMask) != 0
           ? unchecked((long) (x | ~(signMask - 1)))
@@ -202,7 +235,32 @@ namespace schema.util {
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong ConvertDoubleToSNorm64(double x, byte bits) {
+      if (bits == 0 || bits > 64) {
+        throw new ArgumentOutOfRangeException(
+            nameof(bits),
+            bits,
+            "Bit count must be between 1 and 64.");
+      }
+      if (double.IsNaN(x)) {
+        return 0UL;
+      }
+      if (bits == 1) {
+        return x < 0.0 ? 1UL : 0UL;
+      }
       var clamped = Math.Min(Math.Max(x, -1.0), 1.0);
+      if (bits == 64) {
+        if (clamped >= 1.0) {
+          return unchecked((ulong) long.MaxValue);
+        }
+        if (clamped <= -1.0) {
+          return unchecked((ulong) -long.MaxValue);
+        }
+        var scaled64 = Math.Round(clamped * (double) long.MaxValue);
+        if (scaled64 >= 9223372036854775808.0) {
+          return unchecked((ulong) long.MaxValue);
+        }
+        return unchecked((ulong) (long) scaled64);
+      }
       var maxPos = (double) ((1UL << (bits - 1)) - 1);
       var signed = (long) Math.Round(clamped * maxPos);
       return unchecked((ulong) signed) & CreateMask64(bits);

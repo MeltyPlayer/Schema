@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 using schema.binary.attributes;
@@ -42,7 +43,8 @@ public partial struct UnixTimestamp32
   public override int GetHashCode() => this.Seconds.GetHashCode();
   public int CompareTo(UnixTimestamp32 other) => this.Seconds.CompareTo(other.Seconds);
 
-  public override string ToString() => this.ToDateTimeOffset().ToString("O");
+  public override string ToString()
+    => this.ToDateTimeOffset().ToString("O", CultureInfo.InvariantCulture);
 
   public static bool operator ==(UnixTimestamp32 left, UnixTimestamp32 right) => left.Equals(right);
   public static bool operator !=(UnixTimestamp32 left, UnixTimestamp32 right) => !left.Equals(right);

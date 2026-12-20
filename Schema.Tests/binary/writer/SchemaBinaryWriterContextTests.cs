@@ -611,4 +611,113 @@ public sealed class SchemaBinaryWriterContextTests {
     badBw.DeferToQueue("Leaked", w => w.WriteByte(1));
     Assert.Throws<InvalidOperationException>(() => _ = badBw.ToArray());
   }
+
+  [Test]
+  public async Task TestNestedTrackedMemberAcrossUntrackedScopesAndAliasLabel() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    var sharedLabel = bw.CreateLabel();
+    var endLabel = bw.CreateLabel();
+
+    bw.WritePointerToLabel(IntegerType.UInt32, sharedLabel);
+    bw.WriteComputedFixupRelativeToScope(
+        IntegerType.UInt32,
+        "UntrackedHolder.TrackedInner.Payload",
+        0,
+        span => System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(span) + 100);
+
+    // Begin in tracked root, push an untracked container scope, then use
+    // MarkStartOfTrackedMember + inner MarkStartOfTrackedMember + nested untracked/tracked push.
+    bw.PushContainerScope(); // depth 1: untracked!
+    bw.MarkStartOfTrackedMember("UntrackedHolder"); // started=false, cascadeTrackDepth_=1
+
+    bw.PushContainerScope(); // depth 2: tracked because cascadeTrackDepth_ == 1
+    bw.MarkStartOfTrackedMember("TrackedInner"); // started=true! cascadeTrackDepth_=2
+    bw.MarkStartOfMember("Payload");
+    bw.WriteUInt16(0x1234);
+    bw.MarkEndOfMember();
+    bw.MarkEndOfTrackedMember(); // ends TrackedInner!
+    bw.PopContainerScope();
+
+    bw.MarkEndOfTrackedMember(); // must NOT fail or corrupt sibling scopes; ends UntrackedHolder
+    bw.PopContainerScope();
+
+    Assert.IsTrue(bw.TryBeginSharedWrite("shared-instance", out var sharedHandle));
+    bw.BeginSharedWrite(sharedHandle);
+    bw.AliasLabelToSharedStart(sharedLabel, sharedHandle);
+    bw.WriteByte(0xAB);
+    bw.EndSharedWrite(sharedHandle);
+    bw.MarkLabel(endLabel);
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
+    var ptrToShared = br.ReadUInt32();
+    var computed = br.ReadUInt32();
+    Assert.AreEqual(0x1234, br.ReadUInt16());
+    var sharedPos = br.Position;
+    Assert.AreEqual(0xAB, br.ReadByte());
+    Assert.True(br.Eof);
+
+    Assert.AreEqual(sharedPos, ptrToShared);
+    Assert.AreEqual((uint) (0x1234 + 100), computed);
+  }
+
+  [Test]
+  public void TestTransformWriteReentrancyPendingDepthDisposeAndAsyncValidation() {
+    // Nested transforms + pendingUntrackedPushDepth_ isolation + recursive transform use + Dispose() unwind
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    // Push an untracked container scope before context_ is created so pendingUntrackedPushDepth_ == 1.
+    bw.PushContainerScope();
+    Assert.IsFalse(bw.IsCurrentScopeTracked);
+
+    bw.ScopedWrite(
+        (input, output) => {
+          // Reentrantly start a nested transform while outer EndTransformWrite runs:
+          bw.BeginTransformWrite();
+          bw.WriteByte(0x55);
+          bw.EndTransformWrite((nestedIn, nestedOut) => {
+            var dst = nestedOut.GetSpan(nestedIn.Length + 1);
+            dst[0] = 0xAA;
+            nestedIn.CopyTo(dst.Slice(1));
+            nestedOut.Advance(nestedIn.Length + 1);
+          });
+
+          var span = output.GetSpan(input.Length + 1);
+          input.CopyTo(span);
+          span[input.Length] = 0xEE;
+          output.Advance(input.Length + 1);
+        },
+        () => {
+          // Inside ScopedWrite, parent pendingUntrackedPushDepth_ must start at 0 (tracked root).
+          Assert.IsTrue(bw.IsCurrentScopeTracked);
+          bw.PushContainerScope(); // nested child push inside transform
+          Assert.IsFalse(bw.IsCurrentScopeTracked);
+          bw.WriteByte(0x11);
+          bw.PopContainerScope();
+        });
+
+    // Parent pendingUntrackedPushDepth_ must be restored to 1 (untracked)!
+    Assert.IsFalse(bw.IsCurrentScopeTracked);
+    bw.PopContainerScope();
+    Assert.IsTrue(bw.IsCurrentScopeTracked);
+
+    var bytes = bw.ToArray();
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0x55, 0x11, 0xEE }, bytes);
+
+    // CompleteAndCopyToAsync guards null / read-only stream synchronously before resolving/writing
+    var bw2 = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw2.WriteByte(1);
+    Assert.Throws<ArgumentNullException>(() => _ = bw2.CompleteAndCopyToAsync((Stream) null!));
+    using var readOnly = new MemoryStream([1, 2], writable: false);
+    Assert.Throws<ArgumentException>(() => _ = bw2.CompleteAndCopyToAsync(readOnly));
+    bw2.Dispose();
+
+    // ScopedWrite(Stream, Action) rejects non-writable stream & isolates pendingUntrackedPushDepth_
+    using var roStream = new MemoryStream([], writable: false);
+    var bw3 = new SchemaBinaryWriter(Endianness.LittleEndian);
+    Assert.Throws<ArgumentException>(() => bw3.ScopedWrite(roStream, () => { }));
+    bw3.BeginTransformWrite();
+    bw3.BeginTransformWrite();
+    // Disposing while two transforms remain active must unwind and release cleanly without throwing.
+    Assert.DoesNotThrow(() => bw3.Dispose());
+  }
 }

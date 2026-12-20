@@ -1,4 +1,6 @@
-﻿using NUnit.Framework;
+﻿using System;
+
+using NUnit.Framework;
 
 
 namespace schema.util;
@@ -107,5 +109,34 @@ public class BitLogicTests {
     var encoded = BitLogic.ConvertDoubleToFixedPoint64(largeUnsigned, 0, 64, 0);
     Assert.Greater(encoded, (ulong) long.MaxValue);
     Assert.AreEqual(largeUnsigned, BitLogic.ConvertFixedPointToDouble(encoded, 0, 64, 0), 1e6);
+  }
+
+  [Test]
+  public void TestSNorm64UNorm64AndFixedPoint64BoundaryGuards() {
+    // 64-bit SNorm +1.0 must saturate to long.MaxValue instead of overflowing to long.MinValue
+    Assert.AreEqual(unchecked((ulong) long.MaxValue), BitLogic.ConvertDoubleToSNorm64(1.0, 64));
+    Assert.AreEqual(unchecked((ulong) long.MaxValue), BitLogic.ConvertDoubleToSNorm64(2.5, 64));
+    Assert.AreEqual(unchecked((ulong) -long.MaxValue), BitLogic.ConvertDoubleToSNorm64(-1.0, 64));
+    Assert.AreEqual(0UL, BitLogic.ConvertDoubleToSNorm64(double.NaN, 64));
+
+    // 1-bit SNorm
+    Assert.AreEqual(0UL, BitLogic.ConvertDoubleToSNorm64(0.5, 1));
+    Assert.AreEqual(1UL, BitLogic.ConvertDoubleToSNorm64(-0.5, 1));
+
+    // Invalid bit widths
+    Assert.Throws<ArgumentOutOfRangeException>(() => BitLogic.ConvertDoubleToSNorm64(0.0, 0));
+    Assert.Throws<ArgumentOutOfRangeException>(() => BitLogic.ConvertDoubleToSNorm64(0.0, 65));
+    Assert.Throws<ArgumentOutOfRangeException>(() => BitLogic.ConvertSNormToDouble(0UL, 0));
+    Assert.Throws<ArgumentOutOfRangeException>(() => BitLogic.ConvertSNormToDouble(0UL, 65));
+
+    // UNorm NaN & bit guards
+    Assert.AreEqual(0UL, BitLogic.ConvertDoubleToUNorm64(double.NaN, 16));
+    Assert.Throws<ArgumentOutOfRangeException>(() => BitLogic.ConvertDoubleToUNorm64(0.0, 0));
+    Assert.Throws<ArgumentOutOfRangeException>(() => BitLogic.ConvertDoubleToUNorm64(0.0, 65));
+
+    // Unsigned FixedPoint negative clamping and NaN -> 0
+    Assert.AreEqual(0UL, BitLogic.ConvertDoubleToFixedPoint64(-1.5, 0, 16, 16));
+    Assert.AreEqual(0UL, BitLogic.ConvertDoubleToFixedPoint64(double.NaN, 0, 16, 16));
+    Assert.AreEqual(0UL, BitLogic.ConvertDoubleToFixedPoint64(double.NaN, 1, 15, 16));
   }
 }

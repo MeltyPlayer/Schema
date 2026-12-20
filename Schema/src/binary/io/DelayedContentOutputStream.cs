@@ -508,12 +508,19 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
   private sealed class TailBufferWriter_(DelayedContentOutputStream owner)
       : IBufferWriter<byte> {
     public void Advance(int count) {
+      owner.AssertNotCompleted_();
+      if (count < 0 || count > owner.tailLength_ - owner.tailCount_) {
+        throw new ArgumentOutOfRangeException(nameof(count));
+      }
       owner.tailCount_ += count;
       owner.totalBytesWritten_ += count;
     }
 
     public Memory<byte> GetMemory(int sizeHint = 0) {
       owner.AssertNotCompleted_();
+      if (sizeHint < 0) {
+        throw new ArgumentOutOfRangeException(nameof(sizeHint));
+      }
       var needed = Math.Max(1, sizeHint);
       if (owner.tailLength_ - owner.tailCount_ < needed) {
         owner.AllocateChunk_(needed);
@@ -523,6 +530,9 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
     public Span<byte> GetSpan(int sizeHint = 0) {
       owner.AssertNotCompleted_();
+      if (sizeHint < 0) {
+        throw new ArgumentOutOfRangeException(nameof(sizeHint));
+      }
       var needed = Math.Max(1, sizeHint);
       if (owner.tailLength_ - owner.tailCount_ < needed) {
         owner.AllocateChunk_(needed);
@@ -597,13 +607,17 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       int length,
       out ReadOnlySpan<byte> span) {
     this.AssertNotCompleted_();
+    if (length < 0) {
+      throw new ArgumentOutOfRangeException(nameof(length));
+    }
+
+    if (startPosition < 0 || startPosition > this.totalBytesWritten_ - length) {
+      throw new ArgumentOutOfRangeException(nameof(startPosition));
+    }
+
     if (length == 0) {
       span = ReadOnlySpan<byte>.Empty;
       return true;
-    }
-
-    if (startPosition < 0 || startPosition + length > this.totalBytesWritten_) {
-      throw new ArgumentOutOfRangeException(nameof(startPosition));
     }
 
     this.FlushTailChunk_();
@@ -639,7 +653,8 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   public void CopyRangeTo(long startPosition, Span<byte> destination) {
     this.AssertNotCompleted_();
-    if (startPosition < 0 || startPosition + destination.Length > this.totalBytesWritten_) {
+    if (startPosition < 0 ||
+        startPosition > this.totalBytesWritten_ - destination.Length) {
       throw new ArgumentOutOfRangeException(nameof(startPosition));
     }
 
@@ -874,7 +889,17 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
         ArrayPool<byte>.Shared.Return(rented);
       }
     } finally {
-      if (!keepFirstChunk) {
+      if (keepFirstChunk) {
+        if (this.overflowChunks_ is { Count: > 0 } overflowToReturn) {
+          for (var i = 0; i < overflowToReturn.Count; ++i) {
+            ArrayPool<byte>.Shared.Return(overflowToReturn[i].Bytes);
+          }
+          overflowToReturn.Clear();
+        }
+        this.tailBytes_ = null;
+        this.tailCount_ = 0;
+        this.tailLength_ = 0;
+      } else {
         this.ReturnPooledChunks_();
       }
     }

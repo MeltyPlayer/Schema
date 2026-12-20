@@ -29,6 +29,7 @@ public partial class SizedChunk16<T> : ISizedChunk<T>
       : this(new T(), includedHeaderBytes) { }
 
   public SizedChunk16(T data, int includedHeaderBytes = 0) {
+    ChunkIoHelper.ValidateIncludedHeaderBytes(includedHeaderBytes);
     if (data is null) {
       throw new ArgumentNullException(nameof(data));
     }

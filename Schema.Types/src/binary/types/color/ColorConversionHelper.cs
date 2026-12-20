@@ -6,7 +6,7 @@ namespace schema.binary.types.color;
 internal static class ColorConversionHelper {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static float Clamp01(float value)
-    => value <= 0f ? 0f : (value >= 1f ? 1f : value);
+    => value > 0f ? (value < 1f ? value : 1f) : 0f;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static byte NormalizedToByte(float value)

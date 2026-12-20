@@ -131,6 +131,10 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
       return;
     }
 
+    while (this.transformWriteStack_ is { Count: > 0 }) {
+      this.AbortTransformWrite();
+    }
+
     this.disposed_ = true;
     this.impl_.Dispose();
     this.pooledTransformChild_?.Impl.Dispose();

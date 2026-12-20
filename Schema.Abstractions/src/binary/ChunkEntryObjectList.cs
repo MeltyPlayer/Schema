@@ -23,12 +23,16 @@ public sealed class ChunkEntryObjectList<TTag, TValueBase>(
 
   public struct Enumerator : IEnumerator<ChunkEntry<object, object>> {
     private readonly IReadOnlyList<ChunkEntry<TTag, TValueBase>> inner_;
+    private readonly SchemaChunkList<TTag, TValueBase>? versionedStore_;
+    private readonly int version_;
     private readonly int count_;
     private int index_;
     private ChunkEntry<object, object> current_;
 
     internal Enumerator(IReadOnlyList<ChunkEntry<TTag, TValueBase>> inner) {
       this.inner_ = inner;
+      this.versionedStore_ = inner as SchemaChunkList<TTag, TValueBase>;
+      this.version_ = this.versionedStore_?.Version ?? 0;
       this.count_ = inner.Count;
       this.index_ = -1;
       this.current_ = default;
@@ -38,6 +42,17 @@ public sealed class ChunkEntryObjectList<TTag, TValueBase>(
     object IEnumerator.Current => this.current_;
 
     public bool MoveNext() {
+      if (this.inner_ == null) {
+        return false;
+      }
+
+      if ((this.versionedStore_ != null &&
+           this.version_ != this.versionedStore_.Version) ||
+          this.inner_.Count != this.count_) {
+        throw new InvalidOperationException(
+            "Collection was modified after the enumerator was created.");
+      }
+
       var next = this.index_ + 1;
       if (next < this.count_) {
         this.index_ = next;
@@ -51,6 +66,14 @@ public sealed class ChunkEntryObjectList<TTag, TValueBase>(
     }
 
     public void Reset() {
+      if (this.inner_ != null &&
+          ((this.versionedStore_ != null &&
+            this.version_ != this.versionedStore_.Version) ||
+           this.inner_.Count != this.count_)) {
+        throw new InvalidOperationException(
+            "Collection was modified after the enumerator was created.");
+      }
+
       this.index_ = -1;
       this.current_ = default;
     }

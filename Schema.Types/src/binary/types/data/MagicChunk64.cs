@@ -33,6 +33,7 @@ public partial class MagicChunk64<T> : IMagicChunk<T>, ISizedChunk<T>
       : this(magic, new T(), includedHeaderBytes) { }
 
   public MagicChunk64(string magic, T data, int includedHeaderBytes = 0) {
+    ChunkIoHelper.ValidateIncludedHeaderBytes(includedHeaderBytes);
     this.Magic = magic ?? throw new ArgumentNullException(nameof(magic));
     if (data is null) {
       throw new ArgumentNullException(nameof(data));

@@ -5,6 +5,15 @@ using System.IO;
 namespace schema.binary.types.data;
 
 internal static class ChunkIoHelper {
+  public static void ValidateIncludedHeaderBytes(int includedHeaderBytes) {
+    if (includedHeaderBytes < 0) {
+      throw new ArgumentOutOfRangeException(
+          nameof(includedHeaderBytes),
+          includedHeaderBytes,
+          "Included header byte count cannot be negative.");
+    }
+  }
+
   public static byte[]? TryBuildNonZeroAsciiBytes(string magic) {
     if (magic.Length == 0) {
       return [];
@@ -27,6 +36,7 @@ internal static class ChunkIoHelper {
       IBinaryReader br,
       long storedSize,
       int includedHeaderBytes) {
+    ValidateIncludedHeaderBytes(includedHeaderBytes);
     var useSize = storedSize - includedHeaderBytes;
     if (useSize < 0) {
       throw new InvalidDataException(
@@ -44,6 +54,7 @@ internal static class ChunkIoHelper {
   public static long ComputeAdjustedWrittenSize(
       long writtenSize,
       int includedHeaderBytes) {
+    ValidateIncludedHeaderBytes(includedHeaderBytes);
     var adjustedSizeLong = checked(writtenSize + includedHeaderBytes);
     if (adjustedSizeLong < 0) {
       throw new InvalidDataException(
@@ -58,6 +69,7 @@ internal static class ChunkIoHelper {
       long storedSize,
       int includedHeaderBytes,
       Action<IBinaryReader, long> readPayload) {
+    ValidateIncludedHeaderBytes(includedHeaderBytes);
     var useSize = storedSize - includedHeaderBytes;
     if (useSize < 0) {
       throw new InvalidDataException(
@@ -80,6 +92,7 @@ internal static class ChunkIoHelper {
       int includedHeaderBytes,
       Action writePayload,
       Action<IBinaryWriter>? writePrefix = null) {
+    ValidateIncludedHeaderBytes(includedHeaderBytes);
     bw.PushContainerScope();
     try {
       writePrefix?.Invoke(bw);

@@ -103,6 +103,7 @@ public sealed class ChunkFilteredList<TTag, TValueBase, TElement> : IReadOnlyLis
   public struct Enumerator : IEnumerator<TElement> {
     private readonly SchemaChunkList<TTag, TValueBase> store_;
     private readonly List<int> indices_;
+    private readonly int version_;
     private int index_;
     private TElement current_;
 
@@ -110,6 +111,7 @@ public sealed class ChunkFilteredList<TTag, TValueBase, TElement> : IReadOnlyLis
       list.EnsureSynced_();
       this.store_ = list.store_;
       this.indices_ = list.indices_;
+      this.version_ = list.store_.Version;
       this.index_ = -1;
       this.current_ = default!;
     }
@@ -118,6 +120,15 @@ public sealed class ChunkFilteredList<TTag, TValueBase, TElement> : IReadOnlyLis
     object? IEnumerator.Current => this.current_;
 
     public bool MoveNext() {
+      if (this.indices_ == null) {
+        return false;
+      }
+
+      if (this.version_ != this.store_.Version) {
+        throw new InvalidOperationException(
+            "Collection was modified after the enumerator was created.");
+      }
+
       var next = this.index_ + 1;
       if (next < this.indices_.Count) {
         this.index_ = next;
@@ -130,6 +141,11 @@ public sealed class ChunkFilteredList<TTag, TValueBase, TElement> : IReadOnlyLis
     }
 
     public void Reset() {
+      if (this.store_ != null && this.version_ != this.store_.Version) {
+        throw new InvalidOperationException(
+            "Collection was modified after the enumerator was created.");
+      }
+
       this.index_ = -1;
       this.current_ = default!;
     }

@@ -22,6 +22,15 @@ public sealed class UnbufferedStreamReader : IDisposable {
   public Encoding Encoding { get; }
 
   public UnbufferedStreamReader(Stream impl, Encoding? fallbackEncoding) {
+    if (impl == null) {
+      throw new ArgumentNullException(nameof(impl));
+    }
+    if (!impl.CanRead || !impl.CanSeek) {
+      throw new ArgumentException(
+          "Stream must be readable and seekable.",
+          nameof(impl));
+    }
+
     this.impl_ = impl;
 
     this.Encoding = GetEncoding_(impl, fallbackEncoding);
@@ -35,7 +44,14 @@ public sealed class UnbufferedStreamReader : IDisposable {
       Encoding? fallbackEncoding = null) {
     long originalPosition = stream.Position;
     Span<byte> bom = stackalloc byte[4];
-    int bytesRead = stream.Read(bom);
+    int bytesRead = 0;
+    while (bytesRead < 4) {
+      int n = stream.Read(bom.Slice(bytesRead));
+      if (n == 0) {
+        break;
+      }
+      bytesRead += n;
+    }
 
     if (bytesRead >= 4) {
       if (bom[0] == 0x00 &&
@@ -96,12 +112,17 @@ public sealed class UnbufferedStreamReader : IDisposable {
 
   public bool Eof {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.Position >= this.Length;
+    get => this.pendingSurrogateLow_ == null && this.Position >= this.Length;
   }
 
   public int MaxRemainingChars {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    get => this.Encoding.GetMaxCharCount((int) (this.Length - this.Position));
+    get {
+      var remainingBytes = Math.Max(0, this.Length - this.Position);
+      var clampedBytes = (int) Math.Min(remainingBytes, int.MaxValue / 4);
+      return (this.pendingSurrogateLow_ != null ? 1 : 0) +
+             this.Encoding.GetMaxCharCount(clampedBytes);
+    }
   }
 
   public char ReadChar() {
@@ -151,7 +172,14 @@ public sealed class UnbufferedStreamReader : IDisposable {
           ? stackalloc byte[toRead]
           : (singleRented = ArrayPool<byte>.Shared.Rent(toRead)).AsSpan(0, toRead);
       try {
-        var bytesRead = this.impl_.Read(singleBuf);
+        var bytesRead = 0;
+        while (bytesRead < singleBuf.Length) {
+          var n = this.impl_.Read(singleBuf.Slice(bytesRead));
+          if (n == 0) {
+            break;
+          }
+          bytesRead += n;
+        }
         return bytesRead == 0
             ? 0
             : this.Encoding.GetChars(singleBuf.Slice(0, bytesRead), dst);
@@ -160,21 +188,6 @@ public sealed class UnbufferedStreamReader : IDisposable {
           ArrayPool<byte>.Shared.Return(singleRented);
         }
       }
-    }
-
-    this.decoder_.Reset();
-
-    var basePosition = this.Position;
-    var maxByteCount = this.Encoding.GetMaxByteCount(dst.Length);
-
-    // Clamp to remaining stream length to avoid reading past EOF
-    var remainingBytes = this.Length - basePosition;
-    if (remainingBytes <= 0) {
-      return 0;
-    }
-
-    if (maxByteCount > remainingBytes) {
-      maxByteCount = (int) remainingBytes;
     }
 
     var totalCharsRead = 0;
@@ -186,6 +199,23 @@ public sealed class UnbufferedStreamReader : IDisposable {
       }
     }
 
+    var basePosition = this.Position;
+    var remainingBytes = this.Length - basePosition;
+    if (remainingBytes <= 0) {
+      return totalCharsRead;
+    }
+
+    this.decoder_.Reset();
+
+    var remainingDst = dst.Length - totalCharsRead;
+    var maxPerChar = Math.Max(1, this.Encoding.GetMaxByteCount(1));
+    var safeCharCount = Math.Max(
+        1,
+        Math.Min(remainingDst, (int.MaxValue / maxPerChar) - 1));
+    var maxByteCount = (int) Math.Min(
+        remainingBytes,
+        this.Encoding.GetMaxByteCount(safeCharCount));
+
     byte[]? rented = null;
     Span<byte> buffer = maxByteCount <= MAX_STACKALLOC_BYTE_COUNT_
         ? stackalloc byte[maxByteCount]
@@ -193,11 +223,19 @@ public sealed class UnbufferedStreamReader : IDisposable {
             0,
             maxByteCount);
     try {
-      var bytesRead = this.impl_.Read(buffer);
+      var bytesRead = 0;
+      while (bytesRead < buffer.Length) {
+        var n = this.impl_.Read(buffer.Slice(bytesRead));
+        if (n == 0) {
+          break;
+        }
+        bytesRead += n;
+      }
       if (bytesRead == 0) {
         return totalCharsRead;
       }
 
+      var atStreamEof = bytesRead == remainingBytes;
       Span<char> scalar = stackalloc char[2];
       fixed (byte* bufferPtr = buffer)
       fixed (char* scalarPtr = scalar) {
@@ -211,7 +249,7 @@ public sealed class UnbufferedStreamReader : IDisposable {
               1,
               scalarPtr,
               scalar.Length,
-              flush: totalBytesUsed == bytesRead - 1,
+              flush: atStreamEof && totalBytesUsed == bytesRead - 1,
               out var bytesUsed,
               out var charsUsed,
               out _);

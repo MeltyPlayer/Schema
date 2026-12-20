@@ -251,6 +251,50 @@ public class DelayedContentOutputStreamTests {
     Assert.Throws<Asserts.AssertionException>(() => stream.PatchIntegerSlot(bytePatch, 1));
   }
 
+  [Test]
+  public void TestCopyRangeToLargeOverflowChunksAndBufferWriterBounds() {
+    var stream = new DelayedContentOutputStream(Endianness.LittleEndian);
+    var payload = new byte[12000];
+    for (var i = 0; i < payload.Length; ++i) {
+      payload[i] = (byte) ((i * 17 + 3) & 0xFF);
+    }
+
+    stream.WriteBytes(payload.AsSpan(0, 4000));
+    stream.WriteBytes(payload.AsSpan(4000, 8000));
+
+    // CopyRangeTo across chunk boundaries above 4096 bytes
+    var slice = new byte[5000];
+    stream.CopyRangeTo(3500, slice);
+    AssertSequence_(payload.AsSpan(3500, 5000).ToArray(), slice);
+
+    // Overflow tail CopyRangeTo & TryGetRangeSpan bounds
+    var tail = new byte[1000];
+    stream.CopyRangeTo(11000, tail);
+    AssertSequence_(payload.AsSpan(11000, 1000).ToArray(), tail);
+
+    Assert.IsFalse(stream.TryGetRangeSpan(4090, 20, out _));
+    Assert.Throws<ArgumentOutOfRangeException>(() => stream.TryGetRangeSpan(0, -1, out _));
+    Assert.Throws<ArgumentOutOfRangeException>(() => stream.TryGetRangeSpan(long.MaxValue - 1, 10, out _));
+    Assert.Throws<ArgumentOutOfRangeException>(() => stream.CopyRangeTo(long.MaxValue - 1, slice));
+
+    // CompleteToTransformWriter with keepFirstChunk: true across overflow chunks frees overflow and resets cleanly
+    var outWriter = new System.Buffers.ArrayBufferWriter<byte>();
+    stream.CompleteToTransformWriter(
+        (input, output) => {
+          var dst = output.GetSpan(input.Length);
+          input.CopyTo(dst);
+          output.Advance(input.Length);
+        },
+        outWriter,
+        keepFirstChunk: true);
+    AssertSequence_(payload, outWriter.WrittenSpan.ToArray());
+
+    stream.Reset(Endianness.LittleEndian);
+    stream.WriteBytes(new byte[] { 1, 2, 3 });
+    AssertSequence_(new byte[] { 1, 2, 3 }, stream.ToArray());
+    stream.Dispose();
+  }
+
   private static byte[] ToBytes_(DelayedContentOutputStream stream) {
     using var memoryStream = new MemoryStream();
     stream.CompleteAndCopyTo(new WritableStream(memoryStream));

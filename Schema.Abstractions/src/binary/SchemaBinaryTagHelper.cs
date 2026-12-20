@@ -9,6 +9,16 @@ namespace schema.binary;
 public static class SchemaBinaryTagHelper {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static uint ReadPackedAsciiTag32(IBinaryReader br, int count) {
+    if (count < 0 || count > 4) {
+      throw new ArgumentOutOfRangeException(
+          nameof(count),
+          count,
+          "ASCII tag byte count must be between 0 and 4.");
+    }
+    if (count == 0) {
+      return 0;
+    }
+
     Span<byte> buf = stackalloc byte[count];
     br.ReadBytes(buf);
     var zeroIdx = buf.IndexOf((byte) 0);
@@ -25,6 +35,16 @@ public static class SchemaBinaryTagHelper {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static ulong ReadPackedAsciiTag64(IBinaryReader br, int count) {
+    if (count < 0 || count > 8) {
+      throw new ArgumentOutOfRangeException(
+          nameof(count),
+          count,
+          "ASCII tag byte count must be between 0 and 8.");
+    }
+    if (count == 0) {
+      return 0;
+    }
+
     Span<byte> buf = stackalloc byte[count];
     br.ReadBytes(buf);
     var zeroIdx = buf.IndexOf((byte) 0);

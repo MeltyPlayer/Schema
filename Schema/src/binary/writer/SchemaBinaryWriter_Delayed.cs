@@ -18,7 +18,7 @@ public sealed partial class SchemaBinaryWriter {
   public long ScopedWrite(Action scopedWrite)
     => this.impl_.ScopedWrite(scopedWrite);
 
-  private Stack<(DelayedContentOutputStream Impl, WriteContext? Context)>?
+  private Stack<(DelayedContentOutputStream Impl, WriteContext? Context, int PendingUntrackedPushDepth)>?
       transformWriteStack_;
   private (DelayedContentOutputStream Impl, WriteContext? Context)?
       pooledTransformChild_;
@@ -26,8 +26,10 @@ public sealed partial class SchemaBinaryWriter {
 
   public void BeginTransformWrite() {
     this.transformWriteStack_ ??=
-        new Stack<(DelayedContentOutputStream, WriteContext?)>();
-    this.transformWriteStack_.Push((this.impl_, this.context_));
+        new Stack<(DelayedContentOutputStream, WriteContext?, int)>();
+    this.transformWriteStack_.Push(
+        (this.impl_, this.context_, this.pendingUntrackedPushDepth_));
+    this.pendingUntrackedPushDepth_ = 0;
     var endianness = this.impl_.Endianness;
     var provided = this.context_?.RawProvided;
     if (this.pooledTransformChild_ is { } cached) {
@@ -57,8 +59,13 @@ public sealed partial class SchemaBinaryWriter {
 
     var childImpl = this.impl_;
     var childContext = this.context_;
-    var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
-    var encodedWriter = this.pooledTransformEncodedWriter_ ??= new PooledByteBufferWriter();
+    var (prevImpl, prevContext, prevPendingDepth) = this.transformWriteStack_.Pop();
+    this.impl_ = prevImpl;
+    this.context_ = prevContext;
+    this.pendingUntrackedPushDepth_ = prevPendingDepth;
+    var encodedWriter = this.pooledTransformEncodedWriter_;
+    this.pooledTransformEncodedWriter_ = null;
+    encodedWriter ??= new PooledByteBufferWriter();
     encodedWriter.Reset();
     var returnChildToPool = false;
     try {
@@ -70,9 +77,12 @@ public sealed partial class SchemaBinaryWriter {
           keepFirstChunk: returnChildToPool);
       prevImpl.WriteBytes(encodedWriter.WrittenSpan);
     } finally {
-      this.impl_ = prevImpl;
-      this.context_ = prevContext;
       encodedWriter.Reset();
+      if (this.pooledTransformEncodedWriter_ == null) {
+        this.pooledTransformEncodedWriter_ = encodedWriter;
+      } else {
+        encodedWriter.Dispose();
+      }
       if (returnChildToPool && this.pooledTransformChild_ == null) {
         this.pooledTransformChild_ = (childImpl, childContext);
       } else {
@@ -89,9 +99,10 @@ public sealed partial class SchemaBinaryWriter {
 
     var childImpl = this.impl_;
     var childContext = this.context_;
-    var (prevImpl, prevContext) = this.transformWriteStack_.Pop();
+    var (prevImpl, prevContext, prevPendingDepth) = this.transformWriteStack_.Pop();
     this.impl_ = prevImpl;
     this.context_ = prevContext;
+    this.pendingUntrackedPushDepth_ = prevPendingDepth;
     if (this.pooledTransformChild_ == null) {
       childImpl.Reset(prevImpl.Endianness);
       childContext?.Reset(null);
@@ -128,6 +139,9 @@ public sealed partial class SchemaBinaryWriter {
     if (transformedStream == null) {
       throw new ArgumentNullException(nameof(transformedStream));
     }
+    if (!transformedStream.CanWrite) {
+      throw new ArgumentException("Stream must be writable.", nameof(transformedStream));
+    }
     if (scopedWrite == null) {
       throw new ArgumentNullException(nameof(scopedWrite));
     }
@@ -137,15 +151,18 @@ public sealed partial class SchemaBinaryWriter {
     var childContext = provided != null ? new WriteContext(provided) : null;
     var prevImpl = this.impl_;
     var prevContext = this.context_;
+    var prevPendingDepth = this.pendingUntrackedPushDepth_;
     try {
       this.impl_ = childImpl;
       this.context_ = childContext;
+      this.pendingUntrackedPushDepth_ = 0;
       scopedWrite();
       this.context_?.ResolveAll(childImpl);
       childImpl.CompleteAndCopyToStream(transformedStream);
     } finally {
       this.impl_ = prevImpl;
       this.context_ = prevContext;
+      this.pendingUntrackedPushDepth_ = prevPendingDepth;
       childImpl.Dispose();
     }
   }
@@ -303,6 +320,10 @@ public sealed partial class SchemaBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void CompleteAndCopyTo(ISizedWritableStream stream) {
+    if (stream == null) {
+      throw new ArgumentNullException(nameof(stream));
+    }
+
     this.context_?.ResolveAll(this.impl_);
     this.impl_.CompleteAndCopyTo(stream);
   }
@@ -313,6 +334,13 @@ public sealed partial class SchemaBinaryWriter {
   public Task CompleteAndCopyToAsync(
       Stream stream,
       CancellationToken cancellationToken) {
+    if (stream == null) {
+      throw new ArgumentNullException(nameof(stream));
+    }
+    if (!stream.CanWrite) {
+      throw new ArgumentException("Stream must be writable.", nameof(stream));
+    }
+
     cancellationToken.ThrowIfCancellationRequested();
     this.context_?.ResolveAll(this.impl_);
     return this.impl_.CompleteAndCopyToAsync(stream, cancellationToken);
@@ -324,6 +352,10 @@ public sealed partial class SchemaBinaryWriter {
   public Task CompleteAndCopyToAsync(
       ISizedWritableStream stream,
       CancellationToken cancellationToken) {
+    if (stream == null) {
+      throw new ArgumentNullException(nameof(stream));
+    }
+
     cancellationToken.ThrowIfCancellationRequested();
     this.CompleteAndCopyTo(stream);
     return Task.CompletedTask;

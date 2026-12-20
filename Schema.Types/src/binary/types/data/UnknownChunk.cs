@@ -23,10 +23,11 @@ public class UnknownChunk : IBinaryConvertible {
       : this(default, [], includedHeaderBytes) { }
 
   public UnknownChunk(FourCc magic, byte[] data, int includedHeaderBytes = 0) {
+    ChunkIoHelper.ValidateIncludedHeaderBytes(includedHeaderBytes);
     this.Magic = magic;
     this.Data = data ?? throw new ArgumentNullException(nameof(data));
     this.includedHeaderBytes_ = includedHeaderBytes;
-    this.size_ = checked((uint) (this.Data.Length + includedHeaderBytes));
+    this.size_ = checked((uint) ((long) this.Data.Length + includedHeaderBytes));
   }
 
   public void Read(IBinaryReader br) {
@@ -35,14 +36,19 @@ public class UnknownChunk : IBinaryConvertible {
     this.Magic = magic;
 
     this.size_ = br.ReadUInt32();
+    var useSizeLong = (long) this.size_ - this.includedHeaderBytes_;
+    if (useSizeLong < 0) {
+      throw new System.IO.InvalidDataException(
+          $"Adjusted chunk size ({useSizeLong}) cannot be negative.");
+    }
+    var useSize = checked((int) useSizeLong);
     var scopedEnd = ChunkIoHelper.BeginChunkScopedRead(
         br,
         this.size_,
         this.includedHeaderBytes_);
-    var useSize = checked((int) ((long) this.size_ - this.includedHeaderBytes_));
     try {
       if (useSize == 0) {
-        if (this.Data.Length != 0) {
+        if (this.Data is not { Length: 0 }) {
           this.Data = Array.Empty<byte>();
         }
       } else if (this.Data is { Length: int existingLen } existing &&
@@ -69,8 +75,9 @@ public class UnknownChunk : IBinaryConvertible {
       if (isTracked) bw.MarkEndOfMember();
 
       if (isTracked) bw.MarkStartOfMember(nameof(this.Data));
+      var data = this.Data ?? Array.Empty<byte>();
       var startPos = bw.GetAbsolutePosition();
-      bw.WriteBytes(this.Data);
+      bw.WriteBytes(data);
       var writtenSize = bw.GetAbsolutePosition() - startPos;
       if (isTracked) bw.MarkEndOfMember();
 

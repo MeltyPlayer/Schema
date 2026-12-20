@@ -25,7 +25,9 @@ internal sealed class WriteContext {
   private ulong cascadeScopeBits_;
   private Stack<(bool Tracked, bool Cascaded)>? deepScopeTrackStack_;
   private int cascadeTrackDepth_;
-  private int memberTrackOverflow_;
+  private int memberTrackDepth_;
+  private ulong memberTrackStartedBits_;
+  private Stack<bool>? deepMemberTrackStack_;
   private List<(int ContainerNodeId, string FullPath, int Offset)>? pendingTrackedPaths_;
   private List<(int MemberNodeId, string FullPath, int Offset)>? pendingMemberContainerPaths_;
 
@@ -41,7 +43,9 @@ internal sealed class WriteContext {
     this.cascadeScopeBits_ = 0;
     this.deepScopeTrackStack_?.Clear();
     this.cascadeTrackDepth_ = 0;
-    this.memberTrackOverflow_ = 0;
+    this.memberTrackDepth_ = 0;
+    this.memberTrackStartedBits_ = 0;
+    this.deepMemberTrackStack_?.Clear();
     this.pendingTrackedPaths_?.Clear();
     this.pendingMemberContainerPaths_?.Clear();
     this.labels_?.Reset();
@@ -170,19 +174,30 @@ internal sealed class WriteContext {
 
   public void MarkStartOfTrackedMember(string memberName, long absolutePosition) {
     this.cascadeTrackDepth_++;
-    if (this.IsCurrentScopeTracked) {
-      this.MarkStartOfTrackedPathMember_(memberName, absolutePosition);
+    var started = this.IsCurrentScopeTracked;
+    if (this.memberTrackDepth_ < 64) {
+      var bit = 1UL << this.memberTrackDepth_;
+      this.memberTrackStartedBits_ = started
+          ? this.memberTrackStartedBits_ | bit
+          : this.memberTrackStartedBits_ & ~bit;
     } else {
-      this.memberTrackOverflow_++;
+      (this.deepMemberTrackStack_ ??= new()).Push(started);
+    }
+    this.memberTrackDepth_++;
+    if (started) {
+      this.MarkStartOfTrackedPathMember_(memberName, absolutePosition);
     }
   }
 
   public void MarkEndOfTrackedMember(long absolutePosition) {
+    Asserts.True(this.memberTrackDepth_ > 0);
     this.cascadeTrackDepth_--;
-    if (this.IsCurrentScopeTracked && this.memberTrackOverflow_ == 0) {
+    var depth = --this.memberTrackDepth_;
+    var started = depth < 64
+        ? (this.memberTrackStartedBits_ & (1UL << depth)) != 0
+        : this.deepMemberTrackStack_!.Pop();
+    if (started) {
       this.MarkEndOfTrackedPathMember_(absolutePosition);
-    } else if (this.memberTrackOverflow_ > 0) {
-      this.memberTrackOverflow_--;
     }
   }
 
