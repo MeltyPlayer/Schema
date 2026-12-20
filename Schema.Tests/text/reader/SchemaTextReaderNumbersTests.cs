@@ -174,5 +174,23 @@ internal class SchemaTextReaderNumbersTests {
     CollectionAssert.AreEqual(new long?[] { -1000000000000L, null, 1000000000000L }, trE.ReadInt64sIncludingEmpty(sSeps, sTerms));
     CollectionAssert.AreEqual(new ulong?[] { 1UL, null, 18000000000000000000UL }, trE.ReadUInt64sIncludingEmpty(sSeps, sTerms));
     CollectionAssert.AreEqual(new double?[] { -1.5d, null, 1.5d }, trE.ReadDoublesIncludingEmpty(sSeps, sTerms));
+
+    var hexEmptyLines = string.Join(
+        '\n',
+        "-0x1,,0x2",
+        "0xA,,0xB",
+        "-0x100,,0x100",
+        "0x100,,0x200",
+        "-0x1000000000,,0x1000000000",
+        "0x1,,0xFEDCBA9876543210",
+        "-1.5,,2.25");
+    using var trHexE = new SchemaTextReader(hexEmptyLines);
+    CollectionAssert.AreEqual(new short?[] { -1, null, 2 }, trHexE.ReadHexInt16sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ushort?[] { 10, null, 11 }, trHexE.ReadHexUInt16sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new int?[] { -0x100, null, 0x100 }, trHexE.ReadHexInt32sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new uint?[] { 0x100u, null, 0x200u }, trHexE.ReadHexUInt32sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new long?[] { -0x1000000000L, null, 0x1000000000L }, trHexE.ReadHexInt64sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new ulong?[] { 1UL, null, 0xFEDCBA9876543210UL }, trHexE.ReadHexUInt64sIncludingEmpty(sSeps, sTerms));
+    CollectionAssert.AreEqual(new float?[] { -1.5f, null, 2.25f }, trHexE.ReadSinglesIncludingEmpty(sSeps, sTerms));
   }
 }

@@ -4,6 +4,8 @@ using System.Text;
 
 using NUnit.Framework;
 
+using schema.text.reader;
+
 
 namespace schema.text.writer;
 
@@ -74,6 +76,35 @@ internal sealed class IndentedStreamWriterTests {
     Assert.AreEqual(expected, Encoding.ASCII.GetString(ms.ToArray()));
     Assert.AreEqual(2, sw.LineNumber);
     Assert.AreEqual(704, sw.IndexInLine);
+  }
+
+  [Test]
+  public void TestIndentedStreamWriterToSchemaTextReaderRoundTrip() {
+    using var ms = new MemoryStream();
+    var sw = new IndentedStreamWriter(ms, 4);
+
+    sw.WriteString("block {");
+    sw.EnterBlockAndIndent();
+    sw.WriteStrings(["alpha", "beta", "gamma"], ",");
+    sw.WriteChar('\n');
+    sw.WriteChars(['X', 'Y', 'Z'], ";");
+    sw.ExitBlockAndOutdent();
+    sw.WriteString("}");
+
+    ms.Position = 0;
+    using var tr = new SchemaTextReader(ms);
+    tr.AssertString("block {");
+    tr.SkipWhitespace();
+    CollectionAssert.AreEqual(
+        new[] { "alpha", "beta", "gamma" },
+        tr.ReadStrings([','], ['\n']));
+    tr.SkipWhitespace();
+    CollectionAssert.AreEqual(
+        new[] { "X", "Y", "Z" },
+        tr.ReadStrings([';'], ['\n']));
+    tr.SkipWhitespace();
+    tr.AssertString("}");
+    Assert.IsTrue(tr.Eof);
   }
 }
 

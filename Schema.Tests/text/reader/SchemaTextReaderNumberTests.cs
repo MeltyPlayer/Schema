@@ -173,4 +173,31 @@ internal class SchemaTextReaderNumberTests {
     Assert.AreEqual(8, tr.ReadInt32());
     Assert.AreEqual("b", tr.ReadString(1));
   }
+
+  [Test]
+  public void TestReadAndAssertHex16Through64AndMismatchThrows() {
+    using var tr = new SchemaTextReader("-0x1234 0xABCD -0x123456 0x89ABCDEF -0x123456789A 0xFEDCBA9876543210");
+    Assert.AreEqual((short) -0x1234, tr.ReadHexInt16());
+    Assert.AreEqual((ushort) 0xABCD, tr.ReadHexUInt16());
+    Assert.AreEqual(-0x123456, tr.ReadHexInt32());
+    Assert.AreEqual(0x89ABCDEFu, tr.ReadHexUInt32());
+    Assert.AreEqual(-0x123456789AL, tr.ReadHexInt64());
+    Assert.AreEqual(0xFEDCBA9876543210UL, tr.ReadHexUInt64());
+    Assert.IsTrue(tr.Eof);
+
+    tr.Position = 0;
+    tr.AssertHexInt16(-0x1234);
+    tr.AssertHexUInt16(0xABCD);
+    tr.AssertHexInt32(-0x123456);
+    tr.AssertHexUInt32(0x89ABCDEFu);
+    tr.AssertHexInt64(-0x123456789AL);
+    tr.AssertHexUInt64(0xFEDCBA9876543210UL);
+
+    tr.Position = 0;
+    Assert.Throws<Asserts.AssertionException>(() => tr.AssertHexInt16(0x1111));
+    tr.Position = 0;
+    Assert.Throws<Asserts.AssertionException>(() => tr.AssertHexUInt16(0x1111));
+    tr.Position = 0;
+    Assert.Throws<Asserts.AssertionException>(() => tr.AssertHexUInt64(0x1111));
+  }
 }
