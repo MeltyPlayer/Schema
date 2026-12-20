@@ -64,18 +64,8 @@ internal class EnumGeneratorTests {
 
         public partial class EnumWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("fieldA");
-              bw.WriteByte((byte) this.fieldA);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("fieldB");
-              bw.WriteInt32((int) this.fieldB);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte((byte) this.fieldA);
+            bw.WriteInt32((int) this.fieldB);
           }
         }
 
@@ -142,18 +132,8 @@ internal class EnumGeneratorTests {
 
         public partial class EnumWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("fieldA");
-              bw.WriteByte((byte) this.fieldA);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("fieldB");
-              bw.WriteInt32((int) this.fieldB);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte((byte) this.fieldA);
+            bw.WriteInt32((int) this.fieldB);
           }
         }
 
@@ -222,21 +202,11 @@ internal class EnumGeneratorTests {
 
         public partial class EnumWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("fieldA");
-              for (var i = 0; i < this.fieldA.Length; ++i) {
-                bw.WriteByte((byte) this.fieldA[i]);
-              }
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("fieldB");
-              for (var i = 0; i < this.fieldB.Length; ++i) {
-                bw.WriteInt32((int) this.fieldB[i]);
-              }
-              bw.MarkEndOfMember();
+            for (var i = 0; i < this.fieldA.Length; ++i) {
+              bw.WriteByte((byte) this.fieldA[i]);
             }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.fieldB.Length; ++i) {
+              bw.WriteInt32((int) this.fieldB[i]);
             }
           }
         }

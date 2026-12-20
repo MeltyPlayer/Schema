@@ -53,15 +53,7 @@ internal class NullTerminatedAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteNullTerminatedString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteNullTerminatedString(this.Field);
           }
         }
 
@@ -125,15 +117,7 @@ internal class NullTerminatedAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteNullTerminatedString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteNullTerminatedString(this.Field);
           }
         }
 

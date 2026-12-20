@@ -67,19 +67,9 @@ internal class WriteLogicAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field1");
-              bw.WriteByte(this.Field1);
-              bw.MarkEndOfMember();
-              this.WriteCustom(bw);
-              bw.MarkStartOfMember("Field2");
-              bw.WriteByte(this.Field2);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Field1);
+            this.WriteCustom(bw);
+            bw.WriteByte(this.Field2);
           }
         }
 

@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 namespace schema.binary.text;
 
@@ -48,12 +48,6 @@ internal class PrimaryConstructorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-              }
-              finally {
-                bw.PopContainerScope();
-              }
             }
           }
 

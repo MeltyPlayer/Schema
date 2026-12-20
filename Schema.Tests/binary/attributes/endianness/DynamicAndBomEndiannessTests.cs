@@ -62,20 +62,12 @@ internal class DynamicAndBomEndiannessTests {
 
         public partial class BomFile {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              {
-                var _bomEndianness = bw.Endianness;
-                bw.WriteBom(_bomEndianness);
-                bw.PushContainerEndianness(_bomEndianness);
-                bw.MarkStartOfMember("Value");
-                bw.WriteUInt32(this.Value);
-                bw.MarkEndOfMember();
-                bw.PopEndianness();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            {
+              var _bomEndianness = bw.Endianness;
+              bw.WriteBom(_bomEndianness);
+              bw.PushContainerEndianness(_bomEndianness);
+              bw.WriteUInt32(this.Value);
+              bw.PopEndianness();
             }
           }
         }
@@ -141,20 +133,10 @@ internal class DynamicAndBomEndiannessTests {
 
         public partial class HeaderSwitchedFile {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Order");
-              bw.WriteBom(this.Order);
-              bw.MarkEndOfMember();
-              bw.PushContainerEndianness(this.Order);
-              bw.MarkStartOfMember("Body");
-              bw.WriteUInt32(this.Body);
-              bw.MarkEndOfMember();
-              bw.PopEndianness();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteBom(this.Order);
+            bw.PushContainerEndianness(this.Order);
+            bw.WriteUInt32(this.Body);
+            bw.PopEndianness();
           }
         }
 

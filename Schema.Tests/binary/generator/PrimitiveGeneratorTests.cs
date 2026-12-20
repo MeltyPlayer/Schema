@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 namespace schema.binary.text;
 
@@ -63,18 +63,8 @@ internal class PrimitiveGeneratorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{primitiveLabel}}(this.Field);
-                bw.MarkEndOfMember();
-                bw.MarkStartOfMember("ReadonlyField");
-                bw.Write{{primitiveLabel}}(this.ReadonlyField);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{primitiveLabel}}(this.Field);
+              bw.Write{{primitiveLabel}}(this.ReadonlyField);
             }
           }
 
@@ -153,21 +143,9 @@ internal class PrimitiveGeneratorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{primitiveLabel}}({{castText}}this.Field);
-                bw.MarkEndOfMember();
-                bw.MarkStartOfMember("ReadonlyField");
-                bw.Write{{primitiveLabel}}({{castText}}this.ReadonlyField);
-                bw.MarkEndOfMember();
-                bw.MarkStartOfMember("ArrayField");
-                bw.Write{{pluralLabel}}(this.ArrayField);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{primitiveLabel}}({{castText}}this.Field);
+              bw.Write{{primitiveLabel}}({{castText}}this.ReadonlyField);
+              bw.Write{{pluralLabel}}(this.ArrayField);
             }
           }
 

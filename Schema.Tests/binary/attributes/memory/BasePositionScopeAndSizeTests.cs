@@ -73,24 +73,12 @@ internal class BasePositionScopeAndSizeTests {
 
         public partial class SizedChunk {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.PushBasePositionScope();
-              bw.MarkStartOfMember("Magic");
-              bw.WriteUInt32(this.Magic);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("BodyWords");
-              bw.WriteSizeOfBasePositionScope(IntegerType.UInt32, bytesPerUnit: 4, includedHeaderBytes: -8);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Payload");
-              bw.WriteByte(this.Payload);
-              bw.MarkEndOfMember();
-              bw.Align(4);
-              bw.PopBasePositionScope();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.PushBasePositionScope();
+            bw.WriteUInt32(this.Magic);
+            bw.WriteSizeOfBasePositionScope(IntegerType.UInt32, bytesPerUnit: 4, includedHeaderBytes: -8);
+            bw.WriteByte(this.Payload);
+            bw.Align(4);
+            bw.PopBasePositionScope();
           }
         }
 

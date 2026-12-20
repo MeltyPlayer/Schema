@@ -556,8 +556,15 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case TransformBinaryStep transformStep: {
+        var txTargetExpr = transformStep.Transform.InstantiationKind switch {
+            StatelessInstantiationKind.STATIC_SINGLETON =>
+                transformStep.Transform.SingletonFieldName!,
+            StatelessInstantiationKind.DEFAULT_STRUCT =>
+                $"default({transformStep.Transform.TransformQualifiedName})",
+            _ => $"new {transformStep.Transform.TransformQualifiedName}()",
+        };
         sw.WriteLine(
-            $"{READER}.BeginTransformRead(static (_raw, _out) => new {transformStep.Transform.TransformQualifiedName}().Decode(_raw, _out));");
+            $"{READER}.BeginTransformRead(static (_raw, _out) => {txTargetExpr}.Decode(_raw, _out));");
         sw.EnterBlock("try");
         HandleSteps_(sw, transformStep.Children, true, targetPrefix);
         sw.ExitBlock();
@@ -695,8 +702,15 @@ public class BinarySchemaReaderGenerator {
       }
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
+          var convTargetExpr = converterMemberType.InstantiationKind switch {
+              StatelessInstantiationKind.STATIC_SINGLETON =>
+                  converterMemberType.SingletonFieldName!,
+              StatelessInstantiationKind.DEFAULT_STRUCT =>
+                  $"default({converterMemberType.ConverterQualifiedName})",
+              _ => $"new {converterMemberType.ConverterQualifiedName}()",
+          };
           sw.WriteLine(
-              $"{targetExpr} = new {converterMemberType.ConverterQualifiedName}().Read({READER});");
+              $"{targetExpr} = {convTargetExpr}.Read({READER});");
         }
         break;
       }

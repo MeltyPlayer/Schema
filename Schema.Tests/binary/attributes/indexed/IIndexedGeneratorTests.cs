@@ -52,12 +52,6 @@ internal class IIndexedGeneratorTests {
 
         public partial class IndexedImpl {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-            }
-            finally {
-              bw.PopContainerScope();
-            }
           }
         }
 
@@ -121,18 +115,10 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              for (var i = 0; i < this.Field.Length; ++i) {
-                var e = this.Field[i];
-                e.Index = i;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.Field.Length; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
+              e.Write(bw);
             }
           }
         }
@@ -198,18 +184,10 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              for (var i = 0; i < this.Field.Count; ++i) {
-                var e = this.Field[i];
-                e.Index = i;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.Field.Count; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
+              e.Write(bw);
             }
           }
         }
@@ -258,10 +236,9 @@ internal class IIndexedGeneratorTests {
           public void Read(IBinaryReader br) {
             this.Field = SequencesUtil.AllocateOrReuseArray(this.Field, 10);
             for (var i = 0; i < this.Field.Length; ++i) {
-              var e = this.Field[i];
+              ref var e = ref this.Field[i];
               e.Index = i;
               e.Read(br);
-              this.Field[i] = e;
             }
           }
         }
@@ -275,18 +252,10 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              for (var i = 0; i < this.Field.Length; ++i) {
-                var e = this.Field[i];
-                e.Index = i;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.Field.Length; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
+              e.Write(bw);
             }
           }
         }
@@ -353,18 +322,10 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              for (var i = 0; i < this.Field.Count; ++i) {
-                var e = this.Field[i];
-                e.Index = i;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.Field.Count; ++i) {
+              var e = this.Field[i];
+              e.Index = i;
+              e.Write(bw);
             }
           }
         }
@@ -455,25 +416,15 @@ internal class IIndexedGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("FixedArray");
-              for (var i = 0; i < this.FixedArray.Length; ++i) {
-                var e = this.FixedArray[i];
-                e.Index = i;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("VarList");
-              for (var i = 0; i < this.VarList.Count; ++i) {
-                var e = this.VarList[i];
-                e.Index = i;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
+            for (var i = 0; i < this.FixedArray.Length; ++i) {
+              var e = this.FixedArray[i];
+              e.Index = i;
+              e.Write(bw);
             }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.VarList.Count; ++i) {
+              var e = this.VarList[i];
+              e.Index = i;
+              e.Write(bw);
             }
           }
         }

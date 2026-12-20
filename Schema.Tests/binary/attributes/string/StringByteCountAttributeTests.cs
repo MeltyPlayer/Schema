@@ -83,28 +83,12 @@ internal class StringByteCountAttributeTests {
 
         public partial class StringByteCountPacket {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("PaddedUtf8");
-              bw.WriteStringWithExactByteCount(TextEncoding.Utf8, this.PaddedUtf8, 8, ' ');
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("PrefixedUtf8");
-              bw.WriteUInt16((ushort) TextEncoding.Utf8.GetEncoding(bw.Endianness).GetByteCount(this.PrefixedUtf8));
-              bw.WriteString(TextEncoding.Utf8, this.PrefixedUtf8);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("DynamicByteLength");
-              bw.WriteByte((byte) TextEncoding.Utf8.GetEncoding(bw.Endianness).GetByteCount(DynamicUtf8));
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("DynamicUtf8");
-              bw.WriteString(TextEncoding.Utf8, this.DynamicUtf8);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("RawSpaceChars");
-              bw.WriteStringWithExactCharCount(this.RawSpaceChars, 6, ' ');
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteStringWithExactByteCount(TextEncoding.Utf8, this.PaddedUtf8, 8, ' ');
+            bw.WriteUInt16((ushort) TextEncoding.Utf8.GetEncoding(bw.Endianness).GetByteCount(this.PrefixedUtf8));
+            bw.WriteString(TextEncoding.Utf8, this.PrefixedUtf8);
+            bw.WriteByte((byte) TextEncoding.Utf8.GetEncoding(bw.Endianness).GetByteCount(DynamicUtf8));
+            bw.WriteString(TextEncoding.Utf8, this.DynamicUtf8);
+            bw.WriteStringWithExactCharCount(this.RawSpaceChars, 6, ' ');
           }
         }
 

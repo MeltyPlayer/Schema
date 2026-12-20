@@ -144,36 +144,28 @@ internal class ExtendedPointersAndSlicingTests {
 
         public partial class NullTerminatedStringTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Names");
-              {
-                var _ptrsCount_Names = this.Names.Length;
-                var _ptrs_Names = _ptrsCount_Names == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Names);
-                try {
-                  for (var i = 0; i < _ptrsCount_Names; ++i) {
-                    var _label = bw.CreateLabel();
-                    _ptrs_Names[i] = _label;
-                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
-                  }
-                  bw.WriteUInt32(((uint)0U));
-                  for (var i = 0; i < _ptrsCount_Names; ++i) {
-                    var e = this.Names[i];
-                    var _label = _ptrs_Names[i];
-                    bw.MarkLabel(_label);
-                    bw.WriteNullTerminatedString(e);
-                  }
+            {
+              var _ptrsCount_Names = this.Names.Length;
+              var _ptrs_Names = _ptrsCount_Names == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Names);
+              try {
+                for (var i = 0; i < _ptrsCount_Names; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Names[i] = _label;
+                  bw.WritePointerToLabel(IntegerType.UInt32, _label);
                 }
-                finally {
-                  if (_ptrsCount_Names > 0) {
-                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Names);
-                  }
+                bw.WriteUInt32(((uint)0U));
+                for (var i = 0; i < _ptrsCount_Names; ++i) {
+                  var e = this.Names[i];
+                  var _label = _ptrs_Names[i];
+                  bw.MarkLabel(_label);
+                  bw.WriteNullTerminatedString(e);
                 }
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              finally {
+                if (_ptrsCount_Names > 0) {
+                  System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Names);
+                }
+              }
             }
           }
         }
@@ -210,7 +202,7 @@ internal class ExtendedPointersAndSlicingTests {
         }
         """);
 
-    Assert.That(sliceGen.Reader, Does.Contain("ScopedReadAt(_elemStart, _elemLen"));
+    Assert.That(sliceGen.Reader, Does.Contain("var _sliceEnd = br.BeginScopedRead(_elemLen);"));
     Assert.That(sliceGen.Reader, Does.Contain("<< 2"));
 
     var ptrGen = BinarySchemaTestUtil.GenerateAll(

@@ -191,9 +191,12 @@ internal static class PrimitiveCodegen {
             var computeTarget = checksum.IsComputeStatic
                 ? checksum.ComputeMethodName
                 : $"{selfAccessor}.{checksum.ComputeMethodName}";
+            var helperName = $"__SchemaChecksum_{member.Name.TrimStart('@')}";
             var handlerExpr = checksum.ReturnsLong
                 ? computeTarget
-                : $"_bytes => (long) {computeTarget}(_bytes)";
+                : (checksum.IsComputeStatic
+                    ? helperName
+                    : $"{selfAccessor}.{helperName}");
             var startLiteral = CodegenFormatting.FormatStringLiteral(checksum.StartChain.Path);
             var startHops = checksum.StartChain.ParentScopeHops;
             var endArgs = "";

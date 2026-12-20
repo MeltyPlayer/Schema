@@ -396,8 +396,8 @@ internal static class UnionCodegen {
       var countExpr = ResolveFixedCountExpr_(sequenceMemberType);
       if (target.Kind == SequenceType.MUTABLE_LIST) {
         target.EmitInitializeNullableIfNeeded(sw);
-        sw.WriteLine($"{target.Target}.Clear();");
         sw.WriteLine($"var _count = (int) ({countExpr});");
+        sw.WriteLine($"SequencesUtil.PrepareListForRead({target.Target}, _count);");
         sw.EnterBlock("for (var i = 0; i < _count; ++i)");
         EmitLoopBody($"{target.Target}.Add(", ");");
         sw.ExitBlock();

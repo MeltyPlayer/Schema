@@ -18,4 +18,10 @@ public static partial class Rules {
       = Rules.CreateDiagnosticDescriptor(
           "All members in chain must use schema",
           "All members in chain must use schema.");
+
+  public static readonly DiagnosticDescriptor
+      ExternalContainerRequiresTrackMemberScopes =
+          Rules.CreateDiagnosticDescriptor(
+              "External container requires [TrackMemberScopes]",
+              "External container type '{0}' must be annotated with [TrackMemberScopes] to target nested members across assemblies.");
 }

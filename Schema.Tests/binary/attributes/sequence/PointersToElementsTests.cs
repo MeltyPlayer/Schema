@@ -79,38 +79,30 @@ internal class PointersToElementsTests {
 
         public partial class BListChunk {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.WriteUInt32((uint) this.Items.Length);
-              bw.MarkStartOfMember("Items");
-              {
-                var _ptrsCount_Items = this.Items.Length;
-                var _ptrs_Items = _ptrsCount_Items == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Items);
-                try {
-                  for (var i = 0; i < _ptrsCount_Items; ++i) {
-                    var _label = bw.CreateLabel();
-                    _ptrs_Items[i] = _label;
-                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
-                  }
-                  for (var i = 0; i < _ptrsCount_Items; ++i) {
-                    var e = this.Items[i];
-                    var _label = _ptrs_Items[i];
-                    bw.MarkLabel(_label);
-                    e.Parent = this;
-                    e.Index = i;
-                    e.Write(bw);
-                  }
+            bw.WriteUInt32((uint) this.Items.Length);
+            {
+              var _ptrsCount_Items = this.Items.Length;
+              var _ptrs_Items = _ptrsCount_Items == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Items);
+              try {
+                for (var i = 0; i < _ptrsCount_Items; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Items[i] = _label;
+                  bw.WritePointerToLabel(IntegerType.UInt32, _label);
                 }
-                finally {
-                  if (_ptrsCount_Items > 0) {
-                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Items);
-                  }
+                for (var i = 0; i < _ptrsCount_Items; ++i) {
+                  var e = this.Items[i];
+                  var _label = _ptrs_Items[i];
+                  bw.MarkLabel(_label);
+                  e.Parent = this;
+                  e.Index = i;
+                  e.Write(bw);
                 }
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              finally {
+                if (_ptrsCount_Items > 0) {
+                  System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Items);
+                }
+              }
             }
           }
         }
@@ -189,49 +181,41 @@ internal class PointersToElementsTests {
 
         public partial class StringTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.PushQueueScope("Strings");
-              bw.WriteByte((byte) this.Names.Length);
-              bw.MarkStartOfMember("Names");
-              {
-                var _ptrsCount_Names = this.Names.Length;
-                var _ptrs_Names = _ptrsCount_Names == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Names);
-                try {
-                  for (var i = 0; i < _ptrsCount_Names; ++i) {
-                    if (this.Names[i] == null) {
-                      bw.WriteUInt32((uint) (0L));
-                    }
-                    else {
-                      var _label = bw.CreateLabel();
-                      _ptrs_Names[i] = _label;
-                      bw.WritePointerToLabel(IntegerType.UInt32, _label);
-                    }
+            bw.PushQueueScope("Strings");
+            bw.WriteByte((byte) this.Names.Length);
+            {
+              var _ptrsCount_Names = this.Names.Length;
+              var _ptrs_Names = _ptrsCount_Names == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Names);
+              try {
+                for (var i = 0; i < _ptrsCount_Names; ++i) {
+                  if (this.Names[i] == null) {
+                    bw.WriteUInt32((uint) (0L));
                   }
-                  for (var i = 0; i < _ptrsCount_Names; ++i) {
-                    var e = this.Names[i];
-                    if (e == null) {
-                      continue;
-                    }
-                    var _label = _ptrs_Names[i];
-                    bw.DeferToQueue("Strings", _bw => {
-                      _bw.MarkLabel(_label);
-                      _bw.WriteNullTerminatedString(e);
-                    });
+                  else {
+                    var _label = bw.CreateLabel();
+                    _ptrs_Names[i] = _label;
+                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
                   }
                 }
-                finally {
-                  if (_ptrsCount_Names > 0) {
-                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Names);
+                for (var i = 0; i < _ptrsCount_Names; ++i) {
+                  var e = this.Names[i];
+                  if (e == null) {
+                    continue;
                   }
+                  var _label = _ptrs_Names[i];
+                  bw.DeferToQueue("Strings", (Elem: e, Label: _label), static (_bw, _s) => {
+                    _bw.MarkLabel(_s.Label);
+                    _bw.WriteNullTerminatedString(_s.Elem);
+                  });
                 }
               }
-              bw.MarkEndOfMember();
-              bw.PopAndEmitQueueScope("Strings");
+              finally {
+                if (_ptrsCount_Names > 0) {
+                  System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Names);
+                }
+              }
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.PopAndEmitQueueScope("Strings");
           }
         }
 
@@ -308,43 +292,35 @@ internal class PointersToElementsTests {
 
         public partial class FixedSlotTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Slots");
-              {
-                var _ptrsCount_Slots = this.Slots.Length;
-                var _ptrs_Slots = _ptrsCount_Slots == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Slots);
-                try {
-                  for (var i = 0; i < _ptrsCount_Slots; ++i) {
-                    if (this.Slots[i] == null) {
-                      bw.WriteUInt32((uint) (0L));
-                    }
-                    else {
-                      var _label = bw.CreateLabel();
-                      _ptrs_Slots[i] = _label;
-                      bw.WritePointerToLabel(IntegerType.UInt32, _label);
-                    }
+            {
+              var _ptrsCount_Slots = this.Slots.Length;
+              var _ptrs_Slots = _ptrsCount_Slots == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Slots);
+              try {
+                for (var i = 0; i < _ptrsCount_Slots; ++i) {
+                  if (this.Slots[i] == null) {
+                    bw.WriteUInt32((uint) (0L));
                   }
-                  for (var i = 0; i < _ptrsCount_Slots; ++i) {
-                    var e = this.Slots[i];
-                    if (e == null) {
-                      continue;
-                    }
-                    var _label = _ptrs_Slots[i];
-                    bw.MarkLabel(_label);
-                    e.Write(bw);
+                  else {
+                    var _label = bw.CreateLabel();
+                    _ptrs_Slots[i] = _label;
+                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
                   }
                 }
-                finally {
-                  if (_ptrsCount_Slots > 0) {
-                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Slots);
+                for (var i = 0; i < _ptrsCount_Slots; ++i) {
+                  var e = this.Slots[i];
+                  if (e == null) {
+                    continue;
                   }
+                  var _label = _ptrs_Slots[i];
+                  bw.MarkLabel(_label);
+                  e.Write(bw);
                 }
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              finally {
+                if (_ptrsCount_Slots > 0) {
+                  System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Slots);
+                }
+              }
             }
           }
         }
@@ -634,36 +610,28 @@ internal class PointersToElementsTests {
 
         public partial class MatrixTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.WriteByte((byte) this.Matrices.Length);
-              bw.MarkStartOfMember("Matrices");
-              {
-                var _ptrsCount_Matrices = this.Matrices.Length;
-                var _ptrs_Matrices = _ptrsCount_Matrices == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Matrices);
-                try {
-                  for (var i = 0; i < _ptrsCount_Matrices; ++i) {
-                    var _label = bw.CreateLabel();
-                    _ptrs_Matrices[i] = _label;
-                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
-                  }
-                  for (var i = 0; i < _ptrsCount_Matrices; ++i) {
-                    var e = this.Matrices[i];
-                    var _label = _ptrs_Matrices[i];
-                    bw.MarkLabel(_label);
-                    bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(e));
-                  }
+            bw.WriteByte((byte) this.Matrices.Length);
+            {
+              var _ptrsCount_Matrices = this.Matrices.Length;
+              var _ptrs_Matrices = _ptrsCount_Matrices == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Matrices);
+              try {
+                for (var i = 0; i < _ptrsCount_Matrices; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Matrices[i] = _label;
+                  bw.WritePointerToLabel(IntegerType.UInt32, _label);
                 }
-                finally {
-                  if (_ptrsCount_Matrices > 0) {
-                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Matrices);
-                  }
+                for (var i = 0; i < _ptrsCount_Matrices; ++i) {
+                  var e = this.Matrices[i];
+                  var _label = _ptrs_Matrices[i];
+                  bw.MarkLabel(_label);
+                  bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(e));
                 }
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              finally {
+                if (_ptrsCount_Matrices > 0) {
+                  System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Matrices);
+                }
+              }
             }
           }
         }
@@ -728,35 +696,27 @@ internal class PointersToElementsTests {
 
         public partial class IntMemoryTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Values");
-              {
-                var _ptrsCount_Values = this.Values.Length;
-                var _ptrs_Values = _ptrsCount_Values == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Values);
-                try {
-                  for (var i = 0; i < _ptrsCount_Values; ++i) {
-                    var _label = bw.CreateLabel();
-                    _ptrs_Values[i] = _label;
-                    bw.WritePointerToLabel(IntegerType.UInt32, _label);
-                  }
-                  for (var i = 0; i < _ptrsCount_Values; ++i) {
-                    var e = this.Values.Span[i];
-                    var _label = _ptrs_Values[i];
-                    bw.MarkLabel(_label);
-                    bw.WriteInt32(e);
-                  }
+            {
+              var _ptrsCount_Values = this.Values.Length;
+              var _ptrs_Values = _ptrsCount_Values == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent(_ptrsCount_Values);
+              try {
+                for (var i = 0; i < _ptrsCount_Values; ++i) {
+                  var _label = bw.CreateLabel();
+                  _ptrs_Values[i] = _label;
+                  bw.WritePointerToLabel(IntegerType.UInt32, _label);
                 }
-                finally {
-                  if (_ptrsCount_Values > 0) {
-                    System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Values);
-                  }
+                for (var i = 0; i < _ptrsCount_Values; ++i) {
+                  var e = this.Values.Span[i];
+                  var _label = _ptrs_Values[i];
+                  bw.MarkLabel(_label);
+                  bw.WriteInt32(e);
                 }
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              finally {
+                if (_ptrsCount_Values > 0) {
+                  System.Buffers.ArrayPool<WriterLabel>.Shared.Return(_ptrs_Values);
+                }
+              }
             }
           }
         }

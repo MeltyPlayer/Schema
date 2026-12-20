@@ -107,8 +107,7 @@ internal static class BinarySchemaTestUtil {
     if (!trackedTypeKeys.IsEmpty) {
       var trackedSet = new HashSet<string>(trackedTypeKeys, StringComparer.Ordinal);
       for (var i = 0; i < structures.Length; ++i) {
-        if (!structures[i].IsPubliclyAccessible &&
-            trackedSet.Contains(structures[i].Type.FullTypeKey)) {
+        if (trackedSet.Contains(structures[i].Type.FullTypeKey)) {
           structures[i] = structures[i].WithExternalMemberTracking(true);
         }
       }

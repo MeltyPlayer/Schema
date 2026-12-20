@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -52,12 +52,6 @@ internal class IndexerGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-            }
-            finally {
-              bw.PopContainerScope();
-            }
           }
         }
 

@@ -288,6 +288,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ContainerExpectations: containerExpectations,
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
         IsValueType: containerSymbol.IsValueType,
+        HasTrackMemberScopesAttribute:
+            containerBetterSymbol.Symbol.HasAttribute<TrackMemberScopesAttribute>(),
         ChildOfParentTypeName: parentSymbol?.ToDisplayString(
             SymbolDisplayFormat.MinimallyQualifiedFormat),
         Chunks: chunks,
@@ -580,7 +582,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
     var memberTransform = ExtensionFeatureParsers.ParseTransform(
         memberBetterSymbol,
-        containerTypeSymbol);
+        containerTypeSymbol,
+        memberBetterSymbol.Name);
     var validateRange = ExtensionFeatureParsers.ParseValidateRange(
         memberBetterSymbol,
         memberType);

@@ -91,12 +91,12 @@ public class BinarySchemaGenerator
 
   protected override bool IsGenerationContextIndependent(
       IBinarySchemaContainer mapped)
-    => mapped.IsPubliclyAccessible;
+    => mapped.HasTrackMemberScopesAttribute;
 
   protected override IBinarySchemaContainer ApplyGenerationContext(
       IBinarySchemaContainer mapped,
       EquatableArray<string> generationContext) {
-    if (mapped.IsPubliclyAccessible || generationContext.IsEmpty) {
+    if (mapped.HasTrackMemberScopesAttribute || generationContext.IsEmpty) {
       return mapped;
     }
 

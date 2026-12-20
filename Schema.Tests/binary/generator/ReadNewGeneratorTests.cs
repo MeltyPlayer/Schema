@@ -63,21 +63,9 @@ internal class ReadNewGeneratorTests {
 
         public partial record Packet {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Count");
-              bw.WriteInt32(Values.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Values");
-              bw.WriteInt32s(this.Values);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Tag");
-              bw.WriteStringWithExactCharCount(this.Tag, 4);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Values.Length);
+            bw.WriteInt32s(this.Values);
+            bw.WriteStringWithExactCharCount(this.Tag, 4);
           }
         }
 

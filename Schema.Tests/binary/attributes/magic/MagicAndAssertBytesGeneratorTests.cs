@@ -68,19 +68,11 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         public partial class ChunkHeader {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.WriteString("RIFF");
-              bw.MarkStartOfMember("Size");
-              bw.WriteByte(0x01);
-              bw.WriteByte(0xFE);
-              bw.WriteNullTerminatedString("END!");
-              bw.WriteUInt32(this.Size);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteString("RIFF");
+            bw.WriteByte(0x01);
+            bw.WriteByte(0xFE);
+            bw.WriteNullTerminatedString("END!");
+            bw.WriteUInt32(this.Size);
           }
         }
 
@@ -146,18 +138,10 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         public partial class Utf16Magic {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.PushContainerEndianness(Endianness.BigEndian);
-              bw.WriteString(TextEncoding.Utf16, "AB");
-              bw.MarkStartOfMember("Value");
-              bw.WriteUInt16(this.Value);
-              bw.MarkEndOfMember();
-              bw.PopEndianness();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.PushContainerEndianness(Endianness.BigEndian);
+            bw.WriteString(TextEncoding.Utf16, "AB");
+            bw.WriteUInt16(this.Value);
+            bw.PopEndianness();
           }
         }
 

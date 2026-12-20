@@ -27,6 +27,7 @@ public interface IBinarySchemaContainer {
   bool NeedsWrite { get; }
   bool IsPubliclyAccessible { get; }
   bool IsValueType { get; }
+  bool HasTrackMemberScopesAttribute { get; }
   bool HasExternalMemberTrackingReference { get; }
   EquatableArray<ISchemaMember> Members { get; }
   bool HasBasePositionScope { get; }
@@ -179,6 +180,7 @@ public sealed record BinarySchemaContainer(
     EquatableArray<FixedExpectationModel> ContainerExpectations = default,
     bool IsPubliclyAccessible = true,
     bool IsValueType = false,
+    bool HasTrackMemberScopesAttribute = false,
     bool HasExternalMemberTrackingReference = false,
     string? ChildOfParentTypeName = null,
     ChunksModel? Chunks = null,

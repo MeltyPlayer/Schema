@@ -70,11 +70,13 @@ internal static class AccessChainUtil {
                                 bool IsOrderValid,
                                 bool HasBinarySchema,
                                 bool IsSkipped,
-                                LocationModel Location)>();
+                                LocationModel Location,
+                                string? MissingTrackScopesContainerName)>();
     var upDownStack = new UpDownStack<string>();
     if (!TryGetAccessChainForRelativeMemberImpl_(
             diagnosticReporter,
             containerSymbol,
+            containerSymbol.TypedSymbol.ContainingAssembly,
             otherMemberPath,
             thisMemberName,
             assertOrder,
@@ -107,6 +109,7 @@ internal static class AccessChainUtil {
     }
 
     if (assertAllUseSchema) {
+      var rootDetail = nodeDetails[0];
       foreach (var detail in nodeDetails) {
         if (!detail.HasBinarySchema) {
           diagnosticReporter.ReportDiagnosticModel(
@@ -114,6 +117,12 @@ internal static class AccessChainUtil {
                   Rules.AllMembersInChainMustUseSchema,
                   detail.Location.ToLocation(),
                   detail.MemberName));
+        } else if (detail.MissingTrackScopesContainerName is { } missingTrackName) {
+          diagnosticReporter.ReportDiagnosticModel(
+              DiagnosticModel.Create(
+                  Rules.ExternalContainerRequiresTrackMemberScopes,
+                  rootDetail.Location.ToLocation(),
+                  missingTrackName));
         }
       }
     }
@@ -163,12 +172,13 @@ internal static class AccessChainUtil {
   private static bool TryGetAccessChainForRelativeMemberImpl_(
       IDiagnosticReporter? diagnosticReporter,
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
+      IAssemblySymbol? rootAssembly,
       string otherMemberPath,
       string thisMemberName,
       bool assertOrder,
       IUpDownStack<string> upDownStack,
       List<IAccessChainNode> nodes,
-      List<(string MemberName, bool IsOrderValid, bool HasBinarySchema, bool IsSkipped, LocationModel Location)> nodeDetails,
+      List<(string MemberName, bool IsOrderValid, bool HasBinarySchema, bool IsSkipped, LocationModel Location, string? MissingTrackScopesContainerName)> nodeDetails,
       bool isRoot,
       string prevMemberName,
       out string totalPathText,
@@ -179,6 +189,19 @@ internal static class AccessChainUtil {
     var containerKey = containerSymbol.TypedSymbol.GetFullyQualifiedKey();
     var containerHasBinarySchema =
         containerSymbol.Symbol.HasAttribute<BinarySchemaAttribute>();
+    var isExternalWithoutTrackScopes =
+        !isRoot &&
+        containerHasBinarySchema &&
+        rootAssembly != null &&
+        !SymbolEqualityComparer.Default.Equals(
+            containerSymbol.TypedSymbol.ContainingAssembly,
+            rootAssembly) &&
+        !containerSymbol.Symbol.HasAttribute<TrackMemberScopesAttribute>() &&
+        !containerSymbol.TypedSymbol.OriginalDefinition
+                        .HasAttribute<TrackMemberScopesAttribute>();
+    var missingTrackContainerName = isExternalWithoutTrackScopes
+        ? containerSymbol.Name
+        : null;
 
     ISymbol errorAnchor = containerSymbol.Symbol;
     if (isRoot) {
@@ -209,7 +232,8 @@ internal static class AccessChainUtil {
             true,
             containerHasBinarySchema,
             IsMemberSkipped_(containerSymbol.TypedSymbol, rootSymbol.Symbol),
-            LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault())));
+            LocationModel.FromLocation(rootSymbol.Symbol.Locations.FirstOrDefault()),
+            null));
       }
 
       prevMemberName = thisMemberName;
@@ -272,7 +296,8 @@ internal static class AccessChainUtil {
         comesAfter,
         containerHasBinarySchema,
         IsMemberSkipped_(containerSymbol.TypedSymbol, memberSymbol.Symbol),
-        LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault())));
+        LocationModel.FromLocation(memberSymbol.Symbol.Locations.FirstOrDefault()),
+        missingTrackContainerName));
 
     // Ensures we didn't ultimately reach the same member as this.
     if (assertOrder &&
@@ -321,6 +346,7 @@ internal static class AccessChainUtil {
           containerSymbol.SymbolCache.FromType(
               nextContainerSymbol,
               diagnosticReporter!),
+          rootAssembly,
           subMemberPath,
           thisMemberName,
           assertOrder,

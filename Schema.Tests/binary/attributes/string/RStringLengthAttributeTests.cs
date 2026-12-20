@@ -58,18 +58,8 @@ internal class RStringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("length");
-              bw.WriteInt32(Field.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field");
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 
@@ -130,18 +120,8 @@ internal class RStringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("length");
-              bw.WriteInt32(Field.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field");
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 
@@ -202,18 +182,8 @@ internal class RStringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("length");
-              bw.WriteInt32(Field.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field");
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 
@@ -274,18 +244,8 @@ internal class RStringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("length");
-              bw.WriteInt32(Field.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field");
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 
@@ -346,18 +306,8 @@ internal class RStringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("length");
-              bw.WriteInt32(Field.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field");
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 

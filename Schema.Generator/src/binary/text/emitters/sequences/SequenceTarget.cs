@@ -67,6 +67,13 @@ internal sealed class SequenceTarget {
         ? $"{this.Target}.Span"
         : this.Target;
 
+  public bool CanRefIndexElement
+    => this.ElementType is { IsNullable: false } &&
+       (this.HasExplicitTarget ||
+        this.Kind is SequenceType.MUTABLE_ARRAY
+                  or SequenceType.MEMORY
+                  or SequenceType.MULTI_DIM_ARRAY);
+
   public string WriteEnumerableExpr
     => this.IsSpanMemory ? $"{this.Target}.Span" : this.Target;
 

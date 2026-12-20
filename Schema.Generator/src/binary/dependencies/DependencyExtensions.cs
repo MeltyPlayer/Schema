@@ -11,26 +11,62 @@ public static class DependencyExtensions {
     => container
        .Members
        .OfType<ISchemaValueMember>()
-       .Any(member =>
-                (member.MemberType is ISequenceMemberType {
-                    LengthSourceType: not (SequenceCountType.UntilEndOfStream
-                        or SequenceCountType.UntilSentinel),
-                    IsLengthConst: false,
-                    SwitchOnElements: null,
-                }) ||
-                (member.MemberType is ISequenceMemberType {
-                    ElementType: ISequenceMemberType {
-                        LengthSourceType: not (SequenceCountType.UntilEndOfStream
-                            or SequenceCountType.UntilSentinel
-                            or SequenceCountType.Unspecified),
-                        IsLengthConst: false,
-                    },
-                }) ||
-                member.MemberType is ISequenceMemberType {
-                    SequenceType: SequenceType.IMMUTABLE_ARRAY,
-                    LengthSourceType: SequenceCountType.UntilEndOfStream,
-                } immUntilEof &&
-                SizeUtil.TryGetSizeOfType(immUntilEof.ElementType, out _));
+       .Any(member => UsesSequenceUtil_(member.MemberType));
+
+  private static bool UsesSequenceUtil_(IMemberType? memberType) {
+    if (memberType is IGenericMemberType generic) {
+      memberType = generic.ConstraintType;
+    }
+
+    if (memberType is not ISequenceMemberType seq) {
+      return false;
+    }
+
+    if (seq.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      return true;
+    }
+
+    if (seq.SwitchOnElements != null) {
+      return seq.SequenceType == SequenceType.MUTABLE_LIST &&
+             !seq.IsByteLength &&
+             seq.SwitchOnElements.EndTagLiteral == null &&
+             seq.LengthSourceType is SequenceCountType.ConstLength
+                                  or SequenceCountType.ImmediateValue
+                                  or SequenceCountType.OtherMember;
+    }
+
+    if (seq.LengthSourceType == SequenceCountType.UntilEndOfStream) {
+      var usesFallbackListLoop =
+          seq.SequenceType is not (SequenceType.MUTABLE_ARRAY
+                                   or SequenceType.MEMORY
+                                   or SequenceType.READ_ONLY_MEMORY
+                                   or SequenceType.IMMUTABLE_ARRAY);
+      return usesFallbackListLoop &&
+             seq.ElementAlignStart == null &&
+             seq.ElementAlignEnd == null &&
+             SizeUtil.TryGetSizeOfType(seq.ElementType, out var elemSize) &&
+             elemSize > 0;
+    }
+
+    if (seq.LengthSourceType == SequenceCountType.UntilSentinel) {
+      return false;
+    }
+
+    if (!seq.IsLengthConst &&
+        seq.LengthSourceType is not (SequenceCountType.ReadOnly
+                                     or SequenceCountType.Unspecified)) {
+      return true;
+    }
+
+    if (seq.ElementType is ISequenceMemberType {
+            LengthSourceType: SequenceCountType.ReadOnly
+                              or SequenceCountType.Unspecified
+        }) {
+      return false;
+    }
+
+    return UsesSequenceUtil_(seq.ElementType);
+  }
 
   public static bool DependsOnSchemaAttributes(
       this IBinarySchemaContainer container)

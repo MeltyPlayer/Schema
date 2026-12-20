@@ -80,27 +80,15 @@ internal class ScopedSizeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Header");
-              bw.WriteUInt32(this.Header);
-              bw.MarkEndOfMember();
-              {
-                var _sizePatch_bw = bw.ReservePatch(IntegerType.UInt32);
-                var _scopedStart_bw = bw.GetAbsolutePosition();
-                bw.MarkStartOfMember("Payload");
-                this.Payload.Write(bw);
-                bw.MarkEndOfMember();
-                var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
-                bw.ResolvePatch(_sizePatch_bw, _subSize_bw);
-              }
-              bw.MarkStartOfMember("Trailer");
-              bw.WriteByte(this.Trailer);
-              bw.MarkEndOfMember();
+            bw.WriteUInt32(this.Header);
+            {
+              var _sizePatch_bw = bw.ReservePatch(IntegerType.UInt32);
+              var _scopedStart_bw = bw.GetAbsolutePosition();
+              this.Payload.Write(bw);
+              var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
+              bw.ResolvePatch(_sizePatch_bw, _subSize_bw);
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Trailer);
           }
         }
 
@@ -298,26 +286,16 @@ internal class ScopedSizeTests {
 
         public partial class FixedEnvelope {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              {
-                var _scopedStart_bw = bw.GetAbsolutePosition();
-                bw.MarkStartOfMember("Inner");
-                this.Inner.Write(bw);
-                bw.MarkEndOfMember();
-                var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
-                Asserts.True(_subSize_bw <= 8);
-                if (_subSize_bw < 8) {
-                  bw.WriteZeros((uint) (8 - _subSize_bw));
-                }
+            {
+              var _scopedStart_bw = bw.GetAbsolutePosition();
+              this.Inner.Write(bw);
+              var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
+              Asserts.True(_subSize_bw <= 8);
+              if (_subSize_bw < 8) {
+                bw.WriteZeros((uint) (8 - _subSize_bw));
               }
-              bw.MarkStartOfMember("Trailer");
-              bw.WriteUInt16(this.Trailer);
-              bw.MarkEndOfMember();
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt16(this.Trailer);
           }
         }
 

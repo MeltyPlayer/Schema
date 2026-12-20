@@ -58,21 +58,11 @@ internal class NullableGeneratorTests {
 
         public partial class NullableWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              if (this.Field1 != null) {
-                bw.MarkStartOfMember("Field1");
-                bw.WriteByte((byte) (this.Field1.Value ? 1 : 0));
-                bw.MarkEndOfMember();
-              }
-              if (this.Field2 != null) {
-                bw.MarkStartOfMember("Field2");
-                bw.WriteInt32(this.Field2.Value);
-                bw.MarkEndOfMember();
-              }
+            if (this.Field1 != null) {
+              bw.WriteByte((byte) (this.Field1.Value ? 1 : 0));
             }
-            finally {
-              bw.PopContainerScope();
+            if (this.Field2 != null) {
+              bw.WriteInt32(this.Field2.Value);
             }
           }
         }

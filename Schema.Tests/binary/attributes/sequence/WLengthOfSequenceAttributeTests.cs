@@ -60,18 +60,8 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class SequenceWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteInt32(Sequence.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Sequence");
-              bw.WriteBytes(this.Sequence);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Sequence.Length);
+            bw.WriteBytes(this.Sequence);
           }
         }
 
@@ -134,19 +124,9 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class SequenceWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteInt32(Sequence?.Length ?? 0);
-              bw.MarkEndOfMember();
-              if (this.Sequence != null) {
-                bw.MarkStartOfMember("Sequence");
-                bw.WriteBytes(this.Sequence);
-                bw.MarkEndOfMember();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteInt32(Sequence?.Length ?? 0);
+            if (this.Sequence != null) {
+              bw.WriteBytes(this.Sequence);
             }
           }
         }
@@ -211,18 +191,8 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class SequenceWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteUInt16((ushort) Sequence.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Sequence");
-              bw.WriteBytes(this.Sequence);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt16((ushort) Sequence.Length);
+            bw.WriteBytes(this.Sequence);
           }
         }
 
@@ -286,19 +256,9 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class SequenceWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteUInt16((ushort) (Sequence?.Length ?? 0));
-              bw.MarkEndOfMember();
-              if (this.Sequence != null) {
-                bw.MarkStartOfMember("Sequence");
-                bw.WriteBytes(this.Sequence);
-                bw.MarkEndOfMember();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteUInt16((ushort) (Sequence?.Length ?? 0));
+            if (this.Sequence != null) {
+              bw.WriteBytes(this.Sequence);
             }
           }
         }
@@ -356,7 +316,7 @@ internal class WLengthOfSequenceAttributeTests {
             this.Length = br.ReadInt32();
             this.Sequence1 = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence1, this.Length);
             br.ReadBytes(this.Sequence1);
-            SequencesUtil.ResizeSequenceInPlace(this.Sequence2, this.Length);
+            SequencesUtil.PrepareListForOverwrite(this.Sequence2, this.Length);
             br.ReadBytes(this.Sequence2.AsSpan());
           }
         }
@@ -371,22 +331,10 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class SequenceWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              Asserts.AllEqual(Sequence1.Length, Sequence2.Count);
-              bw.WriteInt32(Sequence1.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Sequence1");
-              bw.WriteBytes(this.Sequence1);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Sequence2");
-              bw.WriteBytes(this.Sequence2.AsSpan());
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            Asserts.AllEqual(Sequence1.Length, Sequence2.Count);
+            bw.WriteInt32(Sequence1.Length);
+            bw.WriteBytes(this.Sequence1);
+            bw.WriteBytes(this.Sequence2.AsSpan());
           }
         }
 
@@ -443,7 +391,7 @@ internal class WLengthOfSequenceAttributeTests {
             this.Length = br.ReadInt32();
             this.Sequence1 = SequencesUtil.AllocateOrReuseUnmanagedArray(this.Sequence1, this.Length);
             br.ReadBytes(this.Sequence1);
-            SequencesUtil.ResizeSequenceInPlace(this.Sequence2, this.Length);
+            SequencesUtil.PrepareListForOverwrite(this.Sequence2, this.Length);
             br.ReadBytes(this.Sequence2.AsSpan());
           }
         }
@@ -458,24 +406,12 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class SequenceWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              Asserts.AllEqual(Sequence1?.Length ?? 0, Sequence2.Count);
-              bw.WriteInt32(Sequence1?.Length ?? 0);
-              bw.MarkEndOfMember();
-              if (this.Sequence1 != null) {
-                bw.MarkStartOfMember("Sequence1");
-                bw.WriteBytes(this.Sequence1);
-                bw.MarkEndOfMember();
-              }
-              bw.MarkStartOfMember("Sequence2");
-              bw.WriteBytes(this.Sequence2.AsSpan());
-              bw.MarkEndOfMember();
+            Asserts.AllEqual(Sequence1?.Length ?? 0, Sequence2.Count);
+            bw.WriteInt32(Sequence1?.Length ?? 0);
+            if (this.Sequence1 != null) {
+              bw.WriteBytes(this.Sequence1);
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteBytes(this.Sequence2.AsSpan());
           }
         }
 
@@ -543,19 +479,9 @@ internal class WLengthOfSequenceAttributeTests {
 
         public partial class Outer {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Count");
-              bw.WriteInt32(Inner.Items.Length);
-              bw.MarkEndOfMember();
-              this.Inner.Parent = this;
-              bw.MarkStartOfMember("Inner");
-              this.Inner.Write(bw);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(Inner.Items.Length);
+            this.Inner.Parent = this;
+            this.Inner.Write(bw);
           }
         }
 

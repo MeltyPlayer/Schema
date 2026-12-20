@@ -9,6 +9,7 @@ namespace schema.binary.types.data;
 ///   UInt16 size-prefixed chunk wrapper containing <see cref="Data"/>.
 /// </summary>
 [BinarySchema]
+[TrackMemberScopes]
 public partial class SizedChunk16<T> : ISizedChunk<T>
     where T : IBinaryConvertible, new() {
   [Ignore]

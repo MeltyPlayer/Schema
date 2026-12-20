@@ -91,18 +91,19 @@ public sealed class BitFieldGenerator
           if (container.NeedsRead) {
             sw.WriteLine("");
             sw.EnterBlock($"public void Read(IBinaryReader {BinarySchemaReaderGenerator.READER})");
-            if (container.Endianness is { } readEndianness) {
+            if (container.Endianness is { } readEndianness &&
+                container.BackingByteSize > 1) {
+              var targetEndian = SchemaGeneratorUtil.GetEndiannessName(readEndianness);
               sw.WriteLine(
-                  $"{BinarySchemaReaderGenerator.READER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(readEndianness)});");
-              sw.EnterBlock("try");
-            }
-            sw.WriteLine(
-                $"this.RawValue = {BinarySchemaReaderGenerator.READER}.Read{methodLabel}();");
-            if (container.Endianness != null) {
+                  $"var _raw = {BinarySchemaReaderGenerator.READER}.Read{methodLabel}();");
+              sw.EnterBlock(
+                  $"if ({BinarySchemaReaderGenerator.READER}.Endianness != {targetEndian})");
+              EmitReverseRaw_(sw, container.BackingType);
               sw.ExitBlock();
-              sw.EnterBlock("finally");
-              sw.WriteLine($"{BinarySchemaReaderGenerator.READER}.PopEndianness();");
-              sw.ExitBlock();
+              sw.WriteLine("this.RawValue = _raw;");
+            } else {
+              sw.WriteLine(
+                  $"this.RawValue = {BinarySchemaReaderGenerator.READER}.Read{methodLabel}();");
             }
             sw.ExitBlock();
           }
@@ -110,18 +111,19 @@ public sealed class BitFieldGenerator
           if (container.NeedsWrite) {
             sw.WriteLine("");
             sw.EnterBlock($"public void Write(IBinaryWriter {BinarySchemaWriterGenerator.WRITER})");
-            if (container.Endianness is { } writeEndianness) {
+            if (container.Endianness is { } writeEndianness &&
+                container.BackingByteSize > 1) {
+              var targetEndian = SchemaGeneratorUtil.GetEndiannessName(writeEndianness);
+              sw.WriteLine("var _raw = this.RawValue;");
+              sw.EnterBlock(
+                  $"if ({BinarySchemaWriterGenerator.WRITER}.Endianness != {targetEndian})");
+              EmitReverseRaw_(sw, container.BackingType);
+              sw.ExitBlock();
               sw.WriteLine(
-                  $"{BinarySchemaWriterGenerator.WRITER}.PushContainerEndianness({SchemaGeneratorUtil.GetEndiannessName(writeEndianness)});");
-              sw.EnterBlock("try");
-            }
-            sw.WriteLine(
-                $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(this.RawValue);");
-            if (container.Endianness != null) {
-              sw.ExitBlock();
-              sw.EnterBlock("finally");
-              sw.WriteLine($"{BinarySchemaWriterGenerator.WRITER}.PopEndianness();");
-              sw.ExitBlock();
+                  $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(_raw);");
+            } else {
+              sw.WriteLine(
+                  $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(this.RawValue);");
             }
             sw.ExitBlock();
           }
@@ -130,6 +132,35 @@ public sealed class BitFieldGenerator
         });
 
     return sb.ToString();
+  }
+
+  private static void EmitReverseRaw_(
+      ISourceWriter sw,
+      IntegerType backingType) {
+    sw.WriteLine("#if NET8_0_OR_GREATER");
+    sw.WriteLine("_raw = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(_raw);");
+    sw.WriteLine("#else");
+    switch (backingType) {
+      case IntegerType.UInt16:
+        sw.WriteLine("_raw = unchecked((ushort) ((_raw >> 8) | (_raw << 8)));");
+        break;
+      case IntegerType.Int16:
+        sw.WriteLine("_raw = unchecked((short) (((_raw >> 8) & 0xFF) | ((_raw & 0xFF) << 8)));");
+        break;
+      case IntegerType.UInt32:
+        sw.WriteLine("_raw = (_raw >> 24) | ((_raw >> 8) & 0xFF00u) | ((_raw & 0xFF00u) << 8) | (_raw << 24);");
+        break;
+      case IntegerType.Int32:
+        sw.WriteLine("_raw = unchecked((int) ((((uint) _raw) >> 24) | ((((uint) _raw) >> 8) & 0xFF00u) | ((((uint) _raw) & 0xFF00u) << 8) | (((uint) _raw) << 24)));");
+        break;
+      case IntegerType.UInt64:
+        sw.WriteLine("_raw = (_raw >> 56) | ((_raw >> 40) & 0xFF00UL) | ((_raw >> 24) & 0xFF0000UL) | ((_raw >> 8) & 0xFF000000UL) | ((_raw & 0xFF000000UL) << 8) | ((_raw & 0xFF0000UL) << 24) | ((_raw & 0xFF00UL) << 40) | (_raw << 56);");
+        break;
+      case IntegerType.Int64:
+        sw.WriteLine("_raw = unchecked((long) ((((ulong) _raw) >> 56) | ((((ulong) _raw) >> 40) & 0xFF00UL) | ((((ulong) _raw) >> 24) & 0xFF0000UL) | ((((ulong) _raw) >> 8) & 0xFF000000UL) | ((((ulong) _raw) & 0xFF000000UL) << 8) | ((((ulong) _raw) & 0xFF0000UL) << 24) | ((((ulong) _raw) & 0xFF00UL) << 40) | (((ulong) _raw) << 56)));");
+        break;
+    }
+    sw.WriteLine("#endif");
   }
 
   private static bool HasFloatChannel_(BitFieldContainerModel container) {

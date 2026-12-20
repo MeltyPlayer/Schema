@@ -28,15 +28,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Field);
           }
         }
 
@@ -65,15 +57,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class SByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteSByte(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteSByte(this.Field);
           }
         }
 
@@ -102,15 +86,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ShortWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteInt16(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt16(this.Field);
           }
         }
 
@@ -139,15 +115,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ArrayWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("field");
-              bw.WriteInt32s(this.field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32s(this.field);
           }
         }
 
@@ -179,18 +147,8 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ArrayWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("length");
-              bw.WriteInt32(this.length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("field");
-              bw.WriteInt32s(this.field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(this.length);
+            bw.WriteInt32s(this.field);
           }
         }
 
@@ -263,15 +221,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class CharWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Array");
-              bw.WriteChars(this.Array);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteChars(this.Array);
           }
         }
 
@@ -300,15 +250,7 @@ public class SchemaWriterGeneratorTests {
         
         public partial class ShortWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteInt16(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt16(this.Field);
           }
         }
 
@@ -337,15 +279,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("field");
-              bw.WriteByte(this.field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.field);
           }
         }
 
@@ -374,15 +308,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("field");
-              bw.WriteByte(this.field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.field);
           }
         }
 
@@ -411,15 +337,7 @@ public class SchemaWriterGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Field);
           }
         }
 
@@ -484,61 +402,25 @@ public class SchemaWriterGeneratorTests {
 
         public partial class EverythingWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("magicText");
-              bw.WriteString(this.magicText);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("byteField");
-              bw.WriteByte(this.byteField);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("sbyteProperty");
-              bw.WriteSByte(this.sbyteProperty);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("constShortField");
-              bw.WriteInt16(this.constShortField);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("constUshortProperty");
-              bw.WriteUInt16(this.constUshortProperty);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("nakedShortField");
-              bw.WriteInt16((short) this.nakedShortField);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("constNakedShortField");
-              bw.WriteInt16((short) this.constNakedShortField);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("intField");
-              bw.WriteInt32((int) this.intField);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("constIntField");
-              bw.WriteInt32((int) this.constIntField);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("constLengthIntValues");
-              bw.WriteInt32s(this.constLengthIntValues);
-              bw.MarkEndOfMember();
-              bw.WriteUInt32((uint) this.intValues.Length);
-              bw.MarkStartOfMember("intValues");
-              bw.WriteInt32s(this.intValues);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("other");
-              this.other.Write(bw);
-              bw.MarkEndOfMember();
-              bw.WriteInt32(this.others.Length);
-              bw.MarkStartOfMember("others");
-              foreach (var e in this.others) {
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("normalized");
-              bw.WriteUNorm16(this.normalized);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("constNormalized");
-              bw.WriteUNorm16(this.constNormalized);
-              bw.MarkEndOfMember();
+            bw.WriteString(this.magicText);
+            bw.WriteByte(this.byteField);
+            bw.WriteSByte(this.sbyteProperty);
+            bw.WriteInt16(this.constShortField);
+            bw.WriteUInt16(this.constUshortProperty);
+            bw.WriteInt16((short) this.nakedShortField);
+            bw.WriteInt16((short) this.constNakedShortField);
+            bw.WriteInt32((int) this.intField);
+            bw.WriteInt32((int) this.constIntField);
+            bw.WriteInt32s(this.constLengthIntValues);
+            bw.WriteUInt32((uint) this.intValues.Length);
+            bw.WriteInt32s(this.intValues);
+            this.other.Write(bw);
+            bw.WriteInt32(this.others.Length);
+            foreach (var e in this.others) {
+              e.Write(bw);
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUNorm16(this.normalized);
+            bw.WriteUNorm16(this.constNormalized);
           }
         }
 

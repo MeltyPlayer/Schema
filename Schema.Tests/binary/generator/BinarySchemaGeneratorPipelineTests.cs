@@ -427,12 +427,12 @@ internal class BinarySchemaGeneratorPipelineTests {
                    .Single(s => s.HintName == "foo.deps.ChildContainer_0.g.cs")
                    .SourceText
                    .ToString();
-    StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV1);
-    StringAssert.Contains("MarkEndOfMember()", childWriterV1);
+    Assert.IsFalse(childWriterV1.Contains("MarkStartOfMember(\"Data\")"));
+    Assert.IsFalse(childWriterV1.Contains("MarkEndOfMember()"));
 
-    // Add [WPointerTo("Child.Data")] on ParentContainer. Because ChildContainer already tracks its
-    // members automatically for cross-container and cross-assembly callers, only ParentContainer
-    // regenerates (1 Modified output), while ChildContainer and UnrelatedContainer stay Cached / Unchanged (2).
+    // Adding [WPointerTo("Child.Data")] on ParentContainer updates both ParentContainer (to emit
+    // the pointer) and ChildContainer (to track "Data"), while UnrelatedContainer stays Cached /
+    // Unchanged (1).
     var sourceV2 = """
                    using schema.binary;
                    using schema.binary.attributes;
@@ -482,15 +482,15 @@ internal class BinarySchemaGeneratorPipelineTests {
                                       .Select(o => o.Reason)
                                       .ToArray();
     Assert.AreEqual(
-        1,
+        2,
         outputReasonsV2.Count(r => r == IncrementalStepRunReason.Modified));
     Assert.AreEqual(
-        2,
+        1,
         outputReasonsV2.Count(r => r is IncrementalStepRunReason.Cached
                                      or IncrementalStepRunReason.Unchanged));
 
-    // Removing the cross-container pointer only modifies ParentContainer and leaves ChildContainer
-    // and UnrelatedContainer cached/unchanged.
+    // Removing the cross-container pointer reverts ChildContainer and ParentContainer without
+    // invalidating UnrelatedContainer.
     var (_, _, thirdResult) = UpdateSourceAndRunIncremental_(
         driver2,
         compilation2,
@@ -502,7 +502,7 @@ internal class BinarySchemaGeneratorPipelineTests {
                    .Single(s => s.HintName == "foo.deps.ChildContainer_0.g.cs")
                    .SourceText
                    .ToString();
-    StringAssert.Contains("MarkStartOfMember(\"Data\")", childWriterV3);
+    Assert.IsFalse(childWriterV3.Contains("MarkStartOfMember(\"Data\")"));
   }
 
   [Test]
@@ -925,5 +925,86 @@ internal class BinarySchemaGeneratorPipelineTests {
                                       .GetRunResult();
     Assert.IsEmpty(result.Diagnostics);
     Assert.IsTrue(result.GeneratedTrees.Any(t => t.FilePath.EndsWith("Leaf_0.g.cs")));
+  }
+
+  [Test]
+  public void TestExternalContainerCrossAssemblyTrackingDiagnostic() {
+    var externalSource = """
+                         using schema.binary;
+                         using schema.binary.attributes;
+
+                         namespace ext.lib;
+
+                         [BinarySchema]
+                         public partial class UntrackedExternal : IBinaryConvertible {
+                           public byte Data { get; set; }
+                         }
+
+                         [BinarySchema]
+                         [TrackMemberScopes]
+                         public partial class TrackedExternal : IBinaryConvertible {
+                           public byte Data { get; set; }
+                         }
+                         """;
+    var externalSyntax = CSharpSyntaxTree.ParseText(externalSource, path: "External.cs");
+    var externalComp = BinarySchemaTestUtil.Compilation.Clone()
+                                             .WithAssemblyName("ExternalSchemaFixture")
+                                             .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+                                             .AddSyntaxTrees(externalSyntax);
+    CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
+                         .RunGeneratorsAndUpdateCompilation(
+                             externalComp,
+                             out var generatedExternalComp,
+                             out var extDiags);
+    Assert.IsEmpty(extDiags);
+    var externalRef = generatedExternalComp.ToMetadataReference();
+
+    var badConsumer = """
+                      using schema.binary;
+                      using schema.binary.attributes;
+                      using ext.lib;
+
+                      namespace consumer;
+
+                      [BinarySchema]
+                      public partial class BadParent : IBinaryConvertible {
+                        [WPointerTo("Child.Data")]
+                        private uint ptr_;
+
+                        public UntrackedExternal Child { get; } = new();
+                      }
+                      """;
+    var badComp = BinarySchemaTestUtil.Compilation.Clone()
+                                        .AddReferences(externalRef)
+                                        .AddSyntaxTrees(CSharpSyntaxTree.ParseText(badConsumer, path: "BadConsumer.cs"));
+    var badResult = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
+                                         .RunGenerators(badComp)
+                                         .GetRunResult();
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badResult.Diagnostics,
+        schema.binary.Rules.ExternalContainerRequiresTrackMemberScopes);
+
+    var goodConsumer = """
+                       using schema.binary;
+                       using schema.binary.attributes;
+                       using ext.lib;
+
+                       namespace consumer;
+
+                       [BinarySchema]
+                       public partial class GoodParent : IBinaryConvertible {
+                         [WPointerTo("Child.Data")]
+                         private uint ptr_;
+
+                         public TrackedExternal Child { get; } = new();
+                       }
+                       """;
+    var goodComp = BinarySchemaTestUtil.Compilation.Clone()
+                                         .AddReferences(externalRef)
+                                         .AddSyntaxTrees(CSharpSyntaxTree.ParseText(goodConsumer, path: "GoodConsumer.cs"));
+    var goodResult = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
+                                          .RunGenerators(goodComp)
+                                          .GetRunResult();
+    Assert.IsEmpty(goodResult.Diagnostics);
   }
 }

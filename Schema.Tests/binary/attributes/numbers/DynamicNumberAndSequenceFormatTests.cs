@@ -86,24 +86,10 @@ internal class DynamicNumberAndSequenceFormatTests {
 
         public partial class DynNumbers {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Fmt");
-              bw.WriteInt32((int) this.Fmt);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("F32");
-              bw.WriteSingle(this.F32, this.Fmt);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("F64");
-              bw.WriteDouble(this.F64, this.Fmt);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Vec");
-              bw.WriteVector3(this.Vec, this.Fmt);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32((int) this.Fmt);
+            bw.WriteSingle(this.F32, this.Fmt);
+            bw.WriteDouble(this.F64, this.Fmt);
+            bw.WriteVector3(this.Vec, this.Fmt);
           }
         }
 
@@ -198,34 +184,14 @@ internal class DynamicNumberAndSequenceFormatTests {
 
         public partial class DynSequences {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("NumFmt");
-              bw.WriteInt32((int) this.NumFmt);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("IntWidth");
-              bw.WriteInt32((int) this.IntWidth);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("count_");
-              Asserts.AllEqual(Floats.Length, Uvs.Length, Indices.Length);
-              bw.WriteUInt32((uint) Floats.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Floats");
-              bw.WriteSingles(this.Floats, this.NumFmt);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Uvs");
-              bw.WriteVector2s(this.Uvs, this.NumFmt);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Indices");
-              bw.WriteUInt32s(this.Indices, this.IntWidth);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("EofDeltas");
-              bw.WriteInt32s(this.EofDeltas, this.IntWidth);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32((int) this.NumFmt);
+            bw.WriteInt32((int) this.IntWidth);
+            Asserts.AllEqual(Floats.Length, Uvs.Length, Indices.Length);
+            bw.WriteUInt32((uint) Floats.Length);
+            bw.WriteSingles(this.Floats, this.NumFmt);
+            bw.WriteVector2s(this.Uvs, this.NumFmt);
+            bw.WriteUInt32s(this.Indices, this.IntWidth);
+            bw.WriteInt32s(this.EofDeltas, this.IntWidth);
           }
         }
 

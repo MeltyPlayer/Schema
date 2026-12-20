@@ -54,16 +54,8 @@ internal class TerminatedByAttributeTests {
 
         public partial class QuotedString {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Value");
-              bw.WriteString(TextEncoding.Ascii, this.Value);
-              bw.WriteChar(TextEncoding.Ascii, '"');
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteString(TextEncoding.Ascii, this.Value);
+            bw.WriteChar(TextEncoding.Ascii, '"');
           }
         }
 
@@ -128,20 +120,10 @@ internal class TerminatedByAttributeTests {
 
         public partial class DelimitedPacket {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Header");
-              bw.WriteString(TextEncoding.Ascii, this.Header);
-              bw.WriteChar(TextEncoding.Ascii, ':');
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Payload");
-              bw.WriteString(TextEncoding.Utf8, this.Payload);
-              bw.WriteChar(TextEncoding.Utf8, ';');
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteString(TextEncoding.Ascii, this.Header);
+            bw.WriteChar(TextEncoding.Ascii, ':');
+            bw.WriteString(TextEncoding.Utf8, this.Payload);
+            bw.WriteChar(TextEncoding.Utf8, ';');
           }
         }
 

@@ -216,15 +216,12 @@ public class BinarySchemaWriterGenerator {
 
     ScanSteps(steps);
     targetedChildMembers = targets;
-    var isPublicNonLeaf =
-        container.IsPubliclyAccessible && HasSerializableChildMember_(container);
     needsTrackedContainerScope =
         hasLocalMemberRefs ||
         hasUpwardParentRefs ||
-        isPublicNonLeaf ||
-        container.HasExternalMemberTrackingReference;
-    emitMemberScopes =
-        container.IsPubliclyAccessible || needsTrackedContainerScope;
+        container.HasExternalMemberTrackingReference ||
+        container.HasTrackMemberScopesAttribute;
+    emitMemberScopes = needsTrackedContainerScope;
   }
 
   private static void AddFirstSegmentIfMulti_(
@@ -234,37 +231,6 @@ public class BinarySchemaWriterGenerator {
     if (dot > 0) {
       targetedChildMembers.Add(path.Substring(0, dot));
     }
-  }
-
-  private static bool HasSerializableChildMember_(
-      IBinarySchemaContainer container) {
-    foreach (var m in container.Members) {
-      if (m is not ISchemaValueMember { IsSkipped: false, IsPosition: false } vm) {
-        continue;
-      }
-
-      var resolved = vm.MemberType is IGenericMemberType g
-          ? g.ConstraintType
-          : vm.MemberType;
-      if (resolved is IContainerMemberType
-                   or IUnionMemberType
-                   or IGenericMemberType) {
-        return true;
-      }
-
-      if (resolved is ISequenceMemberType seq) {
-        var elem = seq.ElementType is IGenericMemberType ge
-            ? ge.ConstraintType
-            : seq.ElementType;
-        if (elem is IContainerMemberType
-                 or IUnionMemberType
-                 or IGenericMemberType) {
-          return true;
-        }
-      }
-    }
-
-    return false;
   }
 
   private static bool ContainsSharedBeginEnd_(IReadOnlyList<IBinaryStep> steps) {
@@ -594,8 +560,15 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"var {txOkVar} = false;");
         sw.EnterBlock("try");
         HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
+        var txTargetExpr = transformStep.Transform.InstantiationKind switch {
+            StatelessInstantiationKind.STATIC_SINGLETON =>
+                transformStep.Transform.SingletonFieldName!,
+            StatelessInstantiationKind.DEFAULT_STRUCT =>
+                $"default({transformStep.Transform.TransformQualifiedName})",
+            _ => $"new {transformStep.Transform.TransformQualifiedName}()",
+        };
         sw.WriteLine(
-            $"{writerName}.EndTransformWrite(static (_raw, _out) => new {transformStep.Transform.TransformQualifiedName}().Encode(_raw, _out));");
+            $"{writerName}.EndTransformWrite(static (_raw, _out) => {txTargetExpr}.Encode(_raw, _out));");
         sw.WriteLine($"{txOkVar} = true;");
         sw.ExitBlock();
         sw.EnterBlock("finally");
@@ -690,8 +663,15 @@ public class BinarySchemaWriterGenerator {
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
           var memberName = member.Name.EscapeKeyword();
+          var convTargetExpr = converterMemberType.InstantiationKind switch {
+              StatelessInstantiationKind.STATIC_SINGLETON =>
+                  converterMemberType.SingletonFieldName!,
+              StatelessInstantiationKind.DEFAULT_STRUCT =>
+                  $"default({converterMemberType.ConverterQualifiedName})",
+              _ => $"new {converterMemberType.ConverterQualifiedName}()",
+          };
           sw.WriteLine(
-              $"new {converterMemberType.ConverterQualifiedName}().Write({writerName}, {selfAccessor}.{memberName});");
+              $"{convTargetExpr}.Write({writerName}, {selfAccessor}.{memberName});");
         }
         break;
       }

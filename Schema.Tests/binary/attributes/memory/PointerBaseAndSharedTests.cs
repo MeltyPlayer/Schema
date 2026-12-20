@@ -238,15 +238,7 @@ internal class PointerBaseAndSharedTests {
 
          public partial class SharedItem {
            public void Write(IBinaryWriter bw) {
-             bw.PushContainerScope();
-             try {
-               bw.MarkStartOfMember("Value");
-               bw.WriteByte(this.Value);
-               bw.MarkEndOfMember();
-             }
-             finally {
-               bw.PopContainerScope();
-             }
+             bw.WriteByte(this.Value);
            }
          }
 

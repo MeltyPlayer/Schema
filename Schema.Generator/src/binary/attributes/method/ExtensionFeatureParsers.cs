@@ -16,7 +16,8 @@ namespace schema.binary.attributes;
 internal static class ExtensionFeatureParsers {
   public static TransformModel? ParseTransform(
       IBetterSymbol targetSymbol,
-      INamedTypeSymbol containerSymbol) {
+      INamedTypeSymbol containerSymbol,
+      string? memberName = null) {
     var attrData = targetSymbol.Symbol
                                .GetAttributeData<TransformAttribute>()
                                .FirstOrDefault();
@@ -40,7 +41,15 @@ internal static class ExtensionFeatureParsers {
         !named.IsUnboundGenericType &&
         named.Implements<IBinaryTransform>() &&
         HasAccessibleParameterlessCtor_(named);
-    return new TransformModel(qualified, isValid);
+    var instKind = isValid && transformType is INamedTypeSymbol validNamed
+        ? GetInstantiationKind_(validNamed)
+        : StatelessInstantiationKind.NEW_INSTANCE;
+    var singletonFieldName = instKind == StatelessInstantiationKind.STATIC_SINGLETON
+        ? (memberName == null
+            ? "__schemaTransform"
+            : $"__schemaTransform_{memberName.TrimStart('@')}")
+        : null;
+    return new TransformModel(qualified, isValid, instKind, singletonFieldName);
   }
 
   public static ConverterMemberType? TryParseConverter(
@@ -74,6 +83,7 @@ internal static class ExtensionFeatureParsers {
         containerSymbol.GetQualifiedNameFromCurrentSymbol(converterType);
 
     var isValid = false;
+    var instKind = StatelessInstantiationKind.NEW_INSTANCE;
     if (converterType is INamedTypeSymbol namedConverter &&
         namedConverter.TypeKind is TypeKind.Class or TypeKind.Struct &&
         !namedConverter.IsAbstract &&
@@ -85,14 +95,22 @@ internal static class ExtensionFeatureParsers {
           SymbolEqualityComparer.Default.Equals(
               iface.TypeArguments[0],
               memberTypeInfo.TypeSymbol));
+      if (isValid) {
+        instKind = GetInstantiationKind_(namedConverter);
+      }
     }
 
+    var singletonFieldName = instKind == StatelessInstantiationKind.STATIC_SINGLETON
+        ? $"__schemaConverter_{memberSymbol.Name.TrimStart('@')}"
+        : null;
     return new ConverterMemberType(
         memberTypeInfo.IsReadOnly,
         memberTypeInfo.IsNullable,
         memberQualified,
         converterQualified,
-        IsConverterValid: isValid);
+        IsConverterValid: isValid,
+        InstantiationKind: instKind,
+        SingletonFieldName: singletonFieldName);
   }
 
   public static IMemberType ParseChecksum(
@@ -298,4 +316,35 @@ internal static class ExtensionFeatureParsers {
        type.InstanceConstructors.Any(c =>
            c.Parameters.Length == 0 &&
            c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal);
+
+  private static StatelessInstantiationKind GetInstantiationKind_(
+      INamedTypeSymbol namedType) {
+    var hasZeroFields = HasZeroInstanceFields_(namedType);
+    if (!hasZeroFields) {
+      return StatelessInstantiationKind.NEW_INSTANCE;
+    }
+
+    if (namedType.TypeKind == TypeKind.Struct) {
+      var hasExplicitCtor = namedType.InstanceConstructors.Any(
+          c => c.Parameters.Length == 0 && !c.IsImplicitlyDeclared);
+      return hasExplicitCtor
+          ? StatelessInstantiationKind.NEW_INSTANCE
+          : StatelessInstantiationKind.DEFAULT_STRUCT;
+    }
+
+    return StatelessInstantiationKind.STATIC_SINGLETON;
+  }
+
+  private static bool HasZeroInstanceFields_(INamedTypeSymbol namedType) {
+    for (var current = namedType;
+         current != null && current.SpecialType != SpecialType.System_Object;
+         current = current.BaseType) {
+      foreach (var member in current.GetMembers()) {
+        if (member is IFieldSymbol { IsStatic: false }) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 }

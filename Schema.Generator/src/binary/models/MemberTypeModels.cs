@@ -294,6 +294,8 @@ public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }
   string ConverterQualifiedName { get; }
   bool IsConverterValid { get; }
+  StatelessInstantiationKind InstantiationKind { get; }
+  string? SingletonFieldName { get; }
 }
 
 public sealed record ConverterMemberType(
@@ -301,7 +303,9 @@ public sealed record ConverterMemberType(
     bool IsNullable,
     string ValueQualifiedName,
     string ConverterQualifiedName,
-    bool IsConverterValid) : IConverterMemberType;
+    bool IsConverterValid,
+    StatelessInstantiationKind InstantiationKind = StatelessInstantiationKind.NEW_INSTANCE,
+    string? SingletonFieldName = null) : IConverterMemberType;
 
 public sealed record UnionMemberType(
     bool IsReadOnly,

@@ -70,15 +70,7 @@ internal class StringGeneratorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.WriteStringWithExactCharCount(TextEncoding.{{encodingType}}, this.Field, 10);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.WriteStringWithExactCharCount(TextEncoding.{{encodingType}}, this.Field, 10);
             }
           }
 
@@ -143,17 +135,9 @@ internal class StringGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.WriteUInt32((uint) this.Items.Length);
-              bw.MarkStartOfMember("Items");
-              foreach (var e in this.Items) {
-                bw.WriteNullTerminatedString(e);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteUInt32((uint) this.Items.Length);
+            foreach (var e in this.Items) {
+              bw.WriteNullTerminatedString(e);
             }
           }
         }
@@ -202,7 +186,7 @@ internal class StringGeneratorTests {
 
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
-            SequencesUtil.ResizeSequenceInPlace(this.Names, 2);
+            SequencesUtil.PrepareListForOverwrite(this.Names, 2);
             for (var i = 0; i < this.Names.Count; ++i) {
               this.Names[i] = br.ReadString(8);
             }
@@ -218,16 +202,8 @@ internal class StringGeneratorTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Names");
-              foreach (var e in this.Names) {
-                bw.WriteStringWithExactCharCount(e, 8);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            foreach (var e in this.Names) {
+              bw.WriteStringWithExactCharCount(e, 8);
             }
           }
         }

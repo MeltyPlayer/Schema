@@ -55,16 +55,8 @@ internal class AlignEndGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-              bw.Align(2);
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Field);
+            bw.Align(2);
           }
         }
 
@@ -126,19 +118,9 @@ internal class AlignEndGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Value");
-              bw.WriteUInt32(this.Value);
-              bw.MarkEndOfMember();
-              bw.Align(this.Value);
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Value);
+            bw.Align(this.Value);
+            bw.WriteByte(this.Field);
           }
         }
 
@@ -204,19 +186,9 @@ internal class AlignEndGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Wrapper");
-              this.Wrapper.Write(bw);
-              bw.MarkEndOfMember();
-              bw.Align(this.Wrapper.Value);
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            this.Wrapper.Write(bw);
+            bw.Align(this.Wrapper.Value);
+            bw.WriteByte(this.Field);
           }
         }
 
@@ -281,17 +253,9 @@ internal class AlignEndGeneratorTests {
 
         public partial class AlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.Align(2);
-              bw.WriteUInt32((uint) this.Field.Length);
-              bw.MarkStartOfMember("Field");
-              bw.WriteInt32s(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.Align(2);
+            bw.WriteUInt32((uint) this.Field.Length);
+            bw.WriteInt32s(this.Field);
           }
         }
 
@@ -355,18 +319,10 @@ internal class AlignEndGeneratorTests {
 
         public partial class LocalAlignWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.PushBasePositionScope();
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-              bw.Align(4);
-              bw.PopBasePositionScope();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.PushBasePositionScope();
+            bw.WriteByte(this.Field);
+            bw.Align(4);
+            bw.PopBasePositionScope();
           }
         }
 
@@ -435,23 +391,11 @@ internal class AlignEndGeneratorTests {
 
         public partial class MemberAlignEndWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Alignment");
-              bw.WriteByte(this.Alignment);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("First");
-              bw.WriteByte(this.First);
-              bw.MarkEndOfMember();
-              bw.Align(4);
-              bw.MarkStartOfMember("Second");
-              bw.WriteByte(this.Second);
-              bw.MarkEndOfMember();
-              bw.Align(this.Alignment);
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Alignment);
+            bw.WriteByte(this.First);
+            bw.Align(4);
+            bw.WriteByte(this.Second);
+            bw.Align(this.Alignment);
           }
         }
 
@@ -515,20 +459,10 @@ internal class AlignEndGeneratorTests {
 
         public partial class ContainerAlignEndModel {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Alignment");
-              bw.WriteInt32(this.Alignment);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("SelfAligned");
-              bw.WriteUInt32(this.SelfAligned);
-              bw.MarkEndOfMember();
-              bw.Align(this.SelfAligned);
-              bw.Align(checked((uint) this.Alignment));
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteInt32(this.Alignment);
+            bw.WriteUInt32(this.SelfAligned);
+            bw.Align(this.SelfAligned);
+            bw.Align(checked((uint) this.Alignment));
           }
         }
 

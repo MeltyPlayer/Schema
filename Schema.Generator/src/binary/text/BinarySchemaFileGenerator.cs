@@ -53,6 +53,10 @@ internal sealed class BinarySchemaFileGenerator {
             wroteBody = true;
           }
 
+          if (EmitStaticHelpers_(sw, container, wroteBody)) {
+            wroteBody = true;
+          }
+
           if (emitChunks) {
             if (wroteBody) {
               sw.WriteLine("");
@@ -95,6 +99,81 @@ internal sealed class BinarySchemaFileGenerator {
 
           sw.ExitBlock();
         });
+  }
+
+  private static bool EmitStaticHelpers_(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      bool wroteBodyBefore) {
+    var wroteAny = false;
+    var needsAnyRw = container.NeedsRead || container.NeedsWrite;
+    if (!needsAnyRw) {
+      return false;
+    }
+
+    void EnsureGap() {
+      if (!wroteAny && wroteBodyBefore) {
+        sw.WriteLine("");
+      }
+      wroteAny = true;
+    }
+
+    if (container.Transform is {
+            IsValid: true,
+            InstantiationKind: StatelessInstantiationKind.STATIC_SINGLETON,
+            SingletonFieldName: { } containerTxField
+        } containerTx) {
+      EnsureGap();
+      sw.WriteLine(
+          $"private static readonly {containerTx.TransformQualifiedName} {containerTxField} = new();");
+    }
+
+    foreach (var member in container.Members) {
+      if (member is not ISchemaValueMember { IsSkipped: false } vm) {
+        continue;
+      }
+
+      if (vm.Transform is {
+              IsValid: true,
+              InstantiationKind: StatelessInstantiationKind.STATIC_SINGLETON,
+              SingletonFieldName: { } memberTxField
+          } memberTx) {
+        EnsureGap();
+        sw.WriteLine(
+            $"private static readonly {memberTx.TransformQualifiedName} {memberTxField} = new();");
+      }
+
+      var mt = vm.MemberType is IGenericMemberType g ? g.ConstraintType : vm.MemberType;
+      if (mt is IConverterMemberType {
+              IsConverterValid: true,
+              InstantiationKind: StatelessInstantiationKind.STATIC_SINGLETON,
+              SingletonFieldName: { } convField
+          } conv) {
+        EnsureGap();
+        sw.WriteLine(
+            $"private static readonly {conv.ConverterQualifiedName} {convField} = new();");
+      }
+
+      if (container.NeedsWrite &&
+          mt is IIntegerMemberType {
+              Checksum: {
+                  HasInvalidCompute: false,
+                  HasInvalidTarget: false,
+                  ReturnsLong: false,
+              } checksum
+          }) {
+        EnsureGap();
+        var helperName = $"__SchemaChecksum_{vm.Name.TrimStart('@')}";
+        var staticPrefix = checksum.IsComputeStatic ? "static " : "";
+        var callTarget = checksum.IsComputeStatic
+            ? checksum.ComputeMethodName
+            : $"this.{checksum.ComputeMethodName}";
+        sw.WriteLine(
+            $"private {staticPrefix}long {helperName}(ReadOnlySpan<byte> _bytes) => (long) {callTarget}(_bytes);");
+      }
+    }
+
+    return wroteAny;
   }
 
   internal static string GenerateWrapped(

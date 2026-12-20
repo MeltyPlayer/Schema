@@ -268,17 +268,34 @@ internal static class SequenceReadCodegen {
       return;
     }
 
+    var fixedElemSize = 0;
+    var hasFixedElemSize =
+        arrayType.ElementAlignStart == null &&
+        arrayType.ElementAlignEnd == null &&
+        SizeUtil.TryGetSizeOfType(arrayType.ElementType, out fixedElemSize) &&
+        fixedElemSize > 0;
+
     sw.EnterBlock();
+    if (hasFixedElemSize) {
+      sw.WriteLine(
+          $"var _cap = SequencesUtil.EstimateRemainingElementCount({READER_}, {fixedElemSize});");
+    }
+
+    var capArg = hasFixedElemSize ? "_cap" : "";
     if (!isArray) {
-      sw.WriteLine($"{memberAccessor}.Clear();");
+      if (sequenceType == SequenceType.MUTABLE_LIST && hasFixedElemSize) {
+        sw.WriteLine($"SequencesUtil.PrepareListForRead({memberAccessor}, _cap);");
+      } else {
+        sw.WriteLine($"{memberAccessor}.Clear();");
+      }
     }
 
     var listTarget = isArray ? "temp" : memberAccessor;
     if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
       sw.WriteLine(
-          $"var {listTarget} = System.Collections.Immutable.ImmutableArray.CreateBuilder<{qualifiedElementName}>();");
+          $"var {listTarget} = System.Collections.Immutable.ImmutableArray.CreateBuilder<{qualifiedElementName}>({capArg});");
     } else if (isArray) {
-      sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>();");
+      sw.WriteLine($"var {listTarget} = new List<{qualifiedElementName}>({capArg});");
     }
 
     var isIndexed = target.ElementType is IContainerMemberType { IsIndexed: true };
@@ -314,7 +331,7 @@ internal static class SequenceReadCodegen {
     sw.ExitBlock();
 
     if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
-      sw.WriteLine($"{memberAccessor} = {listTarget}.ToImmutable();");
+      sw.WriteLine($"{memberAccessor} = SequencesUtil.DrainToImmutable({listTarget});");
     } else {
       target.EmitCommitFromList(sw, listTarget);
     }
@@ -388,7 +405,7 @@ internal static class SequenceReadCodegen {
     sw.ExitBlock();
 
     if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
-      sw.WriteLine($"{memberAccessor} = {listTarget}.ToImmutable();");
+      sw.WriteLine($"{memberAccessor} = SequencesUtil.DrainToImmutable({listTarget});");
     } else {
       target.EmitCommitFromList(sw, listTarget);
     }
@@ -632,6 +649,13 @@ internal static class SequenceReadCodegen {
               "e",
               isIndexed ? "i" : null);
           sw.WriteLine($"{targetSpanExpr}[i] = e;");
+        } else if (isStruct && target.CanRefIndexElement) {
+          sw.WriteLine($"ref var e = ref {targetSpanExpr}[i];");
+          ElementCodegen.EmitReadExistingContainer(
+              sw,
+              containerElementType,
+              "e",
+              isIndexed ? "i" : null);
         } else {
           if (needsNullInit) {
             sw.WriteLine(
@@ -717,6 +741,13 @@ internal static class SequenceReadCodegen {
           containerElementType.HasStaticReadNew) {
         sw.WriteLine(
             $"{elemTarget} = {sequenceMemberType.ElementNonNullableQualifiedName}.ReadNew({READER_});");
+      } else if (containerElementType.IsStruct && !containerElementType.IsNullable) {
+        sw.WriteLine($"ref var e = ref {elemTarget};");
+        ElementCodegen.EmitReadExistingContainer(
+            sw,
+            containerElementType,
+            "e",
+            indexExpr: null);
       } else {
         sw.WriteLine($"var e = {elemTarget};");
         if (!containerElementType.IsStruct && !containerElementType.IsReadOnly) {
@@ -730,9 +761,6 @@ internal static class SequenceReadCodegen {
             containerElementType,
             "e",
             indexExpr: null);
-        if (containerElementType.IsStruct) {
-          sw.WriteLine($"{elemTarget} = e;");
-        }
       }
     } else {
       ElementCodegen.EmitReadAssignedElement(
@@ -789,7 +817,9 @@ internal static class SequenceReadCodegen {
     sw.WriteLine($"var _elemLen = _elemEnd - _elemStart{lenBias};");
     sw.WriteLine("Asserts.True(_elemLen >= 0);");
     sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _sliceElem = default!;");
-    sw.EnterBlock($"{READER_}.ScopedReadAt(_elemStart, _elemLen, () =>");
+    sw.WriteLine($"{READER_}.Position = _elemStart;");
+    sw.WriteLine($"var _sliceEnd = {READER_}.BeginScopedRead(_elemLen);");
+    sw.EnterBlock("try");
     if (isByteArrayElem) {
       sw.WriteLine($"_sliceElem = {READER_}.ReadBytes({READER_}.Length);");
     } else {
@@ -802,7 +832,11 @@ internal static class SequenceReadCodegen {
           isShared: false,
           targetPrefix: target.SelfAccessor == "_m_" ? "_m_" : "this.");
     }
-    sw.ExitBlock(");");
+    sw.ExitBlock();
+    sw.EnterBlock("finally");
+    sw.WriteLine($"{READER_}.EndScopedRead();");
+    sw.WriteLine($"{READER_}.Position = _sliceEnd;");
+    sw.ExitBlock();
     var writeTarget = target.NeedsSpanSafeDeferredPointerAssign
         ? target.WriteIndexExpr("i")
         : $"{target.Target}[i]";

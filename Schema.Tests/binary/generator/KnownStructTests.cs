@@ -75,18 +75,8 @@ internal class KnownStructTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{knownStructName}}(this.Field);
-                bw.MarkEndOfMember();
-                bw.MarkStartOfMember("PrivateField");
-                bw.Write{{knownStructName}}(this.PrivateField);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{knownStructName}}(this.Field);
+              bw.Write{{knownStructName}}(this.PrivateField);
             }
           }
 
@@ -154,21 +144,9 @@ internal class KnownStructTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.WriteByte((byte) (this.Field != null ? 1 : 0));
-                if (this.Field != null) {
-                  bw.MarkStartOfMember("Field");
-                  bw.Write{{knownStructName}}(this.Field.Value);
-                  bw.MarkEndOfMember();
-                }
-                else {
-                  bw.MarkStartOfMember("Field");
-                  bw.MarkEndOfMember();
-                }
-              }
-              finally {
-                bw.PopContainerScope();
+              bw.WriteByte((byte) (this.Field != null ? 1 : 0));
+              if (this.Field != null) {
+                bw.Write{{knownStructName}}(this.Field.Value);
               }
             }
           }
@@ -225,15 +203,7 @@ internal class KnownStructTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{knownStructName}}s(this.Field);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{knownStructName}}s(this.Field);
             }
           }
 
@@ -299,15 +269,7 @@ internal class KnownStructTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{knownStructName}}s(this.Field);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{knownStructName}}s(this.Field);
             }
           }
 
@@ -357,7 +319,7 @@ internal class KnownStructTests {
 
           public partial class Wrapper {
             public void Read(IBinaryReader br) {
-              SequencesUtil.ResizeSequenceInPlace(this.Field, 10);
+              SequencesUtil.PrepareListForOverwrite(this.Field, 10);
               br.Read{{knownStructName}}s(this.Field.AsSpan());
             }
           }
@@ -371,15 +333,7 @@ internal class KnownStructTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{knownStructName}}s(this.Field.AsSpan());
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{knownStructName}}s(this.Field.AsSpan());
             }
           }
 
@@ -451,21 +405,9 @@ internal class KnownStructTests {
 
         public partial class MatrixHolder {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Mat4");
-              bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(this.Mat4));
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Mat3x2");
-              bw.WriteMatrix3x2Transposed(this.Mat3x2);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Mats");
-              bw.WriteMatrix4x4sTransposed(this.Mats);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteMatrix4x4(System.Numerics.Matrix4x4.Transpose(this.Mat4));
+            bw.WriteMatrix3x2Transposed(this.Mat3x2);
+            bw.WriteMatrix4x4sTransposed(this.Mats);
           }
         }
 
@@ -557,21 +499,9 @@ internal class KnownStructTests {
 
         public partial class FormattedVectors {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("HalfVec");
-              bw.WriteVector3(this.HalfVec, NumberType.Half);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("ByteColor");
-              bw.WriteVector4(this.ByteColor, NumberType.UNorm8);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Uvs");
-              bw.WriteVector2s(this.Uvs, NumberType.SNorm16);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteVector3(this.HalfVec, NumberType.Half);
+            bw.WriteVector4(this.ByteColor, NumberType.UNorm8);
+            bw.WriteVector2s(this.Uvs, NumberType.SNorm16);
           }
         }
 

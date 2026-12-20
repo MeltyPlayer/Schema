@@ -47,7 +47,7 @@ internal class RSequenceLengthAttributeTests {
         public partial class ReadonlyListClass {
           public void Read(IBinaryReader br) {
             this.count_ = br.ReadUInt32();
-            SequencesUtil.ResizeSequenceInPlace(this.Values, (int) this.count_);
+            SequencesUtil.PrepareListForOverwrite(this.Values, (int) this.count_);
             br.ReadInt32s(this.Values.AsSpan());
           }
         }
@@ -61,18 +61,8 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("count_");
-              bw.WriteUInt32((uint) Values.Count);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Values");
-              bw.WriteInt32s(this.Values.AsSpan());
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32((uint) Values.Count);
+            bw.WriteInt32s(this.Values.AsSpan());
           }
         }
 
@@ -140,19 +130,9 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("count_");
-              bw.WriteUInt32((uint) Values.Count);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Values");
-              foreach (var e in this.Values) {
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteUInt32((uint) Values.Count);
+            foreach (var e in this.Values) {
+              e.Write(bw);
             }
           }
         }
@@ -223,19 +203,9 @@ internal class RSequenceLengthAttributeTests {
 
         public partial class ReadonlyListClass {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("count_");
-              bw.WriteUInt32((uint) Values.Count);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Values");
-              foreach (var e in this.Values) {
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteUInt32((uint) Values.Count);
+            foreach (var e in this.Values) {
+              e.Write(bw);
             }
           }
         }

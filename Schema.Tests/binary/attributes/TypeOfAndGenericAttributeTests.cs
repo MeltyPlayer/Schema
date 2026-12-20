@@ -719,10 +719,10 @@ internal class TypeOfAndGenericAttributeTests {
         }
         """);
 
-    Assert.That(gen.Reader, Does.Contain("BeginTransformRead(static (_raw, _out) => new FlipTransform().Decode(_raw, _out))"));
+    Assert.That(gen.Reader, Does.Contain("BeginTransformRead(static (_raw, _out) => __schemaTransform.Decode(_raw, _out))"));
     Assert.That(gen.Writer, Does.Contain("BeginTransformWrite()"));
-    Assert.That(gen.Reader, Does.Contain("new IntWrapConverter().Read(br)"));
-    Assert.That(gen.Writer, Does.Contain("new IntWrapConverter().Write(bw, this.Converted)"));
+    Assert.That(gen.Reader, Does.Contain("__schemaConverter_Converted.Read(br)"));
+    Assert.That(gen.Writer, Does.Contain("__schemaConverter_Converted.Write(bw, this.Converted)"));
 
     var badConv = BinarySchemaTestUtil.GetAllDiagnostics(
         """

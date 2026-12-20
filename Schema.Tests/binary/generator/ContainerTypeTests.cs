@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.text;
@@ -58,15 +58,7 @@ internal class ContainerTypeTests {
 
           public partial {{containerType}} Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.WriteInt32(this.Field);
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.WriteInt32(this.Field);
             }
           }
 
@@ -129,19 +121,9 @@ internal class ContainerTypeTests {
 
         public partial class NodeA {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Value");
-              bw.WriteInt32(this.Value);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Children");
-              foreach (var e in this.Children) {
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteInt32(this.Value);
+            foreach (var e in this.Children) {
+              e.Write(bw);
             }
           }
         }

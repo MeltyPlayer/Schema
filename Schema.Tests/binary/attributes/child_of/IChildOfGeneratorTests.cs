@@ -61,15 +61,7 @@ internal class IChildOfGeneratorTests {
 
         public partial class ChildOfWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte(this.Field);
           }
         }
 
@@ -131,16 +123,8 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              this.Child.Parent = this;
-              bw.MarkStartOfMember("Child");
-              this.Child.Write(bw);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            this.Child.Parent = this;
+            this.Child.Write(bw);
           }
         }
 
@@ -203,12 +187,6 @@ internal class IChildOfGeneratorTests {
 
         public partial class ChildOfWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-            }
-            finally {
-              bw.PopContainerScope();
-            }
           }
         }
 
@@ -278,20 +256,10 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteUInt32(this.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Child");
-              foreach (var e in this.Child) {
-                e.Parent = this;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteUInt32(this.Length);
+            foreach (var e in this.Child) {
+              e.Parent = this;
+              e.Write(bw);
             }
           }
         }
@@ -368,22 +336,10 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.WriteByte((byte) (this.Child != null ? 1 : 0));
-              if (this.Child != null) {
-                this.Child.Parent = this;
-                bw.MarkStartOfMember("Child");
-                this.Child.Write(bw);
-                bw.MarkEndOfMember();
-              }
-              else {
-                bw.MarkStartOfMember("Child");
-                bw.MarkEndOfMember();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteByte((byte) (this.Child != null ? 1 : 0));
+            if (this.Child != null) {
+              this.Child.Parent = this;
+              this.Child.Write(bw);
             }
           }
         }
@@ -450,18 +406,10 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Child");
-              {
-                var value = this.Child;
-                value.Parent = this;
-                value.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            {
+              var value = this.Child;
+              value.Parent = this;
+              value.Write(bw);
             }
           }
         }
@@ -518,10 +466,9 @@ internal class IChildOfGeneratorTests {
               this.Children = SequencesUtil.AllocateOrReuseArray(this.Children, c);
             }
             for (var i = 0; i < this.Children.Length; ++i) {
-              var e = this.Children[i];
+              ref var e = ref this.Children[i];
               e.Parent = this;
               e.Read(br);
-              this.Children[i] = e;
             }
           }
         }
@@ -535,19 +482,11 @@ internal class IChildOfGeneratorTests {
 
         public partial class Parent {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.WriteByte((byte) this.Children.Length);
-              bw.MarkStartOfMember("Children");
-              for (var i = 0; i < this.Children.Length; ++i) {
-                var e = this.Children[i];
-                e.Parent = this;
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteByte((byte) this.Children.Length);
+            for (var i = 0; i < this.Children.Length; ++i) {
+              var e = this.Children[i];
+              e.Parent = this;
+              e.Write(bw);
             }
           }
         }

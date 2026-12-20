@@ -373,23 +373,27 @@ internal class BitFieldGeneratorTests {
           }
           
           public void Read(IBinaryReader br) {
-            br.PushContainerEndianness(Endianness.BigEndian);
-            try {
-              this.RawValue = br.ReadUInt32();
+            var _raw = br.ReadUInt32();
+            if (br.Endianness != Endianness.BigEndian) {
+              #if NET8_0_OR_GREATER
+              _raw = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(_raw);
+              #else
+              _raw = (_raw >> 24) | ((_raw >> 8) & 0xFF00u) | ((_raw & 0xFF00u) << 8) | (_raw << 24);
+              #endif
             }
-            finally {
-              br.PopEndianness();
-            }
+            this.RawValue = _raw;
           }
           
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerEndianness(Endianness.BigEndian);
-            try {
-              bw.WriteUInt32(this.RawValue);
+            var _raw = this.RawValue;
+            if (bw.Endianness != Endianness.BigEndian) {
+              #if NET8_0_OR_GREATER
+              _raw = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(_raw);
+              #else
+              _raw = (_raw >> 24) | ((_raw >> 8) & 0xFF00u) | ((_raw & 0xFF00u) << 8) | (_raw << 24);
+              #endif
             }
-            finally {
-              bw.PopEndianness();
-            }
+            bw.WriteUInt32(_raw);
           }
         }
 

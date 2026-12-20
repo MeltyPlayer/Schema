@@ -51,15 +51,7 @@ internal partial class StringLengthAttributeTests {
 
         public partial class StringWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteString(this.Field);
           }
         }
 
@@ -117,15 +109,7 @@ internal partial class StringLengthAttributeTests {
 
         public partial class StringWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteStringWithExactCharCount(this.Field, 3);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteStringWithExactCharCount(this.Field, 3);
           }
         }
 
@@ -183,15 +167,7 @@ internal partial class StringLengthAttributeTests {
 
         public partial class StringWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteStringWithExactCharCount(this.Field, 0);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteStringWithExactCharCount(this.Field, 0);
           }
         }
 

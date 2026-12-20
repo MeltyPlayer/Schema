@@ -114,30 +114,22 @@ internal class ProvideInjectTests {
 
         public partial class Root {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
             var _providedCount = 0;
             bw.PushProvided(this);
             ++_providedCount;
             try {
-              bw.MarkStartOfMember("Version");
               bw.WriteByte(this.Version);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Header");
               this.Header.Write(bw);
-              bw.MarkEndOfMember();
               if (this.Header != null) {
                 bw.PushProvided(this.Header);
                 ++_providedCount;
               }
-              bw.MarkStartOfMember("Mid");
               this.Mid.Write(bw);
-              bw.MarkEndOfMember();
             }
             finally {
               for (var _i = 0; _i < _providedCount; ++_i) {
                 bw.PopProvided();
               }
-              bw.PopContainerScope();
             }
           }
         }
@@ -279,23 +271,14 @@ internal class ProvideInjectTests {
 
         public partial class Exporter {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
             var _providedCount = 0;
             bw.PushProvided(this, typeof(global::foo.bar.IHasVersion));
             ++_providedCount;
             try {
-              bw.MarkStartOfMember("Version");
               bw.WriteByte(this.Version);
-              bw.MarkEndOfMember();
               bw.WriteByte((byte) (this.Cfg != null ? 1 : 0));
               if (this.Cfg != null) {
-                bw.MarkStartOfMember("Cfg");
                 this.Cfg.Write(bw);
-                bw.MarkEndOfMember();
-              }
-              else {
-                bw.MarkStartOfMember("Cfg");
-                bw.MarkEndOfMember();
               }
               if (this.Cfg != null) {
                 bw.PushProvided(this.Cfg);
@@ -306,7 +289,6 @@ internal class ProvideInjectTests {
               for (var _i = 0; _i < _providedCount; ++_i) {
                 bw.PopProvided();
               }
-              bw.PopContainerScope();
             }
           }
         }

@@ -65,10 +65,39 @@ internal static class SequenceCodegen {
             SequenceType: SequenceType.MUTABLE_SEQUENCE,
             IsLengthConst: false
         };
+    if (sequenceType.SequenceType == SequenceType.MUTABLE_LIST &&
+        CanPrepareListForOverwrite_(sequenceType)) {
+      sw.WriteLine(
+          $"SequencesUtil.PrepareListForOverwrite({targetExpr}, {lengthText});");
+      return;
+    }
+
     sw.WriteLine(
         inPlace
             ? $"SequencesUtil.ResizeSequenceInPlace({targetExpr}, {lengthText});"
             : $"{targetExpr} = SequencesUtil.CloneAndResizeSequence({targetExpr}, {lengthText});");
+  }
+
+  private static bool CanPrepareListForOverwrite_(
+      ISequenceMemberType sequenceType) {
+    if (sequenceType.PointersToElements != null ||
+        sequenceType.ScopedToNextOffset != null) {
+      return true;
+    }
+
+    var elementType = sequenceType.ElementType;
+    if (elementType is IGenericMemberType genericElementType) {
+      elementType = genericElementType.ConstraintType;
+    }
+
+    if (elementType is IPrimitiveMemberType or IKnownStructMemberType or IStringType) {
+      return true;
+    }
+
+    return elementType is IContainerMemberType {
+               ImplementsInstanceRead: false,
+               HasStaticReadNew: true,
+           };
   }
 
   public static void EmitReadArray(

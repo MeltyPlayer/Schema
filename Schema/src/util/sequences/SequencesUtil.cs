@@ -72,6 +72,59 @@ public static class SequencesUtil {
     }
   }
 
+  public static void PrepareListForOverwrite<T>(List<T> list, int length) {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    var count = list.Count;
+    if (count > length) {
+      list.RemoveRange(length, count - length);
+      return;
+    }
+
+    if (count == length) {
+      return;
+    }
+
+    if (list.Capacity < length) {
+      list.Capacity = length;
+    }
+
+#if NET8_0_OR_GREATER
+    CollectionsMarshal.SetCount(list, length);
+    if (RuntimeHelpers.IsReferenceOrContainsReferences<T>()) {
+      CollectionsMarshal.AsSpan(list).Slice(count).Clear();
+    }
+#else
+    for (var i = count; i < length; ++i) {
+      list.Add(default!);
+    }
+#endif
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static ImmutableArray<T> DrainToImmutable<T>(
+      ImmutableArray<T>.Builder builder) {
+#if NET8_0_OR_GREATER
+    return builder.DrainToImmutable();
+#else
+    return builder.Count == builder.Capacity
+        ? builder.MoveToImmutable()
+        : builder.ToImmutable();
+#endif
+  }
+
+  public static int EstimateRemainingElementCount(
+      schema.binary.IBinaryReader br,
+      int elementSize) {
+    if (elementSize <= 0 ||
+        (br is schema.binary.SchemaBinaryReader sbr &&
+         sbr.IsUnboundedNonSeekableScope_)) {
+      return 0;
+    }
+
+    var rem = br.Length - br.Position;
+    return rem <= 0 ? 0 : (int) Math.Min(int.MaxValue, rem / elementSize);
+  }
+
   public static T[] CloneAndResizeSequence<T>(T[]? list, int length)
       where T : new() {
     SequencesUtil.AssertLengthNonnegative_(length);

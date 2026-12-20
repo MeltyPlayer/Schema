@@ -56,15 +56,7 @@ internal class EncodedNullTerminatedAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteNullTerminatedString(TextEncoding.Utf8, this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteNullTerminatedString(TextEncoding.Utf8, this.Field);
           }
         }
 

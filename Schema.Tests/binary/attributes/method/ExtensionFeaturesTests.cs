@@ -60,7 +60,7 @@ internal class ExtensionFeaturesTests {
               var subSize = br.ReadUInt32();
               var _scopedEnd = br.BeginScopedRead(subSize);
               try {
-                br.BeginTransformRead(static (_raw, _out) => new XorTransform().Decode(_raw, _out));
+                br.BeginTransformRead(static (_raw, _out) => __schemaTransform_Data.Decode(_raw, _out));
                 try {
                   this.Data.Read(br);
                 }
@@ -85,33 +85,25 @@ internal class ExtensionFeaturesTests {
 
         public partial class Packet {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
+            {
+              var _sizePatch_bw = bw.ReservePatch(IntegerType.UInt32);
+              var _scopedStart_bw = bw.GetAbsolutePosition();
               {
-                var _sizePatch_bw = bw.ReservePatch(IntegerType.UInt32);
-                var _scopedStart_bw = bw.GetAbsolutePosition();
-                {
-                  bw.BeginTransformWrite();
-                  var _txOk = false;
-                  try {
-                    bw.MarkStartOfMember("Data");
-                    this.Data.Write(bw);
-                    bw.MarkEndOfMember();
-                    bw.EndTransformWrite(static (_raw, _out) => new XorTransform().Encode(_raw, _out));
-                    _txOk = true;
-                  }
-                  finally {
-                    if (!_txOk) {
-                      bw.AbortTransformWrite();
-                    }
+                bw.BeginTransformWrite();
+                var _txOk = false;
+                try {
+                  this.Data.Write(bw);
+                  bw.EndTransformWrite(static (_raw, _out) => __schemaTransform_Data.Encode(_raw, _out));
+                  _txOk = true;
+                }
+                finally {
+                  if (!_txOk) {
+                    bw.AbortTransformWrite();
                   }
                 }
-                var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
-                bw.ResolvePatch(_sizePatch_bw, _subSize_bw);
               }
-            }
-            finally {
-              bw.PopContainerScope();
+              var _subSize_bw = bw.GetAbsolutePosition() - _scopedStart_bw;
+              bw.ResolvePatch(_sizePatch_bw, _subSize_bw);
             }
           }
         }
@@ -191,7 +183,7 @@ internal class ExtensionFeaturesTests {
 
         public partial class Holder {
           public void Read(IBinaryReader br) {
-            this.Color = new CustomColorConverter().Read(br);
+            this.Color = __schemaConverter_Color.Read(br);
           }
         }
 
@@ -204,15 +196,7 @@ internal class ExtensionFeaturesTests {
 
         public partial class Holder {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Color");
-              new CustomColorConverter().Write(bw, this.Color);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            __schemaConverter_Color.Write(bw, this.Color);
           }
         }
 
@@ -308,7 +292,7 @@ internal class ExtensionFeaturesTests {
             bw.PushTrackedContainerScope();
             try {
               bw.MarkStartOfMember("Checksum");
-              bw.WriteComputedFixupRelativeToScope(IntegerType.UInt32, "Header", 0, _bytes => (long) ComputeCrc(_bytes), "Footer", 0);
+              bw.WriteComputedFixupRelativeToScope(IntegerType.UInt32, "Header", 0, __SchemaChecksum_Checksum, "Footer", 0);
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("Header");
               bw.WriteInt32(this.Header);
@@ -397,6 +381,111 @@ internal class ExtensionFeaturesTests {
     Assert.That(gen.Reader, Does.Contain("Asserts.True(IsPositive(this.Max))"));
     Assert.That(gen.Reader, Does.Contain("Asserts.True(this.AreOrdered())"));
     Assert.That(gen.Writer, Does.Contain("Asserts.True(this.AreOrdered())"));
+  }
+
+  [Test]
+  public void TestStatelessVsStatefulTransformAndConverterInstantiation() {
+    var src =
+        """
+        using System;
+        using System.Buffers;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.optc;
+
+        public sealed class StatelessTx : IBinaryTransform {
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
+            => decoded.Write(encoded);
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+            => encoded.Write(decoded);
+        }
+
+        public readonly struct StructTx : IBinaryTransform {
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
+            => decoded.Write(encoded);
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+            => encoded.Write(decoded);
+        }
+
+        public class BaseStatefulTx : IBinaryTransform {
+          private int count_;
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
+            this.count_++;
+            decoded.Write(encoded);
+          }
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded) {
+            this.count_++;
+            encoded.Write(decoded);
+          }
+        }
+
+        public sealed class DerivedStatefulTx : BaseStatefulTx;
+
+        public sealed class StatelessConv : IBinaryConverter<int> {
+          public int Read(IBinaryReader br) => br.ReadInt32();
+          public void Write(IBinaryWriter bw, int value) => bw.WriteInt32(value);
+        }
+
+        public readonly struct StructConv : IBinaryConverter<int> {
+          public int Read(IBinaryReader br) => br.ReadInt32();
+          public void Write(IBinaryWriter bw, int value) => bw.WriteInt32(value);
+        }
+
+        public sealed class StatefulConv : IBinaryConverter<int> {
+          private int calls_;
+          public int Read(IBinaryReader br) {
+            this.calls_++;
+            return br.ReadInt32();
+          }
+          public void Write(IBinaryWriter bw, int value) {
+            this.calls_++;
+            bw.WriteInt32(value);
+          }
+        }
+
+        [BinarySchema]
+        public partial class AllKinds : IBinaryConvertible {
+          [Transform(typeof(StatelessTx))]
+          public int StatelessTransformed { get; set; }
+
+          [Transform<StructTx>]
+          public int StructTransformed { get; set; }
+
+          [Transform(typeof(DerivedStatefulTx))]
+          public int StatefulTransformed { get; set; }
+
+          [BinaryConverter<StatelessConv>]
+          public int StatelessConverted { get; set; }
+
+          [BinaryConverter(typeof(StructConv))]
+          public int StructConverted { get; set; }
+
+          [BinaryConverter<StatefulConv>]
+          public int StatefulConverted { get; set; }
+        }
+        """;
+    var syntaxTree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(src);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(syntaxTree);
+    var result = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver
+        .Create(new BinarySchemaGenerator())
+        .RunGenerators(compilation)
+        .GetRunResult();
+    Assert.IsEmpty(result.Diagnostics);
+
+    var generated = System.Linq.Enumerable.Single(
+                              result.GeneratedTrees,
+                              t => t.FilePath.EndsWith("AllKinds_0.g.cs"))
+                          .ToString();
+    Assert.That(generated, Does.Contain("private static readonly StatelessTx __schemaTransform_StatelessTransformed = new();"));
+    Assert.That(generated, Does.Contain("__schemaTransform_StatelessTransformed.Decode("));
+    Assert.That(generated, Does.Contain("default(StructTx).Decode("));
+    Assert.That(generated, Does.Contain("new DerivedStatefulTx().Decode("));
+
+    Assert.That(generated, Does.Contain("private static readonly StatelessConv __schemaConverter_StatelessConverted = new();"));
+    Assert.That(generated, Does.Contain("__schemaConverter_StatelessConverted.Read(br)"));
+    Assert.That(generated, Does.Contain("default(StructConv).Read(br)"));
+    Assert.That(generated, Does.Contain("new StatefulConv().Read(br)"));
   }
 }
 

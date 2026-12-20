@@ -63,16 +63,8 @@ internal class UntilAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Values");
-              bw.WriteUInt16s(this.Values);
-              bw.WriteUInt16(((ushort)0));
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt16s(this.Values);
+            bw.WriteUInt16(((ushort)0));
           }
         }
 
@@ -140,20 +132,12 @@ internal class UntilAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Values");
-              {
-                Asserts.True(this.Values.Count > 0);
-                var _last = this.Values[this.Values.Count - 1];
-                Asserts.True(_last == ((byte)255));
-              }
-              bw.WriteBytes(this.Values.AsSpan());
-              bw.MarkEndOfMember();
+            {
+              Asserts.True(this.Values.Count > 0);
+              var _last = this.Values[this.Values.Count - 1];
+              Asserts.True(_last == ((byte)255));
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteBytes(this.Values.AsSpan());
           }
         }
 
@@ -230,20 +214,12 @@ internal class UntilAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Items");
-              foreach (var e in this.Items) {
-                e.Write(bw);
-              }
-              {
-                var _term = CreateEnd_();
-                _term.Write(bw);
-              }
-              bw.MarkEndOfMember();
+            foreach (var e in this.Items) {
+              e.Write(bw);
             }
-            finally {
-              bw.PopContainerScope();
+            {
+              var _term = CreateEnd_();
+              _term.Write(bw);
             }
           }
         }
@@ -320,21 +296,13 @@ internal class UntilAttributeTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Items");
-              {
-                Asserts.True(this.Items.Count > 0);
-                var _last = this.Items[this.Items.Count - 1];
-                Asserts.True(this.IsEnd_(_last));
-              }
-              foreach (var e in this.Items) {
-                e.Write(bw);
-              }
-              bw.MarkEndOfMember();
+            {
+              Asserts.True(this.Items.Count > 0);
+              var _last = this.Items[this.Items.Count - 1];
+              Asserts.True(this.IsEnd_(_last));
             }
-            finally {
-              bw.PopContainerScope();
+            foreach (var e in this.Items) {
+              e.Write(bw);
             }
           }
         }

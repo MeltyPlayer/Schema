@@ -195,7 +195,7 @@ internal static class PointersToElementsCodegen {
     sw.ExitBlock();
 
     if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
-      sw.WriteLine($"{memberAccessor} = {listTarget}.ToImmutable();");
+      sw.WriteLine($"{memberAccessor} = SequencesUtil.DrainToImmutable({listTarget});");
     } else {
       target.EmitCommitFromList(sw, listTarget);
     }
@@ -379,12 +379,10 @@ internal static class PointersToElementsCodegen {
     }
 
     sw.WriteLine($"var _label = {ptrsVar}[i];");
+    var isChild = elementType is IContainerMemberType { IsChild: true };
     var isIndexed = elementType is IContainerMemberType { IsIndexed: true };
     var queueName = member.QueueName;
     var hasQueue = queueName != null;
-    if (hasQueue && isIndexed) {
-      sw.WriteLine("var _idx = i;");
-    }
 
     if (member.IsShared) {
       sw.EnterBlock(
@@ -395,33 +393,65 @@ internal static class PointersToElementsCodegen {
         ? CodegenFormatting.GetInnerWriterName(writerName, WRITER_)
         : writerName;
 
+    var deferredSelfExpr = target.SelfAccessor;
+    var deferredElemExpr = "e";
+    var deferredLabelExpr = "_label";
+    var deferredSharedExpr = "_shared";
+    var idxExpr = "i";
+
     if (hasQueue) {
+      var needsSelf =
+          isChild ||
+          member.Endianness is { Kind: EndiannessBindingKind.DYNAMIC_MEMBER } ||
+          elementType is IPrimitiveMemberType { DynamicFormatNumberChain: not null } ||
+          elementType is IIntegerMemberType { DynamicFormatWidthChain: not null } ||
+          elementType is IKnownStructMemberType { DynamicFormatNumberChain: not null };
+
+      var stateArgs = new System.Collections.Generic.List<string>(5) {
+          $"Elem: e",
+          $"Label: _label",
+      };
+      deferredElemExpr = "_s.Elem";
+      deferredLabelExpr = "_s.Label";
+      if (member.IsShared) {
+        stateArgs.Add("Shared: _shared");
+        deferredSharedExpr = "_s.Shared";
+      }
+      if (isIndexed) {
+        stateArgs.Add("Index: i");
+        idxExpr = "_s.Index";
+      }
+      if (needsSelf) {
+        stateArgs.Add($"Self: {target.SelfAccessor}");
+        deferredSelfExpr = "_s.Self";
+      }
+
+      var stateExpr = string.Join(", ", stateArgs);
       sw.EnterBlock(
-          $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(queueName!)}, {elemWriterName} =>");
+          $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(queueName!)}, ({stateExpr}), static ({elemWriterName}, _s) =>");
       if (member.Endianness != null) {
         sw.WriteLine(
-            $"{elemWriterName}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(member.Endianness, target.SelfAccessor)});");
+            $"{elemWriterName}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(member.Endianness, deferredSelfExpr)});");
       }
     }
 
     if (member.IsShared) {
-      sw.WriteLine($"{elemWriterName}.BeginSharedWrite(_shared);");
+      sw.WriteLine($"{elemWriterName}.BeginSharedWrite({deferredSharedExpr});");
     }
 
-    sw.WriteLine($"{elemWriterName}.MarkLabel(_label);");
+    sw.WriteLine($"{elemWriterName}.MarkLabel({deferredLabelExpr});");
 
-    var idxExpr = hasQueue ? "_idx" : "i";
     ElementCodegen.EmitWriteElementValue(
         sw,
         elementType,
         elemWriterName,
-        "e",
+        deferredElemExpr,
         idxExpr,
         stringDefaultUnspecifiedAsRaw: false,
-        selfAccessor: target.SelfAccessor);
+        selfAccessor: deferredSelfExpr);
 
     if (member.IsShared) {
-      sw.WriteLine($"{elemWriterName}.EndSharedWrite(_shared);");
+      sw.WriteLine($"{elemWriterName}.EndSharedWrite({deferredSharedExpr});");
     }
 
     if (hasQueue) {

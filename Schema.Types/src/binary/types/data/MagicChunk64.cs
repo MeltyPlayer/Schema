@@ -11,6 +11,7 @@ namespace schema.binary.types.data;
 ///   Magic-prefixed and UInt64 size-prefixed chunk wrapper containing <see cref="Data"/>.
 /// </summary>
 [BinarySchema]
+[TrackMemberScopes]
 public partial class MagicChunk64<T> : IMagicChunk<T>, ISizedChunk<T>
     where T : IBinaryConvertible, new() {
   [Ignore]

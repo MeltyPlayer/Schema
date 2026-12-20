@@ -76,18 +76,8 @@ internal class BooleanGeneratorTests {
 
           public partial class Wrapper {
             public void Write(IBinaryWriter bw) {
-              bw.PushContainerScope();
-              try {
-                bw.MarkStartOfMember("Field");
-                bw.Write{{primitiveLabel}}({{castText}}{{(expectCast ? "(" : "")}}this.Field ? 1 : 0{{(expectCast ? ")" : "")}});
-                bw.MarkEndOfMember();
-                bw.MarkStartOfMember("ReadonlyField");
-                bw.Write{{primitiveLabel}}({{castText}}{{(expectCast ? "(" : "")}}this.ReadonlyField ? 1 : 0{{(expectCast ? ")" : "")}});
-                bw.MarkEndOfMember();
-              }
-              finally {
-                bw.PopContainerScope();
-              }
+              bw.Write{{primitiveLabel}}({{castText}}{{(expectCast ? "(" : "")}}this.Field ? 1 : 0{{(expectCast ? ")" : "")}});
+              bw.Write{{primitiveLabel}}({{castText}}{{(expectCast ? "(" : "")}}this.ReadonlyField ? 1 : 0{{(expectCast ? ")" : "")}});
             }
           }
 
@@ -151,16 +141,8 @@ internal class BooleanGeneratorTests {
 
         public partial class ByteWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              for (var i = 0; i < this.Field.Length; ++i) {
-                bw.WriteByte((byte) (this.Field[i] ? 1 : 0));
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            for (var i = 0; i < this.Field.Length; ++i) {
+              bw.WriteByte((byte) (this.Field[i] ? 1 : 0));
             }
           }
         }

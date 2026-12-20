@@ -3,6 +3,7 @@ using schema.binary.attributes;
 namespace schema.binary.types;
 
 [BinarySchema]
+[TrackMemberScopes]
 public partial class ExternalPayloadContainer : IBinaryConvertible {
   public ushort Header { get; set; }
 
@@ -13,6 +14,7 @@ public partial class ExternalPayloadContainer : IBinaryConvertible {
 }
 
 [BinarySchema]
+[TrackMemberScopes]
 public partial class ExternalParentContainer : IBinaryConvertible {
   public uint BaseMarker { get; set; }
 

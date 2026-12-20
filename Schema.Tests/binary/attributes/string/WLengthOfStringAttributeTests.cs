@@ -58,18 +58,8 @@ internal class WLengthOfStringAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteUInt32((uint) Text.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Text");
-              bw.WriteString(this.Text);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32((uint) Text.Length);
+            bw.WriteString(this.Text);
           }
         }
 
@@ -130,19 +120,9 @@ internal class WLengthOfStringAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              bw.WriteUInt32((uint) (Text?.Length ?? 0));
-              bw.MarkEndOfMember();
-              if (this.Text != null) {
-                bw.MarkStartOfMember("Text");
-                bw.WriteString(this.Text);
-                bw.MarkEndOfMember();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteUInt32((uint) (Text?.Length ?? 0));
+            if (this.Text != null) {
+              bw.WriteString(this.Text);
             }
           }
         }
@@ -211,22 +191,10 @@ internal class WLengthOfStringAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              Asserts.AllEqual(Text1.Length, Text2.Length);
-              bw.WriteUInt32((uint) Text1.Length);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Text1");
-              bw.WriteString(this.Text1);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Text2");
-              bw.WriteString(this.Text2);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            Asserts.AllEqual(Text1.Length, Text2.Length);
+            bw.WriteUInt32((uint) Text1.Length);
+            bw.WriteString(this.Text1);
+            bw.WriteString(this.Text2);
           }
         }
 
@@ -294,24 +262,12 @@ internal class WLengthOfStringAttributeTests {
 
         public partial class intsWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Length");
-              Asserts.AllEqual(Text1?.Length ?? 0, Text2.Length);
-              bw.WriteUInt32((uint) (Text1?.Length ?? 0));
-              bw.MarkEndOfMember();
-              if (this.Text1 != null) {
-                bw.MarkStartOfMember("Text1");
-                bw.WriteString(this.Text1);
-                bw.MarkEndOfMember();
-              }
-              bw.MarkStartOfMember("Text2");
-              bw.WriteString(this.Text2);
-              bw.MarkEndOfMember();
+            Asserts.AllEqual(Text1?.Length ?? 0, Text2.Length);
+            bw.WriteUInt32((uint) (Text1?.Length ?? 0));
+            if (this.Text1 != null) {
+              bw.WriteString(this.Text1);
             }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteString(this.Text2);
           }
         }
 

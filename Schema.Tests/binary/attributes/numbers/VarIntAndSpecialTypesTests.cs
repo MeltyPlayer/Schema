@@ -76,25 +76,11 @@ internal class VarIntAndSpecialTypesTests {
 
         public partial class Packet {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("UnsignedLeb");
-              bw.WriteULeb128(this.UnsignedLeb);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("SignedLeb");
-              bw.WriteSLeb128(this.SignedLeb);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("MidiVarLen");
-              bw.WriteVlq((ulong) this.MidiVarLen);
-              bw.MarkEndOfMember();
-              bw.WriteULeb128((ulong) this.Payload.Length);
-              bw.MarkStartOfMember("Payload");
-              bw.WriteBytes(this.Payload);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteULeb128(this.UnsignedLeb);
+            bw.WriteSLeb128(this.SignedLeb);
+            bw.WriteVlq((ulong) this.MidiVarLen);
+            bw.WriteULeb128((ulong) this.Payload.Length);
+            bw.WriteBytes(this.Payload);
           }
         }
 
@@ -209,31 +195,13 @@ internal class VarIntAndSpecialTypesTests {
 
         public partial class WideTypes {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("H");
-              bw.WriteSystemHalf(this.H);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Dec");
-              bw.WriteDecimal(this.Dec);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("S128");
-              bw.WriteInt128(this.S128);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("U128");
-              bw.WriteUInt128(this.U128);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Fixed64");
-              bw.WriteUInt64(BitLogic.ConvertDoubleToFixedPoint64(this.Fixed64, 1, 31, 32));
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("FixedArray");
-              for (var i = 0; i < this.FixedArray.Length; ++i) {
-                bw.WriteUInt16((ushort) BitLogic.ConvertSingleToFixedPoint(this.FixedArray[i], 1, 7, 8));
-              }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteSystemHalf(this.H);
+            bw.WriteDecimal(this.Dec);
+            bw.WriteInt128(this.S128);
+            bw.WriteUInt128(this.U128);
+            bw.WriteUInt64(BitLogic.ConvertDoubleToFixedPoint64(this.Fixed64, 1, 31, 32));
+            for (var i = 0; i < this.FixedArray.Length; ++i) {
+              bw.WriteUInt16((ushort) BitLogic.ConvertSingleToFixedPoint(this.FixedArray[i], 1, 7, 8));
             }
           }
         }

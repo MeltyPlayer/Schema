@@ -95,26 +95,16 @@ internal class SwitchOnUnionTests {
               SoundSection => "SOND",
               _ => throw new InvalidOperationException("Unsupported union value '" + this.Section + "' for member 'Section'."),
             };
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Magic");
-              bw.WriteStringWithExactCharCount(this.Magic, 4);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Section");
-              switch (this.Section) {
-                case ImageSection value: {
-                  value.Write(bw);
-                  break;
-                }
-                case SoundSection value: {
-                  value.Write(bw);
-                  break;
-                }
+            bw.WriteStringWithExactCharCount(this.Magic, 4);
+            switch (this.Section) {
+              case ImageSection value: {
+                value.Write(bw);
+                break;
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              case SoundSection value: {
+                value.Write(bw);
+                break;
+              }
             }
           }
         }
@@ -355,26 +345,16 @@ internal class SwitchOnUnionTests {
               KnownChunk => (byte) 1,
               _ => throw new InvalidOperationException("Unsupported union value '" + this.Body + "' for member 'Body'."),
             };
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Kind");
-              bw.WriteByte(this.Kind);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Body");
-              switch (this.Body) {
-                case KnownChunk value: {
-                  value.Write(bw);
-                  break;
-                }
-                case UnknownChunk value: {
-                  value.Write(bw);
-                  break;
-                }
+            bw.WriteByte(this.Kind);
+            switch (this.Body) {
+              case KnownChunk value: {
+                value.Write(bw);
+                break;
               }
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
+              case UnknownChunk value: {
+                value.Write(bw);
+                break;
+              }
             }
           }
         }

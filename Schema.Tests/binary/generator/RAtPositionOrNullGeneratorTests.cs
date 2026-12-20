@@ -69,18 +69,8 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Offset");
-              bw.WriteUInt32(this.Offset);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Primitive");
-              bw.WriteByte(this.Primitive);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Offset);
+            bw.WriteByte(this.Primitive);
           }
         }
 
@@ -154,18 +144,8 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Offset");
-              bw.WriteUInt32(this.Offset);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Class");
-              this.Class.Write(bw);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Offset);
+            this.Class.Write(bw);
           }
         }
 
@@ -243,18 +223,8 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushTrackedContainerScope();
-            try {
-              bw.MarkStartOfMember("Offset");
-              bw.WriteUInt32(this.Offset);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Struct");
-              this.Struct.Write(bw);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Offset);
+            this.Struct.Write(bw);
           }
         }
 
@@ -329,18 +299,8 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Offset");
-              bw.WriteUInt32(this.Offset);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Array");
-              bw.WriteBytes(this.Array);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Offset);
+            bw.WriteBytes(this.Array);
           }
         }
 
@@ -418,19 +378,9 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Offset");
-              bw.WriteUInt32(this.Offset);
-              bw.MarkEndOfMember();
-              bw.WriteUInt32((uint) this.ImmediateArray.Length);
-              bw.MarkStartOfMember("ImmediateArray");
-              bw.WriteBytes(this.ImmediateArray);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Offset);
+            bw.WriteUInt32((uint) this.ImmediateArray.Length);
+            bw.WriteBytes(this.ImmediateArray);
           }
         }
 
@@ -507,16 +457,8 @@ internal class RAtPositionOrNullGeneratorTests {
 
         public partial class OffsetWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              if (this.Field != null) {
-                bw.MarkStartOfMember("Field");
-                bw.WriteByte(this.Field.Value);
-                bw.MarkEndOfMember();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            if (this.Field != null) {
+              bw.WriteByte(this.Field.Value);
             }
           }
         }

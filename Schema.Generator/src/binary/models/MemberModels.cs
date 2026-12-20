@@ -47,9 +47,17 @@ public interface ISchemaValueMember : ISchemaMember {
   string MemberTypeQualifiedName { get; }
 }
 
+public enum StatelessInstantiationKind {
+  NEW_INSTANCE = 0,
+  DEFAULT_STRUCT = 1,
+  STATIC_SINGLETON = 2,
+}
+
 public sealed record TransformModel(
     string TransformQualifiedName,
-    bool IsValid);
+    bool IsValid,
+    StatelessInstantiationKind InstantiationKind = StatelessInstantiationKind.NEW_INSTANCE,
+    string? SingletonFieldName = null);
 
 public sealed record ValidateRangeModel(
     string MinLiteral,

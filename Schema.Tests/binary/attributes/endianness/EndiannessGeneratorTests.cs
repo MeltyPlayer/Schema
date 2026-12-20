@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 
 namespace schema.binary.attributes;
@@ -53,15 +53,7 @@ internal class EndiannessGeneratorTests {
 
         public partial class EndiannessWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteUInt32(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Field);
           }
         }
 
@@ -129,23 +121,11 @@ internal class EndiannessGeneratorTests {
 
         public partial class EndiannessWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field1");
-              bw.WriteUInt32(this.Field1);
-              bw.MarkEndOfMember();
-              bw.PushMemberEndianness(Endianness.BigEndian);
-              bw.MarkStartOfMember("Field2");
-              bw.WriteUInt32(this.Field2);
-              bw.MarkEndOfMember();
-              bw.PopEndianness();
-              bw.MarkStartOfMember("Field3");
-              bw.WriteUInt32(this.Field3);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(this.Field1);
+            bw.PushMemberEndianness(Endianness.BigEndian);
+            bw.WriteUInt32(this.Field2);
+            bw.PopEndianness();
+            bw.WriteUInt32(this.Field3);
           }
         }
 
@@ -211,23 +191,11 @@ internal class EndiannessGeneratorTests {
 
         public partial class EndiannessWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.PushContainerEndianness(Endianness.BigEndian);
-              bw.MarkStartOfMember("Field1");
-              bw.WriteUInt32(this.Field1);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field2");
-              bw.WriteUInt32(this.Field2);
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("Field3");
-              bw.WriteUInt32(this.Field3);
-              bw.MarkEndOfMember();
-              bw.PopEndianness();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.PushContainerEndianness(Endianness.BigEndian);
+            bw.WriteUInt32(this.Field1);
+            bw.WriteUInt32(this.Field2);
+            bw.WriteUInt32(this.Field3);
+            bw.PopEndianness();
           }
         }
 
@@ -294,22 +262,12 @@ internal class EndiannessGeneratorTests {
 
         public partial class EndiannessWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.PushContainerEndianness(Endianness.BigEndian);
-              bw.MarkStartOfMember("BigField");
-              bw.WriteUInt32(this.BigField);
-              bw.MarkEndOfMember();
-              bw.PushMemberEndianness(Endianness.LittleEndian);
-              bw.MarkStartOfMember("LittleField");
-              bw.WriteUInt32(this.LittleField);
-              bw.MarkEndOfMember();
-              bw.PopEndianness();
-              bw.PopEndianness();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.PushContainerEndianness(Endianness.BigEndian);
+            bw.WriteUInt32(this.BigField);
+            bw.PushMemberEndianness(Endianness.LittleEndian);
+            bw.WriteUInt32(this.LittleField);
+            bw.PopEndianness();
+            bw.PopEndianness();
           }
         }
 

@@ -57,16 +57,8 @@ internal partial class StringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteUInt32((uint) this.Field.Length);
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32((uint) this.Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 
@@ -126,16 +118,8 @@ internal partial class StringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("Field");
-              bw.WriteByte((byte) this.Field.Length);
-              bw.WriteString(this.Field);
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteByte((byte) this.Field.Length);
+            bw.WriteString(this.Field);
           }
         }
 

@@ -62,18 +62,8 @@ internal class FixedPointTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("SingleField");
-              bw.WriteUInt32(BitLogic.ConvertSingleToFixedPoint(this.SingleField, 1, 19, 12));
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("DoubleField");
-              bw.WriteUInt32(BitLogic.ConvertDoubleToFixedPoint(this.DoubleField, 1, 19, 12));
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(BitLogic.ConvertSingleToFixedPoint(this.SingleField, 1, 19, 12));
+            bw.WriteUInt32(BitLogic.ConvertDoubleToFixedPoint(this.DoubleField, 1, 19, 12));
           }
         }
 
@@ -137,18 +127,8 @@ internal class FixedPointTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("SingleField");
-              bw.WriteUInt32(BitLogic.ConvertSingleToFixedPoint(this.SingleField, 1, 19, 12));
-              bw.MarkEndOfMember();
-              bw.MarkStartOfMember("DoubleField");
-              bw.WriteUInt32(BitLogic.ConvertDoubleToFixedPoint(this.DoubleField, 1, 19, 12));
-              bw.MarkEndOfMember();
-            }
-            finally {
-              bw.PopContainerScope();
-            }
+            bw.WriteUInt32(BitLogic.ConvertSingleToFixedPoint(this.SingleField, 1, 19, 12));
+            bw.WriteUInt32(BitLogic.ConvertDoubleToFixedPoint(this.DoubleField, 1, 19, 12));
           }
         }
 
@@ -219,24 +199,10 @@ internal class FixedPointTests {
 
         public partial class Wrapper {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerScope();
-            try {
-              bw.MarkStartOfMember("ReadonlyByteField");
-              bw.WriteByte((byte) BitLogic.ConvertSingleToFixedPoint(this.ReadonlyByteField, 1, 3, 4));
-              bw.MarkEndOfMember();
-              bw.WriteByte((byte) (this.NullableFloat != null ? 1 : 0));
-              if (this.NullableFloat != null) {
-                bw.MarkStartOfMember("NullableFloat");
-                bw.WriteUInt16((ushort) BitLogic.ConvertSingleToFixedPoint(this.NullableFloat.Value, 1, 7, 8));
-                bw.MarkEndOfMember();
-              }
-              else {
-                bw.MarkStartOfMember("NullableFloat");
-                bw.MarkEndOfMember();
-              }
-            }
-            finally {
-              bw.PopContainerScope();
+            bw.WriteByte((byte) BitLogic.ConvertSingleToFixedPoint(this.ReadonlyByteField, 1, 3, 4));
+            bw.WriteByte((byte) (this.NullableFloat != null ? 1 : 0));
+            if (this.NullableFloat != null) {
+              bw.WriteUInt16((ushort) BitLogic.ConvertSingleToFixedPoint(this.NullableFloat.Value, 1, 7, 8));
             }
           }
         }
