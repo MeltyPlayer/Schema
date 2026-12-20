@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -7,7 +8,11 @@ using BenchmarkDotNet.Attributes;
 
 using schema.binary;
 using schema.binary.attributes;
+using schema.binary.types.color;
+using schema.binary.types.data;
+using schema.binary.types.math;
 using schema.text.reader;
+using schema.text.writer;
 
 
 namespace benchmarks;
@@ -28,8 +33,17 @@ public partial class BinarySchemaHotPaths {
   private string textSinglesPayload_ = "";
   private float[] floatDst_ = new float[N_SCALARS_];
   private int[] int24Dst_ = new int[N_SCALARS_];
+  private string[] expectedNodeNames_ = [];
 
   private VertexMeshPacket meshToWrite_ = new();
+  private SchemaTypesPacket schemaTypesToWrite_ = new();
+  private byte[] schemaTypesPacketBytes_ = [];
+  private ChunkedDocument chunksDocToWrite_ = new();
+  private byte[] chunksDocBytes_ = [];
+  private byte[] magicChunkBytes_ = [];
+  private MagicChunk32<VertexMeshPacket> magicChunkToWrite_ = new("MESH");
+  private PinnedByteMemoryManager? nonArrayMemoryOwner_;
+  private ReadOnlyMemory<byte> nonArrayFloatPacketMemory_;
 
   [BinarySchema]
   public sealed partial class FloatArrayPacket : IBinaryConvertible {
@@ -72,6 +86,51 @@ public partial class BinarySchemaHotPaths {
     public Vertex3[] Vertices { get; set; } = [];
   }
 
+  [BinarySchema]
+  public sealed partial class SchemaTypesPacket : IBinaryConvertible {
+    [ElementCount(IntegerType.Int32)]
+    public Matrix3x4[] Matrices { get; set; } = [];
+
+    [ElementCount(IntegerType.Int32)]
+    public Rgba32[] Colors { get; set; } = [];
+
+    [ElementCount(IntegerType.Int32)]
+    public Vector3i[] Indices { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Chunks(Align = 4, EndTag = "END ", EndTagIncludesSize = true)]
+  public sealed partial class ChunkedDocument : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial Vertex3? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<RefElement> Items { get; }
+  }
+
+  private sealed unsafe class PinnedByteMemoryManager(byte[] source)
+      : MemoryManager<byte> {
+    private readonly System.Runtime.InteropServices.GCHandle handle_ =
+        System.Runtime.InteropServices.GCHandle.Alloc(
+            source,
+            System.Runtime.InteropServices.GCHandleType.Pinned);
+    private readonly int length_ = source.Length;
+
+    public override Span<byte> GetSpan()
+      => new((void*) this.handle_.AddrOfPinnedObject(), this.length_);
+
+    public override MemoryHandle Pin(int elementIndex = 0)
+      => new((void*) (this.handle_.AddrOfPinnedObject() + elementIndex));
+
+    public override void Unpin() { }
+
+    protected override void Dispose(bool disposing) {
+      if (this.handle_.IsAllocated) {
+        this.handle_.Free();
+      }
+    }
+  }
+
   [GlobalSetup]
   public void Setup() {
     {
@@ -101,9 +160,12 @@ public partial class BinarySchemaHotPaths {
     }
 
     {
+      this.expectedNodeNames_ = new string[64];
       using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
       for (var i = 0; i < 64; ++i) {
-        bw.WriteNullTerminatedString($"asset_node_{i:D4}_mesh_data");
+        var name = $"asset_node_{i:D4}_mesh_data";
+        this.expectedNodeNames_[i] = name;
+        bw.WriteNullTerminatedString(name);
       }
       var ms = new MemoryStream();
       bw.CompleteAndCopyTo(ms);
@@ -163,6 +225,52 @@ public partial class BinarySchemaHotPaths {
       sb.Append('\n');
       this.textSinglesPayload_ = sb.ToString();
     }
+
+    {
+      var matrices = new Matrix3x4[N_VERTICES_];
+      var colors = new Rgba32[N_VERTICES_];
+      var indices = new Vector3i[N_VERTICES_];
+      for (var i = 0; i < N_VERTICES_; ++i) {
+        matrices[i] = Matrix3x4.Identity;
+        colors[i] = new Rgba32((byte) i, (byte) (i >> 1), (byte) (i >> 2), 255);
+        indices[i] = new Vector3i(i, i + 1, i + 2);
+      }
+      this.schemaTypesToWrite_ = new SchemaTypesPacket {
+          Matrices = matrices,
+          Colors = colors,
+          Indices = indices,
+      };
+      this.schemaTypesPacketBytes_ = Serialize_(this.schemaTypesToWrite_);
+    }
+
+    {
+      var doc = new ChunkedDocument();
+      doc.SetHeader(new Vertex3 { X = 1, Y = 2, Z = 3 });
+      for (var i = 0; i < 64; ++i) {
+        doc.AddItems(new RefElement { A = i, B = i * 0.5f });
+      }
+      this.chunksDocToWrite_ = doc;
+      this.chunksDocBytes_ = Serialize_(doc);
+    }
+
+    {
+      this.magicChunkToWrite_ = new MagicChunk32<VertexMeshPacket>(
+          "MESH",
+          this.meshToWrite_);
+      this.magicChunkBytes_ = Serialize_(this.magicChunkToWrite_);
+    }
+
+    {
+      this.nonArrayMemoryOwner_ = new PinnedByteMemoryManager(
+          this.floatArrayPacketBytes_);
+      this.nonArrayFloatPacketMemory_ = this.nonArrayMemoryOwner_.Memory;
+    }
+  }
+
+  [GlobalCleanup]
+  public void Cleanup() {
+    ((IDisposable?) this.nonArrayMemoryOwner_)?.Dispose();
+    this.nonArrayMemoryOwner_ = null;
   }
 
   private static byte[] Serialize_<T>(T value) where T : IBinarySerializable {
@@ -209,7 +317,7 @@ public partial class BinarySchemaHotPaths {
 
     using var brAssert = new SchemaBinaryReader(this.stringBytes_, Endianness.LittleEndian);
     for (var i = 0; i < 64; ++i) {
-      brAssert.AssertNullTerminatedString($"asset_node_{i:D4}_mesh_data");
+      brAssert.AssertNullTerminatedString(this.expectedNodeNames_[i]);
     }
 
     using var brFixed = new SchemaBinaryReader(this.fixedStringBytes_, Endianness.LittleEndian);
@@ -247,6 +355,85 @@ public partial class BinarySchemaHotPaths {
     using var tr = new SchemaTextReader(this.textSinglesPayload_);
     var values = tr.ReadSingles(" ", "\n");
     return values[0];
+  }
+
+  [Benchmark]
+  public int ReadSchemaTypesArray() {
+    using var br = new SchemaBinaryReader(
+        this.schemaTypesPacketBytes_,
+        Endianness.LittleEndian);
+    var packet = br.ReadNew<SchemaTypesPacket>();
+    return packet.Matrices.Length + packet.Colors.Length + packet.Indices.Length;
+  }
+
+  [Benchmark]
+  public long WriteSchemaTypesArray() {
+    using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    this.schemaTypesToWrite_.Write(bw);
+    using var ms = new MemoryStream(this.schemaTypesPacketBytes_.Length);
+    bw.CompleteAndCopyTo(ms);
+    return ms.Length;
+  }
+
+  [Benchmark]
+  public int ReadChunksAndMagicChunk() {
+    using var brDoc = new SchemaBinaryReader(
+        this.chunksDocBytes_,
+        Endianness.LittleEndian);
+    var doc = brDoc.ReadNew<ChunkedDocument>();
+
+    using var brMagic = new SchemaBinaryReader(
+        this.magicChunkBytes_,
+        Endianness.LittleEndian);
+    var magic = new MagicChunk32<VertexMeshPacket>("MESH");
+    magic.Read(brMagic);
+
+    return doc.Items.Count + magic.Data.Vertices.Length;
+  }
+
+  [Benchmark]
+  public long WriteChunksAndMagicChunk() {
+    using var bwDoc = new SchemaBinaryWriter(Endianness.LittleEndian);
+    this.chunksDocToWrite_.Write(bwDoc);
+    using var msDoc = new MemoryStream(this.chunksDocBytes_.Length);
+    bwDoc.CompleteAndCopyTo(msDoc);
+
+    using var bwMagic = new SchemaBinaryWriter(Endianness.LittleEndian);
+    this.magicChunkToWrite_.Write(bwMagic);
+    using var msMagic = new MemoryStream(this.magicChunkBytes_.Length);
+    bwMagic.CompleteAndCopyTo(msMagic);
+
+    return msDoc.Length + msMagic.Length;
+  }
+
+  [Benchmark]
+  public int ReadNonArrayMemoryAndMemoryStream() {
+    using var brMem = new SchemaBinaryReader(
+        this.nonArrayFloatPacketMemory_,
+        Endianness.LittleEndian);
+    var fromMem = brMem.ReadNew<FloatArrayPacket>();
+
+    using var ms = new MemoryStream(
+        this.floatArrayPacketBytes_,
+        writable: false);
+    using var brMs = new SchemaBinaryReader(ms, Endianness.LittleEndian);
+    var fromMs = brMs.ReadNew<FloatArrayPacket>();
+
+    return fromMem.Values.Length + fromMs.Values.Length;
+  }
+
+  [Benchmark]
+  public long WriteTextIndentedStream() {
+    using var ms = new MemoryStream(8192);
+    var writer = new IndentedStreamWriter(ms, 2);
+    for (var i = 0; i < 128; ++i) {
+      writer.WriteString("node_item");
+      writer.EnterBlockAndIndent();
+      writer.WriteString("value = 123.456");
+      writer.ExitBlockAndOutdent();
+      writer.WriteChar('\n');
+    }
+    return ms.Length;
   }
 }
 

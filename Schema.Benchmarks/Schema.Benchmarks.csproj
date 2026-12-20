@@ -3,6 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
@@ -11,14 +12,19 @@
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.13.12" />
     <PackageReference Include="CommunityToolkit.HighPerformance" Version="8.3.2" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageReference Include="ZString" Version="2.6.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Schema\Schema.csproj" />
     <ProjectReference Include="..\Schema.Abstractions\Schema.Abstractions.csproj" />
+    <ProjectReference Include="..\Schema.Types\Schema.Types.csproj" />
     <ProjectReference Include="..\Schema.Generator\Schema.Generator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
+    <Reference Include="..\Schema.Generator\bin\$(Configuration)\netstandard2.0\Schema.Generator.dll">
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 </Project>
