@@ -31,15 +31,8 @@ public static class StringExtensions {
       this string text,
       ReadOnlySpan<char> chars,
       int startIndex) {
-    var minIndex = int.MaxValue;
-    foreach (var c in chars) {
-      var indexOf = text.IndexOf(c, startIndex);
-      if (indexOf > -1) {
-        minIndex = Math.Min(minIndex, indexOf);
-      }
-    }
-
-    return minIndex == int.MaxValue ? -1 : minIndex;
+    var rel = text.AsSpan(startIndex).IndexOfAny(chars);
+    return rel < 0 ? -1 : startIndex + rel;
   }
 
   public static IEnumerable<string> SplitViaChar(
@@ -47,24 +40,19 @@ public static class StringExtensions {
       char separator,
       bool includeEmpty) {
     var list = new List<string>();
-
     var tSpan = text.AsSpan();
     var startIndex = 0;
 
-    for (var i = 0; i < text.Length; ++i) {
-      if (text[i] == separator) {
-        var len = i - startIndex;
-        if (includeEmpty || len > 0) {
-          list.Add(tSpan.Slice(startIndex, len).ToString());
-        }
-
-        startIndex = i + 1;
+    while (startIndex <= tSpan.Length) {
+      var rel = tSpan.Slice(startIndex).IndexOf(separator);
+      var slice = rel < 0 ? tSpan.Slice(startIndex) : tSpan.Slice(startIndex, rel);
+      if (includeEmpty || !slice.IsEmpty) {
+        list.Add(slice.ToString());
       }
-    }
-
-    var lastLen = text.Length - startIndex;
-    if (includeEmpty || lastLen > 0) {
-      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
+      if (rel < 0) {
+        break;
+      }
+      startIndex += rel + 1;
     }
 
     return list;
@@ -75,33 +63,19 @@ public static class StringExtensions {
       ReadOnlySpan<char> separators,
       bool includeEmpty) {
     var list = new List<string>();
-
     var tSpan = text.AsSpan();
     var startIndex = 0;
 
-    for (var i = 0; i < text.Length; ++i) {
-      var didMatch = false;
-
-      for (var s = 0; s < separators.Length; ++s) {
-        if (text[i] == separators[s]) {
-          didMatch = true;
-          break;
-        }
+    while (startIndex <= tSpan.Length) {
+      var rel = separators.IsEmpty ? -1 : tSpan.Slice(startIndex).IndexOfAny(separators);
+      var slice = rel < 0 ? tSpan.Slice(startIndex) : tSpan.Slice(startIndex, rel);
+      if (includeEmpty || !slice.IsEmpty) {
+        list.Add(slice.ToString());
       }
-
-      if (didMatch) {
-        var len = i - startIndex;
-        if (includeEmpty || len > 0) {
-          list.Add(tSpan.Slice(startIndex, len).ToString());
-        }
-
-        startIndex = i + 1;
+      if (rel < 0) {
+        break;
       }
-    }
-
-    var lastLen = text.Length - startIndex;
-    if (includeEmpty || lastLen > 0) {
-      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
+      startIndex += rel + 1;
     }
 
     return list;
@@ -116,34 +90,25 @@ public static class StringExtensions {
       return text.Yield();
     }
 
-    var list = new List<string>();
-
-    var tSpan = text.AsSpan();
-    var startIndex = 0;
-
-    var separatorLength = separator.Length;
-    for (var i = 0; i < text.Length - (separatorLength - 1); ++i) {
-      for (var si = 0; si < separatorLength; ++si) {
-        if (text[i + si] != separator[si]) {
-          goto DidNotMatchSeparator;
-        }
-      }
-
-      // If made it here, then we did match
-      var len = i - startIndex;
-      if (includeEmpty || len > 0) {
-        list.Add(tSpan.Slice(startIndex, len).ToString());
-      }
-
-      i += Math.Max(0, separatorLength - 1);
-      startIndex = i + 1;
-
-      DidNotMatchSeparator: ;
+    if (separator.Length == 1) {
+      return text.SplitViaChar(separator[0], includeEmpty);
     }
 
-    var lastLen = text.Length - startIndex;
-    if (includeEmpty || lastLen > 0) {
-      list.Add(tSpan.Slice(startIndex, lastLen).ToString());
+    var list = new List<string>();
+    var tSpan = text.AsSpan();
+    var sepSpan = separator.AsSpan();
+    var startIndex = 0;
+
+    while (startIndex <= tSpan.Length) {
+      var rel = tSpan.Slice(startIndex).IndexOf(sepSpan, StringComparison.Ordinal);
+      var slice = rel < 0 ? tSpan.Slice(startIndex) : tSpan.Slice(startIndex, rel);
+      if (includeEmpty || !slice.IsEmpty) {
+        list.Add(slice.ToString());
+      }
+      if (rel < 0) {
+        break;
+      }
+      startIndex += rel + sepSpan.Length;
     }
 
     return list;

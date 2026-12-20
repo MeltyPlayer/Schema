@@ -843,6 +843,23 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
     return false;
   }
 
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  internal bool TryReadDirectSpan_(int byteCount, out ReadOnlySpan<byte> span) {
+    if (this.hasDirectMemory_) {
+      var pos = this.windowPos_;
+      var scopeRem =
+          this.currentScopeEnd_ - (this.windowBaseAbsPos_ + pos);
+      if (byteCount >= 0 && byteCount <= scopeRem) {
+        span = this.directMemory_.Span.Slice(pos, byteCount);
+        this.windowPos_ = pos + byteCount;
+        return true;
+      }
+    }
+
+    span = default;
+    return false;
+  }
+
 #if NET8_0_OR_GREATER
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryReadFixedSpan(int byteCount, out ReadOnlySpan<byte> span) {

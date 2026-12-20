@@ -252,6 +252,20 @@ public sealed partial class SchemaBinaryReader {
 
 
   private unsafe int ReadNextScalarChars_(Encoding encoding, Span<char> dst) {
+    if (encoding.IsSingleByte) {
+      Span<byte> single = stackalloc byte[1];
+      if (this.TryReadBytes(single)) {
+        return encoding.GetChars(single, dst);
+      }
+      return 0;
+    }
+
+    if (encoding.CodePage == 65001 && this.TryPeekByte(out var lead) && lead < 0x80) {
+      this.ReadByte();
+      dst[0] = (char) lead;
+      return 1;
+    }
+
     var maxByteCount = encoding.GetMaxByteCount(dst.Length);
     if (!this.isSeekable_) {
       this.EnsureBufferedForPeek_(Math.Min(maxByteCount, READ_AHEAD_BUFFER_SIZE_));
@@ -908,6 +922,28 @@ public sealed partial class SchemaBinaryReader {
 
     this.AssertCanReadElements_(charCount, 1);
     var intCount = checked((int) charCount);
+    if (encoding.IsSingleByte) {
+      var pos = this.windowPos_;
+      if (this.windowAvailableEnd_ - pos >= intCount) {
+        var slice = new ReadOnlySpan<byte>(this.windowArray_, pos, intCount);
+        this.windowPos_ = pos + intCount;
+        var zeroIdx = slice.IndexOf((byte) 0);
+        if (zeroIdx >= 0) {
+          slice = slice.Slice(0, zeroIdx);
+        }
+        return slice.IsEmpty ? string.Empty : encoding.GetString(slice);
+      }
+
+      if (this.hasDirectMemory_ &&
+          this.TryReadDirectSpan_(intCount, out var directSlice)) {
+        var zeroIdx = directSlice.IndexOf((byte) 0);
+        if (zeroIdx >= 0) {
+          directSlice = directSlice.Slice(0, zeroIdx);
+        }
+        return directSlice.IsEmpty ? string.Empty : encoding.GetString(directSlice);
+      }
+    }
+
     char[]? rented = null;
     Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_
         ? stackalloc char[intCount]
@@ -991,6 +1027,28 @@ public sealed partial class SchemaBinaryReader {
 
     this.AssertCanReadElements_(charCount, 1);
     var intCount = checked((int) charCount);
+    if (encoding.IsSingleByte) {
+      var pos = this.windowPos_;
+      if (this.windowAvailableEnd_ - pos >= intCount) {
+        var rawSlice = new ReadOnlySpan<byte>(this.windowArray_, pos, intCount);
+        this.windowPos_ = pos + intCount;
+        return DecodeStringWithExactByteCountFromSpan_(
+            encoding,
+            rawSlice,
+            padChar,
+            trimPadding);
+      }
+
+      if (this.hasDirectMemory_ &&
+          this.TryReadDirectSpan_(intCount, out var directSlice)) {
+        return DecodeStringWithExactByteCountFromSpan_(
+            encoding,
+            directSlice,
+            padChar,
+            trimPadding);
+      }
+    }
+
     char[]? rented = null;
     Span<char> buffer = intCount <= MAX_STACKALLOC_COUNT_
         ? stackalloc char[intCount]
@@ -1142,6 +1200,57 @@ public sealed partial class SchemaBinaryReader {
         padChar,
         trimPadding);
 
+  private static string DecodeStringWithExactByteCountFromSpan_(
+      Encoding encoding,
+      ReadOnlySpan<byte> byteSpan,
+      char padChar,
+      bool trimPadding) {
+    if (!trimPadding) {
+      return byteSpan.IsEmpty ? string.Empty : encoding.GetString(byteSpan);
+    }
+
+    // Pre-decode byte trimming is exact when null/pad bytes map 1:1 to chars
+    // without being able to collide with multi-byte trail bytes.
+    if (encoding.IsSingleByte ||
+        (encoding.CodePage == 65001 && padChar <= 0x7F)) {
+      var nullIdx = byteSpan.IndexOf((byte) 0);
+      if (nullIdx >= 0) {
+        byteSpan = byteSpan.Slice(0, nullIdx);
+      }
+      if (padChar != '\0' && padChar <= 0x7F) {
+#if NET8_0_OR_GREATER
+        byteSpan = byteSpan.TrimEnd((byte) padChar);
+#else
+        var end = byteSpan.Length;
+        var pb = (byte) padChar;
+        while (end > 0 && byteSpan[end - 1] == pb) {
+          --end;
+        }
+        byteSpan = byteSpan.Slice(0, end);
+#endif
+      }
+      return byteSpan.IsEmpty ? string.Empty : encoding.GetString(byteSpan);
+    }
+
+    var maxChars = encoding.GetMaxCharCount(byteSpan.Length);
+    char[]? rentedChars = null;
+    Span<char> charBuffer = maxChars <= MAX_STACKALLOC_COUNT_
+        ? stackalloc char[maxChars]
+        : (rentedChars = ArrayPool<char>.Shared.Rent(maxChars)).AsSpan(0, maxChars);
+
+    try {
+      var charCount = encoding.GetChars(byteSpan, charBuffer);
+      return FormatFixedString_(
+          charBuffer.Slice(0, charCount),
+          padChar,
+          trimPadding);
+    } finally {
+      if (rentedChars != null) {
+        ArrayPool<char>.Shared.Return(rentedChars);
+      }
+    }
+  }
+
   public string ReadStringWithExactByteCount(
       Encoding encoding,
       long byteCount,
@@ -1155,8 +1264,28 @@ public sealed partial class SchemaBinaryReader {
       return string.Empty;
     }
 
-    this.AssertCanReadElements_(byteCount, 1);
     var intBytes = checked((int) byteCount);
+    var pos = this.windowPos_;
+    if (this.windowAvailableEnd_ - pos >= intBytes) {
+      var rawSpan = new ReadOnlySpan<byte>(this.windowArray_, pos, intBytes);
+      this.windowPos_ = pos + intBytes;
+      return DecodeStringWithExactByteCountFromSpan_(
+          encoding,
+          rawSpan,
+          padChar,
+          trimPadding);
+    }
+
+    if (this.hasDirectMemory_ &&
+        this.TryReadDirectSpan_(intBytes, out var directSpan)) {
+      return DecodeStringWithExactByteCountFromSpan_(
+          encoding,
+          directSpan,
+          padChar,
+          trimPadding);
+    }
+
+    this.AssertCanReadElements_(byteCount, 1);
 
     byte[]? rentedBytes = null;
     Span<byte> byteBuffer = intBytes <= MAX_STACKALLOC_COUNT_
@@ -1164,25 +1293,12 @@ public sealed partial class SchemaBinaryReader {
         : (rentedBytes = ArrayPool<byte>.Shared.Rent(intBytes)).AsSpan(0, intBytes);
 
     try {
-      this.ReadBytes(byteBuffer);
-
-      var maxChars = encoding.GetMaxCharCount(intBytes);
-      char[]? rentedChars = null;
-      Span<char> charBuffer = maxChars <= MAX_STACKALLOC_COUNT_
-          ? stackalloc char[maxChars]
-          : (rentedChars = ArrayPool<char>.Shared.Rent(maxChars)).AsSpan(0, maxChars);
-
-      try {
-        var charCount = encoding.GetChars(byteBuffer, charBuffer);
-        return FormatFixedString_(
-            charBuffer.Slice(0, charCount),
-            padChar,
-            trimPadding);
-      } finally {
-        if (rentedChars != null) {
-          ArrayPool<char>.Shared.Return(rentedChars);
-        }
-      }
+      this.ReadBytesCore_(byteBuffer);
+      return DecodeStringWithExactByteCountFromSpan_(
+          encoding,
+          byteBuffer,
+          padChar,
+          trimPadding);
     } finally {
       if (rentedBytes != null) {
         ArrayPool<byte>.Shared.Return(rentedBytes);
@@ -1192,22 +1308,26 @@ public sealed partial class SchemaBinaryReader {
 
 
   public void AssertNullTerminatedString(string expectedValue) {
-    var avail = this.windowAvailableEnd_ - this.windowPos_;
-    if (avail > 0) {
-      var span = new ReadOnlySpan<byte>(
-          this.windowArray_,
-          this.windowPos_,
-          avail);
+    if (this.TryGetActiveWindowSpan_(out var span)) {
       var zeroIdx = span.IndexOf((byte) 0);
-      if (zeroIdx >= 0 && zeroIdx <= MAX_STACKALLOC_COUNT_) {
-        this.windowPos_ += zeroIdx + 1;
-        Span<char> chars = stackalloc char[zeroIdx];
-        for (var i = 0; i < zeroIdx; ++i) {
-          var b = span[i];
-          chars[i] = b <= 0x7F ? (char) b : '?';
+      if (zeroIdx >= 0) {
+        var rawSlice = span.Slice(0, zeroIdx);
+#if NET8_0_OR_GREATER
+        if (System.Text.Ascii.Equals(rawSlice, expectedValue.AsSpan())) {
+          this.windowPos_ += zeroIdx + 1;
+          return;
         }
-        SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), chars);
-        return;
+#endif
+        if (zeroIdx <= MAX_STACKALLOC_COUNT_) {
+          this.windowPos_ += zeroIdx + 1;
+          Span<char> chars = stackalloc char[zeroIdx];
+          for (var i = 0; i < zeroIdx; ++i) {
+            var b = rawSlice[i];
+            chars[i] = b <= 0x7F ? (char) b : '?';
+          }
+          SchemaBinaryReader.AssertStrings_(expectedValue.AsSpan(), chars);
+          return;
+        }
       }
     }
 

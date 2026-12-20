@@ -110,6 +110,25 @@ public sealed class UnbufferedStreamReader : IDisposable {
   }
 
   public unsafe bool TryReadChar(out char c) {
+    if (this.pendingSurrogateLow_ is { } pendingLow) {
+      c = pendingLow;
+      this.pendingSurrogateLow_ = null;
+      return true;
+    }
+
+    if (this.Encoding.IsSingleByte) {
+      var raw = this.impl_.ReadByte();
+      if (raw < 0) {
+        c = default;
+        return false;
+      }
+      byte b = (byte) raw;
+      Span<char> oneChar = stackalloc char[1];
+      this.Encoding.GetChars(new ReadOnlySpan<byte>(&b, 1), oneChar);
+      c = oneChar[0];
+      return true;
+    }
+
     fixed (char* ptr = &c) {
       return this.ReadChars(new Span<char>(ptr, 1)) == 1;
     }
@@ -118,6 +137,29 @@ public sealed class UnbufferedStreamReader : IDisposable {
   public unsafe int ReadChars(Span<char> dst) {
     if (dst.Length == 0) {
       return 0;
+    }
+
+    if (this.Encoding.IsSingleByte) {
+      var remaining = this.Length - this.Position;
+      if (remaining <= 0) {
+        return 0;
+      }
+
+      var toRead = (int) Math.Min(dst.Length, remaining);
+      byte[]? singleRented = null;
+      Span<byte> singleBuf = toRead <= MAX_STACKALLOC_BYTE_COUNT_
+          ? stackalloc byte[toRead]
+          : (singleRented = ArrayPool<byte>.Shared.Rent(toRead)).AsSpan(0, toRead);
+      try {
+        var bytesRead = this.impl_.Read(singleBuf);
+        return bytesRead == 0
+            ? 0
+            : this.Encoding.GetChars(singleBuf.Slice(0, bytesRead), dst);
+      } finally {
+        if (singleRented != null) {
+          ArrayPool<byte>.Shared.Return(singleRented);
+        }
+      }
     }
 
     this.decoder_.Reset();

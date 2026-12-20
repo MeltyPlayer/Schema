@@ -399,6 +399,10 @@ public sealed partial class SchemaTextReader {
       return single.IsEmpty ? Array.Empty<T>() : [default(TParser).Parse(single)];
     }
 
+    if (separator.Length == 1) {
+      return ParseSplitSpanByChar_<T, TParser>(section, separator[0], isHex);
+    }
+
     T[]? buffer = null;
     var count = 0;
     var sepSpan = separator.AsSpan();
@@ -438,6 +442,13 @@ public sealed partial class SchemaTextReader {
     if (separator.Length == 0) {
       var single = TrimNumberToken_(section, isHex);
       return [single.IsEmpty ? null : default(TParser).Parse(single)];
+    }
+
+    if (separator.Length == 1) {
+      return ParseSplitSpanByCharIncludingEmpty_<T, TParser>(
+          section,
+          separator[0],
+          isHex);
     }
 
     T?[]? buffer = null;

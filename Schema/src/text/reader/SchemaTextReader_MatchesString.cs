@@ -55,6 +55,14 @@ public sealed partial class SchemaTextReader {
       return true;
     }
 
+    if (terminator.Length == 1) {
+      return this.ReadUpToCharSpan_(
+          terminator[0],
+          consumeTerminator,
+          ref sb,
+          out directSpan);
+    }
+
     var window = this.impl_.EnsureContiguousWindow(terminator.Length);
     if (window.IsEmpty) {
       directSpan = ReadOnlySpan<char>.Empty;

@@ -522,12 +522,7 @@ public ref struct SchemaSpanReader {
         src = src.Slice(0, nullIdx);
       }
       if (padChar != '\0' && padChar < 0x80) {
-        var end = src.Length;
-        var padByte = (byte) padChar;
-        while (end > 0 && src[end - 1] == padByte) {
-          --end;
-        }
-        src = src.Slice(0, end);
+        src = src.TrimEnd((byte) padChar);
       }
     }
 
