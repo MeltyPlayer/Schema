@@ -53,6 +53,8 @@ internal partial class IfBuildTests {
     Assert.IsNull(read.AlignedImmediate);
     Assert.IsFalse(read.Flag);
     Assert.IsNull(read.AlignedOther);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(wrapper);
   }
 
   [Test]
@@ -168,5 +170,14 @@ internal partial class IfBuildTests {
     Assert.IsNull(readAbsent.Tag);
     Assert.IsNull(readAbsent.ExtraValue);
     Assert.IsNull(readAbsent.V2Payload);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(present);
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new VersionedAndFlaggedPacket {
+            OptionalName = null,
+            Tag = null,
+            ExtraValue = null,
+            V2Payload = null,
+        }.SetHeaders(true, PacketMask.None, SchemaVer.V1));
   }
 }

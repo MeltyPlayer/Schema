@@ -213,5 +213,52 @@ internal class SpanFastPathAndConstantFixupTests {
     StringAssert.Contains("sw.WritePrimitives(this.Modes.AsSpan()", generated);
     StringAssert.Contains("ISchemaSpanReaderSource", generated);
   }
+
+  [Test]
+  public void TestJaggedArraysExcludeSpanFastPathAndStructListsUseSpanRef() {
+    var jaggedGenerated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class JaggedPacket : IBinaryConvertible {
+          [ElementCount(IntegerType.Byte)]
+          [InnerElementCount(IntegerType.Byte)]
+          public byte[][] Rows { get; set; } = [];
+        }
+        """);
+    StringAssert.DoesNotContain("TryReadFast", jaggedGenerated);
+
+    var structSeqs = GenerateAllSources_(
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial struct PaddedItem : IBinaryConvertible {
+          public ushort A { get; set; }
+          public byte B { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class StructSeqPacket : IBinaryConvertible {
+          [ElementCount(IntegerType.Byte)]
+          public List<PaddedItem> Items { get; } = [];
+
+          [ElementCount(IntegerType.Byte)]
+          public ReadOnlyMemory<PaddedItem> RoItems { get; set; }
+        }
+        """);
+    StringAssert.Contains("ref var _e = ref this.Items.AsSpan()[i];", structSeqs);
+    StringAssert.DoesNotContain("ref var _e = ref this.Items[i];", structSeqs);
+    StringAssert.Contains("this.RoItems = _arr_cnt", structSeqs);
+  }
 }
 

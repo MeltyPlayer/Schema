@@ -287,6 +287,9 @@ internal partial class UnionBuildTests {
     var parsedNull = br2.ReadNew<DefaultNullPacket>();
     Assert.AreEqual(0x99, parsedNull.Kind);
     Assert.IsNull(parsedNull.Body);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(fallback);
+    await BinarySchemaAssert.WritesAndReadsIdentically(nullSrc);
   }
 }
 

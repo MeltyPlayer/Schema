@@ -60,6 +60,8 @@ public partial class DynamicAndBomEndiannessBuildTests {
       var parsed = br.ReadNew<ContainerBomPacket>();
       Assert.AreEqual(0x11223344u, parsed.Value);
       Assert.AreEqual(0x5566, parsed.Tag);
+
+      await BinarySchemaAssert.WritesAndReadsIdentically(model, endianness);
     }
 
     byte[] badBom = [0x12, 0x34, 0, 0, 0, 1, 0, 2];

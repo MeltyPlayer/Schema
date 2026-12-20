@@ -150,7 +150,7 @@ internal static class SpanFastPathClassifier {
             _                 => null,
         };
         if (memberType is IArrayTypeSymbol arrType) {
-          if (arrType.Rank > 1) {
+          if (arrType.Rank > 1 || arrType.ElementType is IArrayTypeSymbol) {
             return false;
           }
           memberType = arrType.ElementType;
@@ -416,7 +416,10 @@ internal static class SpanFastPathClassifier {
     return IsMemberTypeEligible_(vm.MemberType, forRead);
   }
 
-  private static bool IsMemberTypeEligible_(IMemberType memberType, bool forRead) {
+  private static bool IsMemberTypeEligible_(
+      IMemberType memberType,
+      bool forRead,
+      bool ignoreStringReadOnly = false) {
     switch (memberType) {
       case IFloatMemberType { FixedPoint: not null }:
         return false;
@@ -461,7 +464,7 @@ internal static class SpanFastPathClassifier {
                ks.NumberFormat is NumberType.Undefined or NumberType.Single &&
                ks.KnownStruct != KnownStruct.GUID;
       case IStringType str:
-        return !str.IsReadOnly &&
+        return (!str.IsReadOnly || ignoreStringReadOnly) &&
                str.Terminator == '\0' &&
                ((str.LengthSourceType == StringCountType.NullTerminated &&
                  str.EncodingType is TextEncoding.Ascii
@@ -481,6 +484,7 @@ internal static class SpanFastPathClassifier {
                (!child.IsNullable || child.ImplementsInstanceRead || !forRead);
       case ISequenceMemberType seq:
         if (seq.ArrayRank > 1 ||
+            seq.ElementType is ISequenceMemberType ||
             seq.PointersToElements != null ||
             seq.ScopedToNextOffset != null ||
             seq.SwitchOnElements != null ||
@@ -524,8 +528,12 @@ internal static class SpanFastPathClassifier {
             !SizeUtil.TryGetSizeOfType(seq.ElementType, out _)) {
           return false;
         }
-        return !seq.ElementType.IsReadOnly &&
-               IsMemberTypeEligible_(seq.ElementType, forRead);
+        var isTempArraySeq = seq.SequenceType is SequenceType.IMMUTABLE_ARRAY
+                                              or SequenceType.READ_ONLY_MEMORY;
+        if (forRead && (isTempArraySeq ? seq.IsReadOnly : seq.ElementType.IsReadOnly)) {
+          return false;
+        }
+        return IsMemberTypeEligible_(seq.ElementType, forRead, ignoreStringReadOnly: isTempArraySeq);
       default:
         return false;
     }

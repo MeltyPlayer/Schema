@@ -294,4 +294,37 @@ public partial class KnownStructTests {
 
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
   }
+
+  [BinarySchema]
+  private partial class AllKnownFloatAndGuidPacket : IBinaryConvertible {
+    public Vector2 V2 { get; set; }
+    public Vector3 V3 { get; set; }
+    public Vector4 V4 { get; set; }
+    public Quaternion Quat { get; set; }
+    public Matrix3x2 Mat3x2 { get; set; }
+    public Matrix4x4 Mat4x4 { get; set; }
+    public Guid Id { get; set; }
+  }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public async Task TestAllKnownStructsRowMajorBothEndiannessesRoundTrip(
+      Endianness endianness) {
+    var src = new AllKnownFloatAndGuidPacket {
+        V2 = new Vector2(1.25f, -2.5f),
+        V3 = new Vector3(3.5f, -4.25f, 5.125f),
+        V4 = new Vector4(1f, 2f, -3f, 4.5f),
+        Quat = new Quaternion(0.25f, -0.5f, 0.75f, 1f),
+        Mat3x2 = new Matrix3x2(1, 2, 3, 4, 5, 6),
+        Mat4x4 = new Matrix4x4(
+            1, 2, 3, 4,
+            5, 6, 7, 8,
+            9, 10, 11, 12,
+            13, 14, 15, 16),
+        Id = new Guid("01020304-0506-0708-090a-0b0c0d0e0f10"),
+    };
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src, endianness);
+  }
 }

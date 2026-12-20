@@ -65,6 +65,16 @@ internal partial class CrossAssemblyTests {
             0xEF, 0xBE, 0xAD, 0xDE,
         },
         bytes);
+
+    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
+    Assert.AreEqual(15u, br.ReadUInt32());
+    Assert.AreEqual(3u, br.ReadUInt32());
+    Assert.AreEqual(18u, br.ReadUInt32());
+    var parsedExternal = br.ReadNew<ExternalPayloadContainer>();
+    Assert.AreEqual(0x1234, parsedExternal.Header);
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB, 0xCC }, parsedExternal.Payload);
+    Assert.AreEqual(0xDEADBEEFu, parsedExternal.Footer);
+    Assert.AreEqual(bytes.Length, br.Position);
   }
 
   [Test]

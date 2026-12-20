@@ -662,19 +662,19 @@ internal static class BinarySchemaSpanGenerator {
     }
 
     var isImmutableArray = seq.SequenceType == SequenceType.IMMUTABLE_ARRAY;
-    var tempTarget = isImmutableArray ? $"_arr{countVar}" : targetExpr;
+    var isTempArray = isImmutableArray || seq.SequenceType == SequenceType.READ_ONLY_MEMORY;
+    var tempTarget = isTempArray ? $"_arr{countVar}" : targetExpr;
     var isUnmanaged = SequenceCodegen.IsUnmanagedSequenceElement(seq);
 
     if (seq.SequenceType == SequenceType.MUTABLE_ARRAY) {
       var helper = isUnmanaged ? "AllocateOrReuseUnmanagedArray" : "AllocateOrReuseArray";
       sw.WriteLine($"{targetExpr} = SequencesUtil.{helper}({targetExpr}, {countVar});");
-    } else if (seq.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
+    } else if (isTempArray) {
       var alloc = isUnmanaged
           ? $"SequencesUtil.AllocateUninitializedArray<{seq.ElementQualifiedName}>({countVar})"
           : $"new {seq.ElementQualifiedName}[{countVar}]";
       sw.WriteLine($"var {tempTarget} = {alloc};");
-    } else if (seq.SequenceType == SequenceType.MEMORY ||
-               seq.SequenceType == SequenceType.READ_ONLY_MEMORY) {
+    } else if (seq.SequenceType == SequenceType.MEMORY) {
       var alloc = isUnmanaged
           ? $"SequencesUtil.AllocateUninitializedArray<{seq.ElementQualifiedName}>({countVar})"
           : $"new {seq.ElementQualifiedName}[{countVar}]";
@@ -687,14 +687,9 @@ internal static class BinarySchemaSpanGenerator {
       }
     }
 
-    string spanExpr;
-    if (isImmutableArray) {
-      spanExpr = $"{tempTarget}.AsSpan()";
-    } else if (seq.SequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MUTABLE_LIST) {
-      spanExpr = $"{tempTarget}.AsSpan()";
-    } else {
-      spanExpr = $"{tempTarget}.Span";
-    }
+    string spanExpr = seq.SequenceType == SequenceType.MEMORY
+        ? $"{tempTarget}.Span"
+        : $"{tempTarget}.AsSpan()";
 
     var elType = seq.ElementType;
     if (TryGetFixedScalarByteSize_(elType, out var elWire, out var elPrim, out var elSize) &&
@@ -736,12 +731,14 @@ internal static class BinarySchemaSpanGenerator {
         sw.ExitBlock();
       }
     } else if (elType is IContainerMemberType cEl) {
-      var loopTarget = isImmutableArray
+      var loopTarget = isTempArray
           ? tempTarget
-          : (seq.SequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MUTABLE_LIST ? targetExpr : spanExpr);
+          : (cEl.IsStruct && cEl.ImplementsInstanceRead
+              ? spanExpr
+              : (seq.SequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MUTABLE_LIST ? targetExpr : spanExpr));
       EmitContainerElementLoop_(sw, cEl, seq.ElementNonNullableQualifiedName, loopTarget, countVar, targetPrefix);
     } else if (elType is IStringType sEl) {
-      var loopTarget = isImmutableArray
+      var loopTarget = isTempArray
           ? tempTarget
           : (seq.SequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MUTABLE_LIST ? targetExpr : spanExpr);
       sw.EnterBlock($"for (var i = 0; i < {countVar}; ++i)");
@@ -793,6 +790,8 @@ internal static class BinarySchemaSpanGenerator {
 
     if (isImmutableArray) {
       sw.WriteLine($"{targetExpr} = SequencesUtil.MoveToImmutableArray({tempTarget});");
+    } else if (seq.SequenceType == SequenceType.READ_ONLY_MEMORY) {
+      sw.WriteLine($"{targetExpr} = {tempTarget};");
     }
   }
 

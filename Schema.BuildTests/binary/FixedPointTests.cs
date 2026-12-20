@@ -1,8 +1,10 @@
 ﻿using System.IO;
+using System.Threading.Tasks;
 
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.binary.testing;
 using schema.testing;
 
 
@@ -81,5 +83,23 @@ public partial class FixedPointTests {
     var br = new SchemaBinaryReader(ms);
     Assert.AreEqual(123, br.ReadUInt16());
     Assert.AreEqual(456, br.ReadUInt16());
+  }
+
+  [Test]
+  [TestCase(Endianness.LittleEndian)]
+  [TestCase(Endianness.BigEndian)]
+  public async Task TestFixedPointTwoWayRoundTrip(Endianness endianness) {
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new UintFixedPointWrapper {
+            FloatValue = 0.0300292969f,
+            DoubleValue = 0.111328125,
+        },
+        endianness);
+    await BinarySchemaAssert.WritesAndReadsIdentically(
+        new UshortFixedPointWrapper {
+            FloatValue = 0.48046875f,
+            DoubleValue = 1.78125d,
+        },
+        endianness);
   }
 }

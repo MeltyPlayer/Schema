@@ -36,6 +36,14 @@ internal partial class SizeOfMemberTests {
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 4, 12, 0, 0, 0 }, bytes);
+
+    using var br = new SchemaBinaryReader(bytes);
+    await BinarySchemaAssert.ReadsAndWritesIdentically<ParentImpl>(br);
+
+    br.Position = 0;
+    var parsed = br.ReadNew<ParentImpl>();
+    Assert.AreEqual(12, parsed.Field);
+    Assert.AreSame(parsed, parsed.Child.Parent);
   }
 }
 

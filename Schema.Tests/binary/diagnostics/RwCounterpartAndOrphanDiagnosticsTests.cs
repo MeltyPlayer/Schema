@@ -812,5 +812,32 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
             .CONDITIONAL_CANNOT_COMBINE_WITH_WRITE_ATTRIBUTE_RULE
             .DiagnosticDescriptor.Id));
   }
+
+  [Test]
+  public void TestAccessChainThroughNonSchemaTypeReportsRule() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class PlainIntermediate {
+          public uint BaseOffset;
+        }
+
+        [BinarySchema]
+        public sealed partial class OuterSchema : IBinaryConvertible {
+          public PlainIntermediate Header { get; } = new();
+
+          [ElementCount(IntegerType.Byte)]
+          [PointersToElements(IntegerType.UInt32, Base = "Header.BaseOffset")]
+          public int[] Values { get; set; } = [];
+        }
+        """);
+
+    Assert.IsTrue(parsed.Diagnostics.Any(d =>
+        d.Id == Rules.AllMembersInChainMustUseSchema.Id));
+  }
 }
 

@@ -58,6 +58,35 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
     [InnerElementCount(IntegerType.Byte)]
     [InnerCharCount(4)]
     public string[][] FixedFourCcGrid { get; set; } = [];
+
+    [ElementCount(IntegerType.Byte)]
+    [InnerElementCount(IntegerType.Byte)]
+    [InnerTerminatedBy(':')]
+    [StringEncoding(TextEncoding.Utf8)]
+    public string[][] ColonDelimitedGrid { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class InnerRElementCountGridPacket : IBinaryConvertible {
+    public InnerRElementCountGridPacket() { }
+
+    public InnerRElementCountGridPacket(byte cols, ushort[][] grid) {
+      this.Cols = cols;
+      this.Grid = grid;
+    }
+
+    public byte Cols { get; private set; }
+
+    [ElementCount(IntegerType.Byte)]
+    [InnerRElementCount(nameof(Cols))]
+    public ushort[][] Grid { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class InnerRUntilEofPacket : IBinaryConvertible {
+    [ElementCount(IntegerType.Byte)]
+    [InnerRUntilEof]
+    public int[][] Slices { get; set; } = [];
   }
 
   [Test]
@@ -100,11 +129,27 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
             ["gamma"],
         ],
         FixedFourCcGrid = [["RIFF", "WAVE"], ["DATA"]],
+        ColonDelimitedGrid = [["a1", "hé"], ["zz"]],
     };
     src.SentinelRows.Add([10, 20]);
     src.SentinelRows.Add([30]);
 
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
+
+    var rectGrid = new InnerRElementCountGridPacket(
+        3,
+        [
+            [10, 20, 30],
+            [40, 50, 60],
+        ]);
+    await BinarySchemaAssert.WritesAndReadsIdentically(rectGrid);
+
+    var innerEof = new InnerRUntilEofPacket {
+        Slices = [
+            [-1, 20, 300, -4000],
+        ],
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(innerEof);
   }
 
   public enum DynTestEnum { A = 1, B = 2 }
