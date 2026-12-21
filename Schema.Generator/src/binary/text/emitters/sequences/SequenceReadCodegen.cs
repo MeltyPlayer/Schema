@@ -606,6 +606,21 @@ internal static class SequenceReadCodegen {
             indexExpr: null);
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
+      } else if (elementType is ITupleMemberType readonlyTupleType) {
+        var counter = 0;
+        sw.EnterBlock($"foreach (var e in {loopExpr})");
+        SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
+        var tupleExpr = TupleCodegen.EmitReadTupleExpression(
+            sw,
+            readonlyTupleType,
+            target.SelfAccessor,
+            ref counter);
+        var expectedExpr = readonlyTupleType.IsNullable
+            ? $"({readonlyTupleType.NonNullableQualifiedName}?) {tupleExpr}"
+            : tupleExpr;
+        sw.WriteLine($"Asserts.Equal(e, {expectedExpr});");
+        SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
+        sw.ExitBlock();
       } else {
         throw new NotImplementedException();
       }
@@ -801,6 +816,37 @@ internal static class SequenceReadCodegen {
             sw.WriteLine($"{targetSpanExpr}[i] = e;");
           }
         }
+        SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
+        sw.ExitBlock();
+      }
+
+      return;
+    }
+
+    if (elementType is ITupleMemberType tupleElemType) {
+      if (tupleElemType.IsReadOnly &&
+          !target.HasExplicitTarget &&
+          sequenceMemberType.LengthSourceType == SequenceCountType.ReadOnly) {
+        sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
+        SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
+        var counter = 0;
+        var tupleExpr = TupleCodegen.EmitReadTupleExpression(
+            sw,
+            tupleElemType,
+            target.SelfAccessor,
+            ref counter);
+        sw.WriteLine($"Asserts.Equal(e, {tupleExpr});");
+        SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
+        SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
+        TupleCodegen.EmitReadAssignedTuple(
+            sw,
+            tupleElemType,
+            $"{targetSpanExpr}[i] = ",
+            ";",
+            target.SelfAccessor);
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignEnd, READER_, target.SelfAccessor, guardNotEof: true);
         sw.ExitBlock();
       }

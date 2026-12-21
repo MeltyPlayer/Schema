@@ -656,6 +656,57 @@ internal static class SequenceWriteCodegen {
       return;
     }
 
+    if (elementType is ITupleMemberType tupleElementType) {
+      if (target.TrackElementPositions || skipNullElem) {
+        sw.EnterBlock($"for (var {idxVar} = 0; {idxVar} < {target.LengthExpr}; ++{idxVar})");
+        var tupleValExpr = $"{writeTargetExpr}[{idxVar}]";
+        if (skipNullElem) {
+          EmitNullSkipCheck_(sw, elementType, tupleValExpr, out tupleValExpr);
+        }
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            writerName,
+            target.SelfAccessor);
+        if (target.TrackElementPositions) {
+          sw.WriteLine($"{writerName}.MarkStartOfElement({idxVar});");
+        }
+        TupleCodegen.EmitWriteTupleValue(
+            sw,
+            tupleElementType,
+            writerName,
+            tupleValExpr,
+            target.SelfAccessor);
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            writerName,
+            target.SelfAccessor);
+        sw.ExitBlock();
+        return;
+      }
+
+      sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignStart,
+          writerName,
+          target.SelfAccessor);
+      TupleCodegen.EmitWriteTupleValue(
+          sw,
+          tupleElementType,
+          writerName,
+          "e",
+          target.SelfAccessor);
+      SequenceCodegen.EmitElementAlign(
+          sw,
+          sequenceMemberType.ElementAlignEnd,
+          writerName,
+          target.SelfAccessor);
+      sw.ExitBlock();
+      return;
+    }
+
     throw new NotImplementedException();
   }
 

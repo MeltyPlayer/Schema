@@ -767,6 +767,10 @@ public class BinarySchemaReaderGenerator {
         KnownStructCodegen.EmitReadMember(sw, knownStructMemberType, member, targetPrefix);
         break;
       }
+      case ITupleMemberType tupleMemberType: {
+        TupleCodegen.EmitReadMember(sw, tupleMemberType, member, targetPrefix);
+        break;
+      }
       case ISequenceMemberType: {
         SequenceCodegen.EmitReadArray(
             sw,

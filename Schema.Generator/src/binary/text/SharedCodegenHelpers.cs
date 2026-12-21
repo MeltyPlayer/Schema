@@ -43,7 +43,7 @@ internal static class SharedCodegenHelpers {
 
     switch (member.MemberType) {
       case IPrimitiveMemberType:
-      case IContainerMemberType or IKnownStructMemberType or IGenericMemberType: {
+      case IContainerMemberType or IKnownStructMemberType or IGenericMemberType or ITupleMemberType: {
         sw.WriteLine($"{targetExpr} = default;");
         break;
       }

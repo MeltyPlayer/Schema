@@ -96,7 +96,7 @@ internal static class SequenceCodegen {
       elementType = genericElementType.ConstraintType;
     }
 
-    if (elementType is IPrimitiveMemberType or IKnownStructMemberType or IStringType) {
+    if (elementType is IPrimitiveMemberType or IKnownStructMemberType or IStringType or ITupleMemberType) {
       return true;
     }
 

@@ -387,7 +387,7 @@ internal static class PointersToElementsCodegen {
     var isNullableElement =
         pointersToElements.NullValue != null || (elementType?.IsNullable ?? false);
     var isValueTypeElement =
-        elementType is IPrimitiveMemberType or IKnownStructMemberType
+        elementType is IPrimitiveMemberType or IKnownStructMemberType or ITupleMemberType
             or IContainerMemberType { IsStruct: true };
     var cleanName = member.Name.TrimStart('@');
     var countVar = $"_ptrsCount_{cleanName}";

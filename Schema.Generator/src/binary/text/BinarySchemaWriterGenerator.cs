@@ -726,6 +726,15 @@ public class BinarySchemaWriterGenerator {
             selfAccessor);
         break;
       }
+      case ITupleMemberType tupleMemberType: {
+        TupleCodegen.EmitWriteMember(
+            sw,
+            tupleMemberType,
+            member,
+            writerName,
+            selfAccessor);
+        break;
+      }
       case ISequenceMemberType: {
         SequenceCodegen.EmitWriteArray(
             sw,

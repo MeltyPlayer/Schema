@@ -41,6 +41,16 @@ internal static class ElementCodegen {
       return;
     }
 
+    if (elementType is ITupleMemberType tupleElementType) {
+      TupleCodegen.EmitReadAssignedTuple(
+          sw,
+          tupleElementType,
+          assignPrefix,
+          assignSuffix,
+          CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
+      return;
+    }
+
     throw new NotImplementedException();
   }
 
@@ -70,6 +80,16 @@ internal static class ElementCodegen {
 
     if (elementType is ISequenceMemberType innerSeq) {
       EmitReadInnerSequenceToLocal_(sw, innerSeq, varName, targetPrefix, elementIndexExpr ?? indexExpr);
+      return;
+    }
+
+    if (elementType is ITupleMemberType tupleElementType) {
+      TupleCodegen.EmitReadAssignedTuple(
+          sw,
+          tupleElementType,
+          $"var {varName} = ",
+          ";",
+          CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
       return;
     }
 
@@ -258,6 +278,15 @@ internal static class ElementCodegen {
       case IKnownStructMemberType knownStructElementType: {
         sw.WriteLine(
             $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, valueExpr, writerName, selfAccessor)};");
+        break;
+      }
+      case ITupleMemberType tupleElementType: {
+        TupleCodegen.EmitWriteTupleValue(
+            sw,
+            tupleElementType,
+            writerName,
+            valueExpr,
+            selfAccessor);
         break;
       }
       case IStringType stringElementType: {

@@ -33,6 +33,8 @@ internal static class MemberReferenceUtil {
                 : "";
         byte enumUnderlyingByteSize = 0;
         var enumIsSigned = false;
+        var useAltFormat = false;
+        NumberType altFormat = default;
         if (primitiveTypeInfo.PrimitiveType == SchemaPrimitiveType.Enum &&
             primitiveTypeInfo.TypeSymbol.IsEnum(out var enumUnderlying)) {
           enumUnderlyingByteSize = (byte) SizeUtil.GetSize(enumUnderlying);
@@ -41,13 +43,15 @@ internal static class MemberReferenceUtil {
                                         or IntegerType.Int24
                                         or IntegerType.Int32
                                         or IntegerType.Int64;
+          useAltFormat = true;
+          altFormat = enumUnderlying.AsNumberType();
         }
         return new IntegerMemberType(
             PrimitiveType: primitiveTypeInfo.PrimitiveType,
             IsReadOnly: primitiveTypeInfo.IsReadOnly,
             IsNullable: primitiveTypeInfo.IsNullable,
-            UseAltFormat: false,
-            AltFormat: default,
+            UseAltFormat: useAltFormat,
+            AltFormat: altFormat,
             EnumQualifiedName: enumQualifiedName,
             SizeOfStream: false,
             LengthOfStringMembers: EquatableArray<IMemberReference>.Empty,
