@@ -21,7 +21,8 @@ internal static partial class BinarySchemaSpanGenerator {
     var newPrefix = container.BaseHidesSpanRead ? "new " : "";
     sw.EnterBlock($"public {newPrefix}bool TryReadFast(ref SchemaSpanReader sr)");
     var runId = 0;
-    EmitReadStepList_(sw, steps, "this.", null, ref runId);
+    int? knownOffset = 0;
+    EmitReadStepList_(sw, steps, "this.", null, ref runId, ref knownOffset);
     sw.WriteLine("return true;");
     sw.ExitBlock();
   }
@@ -39,7 +40,8 @@ internal static partial class BinarySchemaSpanGenerator {
         includeInjectedMembers: false);
 
     var runId = 0;
-    EmitReadStepList_(sw, steps, "_m_", null, ref runId, forReadNew: true);
+    int? knownOffset = 0;
+    EmitReadStepList_(sw, steps, "_m_", null, ref runId, ref knownOffset, forReadNew: true);
 
     SharedCodegenHelpers.EmitReadNewObjectCreation(
         sw,
@@ -66,6 +68,7 @@ internal static partial class BinarySchemaSpanGenerator {
       string targetPrefix,
       Endianness? staticEndian,
       ref int runId,
+      ref int? knownOffset,
       bool forReadNew = false) {
     var i = 0;
     while (i < steps.Count) {
@@ -81,11 +84,14 @@ internal static partial class BinarySchemaSpanGenerator {
         }
 
         EmitReadScalarRun_(sw, run, totalBytes, targetPrefix, staticEndian, ref runId);
+        if (knownOffset != null) {
+          knownOffset += totalBytes;
+        }
         i = j;
         continue;
       }
 
-      EmitSingleReadStep_(sw, steps[i], targetPrefix, staticEndian, ref runId, forReadNew);
+      EmitSingleReadStep_(sw, steps[i], targetPrefix, staticEndian, ref runId, ref knownOffset, forReadNew);
       i++;
     }
   }
@@ -96,12 +102,36 @@ internal static partial class BinarySchemaSpanGenerator {
       string targetPrefix,
       Endianness? staticEndian,
       ref int runId,
+      ref int? knownOffset,
       bool forReadNew) {
     switch (step) {
       case MemberTrackingBinaryStep or ValidateMemberBinaryStep
           or WriteSequenceImmediateLengthBinaryStep: {
         if (step is IGroupBinaryStep g) {
-          EmitReadStepList_(sw, g.Children, targetPrefix, staticEndian, ref runId, forReadNew);
+          EmitReadStepList_(sw, g.Children, targetPrefix, staticEndian, ref runId, ref knownOffset, forReadNew);
+        } else {
+          SpanFastPathClassifier.AdvanceNonGroupSpanOffset(step, ref knownOffset);
+        }
+        break;
+      }
+      case CaptureContainerStartBinaryStep: {
+        break;
+      }
+      case SkipToPositionBinaryStep skipStep: {
+        SpanFastPathClassifier.TryAdvanceStaticSkipStep(skipStep, ref knownOffset, out var gapBytes);
+        if (gapBytes > 0) {
+          sw.EnterBlock($"if (!sr.TrySkip({gapBytes}))");
+          EmitFailReturn_(sw, targetPrefix);
+          sw.ExitBlock();
+        }
+        break;
+      }
+      case FixedSizeBinaryStep fixedStep: {
+        SpanFastPathClassifier.TryAdvanceStaticFixedSizeStep(fixedStep, ref knownOffset, out var tailBytes);
+        if (tailBytes > 0) {
+          sw.EnterBlock($"if (!sr.TrySkip({tailBytes}))");
+          EmitFailReturn_(sw, targetPrefix);
+          sw.ExitBlock();
         }
         break;
       }
@@ -116,6 +146,7 @@ internal static partial class BinarySchemaSpanGenerator {
               targetPrefix,
               stepEndian,
               ref runId,
+              ref knownOffset,
               forReadNew);
           sw.WriteLine($"sr.SetEndianness({prevEndVar});");
         } else {
@@ -125,6 +156,7 @@ internal static partial class BinarySchemaSpanGenerator {
               targetPrefix,
               null,
               ref runId,
+              ref knownOffset,
               forReadNew);
         }
         break;
@@ -140,6 +172,7 @@ internal static partial class BinarySchemaSpanGenerator {
               targetPrefix,
               stepEndian,
               ref runId,
+              ref knownOffset,
               forReadNew);
           sw.WriteLine($"sr.SetEndianness({prevEndVar});");
         } else {
@@ -149,6 +182,7 @@ internal static partial class BinarySchemaSpanGenerator {
               targetPrefix,
               null,
               ref runId,
+              ref knownOffset,
               forReadNew);
         }
         break;
@@ -164,6 +198,7 @@ internal static partial class BinarySchemaSpanGenerator {
         sw.EnterBlock($"if (!sr.TryAlign({alignExpr}))");
         EmitFailReturn_(sw, targetPrefix);
         sw.ExitBlock();
+        knownOffset = null;
         break;
       }
       case AlignEndBinaryStep alignEndStep: {
@@ -177,18 +212,21 @@ internal static partial class BinarySchemaSpanGenerator {
         sw.EnterBlock($"if (!sr.TryAlign({alignExpr}))");
         EmitFailReturn_(sw, targetPrefix);
         sw.ExitBlock();
+        knownOffset = null;
         break;
       }
       case PadStartBinaryStep padStart: {
         sw.EnterBlock($"if (!sr.TrySkip({padStart.Count}))");
         EmitFailReturn_(sw, targetPrefix);
         sw.ExitBlock();
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(padStart, ref knownOffset);
         break;
       }
       case PadEndBinaryStep padEnd: {
         sw.EnterBlock($"if (!sr.TrySkip({padEnd.Count}))");
         EmitFailReturn_(sw, targetPrefix);
         sw.ExitBlock();
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(padEnd, ref knownOffset);
         break;
       }
       case FixedExpectationBinaryStep expStep: {
@@ -202,6 +240,7 @@ internal static partial class BinarySchemaSpanGenerator {
           EmitFailReturn_(sw, targetPrefix);
           sw.ExitBlock();
         }
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(expStep, ref knownOffset);
         break;
       }
       case ClearMemberBinaryStep clearMemberBinaryStep: {
@@ -212,15 +251,18 @@ internal static partial class BinarySchemaSpanGenerator {
         break;
       }
       case IfBinarySteps ifStep: {
+        int? branchTrueOffset = knownOffset;
+        int? branchFalseOffset = knownOffset;
         if (ifStep.IsNotEof) {
           sw.EnterBlock("if (!sr.Eof)");
-          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, forReadNew);
+          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, ref branchTrueOffset, forReadNew);
           sw.ExitBlock();
           if (ifStep.FalseChildren.Count > 0) {
             sw.EnterBlock("else");
-            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, forReadNew);
+            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, ref branchFalseOffset, forReadNew);
             sw.ExitBlock();
           }
+          knownOffset = branchTrueOffset != null && branchTrueOffset == branchFalseOffset ? branchTrueOffset : null;
           break;
         }
 
@@ -231,24 +273,25 @@ internal static partial class BinarySchemaSpanGenerator {
           EmitFailReturn_(sw, targetPrefix);
           sw.ExitBlock();
           sw.EnterBlock($"if ({condVar})");
-          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, forReadNew);
+          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, ref branchTrueOffset, forReadNew);
           sw.ExitBlock();
           if (ifStep.FalseChildren.Count > 0) {
             sw.EnterBlock("else");
-            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, forReadNew);
+            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, ref branchFalseOffset, forReadNew);
             sw.ExitBlock();
           }
         } else if (attr.SourceType == IfSourceType.OtherMember) {
           var cond = CodegenFormatting.FormatIfCondition(attr, targetPrefix);
           sw.EnterBlock($"if ({cond})");
-          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, forReadNew);
+          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, ref branchTrueOffset, forReadNew);
           sw.ExitBlock();
           if (ifStep.FalseChildren.Count > 0) {
             sw.EnterBlock("else");
-            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, forReadNew);
+            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, ref branchFalseOffset, forReadNew);
             sw.ExitBlock();
           }
         }
+        knownOffset = null;
         break;
       }
       case MemberBinaryStep { Member: ISchemaValueMember vm }: {
@@ -271,6 +314,7 @@ internal static partial class BinarySchemaSpanGenerator {
           break;
         }
         EmitReadNonScalarMember_(sw, vm, targetPrefix, staticEndian, ref runId);
+        SpanFastPathClassifier.AdvanceMemberSpanOffset(vm, ref knownOffset);
         break;
       }
     }

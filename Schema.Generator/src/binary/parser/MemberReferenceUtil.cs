@@ -126,13 +126,15 @@ internal static class MemberReferenceUtil {
             SpanFastPathClassifier.IsNestedSymbolEligible(
                 namedContainer,
                 bulk,
-                forRead: true);
+                forRead: true,
+                symbolCache: symbolCache);
         var isSpanFastPathWriteEligible =
             namedContainer != null &&
             SpanFastPathClassifier.IsNestedSymbolEligible(
                 namedContainer,
                 bulk,
-                forRead: false);
+                forRead: false,
+                symbolCache: symbolCache);
 
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,

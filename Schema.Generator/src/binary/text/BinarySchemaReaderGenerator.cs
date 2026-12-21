@@ -282,6 +282,22 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"{READER}.SkipPadding({padEndStep.Count}{fillArg});");
         break;
       }
+      case CaptureContainerStartBinaryStep: {
+        sw.WriteLine($"var _containerStartPos = {READER}.Position;");
+        break;
+      }
+      case SkipToPositionBinaryStep skipStep: {
+        var fillArg = skipStep.FillByte != 0 ? $", 0x{skipStep.FillByte:X2}" : "";
+        sw.WriteLine(
+            $"{READER}.SkipToContainerOffset(_containerStartPos, {skipStep.BytePosition}L{fillArg});");
+        break;
+      }
+      case FixedSizeBinaryStep fixedStep: {
+        var fillArg = fixedStep.FillByte != 0 ? $", 0x{fixedStep.FillByte:X2}" : "";
+        sw.WriteLine(
+            $"{READER}.SkipToContainerOffset(_containerStartPos, {fixedStep.SizeBytes}L{fillArg});");
+        break;
+      }
       case FixedExpectationBinaryStep expStep: {
         PrimitiveCodegen.EmitReadExpectation(sw, expStep.Expectation, READER);
         break;
@@ -309,6 +325,83 @@ public class BinarySchemaReaderGenerator {
                   nullValue.Value)
               : $"{nullValue.Value}";
           conditions.Add($"{offsetExpr} != {nullValueExpr}");
+        }
+
+        if (offset.ResolverChain is { } resolverChain) {
+          var resolverExpr = CodegenFormatting.FormatMemberAccess(
+              resolverChain.RawPath,
+              targetPrefix);
+          var resolvedAddrExpr = CodegenFormatting.FormatResolvedAddressExpr(
+              offsetExpr,
+              offset.OffsetMemberName == null,
+              offset.BytesPerUnit,
+              offset.AddressMask,
+              offset.SubtractBase,
+              offset.OffsetBias,
+              offset.ResolverAddressTypeQualifiedName);
+
+          HandleMaybeIfBlock_(
+              sw,
+              conditions,
+              enteredBlock => {
+                if (!enteredBlock) {
+                  sw.EnterBlock();
+                }
+
+                sw.WriteLine($"var _outerBr = {READER};");
+                sw.WriteLine(
+                    $"var _resolved = {resolverExpr}.TryOpenReaderAt({resolvedAddrExpr}, out var _resolvedBr);");
+                if (nullValue != null) {
+                  sw.EnterBlock("if (_resolved && _resolvedBr != null)");
+                  sw.EnterBlock("try");
+                  sw.WriteLine($"{READER} = _resolvedBr;");
+                  HandleSteps_(
+                      sw,
+                      atPositionBinarySteps.ValidOffsetChildren,
+                      true,
+                      targetPrefix);
+                  sw.ExitBlock();
+                  sw.EnterBlock("finally");
+                  sw.WriteLine($"{READER} = _outerBr;");
+                  sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+                  sw.ExitBlock();
+                  sw.ExitBlock();
+                  sw.EnterBlock("else");
+                  sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+                  HandleSteps_(
+                      sw,
+                      atPositionBinarySteps.InvalidValidOffsetChildren,
+                      true,
+                      targetPrefix);
+                  sw.ExitBlock();
+                } else {
+                  sw.EnterBlock("try");
+                  sw.WriteLine("Asserts.True(_resolved && _resolvedBr != null);");
+                  sw.WriteLine($"{READER} = _resolvedBr!;");
+                  HandleSteps_(
+                      sw,
+                      atPositionBinarySteps.ValidOffsetChildren,
+                      true,
+                      targetPrefix);
+                  sw.ExitBlock();
+                  sw.EnterBlock("finally");
+                  sw.WriteLine($"{READER} = _outerBr;");
+                  sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+                  sw.ExitBlock();
+                }
+
+                if (!enteredBlock) {
+                  sw.ExitBlock();
+                }
+              },
+              () => {
+                HandleSteps_(
+                    sw,
+                    atPositionBinarySteps.InvalidValidOffsetChildren,
+                    inBlock,
+                    targetPrefix);
+              });
+          break;
         }
 
         var selfBaseExpr = offset.SelfRelative

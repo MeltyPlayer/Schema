@@ -26,6 +26,7 @@ public class PointersToElementsAttribute
   public long OffsetBias { get; set; }
   public long SubtractBase { get; set; }
   ulong IPointersToElementsAttribute.AddressMask => 0;
+  string? IPointersToElementsAttribute.Resolver => null;
 }
 
 #if NET7_0_OR_GREATER

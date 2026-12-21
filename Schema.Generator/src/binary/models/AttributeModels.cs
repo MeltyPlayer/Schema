@@ -16,6 +16,8 @@ public interface IOffset {
   ulong AddressMask { get; }
   bool OffsetMemberIsSequence { get; }
   SequenceType OffsetSequenceType { get; }
+  IChain<IAccessChainNode>? ResolverChain { get; }
+  string? ResolverAddressTypeQualifiedName { get; }
 }
 
 public sealed record OffsetModel(
@@ -31,7 +33,9 @@ public sealed record OffsetModel(
     long SubtractBase = 0,
     ulong AddressMask = 0,
     bool OffsetMemberIsSequence = false,
-    SequenceType OffsetSequenceType = default) : IOffset;
+    SequenceType OffsetSequenceType = default,
+    IChain<IAccessChainNode>? ResolverChain = null,
+    string? ResolverAddressTypeQualifiedName = null) : IOffset;
 
 public sealed record PointersToElementsModel(
     IntegerType PointerType,
@@ -44,7 +48,9 @@ public sealed record PointersToElementsModel(
     bool FromEnd = false,
     long OffsetBias = 0,
     long SubtractBase = 0,
-    ulong AddressMask = 0);
+    ulong AddressMask = 0,
+    IChain<IAccessChainNode>? ResolverChain = null,
+    string? ResolverAddressTypeQualifiedName = null);
 
 public readonly record struct SiblingOffsetRef(
     string MemberName,

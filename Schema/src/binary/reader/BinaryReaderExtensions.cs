@@ -16,4 +16,27 @@ public static partial class BinaryReaderExtensions {
     var remaining = br.Length - br.Position;
     return remaining <= 0 ? [] : br.ReadBytes(remaining);
   }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static void SkipToContainerOffset(
+      this IBinaryReader br,
+      long containerStartPos,
+      long targetContainerOffset,
+      byte fillByte = 0) {
+    var targetPos = containerStartPos + targetContainerOffset;
+    var delta = targetPos - br.Position;
+    schema.util.asserts.Asserts.True(
+        delta >= 0,
+        "Cannot seek backwards past current position with [SkipToPosition] or [FixedSize].");
+    if (delta == 0) {
+      return;
+    }
+
+    if (br is SchemaBinaryReader sbr) {
+      sbr.SkipPadding(delta, fillByte);
+      return;
+    }
+
+    br.Position = targetPos;
+  }
 }

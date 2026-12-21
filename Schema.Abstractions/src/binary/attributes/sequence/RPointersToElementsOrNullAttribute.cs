@@ -32,6 +32,7 @@ public class RPointersToElementsOrNullAttribute
   public long OffsetBias { get; set; }
   public long SubtractBase { get; set; }
   public ulong AddressMask { get; set; }
+  public string? Resolver { get; set; }
 }
 
 #if NET7_0_OR_GREATER

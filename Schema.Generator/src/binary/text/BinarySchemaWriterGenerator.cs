@@ -347,6 +347,22 @@ public class BinarySchemaWriterGenerator {
         }
         break;
       }
+      case CaptureContainerStartBinaryStep: {
+        sw.WriteLine($"var _containerStartPos = {writerName}.GetLocalPosition();");
+        break;
+      }
+      case SkipToPositionBinaryStep skipStep: {
+        var fillArg = skipStep.FillByte != 0 ? $", 0x{skipStep.FillByte:X2}" : "";
+        sw.WriteLine(
+            $"{writerName}.WritePaddingToContainerOffset(_containerStartPos, {skipStep.BytePosition}L{fillArg});");
+        break;
+      }
+      case FixedSizeBinaryStep fixedStep: {
+        var fillArg = fixedStep.FillByte != 0 ? $", 0x{fixedStep.FillByte:X2}" : "";
+        sw.WriteLine(
+            $"{writerName}.WritePaddingToContainerOffset(_containerStartPos, {fixedStep.SizeBytes}L{fillArg});");
+        break;
+      }
       case FixedExpectationBinaryStep expStep: {
         PrimitiveCodegen.EmitWriteExpectation(sw, expStep.Expectation, writerName);
         break;

@@ -38,9 +38,97 @@ internal static class PointersToElementsCodegen {
       sw.ExitBlock();
     }
 
+    var targetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
+    if (pointersToElements.ResolverChain is { } resolverChain) {
+      var resolverExpr = new MemberAccessContext(target.SelfAccessor).FormatMember(
+          resolverChain.RawPath);
+      var resolvedAddrExpr = CodegenFormatting.FormatResolvedAddressExpr(
+          "ptr",
+          isConstOffset: false,
+          pointersToElements.BytesPerUnit,
+          pointersToElements.AddressMask,
+          pointersToElements.SubtractBase,
+          pointersToElements.OffsetBias,
+          pointersToElements.ResolverAddressTypeQualifiedName);
+
+      sw.WriteLine($"var _outerBr = {READER_};");
+      sw.WriteLine(
+          $"var _resolved = {resolverExpr}.TryOpenReaderAt({resolvedAddrExpr}, out var _resolvedBr);");
+      if (pointersToElements.NullValue != null) {
+        var nullAssign = target.NeedsSpanSafeDeferredPointerAssign
+            ? target.WriteIndexExpr("i")
+            : $"{target.Target}[i]";
+        sw.EnterBlock("if (_resolved && _resolvedBr != null)");
+        sw.EnterBlock("try");
+        sw.WriteLine($"{READER_} = _resolvedBr;");
+        if (target.NeedsSpanSafeDeferredPointerAssign) {
+          sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _ptrElem = default!;");
+          ElementCodegen.EmitReadPointerElement(
+              sw,
+              elementType,
+              sequenceMemberType.ElementNonNullableQualifiedName,
+              "_ptrElem = ",
+              ";",
+              member.IsShared,
+              targetPrefix: targetPrefix);
+          sw.WriteLine($"{target.WriteIndexExpr("i")} = _ptrElem;");
+        } else {
+          ElementCodegen.EmitReadPointerElement(
+              sw,
+              elementType,
+              sequenceMemberType.ElementNonNullableQualifiedName,
+              $"{target.Target}[i] = ",
+              ";",
+              member.IsShared,
+              targetPrefix: targetPrefix);
+        }
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.WriteLine($"{READER_} = _outerBr;");
+        sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+        sw.ExitBlock();
+        sw.ExitBlock();
+        sw.EnterBlock("else");
+        sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+        sw.WriteLine($"{nullAssign} = null;");
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock("try");
+        sw.WriteLine("Asserts.True(_resolved && _resolvedBr != null);");
+        sw.WriteLine($"{READER_} = _resolvedBr!;");
+        if (target.NeedsSpanSafeDeferredPointerAssign) {
+          sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _ptrElem = default!;");
+          ElementCodegen.EmitReadPointerElement(
+              sw,
+              elementType,
+              sequenceMemberType.ElementNonNullableQualifiedName,
+              "_ptrElem = ",
+              ";",
+              member.IsShared,
+              targetPrefix: targetPrefix);
+          sw.WriteLine($"{target.WriteIndexExpr("i")} = _ptrElem;");
+        } else {
+          ElementCodegen.EmitReadPointerElement(
+              sw,
+              elementType,
+              sequenceMemberType.ElementNonNullableQualifiedName,
+              $"{target.Target}[i] = ",
+              ";",
+              member.IsShared,
+              targetPrefix: targetPrefix);
+        }
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.WriteLine($"{READER_} = _outerBr;");
+        sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+        sw.ExitBlock();
+      }
+      sw.ExitBlock();
+      return;
+    }
+
     var targetPosExpr = ComputeReadTargetPosExpr_(pointersToElements, target);
 
-    var targetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
     if (target.NeedsSpanSafeDeferredPointerAssign) {
       sw.WriteLine($"{sequenceMemberType.ElementQualifiedName} _ptrElem = default!;");
       sw.WriteLine($"var _prevPos = {READER_}.Position;");
@@ -128,6 +216,80 @@ internal static class PointersToElementsCodegen {
       }
       sw.WriteLine("continue;");
       sw.ExitBlock();
+    }
+
+    if (pointersToElements.ResolverChain is { } resolverChain) {
+      var resolverExpr = new MemberAccessContext(target.SelfAccessor).FormatMember(
+          resolverChain.RawPath);
+      var resolvedAddrExpr = CodegenFormatting.FormatResolvedAddressExpr(
+          "ptr",
+          isConstOffset: false,
+          pointersToElements.BytesPerUnit,
+          pointersToElements.AddressMask,
+          pointersToElements.SubtractBase,
+          pointersToElements.OffsetBias,
+          pointersToElements.ResolverAddressTypeQualifiedName);
+
+      sw.WriteLine($"var _outerBr = {READER_};");
+      sw.WriteLine(
+          $"var _resolved = {resolverExpr}.TryOpenReaderAt({resolvedAddrExpr}, out var _resolvedBr);");
+      if (pointersToElements.NullValue != null) {
+        sw.EnterBlock("if (_resolved && _resolvedBr != null)");
+        sw.WriteLine($"{qualifiedElementName} _ptrElem = default!;");
+        sw.EnterBlock("try");
+        sw.WriteLine($"{READER_} = _resolvedBr;");
+        EmitReadElementWithIndex_(
+            sw,
+            elementType,
+            sequenceMemberType.ElementNonNullableQualifiedName,
+            "_ptrElem = ",
+            ";",
+            member.IsShared,
+            isIndexed ? "i" : null,
+            target.SelfAccessor == "_m_" ? "_m_" : "this.");
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.WriteLine($"{READER_} = _outerBr;");
+        sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+        sw.ExitBlock();
+        sw.WriteLine($"{listTarget}.Add(_ptrElem);");
+        sw.ExitBlock();
+        sw.EnterBlock("else");
+        sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+        sw.WriteLine($"{listTarget}.Add(null);");
+        sw.ExitBlock();
+      } else {
+        sw.WriteLine($"{qualifiedElementName} _ptrElem = default!;");
+        sw.EnterBlock("try");
+        sw.WriteLine("Asserts.True(_resolved && _resolvedBr != null);");
+        sw.WriteLine($"{READER_} = _resolvedBr!;");
+        EmitReadElementWithIndex_(
+            sw,
+            elementType,
+            sequenceMemberType.ElementNonNullableQualifiedName,
+            "_ptrElem = ",
+            ";",
+            member.IsShared,
+            isIndexed ? "i" : null,
+            target.SelfAccessor == "_m_" ? "_m_" : "this.");
+        sw.ExitBlock();
+        sw.EnterBlock("finally");
+        sw.WriteLine($"{READER_} = _outerBr;");
+        sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+        sw.ExitBlock();
+        sw.WriteLine($"{listTarget}.Add(_ptrElem);");
+      }
+      if (isIndexed) {
+        sw.WriteLine("++i;");
+      }
+      sw.ExitBlock();
+      if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+        sw.WriteLine($"{memberAccessor} = SequencesUtil.DrainToImmutable({listTarget});");
+      } else {
+        target.EmitCommitFromList(sw, listTarget);
+      }
+      sw.ExitBlock();
+      return;
     }
 
     var targetPosExpr = ComputeReadTargetPosExpr_(pointersToElements, target);

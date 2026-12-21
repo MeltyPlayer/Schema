@@ -42,6 +42,8 @@ public interface IBinarySchemaContainer {
   AlignEndModel? AlignEnd { get; }
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
+  uint? FixedSize { get; }
+  byte FixedSizeFillByte { get; }
   EquatableArray<string> EmitQueues { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
@@ -201,7 +203,9 @@ public sealed record BinarySchemaContainer(
     ChunksModel? Chunks = null,
     TransformModel? Transform = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
-    ReadNewModel? ReadNewModel = null) : IBinarySchemaContainer {
+    ReadNewModel? ReadNewModel = null,
+    uint? FixedSize = null,
+    byte FixedSizeFillByte = 0) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

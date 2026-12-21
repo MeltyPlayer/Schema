@@ -19,7 +19,8 @@ internal static class SpanFastPathClassifier {
       BulkStructClassification bulk,
       bool forRead,
       HashSet<INamedTypeSymbol>? visited = null,
-      bool allowAbstract = false) {
+      bool allowAbstract = false,
+      BetterSymbolCache? symbolCache = null) {
     if (symbol.IsInterface() ||
         (!allowAbstract && symbol.IsAbstract) ||
         symbol.IsGenericType) {
@@ -272,7 +273,7 @@ internal static class SpanFastPathClassifier {
               continue;
             }
             if (unmasked.HasAttribute<BinarySchemaAttribute>()) {
-              if (!IsNestedSymbolEligible(unmasked, default, forRead, visited)) {
+              if (!IsNestedSymbolEligible(unmasked, default, forRead, visited, allowAbstract: false, symbolCache)) {
                 return false;
               }
               continue;
@@ -285,7 +286,47 @@ internal static class SpanFastPathClassifier {
     }
 
     visited.Remove(symbol);
+    if (HasFixedSizeOrSkipInHierarchy_(symbol)) {
+      var cache = symbolCache ?? new BetterSymbolCache();
+      var nestedContainer = cache.GetOrParseContainer(
+          symbol,
+          BinarySchemaContainerParser.Instance);
+      var nestedSteps = nestedContainer.ToBinarySteps();
+      var nestedFixups = ConstantFixupResolver.ComputeConstantFixups(
+          nestedContainer,
+          nestedSteps);
+      EvaluateContainer(
+          nestedContainer,
+          nestedSteps,
+          nestedFixups,
+          out var nestedRead,
+          out var nestedWrite,
+          ignoreAbstract: allowAbstract);
+      return forRead ? nestedRead : nestedWrite;
+    }
+
     return true;
+  }
+
+  private static bool HasFixedSizeOrSkipInHierarchy_(INamedTypeSymbol symbol) {
+    for (var cur = symbol;
+         cur != null &&
+         cur.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType);
+         cur = cur.BaseType) {
+      if (cur.HasAttribute<FixedSizeAttribute>()) {
+        return true;
+      }
+
+      foreach (var member in cur.GetMembers()) {
+        if (member is (IPropertySymbol or IFieldSymbol) &&
+            !member.IsStatic &&
+            member.HasAttribute<SkipToPositionAttribute>()) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   private static bool IsKnownFloatStructSymbol_(INamedTypeSymbol symbol)
@@ -353,7 +394,10 @@ internal static class SpanFastPathClassifier {
       canRead = false;
     }
 
-    bool AreStepsEligible(IReadOnlyList<IBinaryStep> list, bool forRead) {
+    bool AreStepsEligible(
+        IReadOnlyList<IBinaryStep> list,
+        bool forRead,
+        ref int? knownOffset) {
       foreach (var step in list) {
         switch (step) {
           case AtPositionBinarySteps or QueueBinaryStep
@@ -364,62 +408,83 @@ internal static class SpanFastPathClassifier {
               or SharedMemberBeginEndBinaryStep or AssignParentBinaryStep
               or CapturePositionBinaryStep or ChunksBinaryStep:
             return false;
+          case CaptureContainerStartBinaryStep:
+            break;
+          case SkipToPositionBinaryStep skipStep:
+            if (!TryAdvanceStaticSkipStep(skipStep, ref knownOffset, out _)) {
+              return false;
+            }
+            break;
+          case FixedSizeBinaryStep fixedStep:
+            if (!TryAdvanceStaticFixedSizeStep(fixedStep, ref knownOffset, out _)) {
+              return false;
+            }
+            break;
           case AlignStartBinaryStep alignStart:
             if (!IsAlignEligible_(alignStart.Attribute.Method, alignStart.Attribute.OtherMember)) {
               return false;
             }
+            knownOffset = null;
             break;
           case AlignEndBinaryStep alignEnd:
             if (!IsAlignEligible_(alignEnd.Attribute.Method, alignEnd.Attribute.OtherMember)) {
               return false;
             }
+            knownOffset = null;
             break;
           case PadStartBinaryStep or PadEndBinaryStep or ClearMemberBinaryStep
-              or WriteSequenceImmediateLengthBinaryStep:
-            break;
-          case FixedExpectationBinaryStep expStep:
-            if (!PrimitiveCodegen.TryGetExpectationRawBytes(expStep.Expectation, out _, out _)) {
+              or WriteSequenceImmediateLengthBinaryStep or FixedExpectationBinaryStep:
+            if (step is FixedExpectationBinaryStep expStep &&
+                !PrimitiveCodegen.TryGetExpectationRawBytes(expStep.Expectation, out _, out _)) {
               return false;
             }
+            AdvanceNonGroupSpanOffset(step, ref knownOffset);
             break;
           case MemberEndiannessBinaryStep memberEndStep:
             if (memberEndStep.Endianness.Kind != EndiannessBindingKind.STATIC ||
-                !AreStepsEligible(memberEndStep.Children, forRead)) {
+                !AreStepsEligible(memberEndStep.Children, forRead, ref knownOffset)) {
               return false;
             }
             break;
           case ContainerEndiannessBinaryStep containerEndStep:
             if (containerEndStep.Endianness.Kind != EndiannessBindingKind.STATIC ||
-                !AreStepsEligible(containerEndStep.Children, forRead)) {
+                !AreStepsEligible(containerEndStep.Children, forRead, ref knownOffset)) {
               return false;
             }
             break;
           case MemberTrackingBinaryStep trackingStep:
-            if (!AreStepsEligible(trackingStep.Children, forRead)) {
+            if (!AreStepsEligible(trackingStep.Children, forRead, ref knownOffset)) {
               return false;
             }
             break;
           case ValidateMemberBinaryStep valStep:
-            if (!AreStepsEligible(valStep.Children, forRead)) {
+            if (!AreStepsEligible(valStep.Children, forRead, ref knownOffset)) {
               return false;
             }
             break;
           case NullableGuardBinaryStep nullGuardStep:
-            if (!AreStepsEligible(nullGuardStep.Children, forRead)) {
+            if (!AreStepsEligible(nullGuardStep.Children, forRead, ref knownOffset)) {
               return false;
             }
             break;
-          case IfBinarySteps ifStep:
+          case IfBinarySteps ifStep: {
+            int? trueOffset = knownOffset;
+            int? falseOffset = knownOffset;
             if (!IsIfStepEligible_(ifStep) ||
-                !AreStepsEligible(ifStep.TrueChildren, forRead) ||
-                !AreStepsEligible(ifStep.FalseChildren, forRead)) {
+                !AreStepsEligible(ifStep.TrueChildren, forRead, ref trueOffset) ||
+                !AreStepsEligible(ifStep.FalseChildren, forRead, ref falseOffset)) {
               return false;
             }
+            knownOffset = trueOffset != null && trueOffset == falseOffset
+                ? trueOffset
+                : null;
             break;
+          }
           case MemberBinaryStep { Member: ISchemaValueMember vm }:
             if (!IsMemberEligible_(vm, forRead, constantFixups)) {
               return false;
             }
+            AdvanceMemberSpanOffset(vm, ref knownOffset);
             break;
           case MemberBinaryStep { Member: ISchemaMethodMember }:
             return false;
@@ -430,8 +495,108 @@ internal static class SpanFastPathClassifier {
       return true;
     }
 
-    eligibleRead = canRead && AreStepsEligible(steps, forRead: true);
-    eligibleWrite = canWrite && AreStepsEligible(steps, forRead: false);
+    int? readOffset = 0;
+    eligibleRead = canRead && AreStepsEligible(steps, forRead: true, ref readOffset);
+    int? writeOffset = 0;
+    eligibleWrite = canWrite && AreStepsEligible(steps, forRead: false, ref writeOffset);
+  }
+
+  public static bool TryAdvanceStaticSkipStep(
+      SkipToPositionBinaryStep step,
+      ref int? knownOffset,
+      out uint gapBytes) {
+    if (knownOffset is not { } curOffset ||
+        step.BytePosition < curOffset ||
+        step.BytePosition > int.MaxValue) {
+      gapBytes = 0;
+      return false;
+    }
+
+    var target = checked((int) step.BytePosition);
+    gapBytes = checked((uint) (target - curOffset));
+    knownOffset = target;
+    return true;
+  }
+
+  public static bool TryAdvanceStaticFixedSizeStep(
+      FixedSizeBinaryStep step,
+      ref int? knownOffset,
+      out uint tailBytes) {
+    if (knownOffset is not { } curOffset ||
+        step.SizeBytes < curOffset ||
+        step.SizeBytes > int.MaxValue) {
+      tailBytes = 0;
+      return false;
+    }
+
+    var target = checked((int) step.SizeBytes);
+    tailBytes = checked((uint) (target - curOffset));
+    knownOffset = target;
+    return true;
+  }
+
+  public static void AdvanceNonGroupSpanOffset(
+      IBinaryStep step,
+      ref int? knownOffset) {
+    switch (step) {
+      case PadStartBinaryStep padStart:
+        if (knownOffset != null) {
+          knownOffset += checked((int) padStart.Count);
+        }
+        break;
+      case PadEndBinaryStep padEnd:
+        if (knownOffset != null) {
+          knownOffset += checked((int) padEnd.Count);
+        }
+        break;
+      case FixedExpectationBinaryStep expStep:
+        if (knownOffset != null &&
+            SizeUtil.TryGetFixedExpectationByteCount(expStep.Expectation, out var expBytes)) {
+          knownOffset += expBytes;
+        } else {
+          knownOffset = null;
+        }
+        break;
+      case WriteSequenceImmediateLengthBinaryStep writeLenStep:
+        if (knownOffset != null &&
+            SizeUtil.TryGetSize(writeLenStep.SequenceMemberType.ImmediateLengthType, out var lenBytes)) {
+          knownOffset += lenBytes;
+        } else {
+          knownOffset = null;
+        }
+        break;
+      case AlignStartBinaryStep or AlignEndBinaryStep:
+        knownOffset = null;
+        break;
+    }
+  }
+
+  public static void AdvanceMemberSpanOffset(
+      ISchemaValueMember vm,
+      ref int? knownOffset) {
+    if (knownOffset == null || vm.IsSkipped || vm.IsPosition) {
+      return;
+    }
+
+    if (vm.MemberType is IStringType {
+            LengthSourceType: StringCountType.ImmediateValue,
+            ImmediateLengthType: var immediateStrLenType
+        } strImmediate) {
+      if (strImmediate.ConstLength > 0 &&
+          SizeUtil.TryGetSize(immediateStrLenType, out var lenSize) &&
+          SizeUtil.TryGetSizeOfType(vm.MemberType, out var strSize)) {
+        knownOffset += lenSize + strSize;
+      } else {
+        knownOffset = null;
+      }
+      return;
+    }
+
+    if (SizeUtil.TryGetSizeOfType(vm.MemberType, out var memberSize)) {
+      knownOffset += memberSize;
+    } else {
+      knownOffset = null;
+    }
   }
 
   private static bool IsAlignEligible_(

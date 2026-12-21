@@ -102,10 +102,17 @@ internal class RUntilEofAttributeTests {
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
             {
-              var _cap = SequencesUtil.EstimateRemainingElementCount(br, 1);
-              SequencesUtil.PrepareListForRead(this.Field, _cap);
-              while (!br.Eof) {
-                this.Field.Add(br.ReadByte());
+              var _hasExact = SequencesUtil.TryGetRemainingElementCount(br, 1, out var _count);
+              SequencesUtil.PrepareListForRead(this.Field, _count);
+              if (_hasExact) {
+                for (var _k = 0; _k < _count; ++_k) {
+                  this.Field.Add(br.ReadByte());
+                }
+              }
+              else {
+                while (!br.Eof) {
+                  this.Field.Add(br.ReadByte());
+                }
               }
             }
           }
@@ -283,10 +290,17 @@ internal class RUntilEofAttributeTests {
         public partial class Wrapper {
           public void Read(IBinaryReader br) {
             {
-              var _cap = SequencesUtil.EstimateRemainingElementCount(br, 4);
-              SequencesUtil.PrepareListForRead(this.Field, _cap);
-              while (!br.Eof) {
-                this.Field.Add(br.ReadInt32());
+              var _hasExact = SequencesUtil.TryGetRemainingElementCount(br, 4, out var _count);
+              SequencesUtil.PrepareListForRead(this.Field, _count);
+              if (_hasExact) {
+                for (var _k = 0; _k < _count; ++_k) {
+                  this.Field.Add(br.ReadInt32());
+                }
+              }
+              else {
+                while (!br.Eof) {
+                  this.Field.Add(br.ReadInt32());
+                }
               }
             }
           }

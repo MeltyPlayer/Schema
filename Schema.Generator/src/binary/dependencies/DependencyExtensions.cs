@@ -42,10 +42,16 @@ public static class DependencyExtensions {
                                    or SequenceType.READ_ONLY_MEMORY
                                    or SequenceType.IMMUTABLE_ARRAY);
       return usesFallbackListLoop &&
-             seq.ElementAlignStart == null &&
-             seq.ElementAlignEnd == null &&
-             SizeUtil.TryGetSizeOfType(seq.ElementType, out var elemSize) &&
-             elemSize > 0;
+             ((seq.ElementAlignStart == null &&
+               seq.ElementAlignEnd == null &&
+               SizeUtil.TryGetSizeOfType(seq.ElementType, out var elemSize) &&
+               elemSize > 0) ||
+              (seq.SequenceType == SequenceType.MUTABLE_LIST &&
+               seq.ElementAlignStart == null &&
+               seq.ElementAlignEnd == null &&
+               ((seq.ElementType is IKnownStructMemberType ksDyn && ksDyn.DynamicFormatNumberChain != null) ||
+                (seq.ElementType is IFloatMemberType { FixedPoint: null } flDyn && flDyn.DynamicFormatNumberChain != null) ||
+                (seq.ElementType is IIntegerMemberType { BomBigEndian: null } intDyn && intDyn.DynamicFormatWidthChain != null))));
     }
 
     if (seq.LengthSourceType == SequenceCountType.UntilSentinel) {
@@ -145,6 +151,10 @@ public static class DependencyExtensions {
                               ElementType: IKnownStructMemberType { IsReadOnly: true },
                           } ||
                           member.Offset is { OffsetMemberIsSequence: true } ||
+                          member.Offset is { ResolverChain: not null, NullValue: null } ||
+                          member.MemberType is ISequenceMemberType {
+                              PointersToElements: { ResolverChain: not null, NullValue: null }
+                          } ||
                           (member.IsPosition &&
                            member.MemberType.IsReadOnly &&
                            container.ReadNewModel is { UsesReadNewConstruction: true }));

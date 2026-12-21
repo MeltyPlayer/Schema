@@ -72,6 +72,14 @@ internal static class SequenceMemberParser {
           ? null
           : pointersToElementsAttr.BaseQueue;
 
+      PointerResolverParser.TryParse(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          pointersToElementsAttr.Resolver,
+          pointersToElementsAttr.PointerType,
+          out var resolverChain,
+          out var resolverAddressTypeName);
+
       sequenceMemberType = sequenceMemberType with {
           PointersToElements = new PointersToElementsModel(
               pointersToElementsAttr.PointerType,
@@ -84,7 +92,9 @@ internal static class SequenceMemberParser {
               FromEnd: pointersToElementsAttr.FromEnd,
               OffsetBias: pointersToElementsAttr.OffsetBias,
               SubtractBase: pointersToElementsAttr.SubtractBase,
-              AddressMask: pointersToElementsAttr.AddressMask)
+              AddressMask: pointersToElementsAttr.AddressMask,
+              ResolverChain: resolverChain,
+              ResolverAddressTypeQualifiedName: resolverAddressTypeName)
       };
     }
 

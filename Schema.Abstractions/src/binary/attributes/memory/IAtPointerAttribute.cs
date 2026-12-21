@@ -11,4 +11,5 @@ public interface IAtPointerAttribute {
   long OffsetBias { get; }
   long SubtractBase { get; }
   ulong AddressMask { get; }
+  string? Resolver { get; }
 }

@@ -114,15 +114,40 @@ public static class SequencesUtil {
 
   public static int EstimateRemainingElementCount(
       schema.binary.IBinaryReader br,
-      int elementSize) {
+      int elementSize)
+    => TryGetRemainingElementCount(br, elementSize, out var count) ? count : 0;
+
+  public static bool TryGetRemainingElementCount(
+      schema.binary.IBinaryReader br,
+      int elementSize,
+      out int count) {
     if (elementSize <= 0 ||
         (br is schema.binary.SchemaBinaryReader sbr &&
          sbr.IsUnboundedNonSeekableScope_)) {
-      return 0;
+      count = 0;
+      return false;
     }
 
     var rem = br.Length - br.Position;
-    return rem <= 0 ? 0 : (int) Math.Min(int.MaxValue, rem / elementSize);
+    count = rem <= 0 ? 0 : (int) Math.Min(int.MaxValue, rem / elementSize);
+    return true;
+  }
+
+  public static void SetListFromArray<T>(List<T> list, T[] src) {
+    list.Clear();
+    if (src.Length == 0) {
+      return;
+    }
+
+#if NET8_0_OR_GREATER
+    CollectionsMarshal.SetCount(list, src.Length);
+    src.AsSpan().CopyTo(CollectionsMarshal.AsSpan(list));
+#else
+    if (list.Capacity < src.Length) {
+      list.Capacity = src.Length;
+    }
+    list.AddRange(src);
+#endif
   }
 
   public static T[] CloneAndResizeSequence<T>(T[]? list, int length)

@@ -223,7 +223,15 @@ public static partial class BinaryStepExtensions {
           memberSteps.Insert(0, new AlignStartBinaryStep { Attribute = alignStart });
         }
 
-        if (outerValueMember.PadStart is > 0 and var padStart) {
+        if (outerValueMember.SkipToPosition is { } skipToPosition) {
+          memberSteps.Insert(
+              outerValueMember.AlignStart != null ? 1 : 0,
+              new SkipToPositionBinaryStep {
+                  BytePosition = skipToPosition,
+                  FillByte = outerValueMember.SkipToPositionFillByte,
+                  MemberName = outerValueMember.Name,
+              });
+        } else if (outerValueMember.PadStart is > 0 and var padStart) {
           var padStartStep = new PadStartBinaryStep {
               Count = padStart,
               FillByte = outerValueMember.PadStartFillByte,
@@ -358,6 +366,21 @@ public static partial class BinaryStepExtensions {
 
     if (container.AlignEnd != null) {
       steps.Add(new AlignEndBinaryStep { Attribute = container.AlignEnd.Value });
+    }
+
+    if (container.FixedSize is { } fixedSize) {
+      steps.Add(new FixedSizeBinaryStep {
+          SizeBytes = fixedSize,
+          FillByte = container.FixedSizeFillByte,
+      });
+    }
+
+    var needsContainerStart =
+        container.FixedSize != null ||
+        container.Members.Any(
+            m => m is ISchemaValueMember { IsSkipped: false, SkipToPosition: not null });
+    if (needsContainerStart) {
+      steps.Insert(0, new CaptureContainerStartBinaryStep());
     }
 
     if (containerEndianness != null) {

@@ -22,7 +22,8 @@ internal static partial class BinarySchemaSpanGenerator {
     var newPrefix = container.BaseHidesSpanWrite ? "new " : "";
     sw.EnterBlock($"public {newPrefix}void WriteFast(ref SchemaSpanWriter sw)");
     var runId = 0;
-    EmitWriteStepList_(sw, steps, null, constantFixups, ref runId);
+    int? knownOffset = 0;
+    EmitWriteStepList_(sw, steps, null, constantFixups, ref runId, ref knownOffset);
     sw.ExitBlock();
   }
 
@@ -31,7 +32,8 @@ internal static partial class BinarySchemaSpanGenerator {
       IReadOnlyList<IBinaryStep> steps,
       Endianness? staticEndian,
       IReadOnlyDictionary<string, long> constantFixups,
-      ref int runId) {
+      ref int runId,
+      ref int? knownOffset) {
     var i = 0;
     while (i < steps.Count) {
       if (TryGetWriteScalarStep_(
@@ -60,11 +62,14 @@ internal static partial class BinarySchemaSpanGenerator {
         }
 
         EmitWriteScalarRun_(sw, run, totalBytes, staticEndian, ref runId);
+        if (knownOffset != null) {
+          knownOffset += totalBytes;
+        }
         i = j;
         continue;
       }
 
-      EmitSingleWriteStep_(sw, steps[i], staticEndian, constantFixups, ref runId);
+      EmitSingleWriteStep_(sw, steps[i], staticEndian, constantFixups, ref runId, ref knownOffset);
       i++;
     }
   }
@@ -74,12 +79,30 @@ internal static partial class BinarySchemaSpanGenerator {
       IBinaryStep step,
       Endianness? staticEndian,
       IReadOnlyDictionary<string, long> constantFixups,
-      ref int runId) {
+      ref int runId,
+      ref int? knownOffset) {
     switch (step) {
       case MemberTrackingBinaryStep or ValidateMemberBinaryStep
           or ClearMemberBinaryStep: {
         if (step is IGroupBinaryStep g) {
-          EmitWriteStepList_(sw, g.Children, staticEndian, constantFixups, ref runId);
+          EmitWriteStepList_(sw, g.Children, staticEndian, constantFixups, ref runId, ref knownOffset);
+        }
+        break;
+      }
+      case CaptureContainerStartBinaryStep: {
+        break;
+      }
+      case SkipToPositionBinaryStep skipStep: {
+        SpanFastPathClassifier.TryAdvanceStaticSkipStep(skipStep, ref knownOffset, out var gapBytes);
+        if (gapBytes > 0) {
+          sw.WriteLine($"sw.WriteRepeated(0x{skipStep.FillByte:X2}, {gapBytes});");
+        }
+        break;
+      }
+      case FixedSizeBinaryStep fixedStep: {
+        SpanFastPathClassifier.TryAdvanceStaticFixedSizeStep(fixedStep, ref knownOffset, out var tailBytes);
+        if (tailBytes > 0) {
+          sw.WriteLine($"sw.WriteRepeated(0x{fixedStep.FillByte:X2}, {tailBytes});");
         }
         break;
       }
@@ -93,7 +116,8 @@ internal static partial class BinarySchemaSpanGenerator {
               endStep.Children,
               stepEndian,
               constantFixups,
-              ref runId);
+              ref runId,
+              ref knownOffset);
           sw.WriteLine($"sw.SetEndianness({prevEndVar});");
         } else {
           EmitWriteStepList_(
@@ -101,7 +125,8 @@ internal static partial class BinarySchemaSpanGenerator {
               endStep.Children,
               null,
               constantFixups,
-              ref runId);
+              ref runId,
+              ref knownOffset);
         }
         break;
       }
@@ -115,7 +140,8 @@ internal static partial class BinarySchemaSpanGenerator {
               memberEndStep.Children,
               stepEndian,
               constantFixups,
-              ref runId);
+              ref runId,
+              ref knownOffset);
           sw.WriteLine($"sw.SetEndianness({prevEndVar});");
         } else {
           EmitWriteStepList_(
@@ -123,7 +149,8 @@ internal static partial class BinarySchemaSpanGenerator {
               memberEndStep.Children,
               null,
               constantFixups,
-              ref runId);
+              ref runId,
+              ref knownOffset);
         }
         break;
       }
@@ -138,6 +165,7 @@ internal static partial class BinarySchemaSpanGenerator {
             ? $", 0x{alignStartStep.Attribute.FillByte:X2}"
             : "";
         sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
+        knownOffset = null;
         break;
       }
       case AlignEndBinaryStep alignEndStep: {
@@ -151,14 +179,17 @@ internal static partial class BinarySchemaSpanGenerator {
             ? $", 0x{alignEndStep.Attribute.FillByte:X2}"
             : "";
         sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
+        knownOffset = null;
         break;
       }
       case PadStartBinaryStep padStart: {
         sw.WriteLine($"sw.WriteRepeated(0x{padStart.FillByte:X2}, {padStart.Count});");
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(padStart, ref knownOffset);
         break;
       }
       case PadEndBinaryStep padEnd: {
         sw.WriteLine($"sw.WriteRepeated(0x{padEnd.FillByte:X2}, {padEnd.Count});");
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(padEnd, ref knownOffset);
         break;
       }
       case FixedExpectationBinaryStep expStep: {
@@ -170,6 +201,7 @@ internal static partial class BinarySchemaSpanGenerator {
           var arg = utf8Lit ?? $"[{string.Join(", ", rawBytes.Select(b => $"0x{b:X2}"))}]";
           sw.WriteLine($"sw.WriteBytes({arg});");
         }
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(expStep, ref knownOffset);
         break;
       }
       case WriteSequenceImmediateLengthBinaryStep writeLenStep: {
@@ -184,15 +216,17 @@ internal static partial class BinarySchemaSpanGenerator {
         var csharpInt = SchemaGeneratorUtil.GetTypeName(seqType.ImmediateLengthType.AsNumberType());
         var label = SchemaGeneratorUtil.GetIntLabel(seqType.ImmediateLengthType);
         sw.WriteLine($"sw.Write{label}(({csharpInt}) ({lenExpr}));");
+        SpanFastPathClassifier.AdvanceNonGroupSpanOffset(writeLenStep, ref knownOffset);
         break;
       }
       case NullableGuardBinaryStep nullGuard: {
         sw.EnterBlock($"if (this.{nullGuard.MemberName.EscapeKeyword()} != null)");
-        EmitWriteStepList_(sw, nullGuard.Children, staticEndian, constantFixups, ref runId);
+        EmitWriteStepList_(sw, nullGuard.Children, staticEndian, constantFixups, ref runId, ref knownOffset);
         sw.ExitBlock();
         break;
       }
       case IfBinarySteps ifStep: {
+        int? branchOffset = knownOffset;
         var member = ifStep.Member;
         var memberAccess = $"this.{member.Name.EscapeKeyword()}";
         if (!ifStep.IsNotEof && ifStep.Attribute?.SourceType == IfSourceType.ImmediateValue) {
@@ -202,10 +236,11 @@ internal static partial class BinarySchemaSpanGenerator {
         if (member.MemberType.IsNullable) {
           sw.EnterBlock($"if ({memberAccess} != null)");
         }
-        EmitWriteStepList_(sw, ifStep.TrueChildren, staticEndian, constantFixups, ref runId);
+        EmitWriteStepList_(sw, ifStep.TrueChildren, staticEndian, constantFixups, ref runId, ref branchOffset);
         if (member.MemberType.IsNullable) {
           sw.ExitBlock();
         }
+        knownOffset = null;
         break;
       }
       case MemberBinaryStep { Member: ISchemaValueMember vm }: {
@@ -213,6 +248,7 @@ internal static partial class BinarySchemaSpanGenerator {
           break;
         }
         EmitWriteNonScalarMember_(sw, vm, staticEndian, constantFixups, ref runId);
+        SpanFastPathClassifier.AdvanceMemberSpanOffset(vm, ref knownOffset);
         break;
       }
     }

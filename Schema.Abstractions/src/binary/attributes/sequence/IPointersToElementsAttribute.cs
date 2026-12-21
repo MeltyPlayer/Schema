@@ -11,5 +11,6 @@ public interface IPointersToElementsAttribute {
   long OffsetBias { get; }
   long SubtractBase { get; }
   ulong AddressMask { get; }
+  string? Resolver { get; }
 }
 

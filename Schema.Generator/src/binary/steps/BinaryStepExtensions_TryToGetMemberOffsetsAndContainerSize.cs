@@ -62,6 +62,17 @@ public sealed record OutOfLineLayoutEntry(
   }
 }
 
+public enum LayoutIssueKind {
+  SKIP_TO_POSITION_OVERLAP,
+  FIXED_SIZE_OVERFLOW,
+}
+
+public readonly record struct LayoutIssue(
+    LayoutIssueKind Kind,
+    string? MemberName,
+    int TargetBytes,
+    int RequiredMinBytes);
+
 public sealed record ContainerLayoutSpec(
     int? ContainerSize,
     int MinSize,
@@ -78,8 +89,27 @@ public static partial class BinaryStepExtensions {
     containerSize = spec.ContainerSize;
   }
 
+  public static void TryToGetMemberOffsetsAndContainerSize(
+      this IReadOnlyList<IBinaryStep> steps,
+      out IReadOnlyList<IStepOffset> outStepOffsets,
+      out int? containerSize,
+      out int minSize,
+      out IReadOnlyList<LayoutIssue> layoutIssues) {
+    var issues = new List<LayoutIssue>();
+    var spec = BuildLayoutSpec_(steps, issues);
+    outStepOffsets = spec.StepOffsets;
+    containerSize = spec.ContainerSize;
+    minSize = spec.MinSize;
+    layoutIssues = issues;
+  }
+
   public static ContainerLayoutSpec BuildLayoutSpec(
-      this IReadOnlyList<IBinaryStep> steps) {
+      this IReadOnlyList<IBinaryStep> steps)
+    => BuildLayoutSpec_(steps, layoutIssues: null);
+
+  private static ContainerLayoutSpec BuildLayoutSpec_(
+      IReadOnlyList<IBinaryStep> steps,
+      List<LayoutIssue>? layoutIssues) {
     var stepOffsets = new List<IStepOffset>();
     var outOfLineEntries = new List<OutOfLineLayoutEntry>();
     int? containerSize = 0;
@@ -90,7 +120,8 @@ public static partial class BinaryStepExtensions {
         stepOffsets,
         outOfLineEntries,
         ref containerSize,
-        ref minSize);
+        ref minSize,
+        layoutIssues: layoutIssues);
 
     return new ContainerLayoutSpec(
         containerSize,
@@ -108,7 +139,8 @@ public static partial class BinaryStepExtensions {
       bool onlyFirstIsDeterminate = false,
       bool inBasePosition = false,
       Endianness? overriddenEndianness = null,
-      string? activeCondition = null) {
+      string? activeCondition = null,
+      List<LayoutIssue>? layoutIssues = null) {
     for (var stepIdx = 0; stepIdx < steps.Count; ++stepIdx) {
       var step = steps[stepIdx];
       switch (step) {
@@ -152,7 +184,8 @@ public static partial class BinaryStepExtensions {
               onlyFirstIsDeterminate: true,
               inBasePosition: inBasePosition,
               overriddenEndianness: overriddenEndianness,
-              activeCondition: combinedCond);
+              activeCondition: combinedCond,
+              layoutIssues: layoutIssues);
 
           // The false branch consumes 0 bytes, so the true branch cannot increase MinSize.
           minSize = minBeforeIf;
@@ -274,10 +307,67 @@ public static partial class BinaryStepExtensions {
           containerSize = null;
           break;
         }
+        case SkipToPositionBinaryStep skipStep: {
+          if (skipStep.BytePosition >= 0) {
+            var target = checked((int) skipStep.BytePosition);
+            if (minSize > target) {
+              layoutIssues?.Add(new LayoutIssue(
+                  LayoutIssueKind.SKIP_TO_POSITION_OVERLAP,
+                  skipStep.MemberName,
+                  target,
+                  minSize));
+            }
+            var sizeText = containerSize is { } curSize && curSize <= target
+                ? SchemaRemarksFormatting.FormatByteCount(target - curSize)
+                : "dynamic";
+            stepOffsets.Add(new LabelledOffset {
+                Text = $"[SkipToPosition({skipStep.BytePosition})]",
+                Offset = containerSize,
+                SizeText = sizeText,
+                DetailsText = skipStep.FillByte != 0
+                    ? $"fill 0x{skipStep.FillByte:X2}"
+                    : null,
+            });
+            containerSize = target;
+            if (minSize < target) {
+              minSize = target;
+            }
+          } else {
+            containerSize = null;
+          }
+          break;
+        }
+        case FixedSizeBinaryStep fixedStep: {
+          var target = checked((int) fixedStep.SizeBytes);
+          if (minSize > target) {
+            layoutIssues?.Add(new LayoutIssue(
+                LayoutIssueKind.FIXED_SIZE_OVERFLOW,
+                null,
+                target,
+                minSize));
+          }
+          var sizeText = containerSize is { } curSize && curSize <= target
+              ? SchemaRemarksFormatting.FormatByteCount(target - curSize)
+              : "dynamic";
+          stepOffsets.Add(new LabelledOffset {
+              Text = $"[FixedSize({fixedStep.SizeBytes})]",
+              Offset = containerSize,
+              SizeText = sizeText,
+              DetailsText = fixedStep.FillByte != 0
+                  ? $"fill 0x{fixedStep.FillByte:X2}"
+                  : null,
+          });
+          containerSize = target;
+          if (minSize < target) {
+            minSize = target;
+          }
+          break;
+        }
         case ClearMemberBinaryStep
             or PushQueueScopeBinaryStep
             or ProvideBinaryStep
             or CapturePositionBinaryStep
+            or CaptureContainerStartBinaryStep
             or UnionTagSyncBinaryStep
             or AssignParentBinaryStep
             or WriteSequenceImmediateLengthBinaryStep: {
@@ -296,7 +386,8 @@ public static partial class BinaryStepExtensions {
               onlyFirstIsDeterminate: onlyFirstIsDeterminate,
               inBasePosition: inBasePosition,
               overriddenEndianness: overriddenEndianness,
-              activeCondition: activeCondition);
+              activeCondition: activeCondition,
+              layoutIssues: layoutIssues);
           break;
         }
         case TransformBinaryStep transformStep: {
@@ -343,7 +434,8 @@ public static partial class BinaryStepExtensions {
               ref minSize,
               inBasePosition: true,
               overriddenEndianness: overriddenEndianness,
-              activeCondition: activeCondition);
+              activeCondition: activeCondition,
+              layoutIssues: layoutIssues);
           break;
         }
         case ContainerEndiannessBinaryStep containerEndiannessBinaryStep: {
@@ -366,7 +458,8 @@ public static partial class BinaryStepExtensions {
               ref minSize,
               inBasePosition: inBasePosition,
               overriddenEndianness: overriddenEndianness,
-              activeCondition: activeCondition);
+              activeCondition: activeCondition,
+              layoutIssues: layoutIssues);
           break;
         }
         case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
@@ -382,7 +475,8 @@ public static partial class BinaryStepExtensions {
               ref minSize,
               inBasePosition: inBasePosition,
               overriddenEndianness: staticEnd ?? overriddenEndianness,
-              activeCondition: activeCondition);
+              activeCondition: activeCondition,
+              layoutIssues: layoutIssues);
           break;
         }
         case ScopedSizeBinaryStep scopedSizeStep: {
@@ -508,6 +602,7 @@ public static partial class BinaryStepExtensions {
       if (onlyFirstIsDeterminate &&
           step is not (PadStartBinaryStep or FixedExpectationBinaryStep
               or AssignParentBinaryStep or CapturePositionBinaryStep
+              or CaptureContainerStartBinaryStep
               or WriteSequenceImmediateLengthBinaryStep
               or UnionTagSyncBinaryStep)) {
         containerSize = null;

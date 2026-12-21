@@ -28,6 +28,8 @@ public interface ISchemaValueMember : ISchemaMember {
   byte PadStartFillByte { get; }
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
+  long? SkipToPosition { get; }
+  byte SkipToPositionFillByte { get; }
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
@@ -109,4 +111,6 @@ public sealed record SchemaValueMember(
     TransformModel? Transform = null,
     ValidateRangeModel? ValidateRange = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
-    string MemberTypeQualifiedName = "") : ISchemaValueMember;
+    string MemberTypeQualifiedName = "",
+    long? SkipToPosition = null,
+    byte SkipToPositionFillByte = 0) : ISchemaValueMember;

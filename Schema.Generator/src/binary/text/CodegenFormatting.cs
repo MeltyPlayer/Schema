@@ -343,5 +343,45 @@ internal static class CodegenFormatting {
     }
     return expr;
   }
+
+  public static string FormatResolvedAddressExpr(
+      string rawOffsetExpr,
+      bool isConstOffset,
+      uint bytesPerUnit,
+      ulong addressMask,
+      long subtractBase,
+      long offsetBias,
+      string? targetAddressTypeQualifiedName) {
+    var hasMath = addressMask != 0 ||
+                  subtractBase != 0 ||
+                  bytesPerUnit > 1 ||
+                  offsetBias != 0;
+    if (!hasMath) {
+      if (isConstOffset && targetAddressTypeQualifiedName != null) {
+        return $"unchecked(({targetAddressTypeQualifiedName}) ({rawOffsetExpr}))";
+      }
+      return rawOffsetExpr;
+    }
+
+    var expr = addressMask != 0
+        ? $"(unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL)"
+        : rawOffsetExpr;
+    if (bytesPerUnit > 1 || subtractBase != 0 || offsetBias != 0) {
+      expr = $"(long) ({expr})";
+      if (bytesPerUnit > 1) {
+        expr = FormatScaledBytes(expr, bytesPerUnit);
+      }
+      if (subtractBase != 0) {
+        expr = $"({expr} - ({subtractBase}L))";
+      }
+      if (offsetBias != 0) {
+        expr = $"({expr} + ({offsetBias}L))";
+      }
+    }
+
+    return targetAddressTypeQualifiedName != null
+        ? $"unchecked(({targetAddressTypeQualifiedName}) ({expr}))"
+        : expr;
+  }
 }
 

@@ -351,4 +351,41 @@ public partial class RUntilEofAttributeTests {
     Assert.That(parsed.Vecs.Points, Is.EqualTo(vecs.Points));
     Assert.That(parsed.Strings.Names, Is.EqualTo(new[] { "foo", "bar" }));
   }
+
+  [BinarySchema]
+  public partial class DynamicFormatUntilEofChunk : IBinaryConvertible {
+    public NumberType FloatFormat { get; set; }
+
+    [WSizeOfMember(nameof(Points))]
+    public uint ByteLength { get; set; }
+
+    [RScopedSize(nameof(ByteLength))]
+    [RUntilEof]
+    [NumberFormat(nameof(FloatFormat))]
+    public List<Vector2> Points { get; } = [];
+  }
+
+  [Test]
+  public void TestDynamicNumberFormatListUntilEof() {
+    var src = new DynamicFormatUntilEofChunk {
+        FloatFormat = NumberType.SNorm16,
+        ByteLength = 8,
+    };
+    src.Points.Add(new Vector2(0.5f, -0.5f));
+    src.Points.Add(new Vector2(1.0f, 0.0f));
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+    ms.Position = 0;
+
+    using var br = new SchemaBinaryReader(ms);
+    var read = br.ReadNew<DynamicFormatUntilEofChunk>();
+    Assert.AreEqual(2, read.Points.Count);
+    Assert.That(read.Points[0].X, Is.EqualTo(0.5f).Within(1e-3f));
+    Assert.That(read.Points[0].Y, Is.EqualTo(-0.5f).Within(1e-3f));
+    Assert.That(read.Points[1].X, Is.EqualTo(1.0f).Within(1e-3f));
+    Assert.That(read.Points[1].Y, Is.EqualTo(0.0f).Within(1e-3f));
+  }
 }

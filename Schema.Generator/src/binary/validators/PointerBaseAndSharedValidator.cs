@@ -11,7 +11,12 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule CANNOT_COMBINE_POINTER_BASE_MODES_RULE
       = new(
           "Pointer base modes cannot be combined",
-          "Member '{0}' specifies multiple incompatible addressing modes (Base, BaseQueue, SelfRelative, FromEnd) on the same attribute. At most one may be used.");
+          "Member '{0}' specifies multiple incompatible addressing modes (Base, BaseQueue, SelfRelative, FromEnd, Resolver) on the same attribute. At most one may be used.");
+
+  public static readonly Rule POINTER_RESOLVER_MUST_IMPLEMENT_INTERFACE_RULE
+      = new(
+          "Pointer Resolver must implement ISchemaPointerResolver<T>",
+          "Member '{0}' specifies a Resolver that must implement schema.binary.ISchemaPointerResolver<TAddress>.");
 
   public static readonly Rule CANNOT_COMBINE_AT_POINTER_ATTRIBUTES_RULE
       = new(
@@ -77,10 +82,18 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
     var readModeCount =
         (!string.IsNullOrWhiteSpace(atPos.Base) ? 1 : 0) +
+        (!string.IsNullOrWhiteSpace(atPos.Resolver) ? 1 : 0) +
         (atPos.SelfRelative ? 1 : 0) +
         (atPos.FromEnd ? 1 : 0);
     if (readModeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
+    }
+
+    if (valueMember.Offset is {
+            ResolverChain: not null,
+            ResolverAddressTypeQualifiedName: null
+        }) {
+      memberSymbol.Report(POINTER_RESOLVER_MUST_IMPLEMENT_INTERFACE_RULE);
     }
 
     if (atPos.OffsetName is { } offsetName) {
@@ -152,10 +165,16 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
     var modeCount =
         (ptrsModel.BaseChain != null ? 1 : 0) +
         (ptrsModel.BaseQueue != null ? 1 : 0) +
+        (ptrsModel.ResolverChain != null ? 1 : 0) +
         (ptrsModel.SelfRelative ? 1 : 0) +
         (ptrsModel.FromEnd ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
+    }
+
+    if (ptrsModel.ResolverChain != null &&
+        ptrsModel.ResolverAddressTypeQualifiedName == null) {
+      memberSymbol.Report(POINTER_RESOLVER_MUST_IMPLEMENT_INTERFACE_RULE);
     }
 
     if (ptrsModel.BaseChain is { } baseChain &&

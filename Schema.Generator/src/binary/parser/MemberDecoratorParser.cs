@@ -21,7 +21,9 @@ internal readonly record struct MemberDecorators(
     bool IsShared,
     EndiannessModel? Endianness,
     bool IsNotEof = false,
-    bool IsChunkMember = false);
+    bool IsChunkMember = false,
+    long? SkipToPosition = null,
+    byte SkipToPositionFillByte = 0);
 
 internal static class MemberDecoratorParser {
   public static MemberDecorators Parse(
@@ -37,6 +39,10 @@ internal static class MemberDecoratorParser {
     var padEndAttr = memberBetterSymbol.GetAttribute<PadEndAttribute>();
     var padEnd = padEndAttr?.Count;
     var padEndFillByte = padEndAttr?.FillByte ?? 0;
+    var skipToPositionAttr =
+        memberBetterSymbol.GetAttribute<SkipToPositionAttribute>();
+    long? skipToPosition = skipToPositionAttr?.BytePosition;
+    var skipToPositionFillByte = skipToPositionAttr?.FillByte ?? 0;
 
     var isPosition = false;
     if (memberBetterSymbol.GetAttribute<RPositionAttribute>() != null) {
@@ -80,7 +86,9 @@ internal static class MemberDecoratorParser {
         IsShared: isShared,
         Endianness: endianness,
         IsNotEof: isNotEof,
-        IsChunkMember: isChunkMember);
+        IsChunkMember: isChunkMember,
+        SkipToPosition: skipToPosition,
+        SkipToPositionFillByte: skipToPositionFillByte);
   }
 
   private static IOffset? ParseOffset_(
@@ -127,6 +135,14 @@ internal static class MemberDecoratorParser {
           ? ((IIntegerTypeInfo) offsetSeqInfo!.ElementTypeInfo).IntegerType
           : (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType;
 
+      PointerResolverParser.TryParse(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          atPositionAttribute.Resolver,
+          offsetIntType,
+          out var resolverChain,
+          out var resolverAddressTypeName);
+
       return new OffsetModel(
           offsetName,
           null,
@@ -140,10 +156,20 @@ internal static class MemberDecoratorParser {
           atPositionAttribute.SubtractBase,
           atPositionAttribute.AddressMask,
           OffsetMemberIsSequence: offsetIsSequence,
-          OffsetSequenceType: offsetSeqInfo?.SequenceType ?? default);
+          OffsetSequenceType: offsetSeqInfo?.SequenceType ?? default,
+          ResolverChain: resolverChain,
+          ResolverAddressTypeQualifiedName: resolverAddressTypeName);
     }
 
     if (atPositionAttribute.ConstOffset is { } constOffset) {
+      PointerResolverParser.TryParse(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          atPositionAttribute.Resolver,
+          null,
+          out var resolverChain,
+          out var resolverAddressTypeName);
+
       return new OffsetModel(
           null,
           constOffset,
@@ -154,7 +180,9 @@ internal static class MemberDecoratorParser {
           FromEnd: atPositionAttribute.FromEnd,
           OffsetBias: atPositionAttribute.OffsetBias,
           SubtractBase: atPositionAttribute.SubtractBase,
-          AddressMask: atPositionAttribute.AddressMask);
+          AddressMask: atPositionAttribute.AddressMask,
+          ResolverChain: resolverChain,
+          ResolverAddressTypeQualifiedName: resolverAddressTypeName);
     }
 
     return null;

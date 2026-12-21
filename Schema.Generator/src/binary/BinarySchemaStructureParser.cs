@@ -137,6 +137,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var padEndAttr = containerBetterSymbol.GetAttribute<PadEndAttribute>();
     var padEnd = padEndAttr?.Count;
     var padEndFillByte = padEndAttr?.FillByte ?? 0;
+    var fixedSizeAttr = containerBetterSymbol.GetAttribute<FixedSizeAttribute>();
+    uint? fixedSize = fixedSizeAttr?.SizeBytes;
+    var fixedSizeFillByte = fixedSizeAttr?.FillByte ?? 0;
     var emitQueues = containerBetterSymbol
                      .GetAttributes<WEmitDeferredAtEndAttribute>()
                      .Select(a => a.Name)
@@ -295,7 +298,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         out var baseHidesSpanRead,
         out var baseHidesSpanWrite);
 
-    return new BinarySchemaContainer(
+    var container = new BinarySchemaContainer(
         DiagnosticModels: containerBetterSymbol.DiagnosticModels
                                                .ToEquatableArray(),
         Type: TypeDeclarationModel.FromSymbol(containerSymbol),
@@ -328,7 +331,18 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Chunks: chunks,
         Transform: containerTransform,
         AssertMethods: containerAssertMethods,
-        ReadNewModel: readNewModel);
+        ReadNewModel: readNewModel,
+        FixedSize: fixedSize,
+        FixedSizeFillByte: fixedSizeFillByte);
+
+    FixedSizeAndSkipToPositionValidator.ValidateContainer(
+        containerBetterSymbol,
+        container);
+
+    return container with {
+        DiagnosticModels =
+            containerBetterSymbol.DiagnosticModels.ToEquatableArray()
+    };
   }
 
   private static void EvaluateBaseSpanInheritance_(
@@ -753,7 +767,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         AssertMethods: assertMethods,
         MemberTypeQualifiedName:
             containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
-                parsedMember.Item3));
+                parsedMember.Item3),
+        SkipToPosition: decorators.SkipToPosition,
+        SkipToPositionFillByte: decorators.SkipToPositionFillByte);
   }
 
   private static ISchemaMember? ParseSkippedField_(

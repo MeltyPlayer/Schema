@@ -19,6 +19,10 @@ public interface IBinaryConverter<T> {
   void Write(IBinaryWriter bw, T value);
 }
 
+public interface ISchemaPointerResolver<in TAddress> {
+  bool TryOpenReaderAt(TAddress address, out IBinaryReader? reader);
+}
+
 public interface IBinarySerializable : IBinary {
   void Write(IBinaryWriter bw);
 }
