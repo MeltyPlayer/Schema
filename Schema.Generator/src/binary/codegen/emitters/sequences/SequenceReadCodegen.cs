@@ -50,6 +50,11 @@ internal static class SequenceReadCodegen {
       return;
     }
 
+    if (arrayType.NextOffset is { } nextOffset) {
+      EmitReadNextOffset_(sw, target, nextOffset);
+      return;
+    }
+
     var elemByteSize = arrayType.IsByteLength &&
                        SizeUtil.TryGetSizeOfType(
                            arrayType.ElementType,
@@ -517,6 +522,176 @@ internal static class SequenceReadCodegen {
       sw.WriteLine($"{listTarget}.Add(e);");
     }
     sw.ExitBlock();
+
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine($"{memberAccessor} = SequencesUtil.DrainToImmutable({listTarget});");
+    } else {
+      target.EmitCommitFromList(sw, listTarget);
+    }
+    sw.ExitBlock();
+  }
+
+  private static void EmitReadNextOffset_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      NextOffsetModel nextOffset) {
+    var arrayType = target.SequenceTypeInfo;
+    var sequenceType = target.Kind;
+    var qualifiedElementName = arrayType.ElementQualifiedName;
+    var memberAccessor = target.Target;
+    var isArray =
+        sequenceType is SequenceType.MUTABLE_ARRAY
+                        or SequenceType.MEMORY
+                        or SequenceType.READ_ONLY_MEMORY
+                        or SequenceType.IMMUTABLE_ARRAY;
+
+    if (arrayType.LengthSourceType == SequenceCountType.ConstLength &&
+        arrayType.ConstLength == 0) {
+      target.EmitEmpty(sw);
+      return;
+    }
+
+    sw.EnterBlock();
+
+    var hasMaxCount = false;
+    var isMaxCountUInt64 = false;
+    var isMaxCountConst = false;
+    switch (arrayType.LengthSourceType) {
+      case SequenceCountType.ConstLength:
+        hasMaxCount = true;
+        isMaxCountConst = true;
+        break;
+      case SequenceCountType.ImmediateValue:
+        hasMaxCount = true;
+        if (arrayType.LengthWidthChain is { } lengthWidthChain) {
+          var widthExpr = target.FormatSelfPath(lengthWidthChain.RawPath);
+          sw.WriteLine($"var _maxCount = {READER_}.ReadUInt64({widthExpr});");
+          isMaxCountUInt64 = true;
+        } else {
+          var readType = SchemaGeneratorUtil.GetIntLabel(arrayType.ImmediateLengthType);
+          sw.WriteLine($"var _maxCount = {READER_}.Read{readType}();");
+          isMaxCountUInt64 = arrayType.ImmediateLengthType == IntegerType.UInt64;
+        }
+        if (target.Member.CaptureReadPosition && !target.HasExplicitTarget) {
+          sw.WriteLine($"_pos_{target.Member.Name.TrimStart('@')} = {READER_}.Position;");
+        }
+        break;
+      case SequenceCountType.OtherMember:
+        hasMaxCount = true;
+        var rawLenExpr = FormatOtherMemberSequenceLength_(arrayType.LengthMember!, target);
+        isMaxCountUInt64 = arrayType.LengthMember is { } lenMember &&
+                           (lenMember.IsSequence
+                               ? lenMember.SequenceElementPrimitiveType == SchemaPrimitiveType.UInt64
+                               : lenMember.PrimitiveType == SchemaPrimitiveType.UInt64);
+        if (isMaxCountUInt64) {
+          sw.WriteLine($"var _maxCount = {rawLenExpr};");
+        } else {
+          sw.WriteLine($"var _maxCount = (long) ({rawLenExpr});");
+        }
+        break;
+    }
+
+    if (!isArray) {
+      sw.WriteLine($"{memberAccessor}.Clear();");
+    }
+
+    var listTarget = isArray ? "temp" : memberAccessor;
+    if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
+      sw.WriteLine(
+          $"var {listTarget} = System.Collections.Immutable.ImmutableArray.CreateBuilder<{qualifiedElementName}>();");
+    } else if (isArray) {
+      sw.WriteLine($"var {listTarget} = new System.Collections.Generic.List<{qualifiedElementName}>();");
+    }
+
+    var maxReachedCond = isMaxCountConst
+        ? $"(uint) _nodeIdx >= {arrayType.ConstLength}u"
+        : isMaxCountUInt64
+            ? "(ulong) _nodeIdx >= _maxCount"
+            : "_nodeIdx >= _maxCount";
+
+    if (hasMaxCount && !isMaxCountUInt64 && !isMaxCountConst) {
+      sw.WriteLine("Asserts.True(_maxCount >= 0);");
+    }
+
+    var restoreNode0Cursor = target.Member.Offset == null;
+    if (restoreNode0Cursor) {
+      sw.WriteLine("long _afterNode0Pos = -1;");
+    }
+
+    sw.WriteLine("var _visitedPositions = new System.Collections.Generic.HashSet<long>();");
+    sw.WriteLine("var _nodeIdx = 0;");
+
+    var isIndexed = target.ElementType is IContainerMemberType { IsIndexed: true };
+    var nullValueExpr = CodegenFormatting.FormatNullSentinelLiteral(
+        nextOffset.NextOffsetIntegerType,
+        nextOffset.NullValue);
+    var explicitBaseExpr = nextOffset.BaseChain is { } baseChain
+        ? new MemberAccessContext(target.SelfAccessor).FormatMember(baseChain.RawPath)
+        : null;
+    var targetPosExpr = CodegenFormatting.FormatPointerTargetPositionExpr(
+        "_nextPtr",
+        nextOffset.NextOffsetIntegerType,
+        nextOffset.BytesPerUnit,
+        nextOffset.AddressMask,
+        nextOffset.PointerOrigin,
+        nextOffset.OffsetBias,
+        nextOffset.FromEnd,
+        nextOffset.SelfRelative,
+        "_nodeStartPos",
+        explicitBaseExpr,
+        READER_,
+        wrapAdditionInParens: false);
+
+    sw.EnterBlock("while (true)");
+    if (hasMaxCount) {
+      sw.EnterBlock($"if ({maxReachedCond})");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+
+    sw.EnterBlock($"if (!_visitedPositions.Add({READER_}.GetAbsolutePosition()))");
+    sw.WriteLine("throw new System.IO.InvalidDataException(\"Cycle detected while reading [RNextOffset] sequence.\");");
+    sw.ExitBlock();
+
+    if (nextOffset.SelfRelative) {
+      sw.WriteLine($"var _nodeStartPos = {READER_}.Position;");
+    }
+
+    ElementCodegen.EmitReadElementToLocal(
+        sw,
+        target.ElementType,
+        arrayType.ElementNonNullableQualifiedName,
+        "e",
+        indexExpr: isIndexed ? "_nodeIdx" : null,
+        targetPrefix: CodegenFormatting.GetTargetPrefix(target.SelfAccessor));
+    sw.WriteLine("++_nodeIdx;");
+    sw.WriteLine($"{listTarget}.Add(e);");
+
+    if (restoreNode0Cursor) {
+      sw.EnterBlock("if (_afterNode0Pos < 0)");
+      sw.WriteLine($"_afterNode0Pos = {READER_}.Position;");
+      sw.ExitBlock();
+    }
+
+    sw.WriteLine($"var _nextPtr = e.{nextOffset.NextOffsetAccessorName};");
+    sw.EnterBlock($"if (_nextPtr == {nullValueExpr})");
+    sw.WriteLine("break;");
+    sw.ExitBlock();
+
+    if (hasMaxCount) {
+      sw.EnterBlock($"if ({maxReachedCond})");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+    }
+
+    sw.WriteLine($"{READER_}.Position = {targetPosExpr};");
+    sw.ExitBlock();
+
+    if (restoreNode0Cursor) {
+      sw.EnterBlock("if (_afterNode0Pos >= 0)");
+      sw.WriteLine($"{READER_}.Position = _afterNode0Pos;");
+      sw.ExitBlock();
+    }
 
     if (sequenceType == SequenceType.IMMUTABLE_ARRAY) {
       sw.WriteLine($"{memberAccessor} = SequencesUtil.DrainToImmutable({listTarget});");

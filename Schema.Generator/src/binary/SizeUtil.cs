@@ -75,7 +75,8 @@ public static class SizeUtil {
         break;
       }
       case ISequenceMemberType sequenceType: {
-        if (sequenceType.PointersToElements != null) {
+        if (sequenceType.PointersToElements != null ||
+            sequenceType.NextOffset != null) {
           break;
         }
 

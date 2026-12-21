@@ -56,6 +56,7 @@ public sealed class RequiredSequenceAttributeValidator
           (memberSymbol.HasAttribute<RUntilEofAttribute>() ? 1 : 0) +
           (hasInlineSwitchEndTag ? 1 : 0) +
           untilCount;
+    var hasNextOffset = memberSymbol.HasAttribute<RNextOffsetAttribute>();
     var hasDerivedOuterCount =
         valueMember.Offset is { OffsetMemberIsSequence: true } ||
         valueMember.MemberType is ISequenceMemberType {
@@ -78,7 +79,7 @@ public sealed class RequiredSequenceAttributeValidator
     } else {
       if (attributeCount > 1) {
         memberSymbol.Report(SEQUENCE_CAN_ONLY_HAVE_ONE_REQUIRED_ATTRIBUTE_RULE);
-      } else if (attributeCount == 0 && !hasDerivedOuterCount) {
+      } else if (attributeCount == 0 && !hasDerivedOuterCount && !hasNextOffset) {
         memberSymbol.Report(SEQUENCE_REQUIRES_ATTRIBUTE_RULE);
       }
     }

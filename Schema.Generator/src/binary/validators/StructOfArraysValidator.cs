@@ -18,7 +18,7 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
 
   public static readonly Rule SOA_INCOMPATIBLE_SEQUENCE_MODIFIER_RULE = new(
       $"[{nameof(StructOfArraysAttribute)}] is incompatible with other sequence layout attributes",
-      $"Member '{{0}}' cannot combine [{nameof(StructOfArraysAttribute)}] with [SwitchOnElements], [RPointersToElements*]/[PointersToElements*], [UntilSentinel]/[UntilPredicate], [RScopedToNextOffset], [ElementAlignStart]/[ElementAlignEnd], or read-only IReadOnlyList<T> length.");
+      $"Member '{{0}}' cannot combine [{nameof(StructOfArraysAttribute)}] with [SwitchOnElements], [RPointersToElements*]/[PointersToElements*], [UntilSentinel]/[UntilPredicate], [RScopedToNextOffset], [RNextOffset], [ElementAlignStart]/[ElementAlignEnd], or read-only IReadOnlyList<T> length.");
 
   public static readonly Rule SOA_NULLABLE_ELEMENT_NOT_SUPPORTED_RULE = new(
       $"[{nameof(StructOfArraysAttribute)}] does not support nullable elements",
@@ -118,6 +118,7 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
         seqType.PointersToElements != null ||
         seqType.Until != null ||
         seqType.ScopedToNextOffset != null ||
+        seqType.NextOffset != null ||
         seqType.ElementAlignStart != null ||
         seqType.ElementAlignEnd != null ||
         isReadOnlyListUnsupported) {

@@ -88,3 +88,16 @@ public sealed record ScopedToNextOffsetModel(
     bool SkipZero = false,
     EquatableArray<SiblingOffsetRef> SiblingOffsets = default,
     SequenceType OffsetsSequenceKind = SequenceType.MUTABLE_ARRAY);
+
+public sealed record NextOffsetModel(
+    string NextOffsetMemberName,
+    IntegerType NextOffsetIntegerType,
+    string NextOffsetAccessorName,
+    long NullValue = 0,
+    IChain<IAccessChainNode>? BaseChain = null,
+    bool SelfRelative = false,
+    bool FromEnd = false,
+    uint BytesPerUnit = 1,
+    long OffsetBias = 0,
+    long PointerOrigin = 0,
+    ulong AddressMask = 0);

@@ -26,6 +26,10 @@ public static class DependencyExtensions {
       return true;
     }
 
+    if (seq.NextOffset != null) {
+      return false;
+    }
+
     if (seq.SwitchOnElements != null) {
       return seq.SequenceType == SequenceType.MUTABLE_LIST &&
              !seq.IsByteLength &&
@@ -150,6 +154,10 @@ public static class DependencyExtensions {
                           } ||
                           member.MemberType is ISequenceMemberType {
                               ScopedToNextOffset: not null,
+                          } ||
+                          member.MemberType is ISequenceMemberType {
+                              NextOffset: not null,
+                              LengthSourceType: SequenceCountType.OtherMember or SequenceCountType.ImmediateValue,
                           } ||
                           member.MemberType is ISequenceMemberType {
                               ElementType: IKnownStructMemberType { IsReadOnly: true },

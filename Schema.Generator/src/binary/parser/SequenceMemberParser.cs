@@ -203,6 +203,17 @@ internal static class SequenceMemberParser {
       };
     }
 
+    if (NextOffsetHelper.TryParse(
+            containerBetterSymbol,
+            containerTypeSymbol,
+            memberBetterSymbol,
+            seqTypeInfo,
+            out var nextOffsetModel)) {
+      sequenceMemberType = sequenceMemberType with {
+          NextOffset = nextOffsetModel,
+      };
+    }
+
     var untilPredicateAttribute =
         memberBetterSymbol.GetAttribute<UntilPredicateAttribute>();
     var untilSentinelAttribute =

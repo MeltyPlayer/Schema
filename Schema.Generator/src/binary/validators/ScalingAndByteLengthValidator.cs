@@ -138,6 +138,9 @@ public sealed class ScalingAndByteLengthValidator
         }) ||
         (valueMember.MemberType is ISequenceMemberType {
             ScopedToNextOffset.BytesPerUnit: 0
+        }) ||
+        (valueMember.MemberType is ISequenceMemberType {
+            NextOffset.BytesPerUnit: 0
         });
     if (hasZeroBytesPerUnit) {
       memberSymbol.Report(BYTES_PER_UNIT_MUST_BE_POSITIVE_RULE);

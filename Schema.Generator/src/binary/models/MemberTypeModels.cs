@@ -267,6 +267,7 @@ public interface ISequenceMemberType : IMemberType {
   PointersToElementsModel? PointersToElements { get; }
   UntilModel? Until { get; }
   ScopedToNextOffsetModel? ScopedToNextOffset { get; }
+  NextOffsetModel? NextOffset { get; }
   SwitchOnElementsModel? SwitchOnElements { get; }
   IChain<IAccessChainNode>? LengthWidthChain { get; }
   bool HasInvalidLengthWidth { get; }
@@ -425,7 +426,8 @@ public sealed record SequenceMemberType(
     bool HasInvalidLengthWidth = false,
     AlignEndModel? ElementAlignStart = null,
     AlignEndModel? ElementAlignEnd = null,
-    bool IsStructOfArrays = false) : ISequenceMemberType;
+    bool IsStructOfArrays = false,
+    NextOffsetModel? NextOffset = null) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,

@@ -363,6 +363,9 @@ internal static class BinarySchemaRemarksFormatter {
         if (seq.IsStructOfArrays) {
           seqParts.Add("SoA");
         }
+        if (seq.NextOffset != null) {
+          seqParts.Add("next-offset");
+        }
         return string.Join(", ", seqParts);
       }
       case IKnownStructMemberType known: {

@@ -76,6 +76,7 @@ internal static class SchemaAttributeCatalog {
       nameof(ScopedSizeAttribute),
       nameof(RScopedSizeAttribute),
       nameof(RScopedToNextOffsetAttribute),
+      nameof(RNextOffsetAttribute),
       nameof(TransformAttribute),
       nameof(ProvideToContextAttribute),
       nameof(InjectFromContextAttribute),
