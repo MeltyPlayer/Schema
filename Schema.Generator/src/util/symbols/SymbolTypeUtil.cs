@@ -462,4 +462,11 @@ public static class SymbolTypeUtil {
                or "void"
                or "volatile"
                or "while";
+
+  /// <summary>Returns whether a property has a <c>partial</c> modifier in source.</summary>
+  public static bool IsPartial(this IPropertySymbol propSymbol)
+    => propSymbol.DeclaringSyntaxReferences.Any(
+        r => r.GetSyntax() is PropertyDeclarationSyntax propDecl &&
+             propDecl.Modifiers.Any(
+                 m => m.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.PartialKeyword)));
 }

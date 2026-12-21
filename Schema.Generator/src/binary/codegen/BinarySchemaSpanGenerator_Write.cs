@@ -108,79 +108,21 @@ internal static partial class BinarySchemaSpanGenerator {
         break;
       }
       case ContainerEndiannessBinaryStep endStep: {
-        if (endStep.Endianness.StaticEndianness is { } stepEndian) {
-          var prevEndVar = $"_prevEnd{runId++}";
-          sw.WriteLine($"var {prevEndVar} = sw.Endianness;");
-          sw.WriteLine($"sw.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
-          EmitWriteStepList_(
-              sw,
-              endStep.Children,
-              stepEndian,
-              constantFixups,
-              ref runId,
-              ref knownOffset);
-          sw.WriteLine($"sw.SetEndianness({prevEndVar});");
-        } else {
-          EmitWriteStepList_(
-              sw,
-              endStep.Children,
-              null,
-              constantFixups,
-              ref runId,
-              ref knownOffset);
-        }
+        EmitWriteEndiannessScope_(sw, endStep.Endianness, endStep.Children, constantFixups, ref runId, ref knownOffset);
         break;
       }
       case MemberEndiannessBinaryStep memberEndStep: {
-        if (memberEndStep.Endianness.StaticEndianness is { } stepEndian) {
-          var prevEndVar = $"_prevEnd{runId++}";
-          sw.WriteLine($"var {prevEndVar} = sw.Endianness;");
-          sw.WriteLine($"sw.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
-          EmitWriteStepList_(
-              sw,
-              memberEndStep.Children,
-              stepEndian,
-              constantFixups,
-              ref runId,
-              ref knownOffset);
-          sw.WriteLine($"sw.SetEndianness({prevEndVar});");
-        } else {
-          EmitWriteStepList_(
-              sw,
-              memberEndStep.Children,
-              null,
-              constantFixups,
-              ref runId,
-              ref knownOffset);
-        }
+        EmitWriteEndiannessScope_(sw, memberEndStep.Endianness, memberEndStep.Children, constantFixups, ref runId, ref knownOffset);
         break;
       }
       case AlignStartBinaryStep alignStartStep: {
-        var alignExpr = alignStartStep.Attribute.Method switch {
-            AlignSourceType.Const       => $"{alignStartStep.Attribute.ConstAlign}",
-            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
-                alignStartStep.Attribute.OtherMember!,
-                "this"),
-        };
-        var fillArg = alignStartStep.Attribute.FillByte != 0
-            ? $", 0x{alignStartStep.Attribute.FillByte:X2}"
-            : "";
-        sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
-        knownOffset = null;
+        var attr = alignStartStep.Attribute;
+        EmitWriteAlignStep_(sw, attr.Method, attr.ConstAlign, attr.OtherMember, attr.FillByte, ref knownOffset);
         break;
       }
       case AlignEndBinaryStep alignEndStep: {
-        var alignExpr = alignEndStep.Attribute.Method switch {
-            AlignSourceType.Const       => $"{alignEndStep.Attribute.ConstAlign}",
-            AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
-                alignEndStep.Attribute.OtherMember!,
-                "this"),
-        };
-        var fillArg = alignEndStep.Attribute.FillByte != 0
-            ? $", 0x{alignEndStep.Attribute.FillByte:X2}"
-            : "";
-        sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
-        knownOffset = null;
+        var attr = alignEndStep.Attribute;
+        EmitWriteAlignStep_(sw, attr.Method, attr.ConstAlign, attr.OtherMember, attr.FillByte, ref knownOffset);
         break;
       }
       case PadStartBinaryStep padStart: {
@@ -304,15 +246,7 @@ internal static partial class BinarySchemaSpanGenerator {
       case IContainerMemberType cm: {
         var cmAccess = cm.IsStruct && cm.IsNullable ? $"{memberAccess}.Value" : memberAccess;
         if (cm.BitFieldBackingType is { } bfBacking) {
-          var intLabel = SchemaGeneratorUtil.GetIntLabel(bfBacking);
-          var bfRevExpr = cm.BulkFixedEndianness is { } bfe
-              ? (bfe == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
-              : revExpr;
-          var size = SizeUtil.GetSize(bfBacking);
-          var sVar = $"_wbf{runId++}";
-          sw.WriteLine($"var {sVar} = sw.AllocateSpan({size});");
-          var revArg = size > 1 ? $", {bfRevExpr}" : "";
-          sw.WriteLine($"SchemaSpanWriter.Write{intLabel}({sVar}, 0, {cmAccess}.RawValue{revArg});");
+          EmitWriteBitFieldSpan_(sw, cm, bfBacking, cmAccess, revExpr, ref runId);
           break;
         }
         sw.WriteLine($"{cmAccess}.WriteFast(ref sw);");
@@ -380,17 +314,7 @@ internal static partial class BinarySchemaSpanGenerator {
           EmitWriteTupleSpan_(sw, tEl, "_e", staticEndian, ref runId);
           sw.ExitBlock();
         } else {
-          var wm = elWire switch {
-              SchemaPrimitiveType.Byte   => "WriteByte",
-              SchemaPrimitiveType.SByte  => "WriteSByte",
-              SchemaPrimitiveType.Int16  => "WriteInt16",
-              SchemaPrimitiveType.UInt16 => "WriteUInt16",
-              SchemaPrimitiveType.Int32  => "WriteInt32",
-              SchemaPrimitiveType.UInt32 => "WriteUInt32",
-              SchemaPrimitiveType.Int64  => "WriteInt64",
-              SchemaPrimitiveType.UInt64 => "WriteUInt64",
-              _                          => throw new ArgumentOutOfRangeException(),
-          };
+          var wm = GetSpanWriteMethodName_(elWire);
           var id = runId++;
           var srcVar = $"_bs{id}";
           var wsVar = $"_ws{id}";
@@ -444,36 +368,7 @@ internal static partial class BinarySchemaSpanGenerator {
           j++;
         }
 
-        var spanVar = $"_ws{runId++}";
-        sw.WriteLine($"var {spanVar} = sw.AllocateSpan({totalBytes});");
-
-        var needsRev = false;
-        foreach (var s in scalarRun) {
-          if (s.Size > 1) {
-            needsRev = true;
-            break;
-          }
-        }
-        var revVar = revExpr;
-        if (needsRev && scalarRun.Count > 1) {
-          revVar = $"_wrv{runId++}";
-          sw.WriteLine($"var {revVar} = {revExpr};");
-        }
-
-        foreach (var s in scalarRun) {
-          var writeMethod = GetSpanWriteMethodName_(s.WireType);
-          var revArg = s.Size > 1 ? $", {revVar}" : "";
-          var csharpInt = SchemaGeneratorUtil.GetTypeName(s.WireType.AsNumberType());
-          string valExpr;
-          if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Boolean) {
-            valExpr = $"({csharpInt}) ({s.AccessExpr} ? 1 : 0)";
-          } else if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Enum) {
-            valExpr = $"({csharpInt}) {s.AccessExpr}";
-          } else {
-            valExpr = s.AccessExpr;
-          }
-          sw.WriteLine($"SchemaSpanWriter.{writeMethod}({spanVar}, {s.Offset}, {valExpr}{revArg});");
-        }
+        EmitWriteScalarLeafRun_(sw, scalarRun, totalBytes, revExpr, ref runId);
 
         i = j;
         continue;
@@ -498,15 +393,7 @@ internal static partial class BinarySchemaSpanGenerator {
         }
         case IContainerMemberType cm: {
           if (cm.BitFieldBackingType is { } bfBacking) {
-            var intLabel = SchemaGeneratorUtil.GetIntLabel(bfBacking);
-            var bfRevExpr = cm.BulkFixedEndianness is { } bfe
-                ? (bfe == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
-                : revExpr;
-            var size = SizeUtil.GetSize(bfBacking);
-            var sVar = $"_wbf{runId++}";
-            sw.WriteLine($"var {sVar} = sw.AllocateSpan({size});");
-            var revArg = size > 1 ? $", {bfRevExpr}" : "";
-            sw.WriteLine($"SchemaSpanWriter.Write{intLabel}({sVar}, 0, {leaf.AccessExpr}.RawValue{revArg});");
+            EmitWriteBitFieldSpan_(sw, cm, bfBacking, leaf.AccessExpr, revExpr, ref runId);
           } else {
             sw.WriteLine($"{leaf.AccessExpr}.WriteFast(ref sw);");
           }
@@ -514,6 +401,60 @@ internal static partial class BinarySchemaSpanGenerator {
         }
       }
     }
+  }
+
+  private static void EmitWriteEndiannessScope_(
+      ISourceWriter sw,
+      EndiannessModel endianness,
+      IReadOnlyList<IBinaryStep> children,
+      IReadOnlyDictionary<string, long> constantFixups,
+      ref int runId,
+      ref int? knownOffset) {
+    if (endianness.StaticEndianness is { } stepEndian) {
+      var prevEndVar = $"_prevEnd{runId++}";
+      sw.WriteLine($"var {prevEndVar} = sw.Endianness;");
+      sw.WriteLine($"sw.SetEndianness({SchemaGeneratorUtil.GetEndiannessName(stepEndian)});");
+      EmitWriteStepList_(sw, children, stepEndian, constantFixups, ref runId, ref knownOffset);
+      sw.WriteLine($"sw.SetEndianness({prevEndVar});");
+    } else {
+      EmitWriteStepList_(sw, children, null, constantFixups, ref runId, ref knownOffset);
+    }
+  }
+
+  private static void EmitWriteAlignStep_(
+      ISourceWriter sw,
+      AlignSourceType method,
+      uint constAlign,
+      IMemberReference? otherMember,
+      byte fillByte,
+      ref int? knownOffset) {
+    var alignExpr = method switch {
+        AlignSourceType.Const       => $"{constAlign}",
+        AlignSourceType.OtherMember => BinarySchemaReaderGenerator.FormatAlignMember_(
+            otherMember!,
+            "this"),
+    };
+    var fillArg = fillByte != 0 ? $", 0x{fillByte:X2}" : "";
+    sw.WriteLine($"sw.Align({alignExpr}{fillArg});");
+    knownOffset = null;
+  }
+
+  private static void EmitWriteBitFieldSpan_(
+      ISourceWriter sw,
+      IContainerMemberType cm,
+      IntegerType bfBacking,
+      string cmAccess,
+      string revExpr,
+      ref int runId) {
+    var intLabel = SchemaGeneratorUtil.GetIntLabel(bfBacking);
+    var bfRevExpr = cm.BulkFixedEndianness is { } bfe
+        ? (bfe == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
+        : revExpr;
+    var size = SizeUtil.GetSize(bfBacking);
+    var sVar = $"_wbf{runId++}";
+    sw.WriteLine($"var {sVar} = sw.AllocateSpan({size});");
+    var revArg = size > 1 ? $", {bfRevExpr}" : "";
+    sw.WriteLine($"SchemaSpanWriter.Write{intLabel}({sVar}, 0, {cmAccess}.RawValue{revArg});");
   }
 
   private static void CollectWriteTupleLeaves_(

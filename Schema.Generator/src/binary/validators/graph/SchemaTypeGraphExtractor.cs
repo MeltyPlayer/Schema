@@ -158,7 +158,7 @@ internal static class SchemaTypeGraphExtractor {
     }
 
     foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(symbol)) {
-      CollectExportedKeys_(exportedType ?? symbol, containerProvidedKeys);
+      CollectExportedKeys(exportedType ?? symbol, containerProvidedKeys);
     }
 
     var children = new List<SchemaChildRef>();
@@ -189,7 +189,7 @@ internal static class SchemaTypeGraphExtractor {
           }
         }
         if (isReadOrWrite) {
-          ScanMethodInvocations_(
+          MethodInvocationScanner.ScanMethodInvocations(
               methodSymbol,
               methodOrdinal,
               compilation,
@@ -222,7 +222,7 @@ internal static class SchemaTypeGraphExtractor {
       foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(member)) {
         var targetProvideType = exportedType ?? memberType;
         if (targetProvideType != null) {
-          CollectExportedKeys_(targetProvideType, memberProvideKeys);
+          CollectExportedKeys(targetProvideType, memberProvideKeys);
         }
       }
 
@@ -356,7 +356,7 @@ internal static class SchemaTypeGraphExtractor {
 
     var domainBaseKeys = new List<string>();
     if (!isAbstractOrInterface && !isGenericDef) {
-      CollectExportedKeys_(symbol, domainBaseKeys, includeSelf: false);
+      CollectExportedKeys(symbol, domainBaseKeys, includeSelf: false);
     }
 
     results.Add(new SchemaTypeGraphNode {
@@ -411,17 +411,11 @@ internal static class SchemaTypeGraphExtractor {
     return false;
   }
 
-  private static void CollectExportedKeys_(
+  public static void CollectExportedKeys(
       ITypeSymbol typeSymbol,
       ICollection<string> target,
       bool includeSelf = true) {
-    var unwrapped = typeSymbol.WithNullableAnnotation(NullableAnnotation.None);
-    if (unwrapped is INamedTypeSymbol {
-            OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
-            TypeArguments.Length: 1
-        } nullableValue) {
-      unwrapped = nullableValue.TypeArguments[0];
-    }
+    var unwrapped = typeSymbol.UnwrapNullable();
 
     if (includeSelf && !IsMarkerInterfaceOrObjectSymbol_(unwrapped)) {
       target.Add(unwrapped.GetFullyQualifiedKey());
@@ -433,10 +427,11 @@ internal static class SchemaTypeGraphExtractor {
       }
     }
 
-    var baseType = unwrapped.BaseType;
-    while (baseType != null && !IsMarkerInterfaceOrObject_(baseType)) {
+    foreach (var baseType in unwrapped.GetBaseTypes()) {
+      if (IsMarkerInterfaceOrObject_(baseType)) {
+        break;
+      }
       target.Add(baseType.GetFullyQualifiedKey());
-      baseType = baseType.BaseType;
     }
   }
 
@@ -531,113 +526,6 @@ internal static class SchemaTypeGraphExtractor {
     }
   }
 
-  private static void ScanMethodInvocations_(
-      IMethodSymbol methodSymbol,
-      int methodOrdinal,
-      Compilation compilation,
-      ref bool hasPositionOriginBoundary,
-      List<string> usedQueues,
-      List<string> emitQueues,
-      List<QueueSectionEntry> usedQueueEntries,
-      List<QueueSectionEntry> emitQueueEntries,
-      HashSet<string> containerProvidedKeys,
-      List<RequiredInjectEntry> requiredInjects) {
-    foreach (var syntaxRef in methodSymbol.DeclaringSyntaxReferences) {
-      var syntax = syntaxRef.GetSyntax();
-      if (!compilation.SyntaxTrees.Contains(syntax.SyntaxTree)) {
-        continue;
-      }
-
-      var semanticModel = compilation.GetSemanticModel(syntax.SyntaxTree);
-      foreach (var invocation in syntax.DescendantNodes().OfType<InvocationExpressionSyntax>()) {
-        if (!CouldBeTrackedInvocation_(invocation)) {
-          continue;
-        }
-
-        var invokedMethod = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
-        if (invokedMethod == null ||
-            !IsReaderWriterOrProvidedType_(invokedMethod.ContainingType)) {
-          continue;
-        }
-
-        switch (invokedMethod.Name) {
-          case nameof(IBasePositionScopeStack.PushBasePositionScope): {
-            hasPositionOriginBoundary = true;
-            break;
-          }
-          case nameof(IBinaryWriter.DeferToQueue): {
-            if (invocation.ArgumentList.Arguments.Count >= 1 &&
-                semanticModel.GetConstantValue(
-                    invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
-                !string.IsNullOrWhiteSpace(secName)) {
-              if (!usedQueues.Contains(secName)) {
-                usedQueues.Add(secName);
-              }
-              usedQueueEntries.Add(new QueueSectionEntry(secName, methodOrdinal));
-            }
-            break;
-          }
-          case nameof(IBinaryWriter.PopAndEmitQueueScope): {
-            if (invocation.ArgumentList.Arguments.Count >= 1 &&
-                semanticModel.GetConstantValue(
-                    invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
-                !string.IsNullOrWhiteSpace(secName)) {
-              if (!emitQueues.Contains(secName)) {
-                emitQueues.Add(secName);
-              }
-              emitQueueEntries.Add(new QueueSectionEntry(secName, int.MaxValue));
-            }
-            break;
-          }
-          case nameof(IProvidedStack.PushProvided): {
-            var args = invocation.ArgumentList.Arguments;
-            if (args.Count >= 1) {
-              ITypeSymbol? provideType = null;
-              if (args.Count >= 2 &&
-                  args[1].Expression is TypeOfExpressionSyntax typeOfExpr) {
-                provideType = semanticModel.GetTypeInfo(typeOfExpr.Type).Type;
-              }
-              provideType ??= semanticModel.GetTypeInfo(args[0].Expression).Type;
-              if (provideType != null) {
-                CollectExportedKeys_(provideType, containerProvidedKeys);
-              }
-            }
-            break;
-          }
-          case nameof(IProvidedStack.GetProvided): {
-            if (invokedMethod.TypeArguments.Length == 1) {
-              var reqType = invokedMethod.TypeArguments[0].WithNullableAnnotation(
-                  NullableAnnotation.None);
-              requiredInjects.Add(new RequiredInjectEntry(
-                  reqType.GetFullyQualifiedKey(),
-                  methodSymbol.Name,
-                  reqType.Name,
-                  AllowSelfProvide: true,
-                  MemberOrdinal: methodOrdinal));
-            }
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  private static bool CouldBeTrackedInvocation_(InvocationExpressionSyntax invocation) {
-    var methodName = invocation.Expression switch {
-        MemberAccessExpressionSyntax mae => mae.Name.Identifier.ValueText,
-        MemberBindingExpressionSyntax mbe => mbe.Name.Identifier.ValueText,
-        IdentifierNameSyntax ins => ins.Identifier.ValueText,
-        GenericNameSyntax gns => gns.Identifier.ValueText,
-        _ => null,
-    };
-
-    return methodName is nameof(IBasePositionScopeStack.PushBasePositionScope)
-                      or nameof(IBinaryWriter.DeferToQueue)
-                      or nameof(IBinaryWriter.PopAndEmitQueueScope)
-                      or nameof(IProvidedStack.PushProvided)
-                      or nameof(IProvidedStack.GetProvided);
-  }
-
   private static bool IsReadOrReadLogicMethod_(IMethodSymbol methodSymbol) {
     if (methodSymbol.HasAttribute(typeof(RLogicAttribute))) {
       return true;
@@ -657,15 +545,6 @@ internal static class SchemaTypeGraphExtractor {
            methodSymbol.Parameters.Length == 1 &&
            methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>();
   }
-
-  private static bool IsReaderWriterOrProvidedType_(INamedTypeSymbol? type)
-    => type != null &&
-       (type.IsType<IBinaryReader>() ||
-        type.IsType<IBinaryWriter>() ||
-        type.IsType<ITopLevelBinaryWriter>() ||
-        type.IsType<IBasePositionScopeStack>() ||
-        type.IsType<IProvidedStack>() ||
-        type.Name is "SchemaBinaryReader" or "SchemaBinaryWriter");
 
   private static bool IsChildType_(ITypeSymbol symbol)
     => symbol.Implements(typeof(IChildOf<>), out _);
@@ -702,10 +581,10 @@ internal static class SchemaTypeGraphExtractor {
             scopeTrackedTypeKeys);
       }
 
-      var endPath = GetNamedStringMemberPathArg_(
-          containerSymbol,
+      var endPath = AttributeUtil.GetNamedStringMemberPathArgument(
           attrData,
-          nameof(WChecksumAttribute.EndMember));
+          nameof(WChecksumAttribute.EndMember),
+          containerSymbol);
       if (!string.IsNullOrWhiteSpace(endPath)) {
         MemberPathResolver.WalkMemberPathForRw(
             containerSymbol,
@@ -738,7 +617,7 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
-    var targetPath = GetFirstStringMemberPathArg_(containerSymbol, attrData);
+    var targetPath = AttributeUtil.GetFirstStringMemberPathArgument(attrData, containerSymbol);
     if (string.IsNullOrWhiteSpace(targetPath)) {
       return;
     }
@@ -763,10 +642,10 @@ internal static class SchemaTypeGraphExtractor {
     }
 
     if (spec.SecondaryPathProperty is { } secondaryProp) {
-      var basePath = GetNamedStringMemberPathArg_(
-          containerSymbol,
+      var basePath = AttributeUtil.GetNamedStringMemberPathArgument(
           attrData,
-          secondaryProp);
+          secondaryProp,
+          containerSymbol);
       if (!string.IsNullOrWhiteSpace(basePath)) {
         MemberPathResolver.WalkMemberPathForRw(
             containerSymbol,
@@ -786,68 +665,6 @@ internal static class SchemaTypeGraphExtractor {
         TargetMemberName = walk.TargetMemberName,
         Location = memberLoc,
     });
-  }
-
-  private static string? GetFirstStringMemberPathArg_(
-      INamedTypeSymbol containerSymbol,
-      AttributeData attrData) {
-    if (attrData.ConstructorArguments.Length == 0 ||
-        attrData.ConstructorArguments[0].Value is not string rawString) {
-      return null;
-    }
-
-    if (attrData.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax attrSyntax &&
-        attrSyntax.ArgumentList?.Arguments is { Count: > 0 } argList) {
-      var firstParamName = attrData.AttributeConstructor?.Parameters.FirstOrDefault()?.Name;
-      var matchingArg =
-          (firstParamName != null
-              ? argList.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == firstParamName)
-              : null) ??
-          argList.FirstOrDefault(a => a.NameColon == null && a.NameEquals == null);
-      if (matchingArg?.Expression is InvocationExpressionSyntax {
-              Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
-          } invocation) {
-        return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
-            containerSymbol,
-            invocation.ToString());
-      }
-    }
-
-    return rawString;
-  }
-
-  private static string? GetNamedStringMemberPathArg_(
-      INamedTypeSymbol containerSymbol,
-      AttributeData attrData,
-      string namedArgName) {
-    string? rawString = null;
-    foreach (var namedArg in attrData.NamedArguments) {
-      if (namedArg.Key == namedArgName &&
-          namedArg.Value.Value is string s) {
-        rawString = s;
-        break;
-      }
-    }
-
-    if (rawString == null) {
-      return null;
-    }
-
-    if (attrData.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax attrSyntax &&
-        attrSyntax.ArgumentList?.Arguments is { Count: > 0 } argList) {
-      foreach (var arg in argList) {
-        if (arg.NameEquals?.Name.Identifier.ValueText == namedArgName &&
-            arg.Expression is InvocationExpressionSyntax {
-                Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
-            } invocation) {
-          return NameofUtil.GetChainedAccessFromCallerArgumentExpression(
-              containerSymbol,
-              invocation.ToString());
-        }
-      }
-    }
-
-    return rawString;
   }
 
   private static bool IsCollectionLikeNamedType_(INamedTypeSymbol unwrapped)

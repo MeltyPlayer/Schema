@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 using schema.binary.parser;
@@ -153,6 +154,86 @@ internal static class SharedCodegenHelpers {
       sw.WriteLine($"{initName.EscapeKeyword()} = {FormatVar(initName)},");
     }
     sw.ExitBlock(blockSuffix ?? ";");
+  }
+
+  public static void EmitReadNewSpanFastPathCheck(
+      ISourceWriter sw,
+      string readerName,
+      bool wrapNet8Guard = true) {
+    if (wrapNet8Guard) {
+      sw.WriteLine("#if NET8_0_OR_GREATER");
+    }
+    sw.EnterBlock(
+        $"if ({readerName} is ISchemaSpanReaderSource {{ CanUseSpanFastPath: true }} _srs && _srs.TryGetRemainingContiguousSpan(out var _span))");
+    sw.WriteLine(
+        "var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);");
+    sw.EnterBlock("if (TryReadFast(ref _sr, out var _fastVal))");
+    sw.WriteLine("_srs.AdvanceContiguousSpan(_sr.Position);");
+    sw.WriteLine("return _fastVal;");
+    sw.ExitBlock();
+    sw.ExitBlock();
+    if (wrapNet8Guard) {
+      sw.WriteLine("#endif");
+    }
+  }
+
+  public static void EmitReadNewPositionAsserts(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      string resultExpr) {
+    foreach (var roPos in container.Members.OfType<ISchemaValueMember>()) {
+      if (!roPos.IsSkipped && roPos.IsPosition && roPos.MemberType.IsReadOnly) {
+        var cleanName = roPos.Name.TrimStart('@');
+        sw.EnterBlock(
+            $"if (_posAssert_{cleanName} is {{ }} _expectedPos_{cleanName})");
+        sw.WriteLine(
+            $"Asserts.Equal({resultExpr}.{roPos.Name.EscapeKeyword()}, _expectedPos_{cleanName});");
+        sw.ExitBlock();
+      }
+    }
+  }
+
+  /// <summary>
+  /// Emits a <c>TryOpenReaderAt</c> scope that swaps the active reader inside a
+  /// <c>try/finally</c> block and restores/disposes cleanly on exit or null fallback.
+  /// </summary>
+  public static void EmitResolvedReaderScope(
+      ISourceWriter sw,
+      string readerVar,
+      string resolverExpr,
+      string resolvedAddrExpr,
+      bool hasNullFallback,
+      Action emitSuccessBody,
+      Action? emitNullFallbackBody = null) {
+    sw.WriteLine($"var _outerBr = {readerVar};");
+    sw.WriteLine(
+        $"var _resolved = {resolverExpr}.TryOpenReaderAt({resolvedAddrExpr}, out var _resolvedBr);");
+    if (hasNullFallback) {
+      sw.EnterBlock("if (_resolved && _resolvedBr != null)");
+      sw.EnterBlock("try");
+      sw.WriteLine($"{readerVar} = _resolvedBr;");
+      emitSuccessBody();
+      sw.ExitBlock();
+      sw.EnterBlock("finally");
+      sw.WriteLine($"{readerVar} = _outerBr;");
+      sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+      sw.ExitBlock();
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+      sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+      emitNullFallbackBody?.Invoke();
+      sw.ExitBlock();
+    } else {
+      sw.EnterBlock("try");
+      sw.WriteLine("Asserts.True(_resolved && _resolvedBr != null);");
+      sw.WriteLine($"{readerVar} = _resolvedBr!;");
+      emitSuccessBody();
+      sw.ExitBlock();
+      sw.EnterBlock("finally");
+      sw.WriteLine($"{readerVar} = _outerBr;");
+      sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
+      sw.ExitBlock();
+    }
   }
 }
 

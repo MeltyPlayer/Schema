@@ -85,7 +85,7 @@ internal static class ChunksParser {
     var hasPartialReadOnlyChunkMember = membersWithSymbols.Any(
         pair => pair.Member is ISchemaValueMember { IsChunkMember: true } &&
                 pair.BetterSymbol.Symbol is IPropertySymbol prop &&
-                IsPartialProperty_(prop) &&
+                prop.IsPartial() &&
                 prop.SetMethod == null);
     var implementsIChunks =
         containerSymbol.IsBinarySerializable() ||
@@ -277,7 +277,7 @@ internal static class ChunksParser {
       var declaredPropTypeQualified = "";
       if (memberSym.Symbol is IPropertySymbol propSym) {
         isPartialGetterOnly =
-            IsPartialProperty_(propSym) &&
+            propSym.IsPartial() &&
             propSym.GetMethod != null &&
             propSym.SetMethod == null &&
             !propSym.IsRequired;
@@ -374,7 +374,7 @@ internal static class ChunksParser {
           m.IsSupportedMemberType &&
           resolvedValueBaseSymbol != null &&
           !hasInvalidValueType &&
-          !UnionParser.IsAssignableTo_(
+          !UnionTagHelper.IsAssignableTo(
               m.ElementNonNullableSymbol,
               resolvedValueBaseSymbol);
 
@@ -524,11 +524,6 @@ internal static class ChunksParser {
        named.OriginalDefinition.ToDisplayString() ==
        "System.Collections.Generic.IReadOnlyList<T>";
 
-  private static bool IsPartialProperty_(IPropertySymbol propSymbol)
-    => propSymbol.DeclaringSyntaxReferences.Any(
-        r => r.GetSyntax() is PropertyDeclarationSyntax propDecl &&
-             propDecl.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)));
-
   private static bool DoesTagMatchInterfaceType_(
       SwitchTagKind tagKind,
       IntegerType tagIntType,
@@ -582,7 +577,7 @@ internal static class ChunksParser {
       while (current != null &&
              current.SpecialType != SpecialType.System_Object) {
         if (IsAtLeastAsAccessibleAs_(current, containerSymbol) &&
-            distinct.All(t => UnionParser.IsAssignableTo_(t, current))) {
+            distinct.All(t => UnionTagHelper.IsAssignableTo(t, current))) {
           return current;
         }
         current = current.BaseType!;
@@ -592,7 +587,7 @@ internal static class ChunksParser {
     // 2. Find interfaces implemented by ALL payload types (including self if payload is an interface).
     var commonInterfaces = GetInterfacesIncludingSelf_(first)
                            .Where(i => IsAtLeastAsAccessibleAs_(i, containerSymbol) &&
-                                       distinct.All(t => UnionParser.IsAssignableTo_(t, i)))
+                                       distinct.All(t => UnionTagHelper.IsAssignableTo(t, i)))
                            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
                            .ToList();
 

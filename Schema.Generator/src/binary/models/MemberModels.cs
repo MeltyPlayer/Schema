@@ -113,4 +113,27 @@ public sealed record SchemaValueMember(
     EquatableArray<AssertMethodModel> AssertMethods = default,
     string MemberTypeQualifiedName = "",
     long? SkipToPosition = null,
-    byte SkipToPositionFillByte = 0) : ISchemaValueMember;
+    byte SkipToPositionFillByte = 0) : ISchemaValueMember {
+  /// <summary>Creates a synthetic un-decorated member wrapper for an inner sequence target.</summary>
+  public static SchemaValueMember CreateSyntheticSequence(
+      string name,
+      ISequenceMemberType memberType)
+    => new(
+        Name: name,
+        MemberType: memberType,
+        IsSkipped: false,
+        AlignStart: null,
+        AlignEnd: null,
+        PadStart: null,
+        PadEnd: null,
+        If: null,
+        Offset: null,
+        ScopedSize: null,
+        QueueName: null,
+        IsPosition: false,
+        CaptureReadPosition: false,
+        IsShared: false,
+        Endianness: null,
+        Provides: default,
+        ProvideRequiresNullCheck: false);
+}

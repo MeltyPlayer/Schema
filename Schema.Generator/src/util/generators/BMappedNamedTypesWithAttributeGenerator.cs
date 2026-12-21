@@ -24,10 +24,23 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
                             this.ExceptionDiagnostic is not null;
   }
 
-  public abstract TMapped Map(
+  public virtual TMapped Map(
       TypeDeclarationSyntax syntax,
       INamedTypeSymbol typeSymbol,
-      BetterSymbolCache symbolCache);
+      BetterSymbolCache symbolCache)
+    => throw new NotSupportedException();
+
+  protected virtual bool FilterNamedTypesBeforeGenerating(
+      TypeDeclarationSyntax syntax,
+      INamedTypeSymbol typeSymbol)
+    => true;
+
+  protected virtual TMapped Map(
+      TypeDeclarationSyntax syntax,
+      INamedTypeSymbol typeSymbol,
+      SemanticModel semanticModel,
+      BetterSymbolCache symbolCache)
+    => this.Map(syntax, typeSymbol, symbolCache);
 
   protected virtual (
       IncrementalValueProvider<EquatableArray<DiagnosticModel>>? Diagnostics,
@@ -103,11 +116,19 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
                 return default;
               }
 
+              if (!this.FilterNamedTypesBeforeGenerating(syntax, symbol)) {
+                return default;
+              }
+
               try {
                 var symbolCache =
                     BetterSymbolCache.GetOrCreate(
                         attrContext.SemanticModel.Compilation);
-                var mapped = this.Map(syntax, symbol, symbolCache);
+                var mapped = this.Map(
+                    syntax,
+                    symbol,
+                    attrContext.SemanticModel,
+                    symbolCache);
                 return new ParseOutcome(mapped, null);
               } catch (Exception ex) {
                 return new ParseOutcome(

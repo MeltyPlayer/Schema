@@ -95,19 +95,8 @@ public class BinarySchemaReaderGenerator {
     sw.ExitBlock();
   }
 
-  private static void EmitReadNewSpanFastPathCheck_(ISourceWriter sw) {
-    sw.WriteLine("#if NET8_0_OR_GREATER");
-    sw.EnterBlock(
-        $"if ({READER} is ISchemaSpanReaderSource {{ CanUseSpanFastPath: true }} _srs && _srs.TryGetRemainingContiguousSpan(out var _span))");
-    sw.WriteLine(
-        "var _sr = new SchemaSpanReader(_span, _srs.Endianness, _srs.IsOppositeEndiannessOfSystem, _srs.Position);");
-    sw.EnterBlock("if (TryReadFast(ref _sr, out var _fastVal))");
-    sw.WriteLine("_srs.AdvanceContiguousSpan(_sr.Position);");
-    sw.WriteLine("return _fastVal;");
-    sw.ExitBlock();
-    sw.ExitBlock();
-    sw.WriteLine("#endif");
-  }
+  private static void EmitReadNewSpanFastPathCheck_(ISourceWriter sw)
+    => SharedCodegenHelpers.EmitReadNewSpanFastPathCheck(sw, READER);
 
   internal void WriteReadNewBody(
       ISourceWriter sw,
@@ -188,16 +177,7 @@ public class BinarySchemaReaderGenerator {
       EmitCreateResult(sw, forceVar: needsResultVar);
     }
 
-    foreach (var roPos in container.Members.OfType<ISchemaValueMember>()) {
-      if (!roPos.IsSkipped && roPos.IsPosition && roPos.MemberType.IsReadOnly) {
-        var cleanName = roPos.Name.TrimStart('@');
-        sw.EnterBlock(
-            $"if (_posAssert_{cleanName} is {{ }} _expectedPos_{cleanName})");
-        sw.WriteLine(
-            $"Asserts.Equal(_result.{roPos.Name.EscapeKeyword()}, _expectedPos_{cleanName});");
-        sw.ExitBlock();
-      }
-    }
+    SharedCodegenHelpers.EmitReadNewPositionAsserts(sw, container, "_result");
 
     ValidationCodegen.EmitContainerValidations(sw, container, "_result");
     if (needsResultVar || constructedBeforeChunks) {
@@ -371,47 +351,24 @@ public class BinarySchemaReaderGenerator {
                   sw.EnterBlock();
                 }
 
-                sw.WriteLine($"var _outerBr = {READER};");
-                sw.WriteLine(
-                    $"var _resolved = {resolverExpr}.TryOpenReaderAt({resolvedAddrExpr}, out var _resolvedBr);");
-                if (nullValue != null) {
-                  sw.EnterBlock("if (_resolved && _resolvedBr != null)");
-                  sw.EnterBlock("try");
-                  sw.WriteLine($"{READER} = _resolvedBr;");
-                  HandleSteps_(
-                      sw,
-                      atPositionBinarySteps.ValidOffsetChildren,
-                      true,
-                      targetPrefix);
-                  sw.ExitBlock();
-                  sw.EnterBlock("finally");
-                  sw.WriteLine($"{READER} = _outerBr;");
-                  sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
-                  sw.ExitBlock();
-                  sw.ExitBlock();
-                  sw.EnterBlock("else");
-                  sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
-                  HandleSteps_(
-                      sw,
-                      atPositionBinarySteps.InvalidValidOffsetChildren,
-                      true,
-                      targetPrefix);
-                  sw.ExitBlock();
-                } else {
-                  sw.EnterBlock("try");
-                  sw.WriteLine("Asserts.True(_resolved && _resolvedBr != null);");
-                  sw.WriteLine($"{READER} = _resolvedBr!;");
-                  HandleSteps_(
-                      sw,
-                      atPositionBinarySteps.ValidOffsetChildren,
-                      true,
-                      targetPrefix);
-                  sw.ExitBlock();
-                  sw.EnterBlock("finally");
-                  sw.WriteLine($"{READER} = _outerBr;");
-                  sw.WriteLine("(_resolvedBr as IDisposable)?.Dispose();");
-                  sw.ExitBlock();
-                }
+                SharedCodegenHelpers.EmitResolvedReaderScope(
+                    sw,
+                    READER,
+                    resolverExpr,
+                    resolvedAddrExpr,
+                    nullValue != null,
+                    () => HandleSteps_(
+                        sw,
+                        atPositionBinarySteps.ValidOffsetChildren,
+                        true,
+                        targetPrefix),
+                    nullValue != null
+                        ? () => HandleSteps_(
+                            sw,
+                            atPositionBinarySteps.InvalidValidOffsetChildren,
+                            true,
+                            targetPrefix)
+                        : null);
 
                 if (!enteredBlock) {
                   sw.ExitBlock();

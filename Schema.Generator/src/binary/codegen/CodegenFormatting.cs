@@ -400,5 +400,75 @@ internal static class CodegenFormatting {
         ? $"unchecked(({targetAddressTypeQualifiedName}) ({expr}))"
         : expr;
   }
+
+  /// <summary>Formats optional <c>bytesPerUnit</c> / <c>includedHeaderBytes</c> named arguments.</summary>
+  public static string FormatSizeExtraArgs(
+      uint bytesPerUnit,
+      int includedHeaderBytes) {
+    var extraArgs = "";
+    if (bytesPerUnit != 1) {
+      extraArgs += $", bytesPerUnit: {bytesPerUnit}";
+    }
+    if (includedHeaderBytes != 0) {
+      extraArgs += $", includedHeaderBytes: {includedHeaderBytes}";
+    }
+    return extraArgs;
+  }
+
+  /// <summary>Formats a <c>WritePointerTo*</c> call statement for member, element, or label targets.</summary>
+  public static string FormatWritePointerToCall(
+      string writerName,
+      IntegerType writeIntType,
+      bool isLabelTarget,
+      string targetOrLabelExpr,
+      int targetHops,
+      bool selfRelative,
+      IChain<IAccessChainNode>? baseChain,
+      string? baseQueue,
+      uint bytesPerUnit,
+      long offsetBias,
+      long pointerOrigin,
+      string? targetElementIndexExpr = null) {
+    var extraArgs = "";
+    if (bytesPerUnit != 1) {
+      extraArgs += $", bytesPerUnit: {bytesPerUnit}";
+    }
+    if (offsetBias != 0) {
+      extraArgs += $", offsetBias: {offsetBias}";
+    }
+    if (pointerOrigin != 0) {
+      extraArgs += $", pointerOrigin: {pointerOrigin}";
+    }
+    if (targetElementIndexExpr != null) {
+      extraArgs += $", targetElementIndex: {targetElementIndexExpr}";
+    }
+
+    var kind = isLabelTarget ? "Label" : "Member";
+    if (isLabelTarget) {
+      if (selfRelative) {
+        return $"{writerName}.WritePointerToLabelRelativeToSelf(IntegerType.{writeIntType}, {targetOrLabelExpr}{extraArgs});";
+      }
+      if (baseChain != null) {
+        return $"{writerName}.WritePointerToLabelRelativeToMember(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
+      }
+      if (baseQueue != null) {
+        return $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatStringLiteral(baseQueue)}{extraArgs});";
+      }
+      return $"{writerName}.WritePointerToLabel(IntegerType.{writeIntType}, {targetOrLabelExpr}{extraArgs});";
+    }
+
+    var pathLiteral = FormatStringLiteral(targetOrLabelExpr);
+    var hopsArg = targetHops > 0 ? $", {targetHops}" : "";
+    if (selfRelative) {
+      return $"{writerName}.WritePointerTo{kind}RelativeToSelf(IntegerType.{writeIntType}, {pathLiteral}{hopsArg}{extraArgs});";
+    }
+    if (baseChain != null) {
+      return $"{writerName}.WritePointerTo{kind}RelativeToMember(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
+    }
+    if (baseQueue != null) {
+      return $"{writerName}.WritePointerTo{kind}RelativeToQueue(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatStringLiteral(baseQueue)}{extraArgs});";
+    }
+    return $"{writerName}.WritePointerTo{kind}RelativeToScope(IntegerType.{writeIntType}, {pathLiteral}{hopsArg}{extraArgs});";
+  }
 }
 

@@ -17,7 +17,50 @@ internal static class ElementCodegen {
       string assignSuffix,
       string? indexExpr = null,
       string targetPrefix = "this.",
-      string? elementIndexExpr = null) {
+      string? elementIndexExpr = null)
+    => EmitReadElementCore_(
+        sw,
+        elementType,
+        elemNonNullableQualifiedName,
+        containerLocalName: "e",
+        assignPrefix,
+        assignSuffix,
+        emitAssignAfterContainerRead: true,
+        indexExpr,
+        targetPrefix,
+        elementIndexExpr);
+
+  public static void EmitReadElementToLocal(
+      ISourceWriter sw,
+      IMemberType? elementType,
+      string elemNonNullableQualifiedName,
+      string varName,
+      string? indexExpr = null,
+      string targetPrefix = "this.",
+      string? elementIndexExpr = null)
+    => EmitReadElementCore_(
+        sw,
+        elementType,
+        elemNonNullableQualifiedName,
+        containerLocalName: varName,
+        $"var {varName} = ",
+        ";",
+        emitAssignAfterContainerRead: false,
+        indexExpr,
+        targetPrefix,
+        elementIndexExpr);
+
+  private static void EmitReadElementCore_(
+      ISourceWriter sw,
+      IMemberType? elementType,
+      string elemNonNullableQualifiedName,
+      string containerLocalName,
+      string assignPrefix,
+      string assignSuffix,
+      bool emitAssignAfterContainerRead,
+      string? indexExpr,
+      string targetPrefix,
+      string? elementIndexExpr) {
     if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix, elementIndexExpr ?? indexExpr)) {
       sw.WriteLine($"{assignPrefix}{readExpr}{assignSuffix}");
       return;
@@ -28,16 +71,21 @@ internal static class ElementCodegen {
           sw,
           containerElementType,
           elemNonNullableQualifiedName,
-          "e",
+          containerLocalName,
           indexExpr,
           CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
-      sw.WriteLine($"{assignPrefix}e{assignSuffix}");
+      if (emitAssignAfterContainerRead) {
+        sw.WriteLine($"{assignPrefix}{containerLocalName}{assignSuffix}");
+      }
       return;
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      EmitReadInnerSequenceToLocal_(sw, innerSeq, "_innerRow", targetPrefix, elementIndexExpr ?? indexExpr);
-      sw.WriteLine($"{assignPrefix}_innerRow{assignSuffix}");
+      var seqVarName = emitAssignAfterContainerRead ? "_innerRow" : containerLocalName;
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, seqVarName, targetPrefix, elementIndexExpr ?? indexExpr);
+      if (emitAssignAfterContainerRead) {
+        sw.WriteLine($"{assignPrefix}{seqVarName}{assignSuffix}");
+      }
       return;
     }
 
@@ -47,48 +95,6 @@ internal static class ElementCodegen {
           tupleElementType,
           assignPrefix,
           assignSuffix,
-          CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
-      return;
-    }
-
-    throw new NotImplementedException();
-  }
-
-  public static void EmitReadElementToLocal(
-      ISourceWriter sw,
-      IMemberType? elementType,
-      string elemNonNullableQualifiedName,
-      string varName,
-      string? indexExpr = null,
-      string targetPrefix = "this.",
-      string? elementIndexExpr = null) {
-    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix, elementIndexExpr ?? indexExpr)) {
-      sw.WriteLine($"var {varName} = {readExpr};");
-      return;
-    }
-
-    if (elementType is IContainerMemberType containerElementType) {
-      EmitReadNewContainer(
-          sw,
-          containerElementType,
-          elemNonNullableQualifiedName,
-          varName,
-          indexExpr,
-          CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
-      return;
-    }
-
-    if (elementType is ISequenceMemberType innerSeq) {
-      EmitReadInnerSequenceToLocal_(sw, innerSeq, varName, targetPrefix, elementIndexExpr ?? indexExpr);
-      return;
-    }
-
-    if (elementType is ITupleMemberType tupleElementType) {
-      TupleCodegen.EmitReadAssignedTuple(
-          sw,
-          tupleElementType,
-          $"var {varName} = ",
-          ";",
           CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
       return;
     }
@@ -106,24 +112,7 @@ internal static class ElementCodegen {
         ? $"new {innerSeq.NonNullableQualifiedName}()"
         : "default!";
     sw.WriteLine($"{innerSeq.NonNullableQualifiedName} {varName} = {initExpr};");
-    var innerMember = new SchemaValueMember(
-        Name: "Inner",
-        MemberType: innerSeq,
-        IsSkipped: false,
-        AlignStart: null,
-        AlignEnd: null,
-        PadStart: null,
-        PadEnd: null,
-        If: null,
-        Offset: null,
-        ScopedSize: null,
-        QueueName: null,
-        IsPosition: false,
-        CaptureReadPosition: false,
-        IsShared: false,
-        Endianness: null,
-        Provides: default,
-        ProvideRequiresNullCheck: false);
+    var innerMember = SchemaValueMember.CreateSyntheticSequence("Inner", innerSeq);
     SequenceReadCodegen.EmitReadArray(
         sw,
         new SequenceTarget(
@@ -309,24 +298,7 @@ internal static class ElementCodegen {
         break;
       }
       case ISequenceMemberType innerSeq: {
-        var innerMember = new SchemaValueMember(
-            Name: "Inner",
-            MemberType: innerSeq,
-            IsSkipped: false,
-            AlignStart: null,
-            AlignEnd: null,
-            PadStart: null,
-            PadEnd: null,
-            If: null,
-            Offset: null,
-            ScopedSize: null,
-            QueueName: null,
-            IsPosition: false,
-            CaptureReadPosition: false,
-            IsShared: false,
-            Endianness: null,
-            Provides: default,
-            ProvideRequiresNullCheck: false);
+        var innerMember = SchemaValueMember.CreateSyntheticSequence("Inner", innerSeq);
         SequenceCodegen.EmitWriteImmediateLength(
             sw,
             innerMember,

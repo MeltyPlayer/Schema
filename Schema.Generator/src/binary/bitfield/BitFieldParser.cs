@@ -205,7 +205,7 @@ public static class BitFieldParser {
       }
 
       if (memberSymbol is not IPropertySymbol propSymbol ||
-          !IsPartialProperty_(propSymbol) ||
+          !propSymbol.IsPartial() ||
           propSymbol.GetMethod == null) {
         Report_(
             containerBetterSymbol,
@@ -414,7 +414,7 @@ public static class BitFieldParser {
       if (propSymbol.GetMethod is { } getMethod) {
         if (getMethod.DeclaredAccessibility != Accessibility.NotApplicable &&
             getMethod.DeclaredAccessibility != propSymbol.DeclaredAccessibility) {
-          getModifierPrefix += $"{FormatAccessibility_(getMethod.DeclaredAccessibility)} ";
+          getModifierPrefix += $"{SymbolTypeUtil.AccessibilityToModifier(getMethod.DeclaredAccessibility)} ";
         }
         if (getMethod.IsReadOnly) {
           getModifierPrefix += "readonly ";
@@ -427,12 +427,14 @@ public static class BitFieldParser {
         isInitOnly = setMethod.IsInitOnly;
         if (setMethod.DeclaredAccessibility != Accessibility.NotApplicable &&
             setMethod.DeclaredAccessibility != propSymbol.DeclaredAccessibility) {
-          setModifierPrefix = $"{FormatAccessibility_(setMethod.DeclaredAccessibility)} ";
+          setModifierPrefix = $"{SymbolTypeUtil.AccessibilityToModifier(setMethod.DeclaredAccessibility)} ";
         }
       }
 
       memberModels.Add(new BitFieldMemberModel(
-          AccessibilityText: FormatAccessibility_(propSymbol.DeclaredAccessibility),
+          AccessibilityText: propSymbol.DeclaredAccessibility == Accessibility.NotApplicable
+              ? "public"
+              : SymbolTypeUtil.AccessibilityToModifier(propSymbol.DeclaredAccessibility),
           Name: propSymbol.Name,
           PropertyTypeQualifiedName: propTypeQualifiedName,
           Kind: kind,
@@ -662,7 +664,8 @@ public static class BitFieldParser {
         underlyingIsSigned = false;
         return true;
       default:
-        if (IsSystemHalf_(typeSymbol)) {
+        if (WireTypeSymbolConverter.TryToNumberType(typeSymbol, out var numType) &&
+            numType == NumberType.Half) {
           kind = BitFieldMemberKind.UNORM;
           qualifiedName = "System.Half";
           underlyingTypeName = "System.Half";
@@ -679,52 +682,31 @@ public static class BitFieldParser {
     }
   }
 
-  private static bool IsSystemHalf_(ITypeSymbol typeSymbol)
-    => typeSymbol is INamedTypeSymbol {
-        Name: "Half",
-        ContainingNamespace: {
-            Name: "System",
-            ContainingNamespace.IsGlobalNamespace: true
-        }
-    };
-
   private static bool TryGetIntInfoFromSchemaInt_(
       IntegerType intType,
       out string csharpTypeName,
       out int bitWidth,
       out bool isSigned) {
-    switch (intType) {
-      case IntegerType.Byte:
-        csharpTypeName = "byte"; bitWidth = 8; isSigned = false; return true;
-      case IntegerType.SByte:
-        csharpTypeName = "sbyte"; bitWidth = 8; isSigned = true; return true;
-      case IntegerType.UInt16:
-        csharpTypeName = "ushort"; bitWidth = 16; isSigned = false; return true;
-      case IntegerType.Int16:
-        csharpTypeName = "short"; bitWidth = 16; isSigned = true; return true;
-      case IntegerType.UInt32:
-        csharpTypeName = "uint"; bitWidth = 32; isSigned = false; return true;
-      case IntegerType.Int32:
-        csharpTypeName = "int"; bitWidth = 32; isSigned = true; return true;
-      case IntegerType.UInt64:
-        csharpTypeName = "ulong"; bitWidth = 64; isSigned = false; return true;
-      case IntegerType.Int64:
-        csharpTypeName = "long"; bitWidth = 64; isSigned = true; return true;
-      default:
-        csharpTypeName = ""; bitWidth = 0; isSigned = false; return false;
+    if (intType is IntegerType.Byte
+                or IntegerType.SByte
+                or IntegerType.UInt16
+                or IntegerType.Int16
+                or IntegerType.UInt32
+                or IntegerType.Int32
+                or IntegerType.UInt64
+                or IntegerType.Int64) {
+      var spec = SchemaTypeSpec.Get(intType.AsPrimitiveType());
+      csharpTypeName = spec.CSharpType!;
+      bitWidth = spec.ByteSize!.Value * 8;
+      isSigned = spec.IsSigned;
+      return true;
     }
-  }
 
-  private static string FormatAccessibility_(Accessibility accessibility)
-    => accessibility switch {
-        Accessibility.Public             => "public",
-        Accessibility.Internal           => "internal",
-        Accessibility.Private            => "private",
-        Accessibility.Protected          => "protected",
-        Accessibility.ProtectedOrInternal => "protected internal",
-        Accessibility.ProtectedAndInternal => "private protected",
-        _                                => "public",
-    };
+    csharpTypeName = "";
+    bitWidth = 0;
+    isSigned = false;
+    return false;
+  }
 
   private static bool HasNegativeEnumMember_(ITypeSymbol enumType) {
     foreach (var member in enumType.GetMembers().OfType<IFieldSymbol>()) {
@@ -743,10 +725,4 @@ public static class BitFieldParser {
 
     return false;
   }
-
-  private static bool IsPartialProperty_(IPropertySymbol propSymbol)
-    => propSymbol.DeclaringSyntaxReferences.Any(
-        r => r.GetSyntax() is PropertyDeclarationSyntax propDecl &&
-             propDecl.Modifiers.Any(
-                 m => m.IsKind(SyntaxKind.PartialKeyword)));
 }

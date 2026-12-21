@@ -114,92 +114,44 @@ internal static class StructOfArraysCodegen {
     var seqType = target.Kind;
 
     if (useStaticReadNew) {
-      EmitReadNewSoaCall_(sw, target, elemTypeName, countExpr, isUntilEof);
+      EmitReadSequenceContainer_(
+          sw,
+          target,
+          elemTypeName,
+          countExpr,
+          isUntilEof,
+          isReadOnlyElem: !containerElem.ImplementsInstanceRead,
+          isClassElem: false,
+          spanExpr => sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, {spanExpr});"));
       return;
     }
 
-    var needsPostCommitArray =
-        !target.HasExplicitTarget &&
-        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY;
-
-    if (needsPostCommitArray) {
-      sw.EnterBlock();
-      var initExpr = isUntilEof
-          ? $"new {elemTypeName}[{countExpr}]"
-          : seqType == SequenceType.IMMUTABLE_ARRAY
-              ? $"{target.Target}.ToArray()"
-              : $"{target.Target}.Span.ToArray()";
-      sw.WriteLine($"var _soaArr = {initExpr};");
-      if (!isStruct) {
-        sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{elemTypeName}>(_soaArr.AsSpan());");
-      }
-      EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-      EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaArr.AsSpan()");
-      if (isUntilEof) {
-        target.EmitCommitFromArray(sw, "_soaArr");
-      }
-      sw.ExitBlock();
-      return;
-    }
-
-    if (target.HasExplicitTarget ||
-        seqType is SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY) {
-      var directSpanExpr = target.HasExplicitTarget || seqType == SequenceType.MUTABLE_ARRAY
-          ? $"{target.Target}.AsSpan()"
-          : $"{target.Target}.Span";
-      if (!isStruct) {
-        sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{elemTypeName}>({directSpanExpr});");
-      }
-      if (containerElem.IsChild || containerElem.IsIndexed || !containerElem.HasSoaHelpers) {
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaSpan = {directSpanExpr};");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaSpan");
-        EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaSpan");
-        sw.ExitBlock();
-      } else {
-        EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, directSpanExpr);
-      }
-      return;
-    }
-
-    if (seqType == SequenceType.MUTABLE_LIST) {
-      if (!isStruct) {
-        sw.WriteLine($"SequencesUtil.PrepareClassListForSoaRead<{elemTypeName}>({target.Target}, {countExpr});");
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target});");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaSpan");
-        EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaSpan");
-        sw.ExitBlock();
-        sw.WriteLine("#else");
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = {target.Target}.ToArray();");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-        EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaArr.AsSpan()");
-        sw.ExitBlock();
-        sw.WriteLine("#endif");
-      } else {
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        sw.EnterBlock();
-        sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
-        sw.WriteLine($"var _soaSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target});");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaSpan");
-        EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaSpan");
-        sw.ExitBlock();
-        sw.WriteLine("#else");
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = new {elemTypeName}[{countExpr}];");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-        EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaArr.AsSpan()");
-        sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
-        sw.ExitBlock();
-        sw.WriteLine("#endif");
-      }
-      return;
-    }
-
-    throw new NotSupportedException(
-        $"Unsupported [StructOfArrays] sequence container '{seqType}'.");
+    EmitReadSequenceContainer_(
+        sw,
+        target,
+        elemTypeName,
+        countExpr,
+        isUntilEof,
+        isReadOnlyElem: false,
+        isClassElem: !isStruct,
+        spanExpr => {
+          if (!isStruct && target.Kind != SequenceType.MUTABLE_LIST) {
+            sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{elemTypeName}>({spanExpr});");
+          }
+          if (spanExpr.StartsWith("_soa", StringComparison.Ordinal)) {
+            EmitChildAndIndexedSetup_(sw, target, containerElem, spanExpr);
+            EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, spanExpr);
+          } else if (containerElem.IsChild || containerElem.IsIndexed || !containerElem.HasSoaHelpers) {
+            sw.EnterBlock();
+            sw.WriteLine($"var _soaSpan = {spanExpr};");
+            EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaSpan");
+            EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, "_soaSpan");
+            sw.ExitBlock();
+          } else {
+            EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, spanExpr);
+          }
+        },
+        reuseReadOnlyContainerWhenMutableClass: !isStruct);
   }
 
   public static void EmitWriteSoa(
@@ -225,89 +177,54 @@ internal static class StructOfArraysCodegen {
     }
 
     var elemTypeName = arrayType.ElementNonNullableQualifiedName;
-    var seqType = target.Kind;
     var needsChildOrIndex = containerElem.IsChild || containerElem.IsIndexed;
 
-    void EmitInvokeWithReadOnlySpan(string roSpanExpr, string? mutableSpanExpr = null) {
-      if (needsChildOrIndex && !containerElem.IsStruct && mutableSpanExpr != null) {
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaSpan = {mutableSpanExpr};");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaSpan");
-        EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaSpan");
-        sw.ExitBlock();
-      } else if (needsChildOrIndex && containerElem.IsStruct) {
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = ({roSpanExpr}).ToArray();");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-        EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaArr.AsSpan()");
-        sw.ExitBlock();
-      } else if (needsChildOrIndex && !containerElem.IsStruct) {
-        // ReadOnlyMemory<Class> / ImmutableArray<Class> / IReadOnlyList<Class>: items inside can have Parent/Index assigned.
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = ({roSpanExpr}).ToArray();");
-        EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-        EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaArr.AsSpan()");
-        sw.ExitBlock();
-      } else {
-        EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, roSpanExpr);
-      }
-    }
-
-    switch (seqType) {
-      case SequenceType.MUTABLE_ARRAY:
-        EmitInvokeWithReadOnlySpan($"{target.Target}.AsSpan()", $"{target.Target}.AsSpan()");
-        return;
-      case SequenceType.MEMORY:
-        EmitInvokeWithReadOnlySpan($"{target.Target}.Span", $"{target.Target}.Span");
-        return;
-      case SequenceType.READ_ONLY_MEMORY:
-        EmitInvokeWithReadOnlySpan($"{target.Target}.Span");
-        return;
-      case SequenceType.IMMUTABLE_ARRAY:
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        EmitInvokeWithReadOnlySpan($"{target.Target}.AsSpan()");
-        sw.WriteLine("#else");
-        EmitInvokeWithReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
-        sw.WriteLine("#endif");
-        return;
-      case SequenceType.MUTABLE_LIST:
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        EmitInvokeWithReadOnlySpan(
-            $"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})",
-            $"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
-        sw.WriteLine("#else");
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = {target.Target}.ToArray();");
-        if (needsChildOrIndex) {
-          EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-        }
-        EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaArr.AsSpan()");
-        sw.ExitBlock();
-        sw.WriteLine("#endif");
-        return;
-      case SequenceType.READ_ONLY_LIST:
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = System.Linq.Enumerable.ToArray({target.Target});");
-        if (needsChildOrIndex) {
-          EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
-        }
-        EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaArr.AsSpan()");
-        sw.ExitBlock();
-        return;
-      default:
-        throw new NotSupportedException(
-            $"Unsupported [StructOfArrays] write container '{seqType}'.");
-    }
+    EmitWriteSequenceContainer_(
+        sw,
+        target,
+        (roSpanExpr, mutableSpanExpr) => {
+          if (needsChildOrIndex && !containerElem.IsStruct && mutableSpanExpr != null) {
+            if (mutableSpanExpr.StartsWith("_soa", StringComparison.Ordinal)) {
+              EmitChildAndIndexedSetup_(sw, target, containerElem, mutableSpanExpr);
+              EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, mutableSpanExpr);
+            } else {
+              sw.EnterBlock();
+              sw.WriteLine($"var _soaSpan = {mutableSpanExpr};");
+              EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaSpan");
+              EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaSpan");
+              sw.ExitBlock();
+            }
+          } else if (needsChildOrIndex) {
+            if (mutableSpanExpr != null && mutableSpanExpr.StartsWith("_soa", StringComparison.Ordinal)) {
+              EmitChildAndIndexedSetup_(sw, target, containerElem, mutableSpanExpr);
+              EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, mutableSpanExpr);
+            } else {
+              sw.EnterBlock();
+              sw.WriteLine($"var _soaArr = ({roSpanExpr}).ToArray();");
+              EmitChildAndIndexedSetup_(sw, target, containerElem, "_soaArr.AsSpan()");
+              EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, "_soaArr.AsSpan()");
+              sw.ExitBlock();
+            }
+          } else {
+            EmitInvokeWriteHelpers_(sw, containerElem, elemTypeName, writerName, roSpanExpr);
+          }
+        });
   }
 
-  private static void EmitReadNewSoaCall_(
+  private static void EmitReadSequenceContainer_(
       ISourceWriter sw,
       SequenceTarget target,
       string elemTypeName,
       string countExpr,
-      bool isUntilEof) {
+      bool isUntilEof,
+      bool isReadOnlyElem,
+      bool isClassElem,
+      Action<string> emitSpanRead,
+      bool reuseReadOnlyContainerWhenMutableClass = false) {
     var seqType = target.Kind;
+
     if (!isUntilEof &&
+        isReadOnlyElem &&
         !target.HasExplicitTarget &&
         seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
       var compareSpanExpr = seqType == SequenceType.READ_ONLY_MEMORY
@@ -315,7 +232,7 @@ internal static class StructOfArraysCodegen {
           : target.Target;
       sw.EnterBlock();
       sw.WriteLine($"var _soaExpected = new {elemTypeName}[{countExpr}];");
-      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, _soaExpected.AsSpan());");
+      emitSpanRead("_soaExpected.AsSpan()");
       sw.WriteLine($"var _soaActual = {compareSpanExpr};");
       sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
       sw.WriteLine("Asserts.Equal(_soaActual[_i], _soaExpected[_i]);");
@@ -324,13 +241,23 @@ internal static class StructOfArraysCodegen {
       return;
     }
 
-    if (isUntilEof &&
-        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaArr = new {elemTypeName}[{countExpr}];");
-      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, _soaArr.AsSpan());");
-      target.EmitCommitFromArray(sw, "_soaArr");
-      sw.ExitBlock();
+    if (seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
+      if (target.HasExplicitTarget) {
+        emitSpanRead($"{target.Target}.AsSpan()");
+      } else {
+        sw.EnterBlock();
+        var initExpr = reuseReadOnlyContainerWhenMutableClass && !isUntilEof
+            ? seqType == SequenceType.IMMUTABLE_ARRAY
+                ? $"{target.Target}.ToArray()"
+                : $"{target.Target}.Span.ToArray()"
+            : $"new {elemTypeName}[{countExpr}]";
+        sw.WriteLine($"var _soaArr = {initExpr};");
+        emitSpanRead("_soaArr.AsSpan()");
+        if (!reuseReadOnlyContainerWhenMutableClass || isUntilEof) {
+          target.EmitCommitFromArray(sw, "_soaArr");
+        }
+        sw.ExitBlock();
+      }
       return;
     }
 
@@ -339,29 +266,91 @@ internal static class StructOfArraysCodegen {
       var directSpanExpr = target.HasExplicitTarget || seqType == SequenceType.MUTABLE_ARRAY
           ? $"{target.Target}.AsSpan()"
           : $"{target.Target}.Span";
-      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, {directSpanExpr});");
+      emitSpanRead(directSpanExpr);
       return;
     }
 
     if (seqType == SequenceType.MUTABLE_LIST) {
-      sw.WriteLine("#if NET8_0_OR_GREATER");
-      sw.EnterBlock();
-      sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
-      sw.WriteLine(
-          $"{elemTypeName}.ReadStructOfArraysNew({READER_}, System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target}));");
-      sw.ExitBlock();
-      sw.WriteLine("#else");
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaArr = new {elemTypeName}[{countExpr}];");
-      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, _soaArr.AsSpan());");
-      sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
-      sw.ExitBlock();
-      sw.WriteLine("#endif");
+      if (isClassElem) {
+        sw.WriteLine($"SequencesUtil.PrepareClassListForSoaRead<{elemTypeName}>({target.Target}, {countExpr});");
+        sw.WriteLine("#if NET8_0_OR_GREATER");
+        sw.EnterBlock();
+        emitSpanRead($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
+        sw.ExitBlock();
+        sw.WriteLine("#else");
+        sw.EnterBlock();
+        sw.WriteLine($"var _soaArr = {target.Target}.ToArray();");
+        emitSpanRead("_soaArr.AsSpan()");
+        sw.ExitBlock();
+        sw.WriteLine("#endif");
+      } else {
+        sw.WriteLine("#if NET8_0_OR_GREATER");
+        sw.EnterBlock();
+        sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
+        emitSpanRead($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
+        sw.ExitBlock();
+        sw.WriteLine("#else");
+        sw.EnterBlock();
+        sw.WriteLine($"var _soaArr = new {elemTypeName}[{countExpr}];");
+        emitSpanRead("_soaArr.AsSpan()");
+        sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
+        sw.ExitBlock();
+        sw.WriteLine("#endif");
+      }
       return;
     }
 
     throw new NotSupportedException(
-        $"Unsupported [StructOfArrays] ReadNew sequence container '{seqType}'.");
+        $"Unsupported [StructOfArrays] sequence container '{seqType}'.");
+  }
+
+  private static void EmitWriteSequenceContainer_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      Action<string, string?> emitSpanWrite) {
+    var seqType = target.Kind;
+    switch (seqType) {
+      case SequenceType.MUTABLE_ARRAY:
+        emitSpanWrite($"{target.Target}.AsSpan()", $"{target.Target}.AsSpan()");
+        return;
+      case SequenceType.MEMORY:
+        emitSpanWrite($"{target.Target}.Span", $"{target.Target}.Span");
+        return;
+      case SequenceType.READ_ONLY_MEMORY:
+        emitSpanWrite($"{target.Target}.Span", null);
+        return;
+      case SequenceType.IMMUTABLE_ARRAY:
+        sw.WriteLine("#if NET8_0_OR_GREATER");
+        emitSpanWrite($"{target.Target}.AsSpan()", null);
+        sw.WriteLine("#else");
+        sw.EnterBlock();
+        sw.WriteLine($"var _soaArr = {target.Target}.ToArray();");
+        emitSpanWrite("_soaArr.AsSpan()", "_soaArr.AsSpan()");
+        sw.ExitBlock();
+        sw.WriteLine("#endif");
+        return;
+      case SequenceType.MUTABLE_LIST:
+        sw.WriteLine("#if NET8_0_OR_GREATER");
+        emitSpanWrite(
+            $"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})",
+            $"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
+        sw.WriteLine("#else");
+        sw.EnterBlock();
+        sw.WriteLine($"var _soaArr = {target.Target}.ToArray();");
+        emitSpanWrite("_soaArr.AsSpan()", "_soaArr.AsSpan()");
+        sw.ExitBlock();
+        sw.WriteLine("#endif");
+        return;
+      case SequenceType.READ_ONLY_LIST:
+        sw.EnterBlock();
+        sw.WriteLine($"var _soaArr = System.Linq.Enumerable.ToArray({target.Target});");
+        emitSpanWrite("_soaArr.AsSpan()", "_soaArr.AsSpan()");
+        sw.ExitBlock();
+        return;
+      default:
+        throw new NotSupportedException(
+            $"Unsupported [StructOfArrays] write container '{seqType}'.");
+    }
   }
 
   private static void EmitInvokeReadHelpers_(
@@ -417,122 +406,62 @@ internal static class StructOfArraysCodegen {
       string countExpr,
       bool isUntilEof) {
     var arrayType = target.SequenceTypeInfo;
-    var seqType = target.Kind;
     var ksTypeName = ks.NonNullableQualifiedName;
     var components = GetKnownStructComponents_(ks);
     var targetPrefix = CodegenFormatting.GetTargetPrefix(target.SelfAccessor);
     var singleReadExpr = GetKnownStructComponentReadExpr_(ks, targetPrefix);
 
-    if (ks.IsReadOnly &&
-        !target.HasExplicitTarget &&
-        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
-      var compareSpanExpr = seqType == SequenceType.READ_ONLY_MEMORY
-          ? $"{target.Target}.Span"
-          : target.Target;
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaExpected = new {ksTypeName}[{countExpr}];");
-      foreach (var comp in components) {
-        sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
-        sw.WriteLine($"_soaExpected[_i].{comp} = {singleReadExpr};");
-        sw.ExitBlock();
-      }
-      sw.WriteLine($"var _soaActual = {compareSpanExpr};");
-      sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
-      sw.WriteLine("Asserts.Equal(_soaActual[_i], _soaExpected[_i]);");
-      sw.ExitBlock();
-      sw.ExitBlock();
-      return;
-    }
-
-    if (seqType == SequenceType.IMMUTABLE_ARRAY || seqType == SequenceType.READ_ONLY_MEMORY) {
-      if (target.HasExplicitTarget) {
-        EmitLoopOverMutableSpan($"{target.Target}.AsSpan()");
-      } else {
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = new {ksTypeName}[{countExpr}];");
-        EmitLoopOverMutableSpan("_soaArr.AsSpan()");
-        target.EmitCommitFromArray(sw, "_soaArr");
-        sw.ExitBlock();
-      }
-      return;
-    }
-
-    if (seqType == SequenceType.MUTABLE_ARRAY) {
-      EmitLoopOverMutableSpan($"{target.Target}.AsSpan()");
-      return;
-    }
-
-    if (seqType == SequenceType.MEMORY) {
-      EmitLoopOverMutableSpan($"{target.Target}.Span");
-      return;
-    }
-
-    if (seqType == SequenceType.MUTABLE_LIST) {
-      sw.WriteLine("#if NET8_0_OR_GREATER");
-      sw.EnterBlock();
-      sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
-      EmitLoopOverMutableSpan($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
-      sw.ExitBlock();
-      sw.WriteLine("#else");
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaArr = new {ksTypeName}[{countExpr}];");
-      EmitLoopOverMutableSpan("_soaArr.AsSpan()");
-      sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
-      sw.ExitBlock();
-      sw.WriteLine("#endif");
-      return;
-    }
-
-    throw new NotSupportedException(
-        $"Unsupported [StructOfArrays] KnownStruct sequence container '{seqType}'.");
-
-    void EmitLoopOverMutableSpan(string spanExpr) {
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaSpan = {spanExpr};");
-      var _offVar = "_soaOff";
-      var _batchVar = "_soaBatch";
-      var commaFmt = "";
-      if (ks.DynamicFormatNumberChain == null &&
-          ks.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
-        commaFmt = $", NumberType.{ks.NumberFormat}";
-      }
-      var useBatch =
-          ks.DynamicFormatNumberChain == null &&
-          (isUntilEof ||
-           arrayType.LengthSourceType != SequenceCountType.ConstLength ||
-           arrayType.ConstLength > 8);
-      if (useBatch) {
-        sw.EnterBlock($"if (_soaSpan.Length < 16)");
-        foreach (var comp in components) {
-          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
-          sw.WriteLine($"_soaSpan[_i].{comp} = {singleReadExpr};");
+    EmitReadSequenceContainer_(
+        sw,
+        target,
+        ksTypeName,
+        countExpr,
+        isUntilEof,
+        isReadOnlyElem: ks.IsReadOnly,
+        isClassElem: false,
+        spanExpr => {
+          sw.EnterBlock();
+          sw.WriteLine($"var _soaSpan = {spanExpr};");
+          var commaFmt = "";
+          if (ks.DynamicFormatNumberChain == null &&
+              ks.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+            commaFmt = $", NumberType.{ks.NumberFormat}";
+          }
+          var useBatch =
+              ks.DynamicFormatNumberChain == null &&
+              (isUntilEof ||
+               arrayType.LengthSourceType != SequenceCountType.ConstLength ||
+               arrayType.ConstLength > 8);
+          void EmitScalarRead() {
+            foreach (var comp in components) {
+              sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+              sw.WriteLine($"_soaSpan[_i].{comp} = {singleReadExpr};");
+              sw.ExitBlock();
+            }
+          }
+          if (useBatch) {
+            sw.EnterBlock("if (_soaSpan.Length < 16)");
+            EmitScalarRead();
+            sw.ExitBlock();
+            sw.EnterBlock("else");
+            sw.WriteLine("Span<float> _soaBatch = stackalloc float[64];");
+            sw.WriteLine("int _soaOff;");
+            foreach (var comp in components) {
+              EmitBatchWhileChunkLoop_(
+                  sw,
+                  "_soaSpan",
+                  "_soaOff",
+                  $"{READER_}.ReadSingles(_soaBatch.Slice(0, _n){commaFmt});",
+                  $"_soaSpan[_soaOff + _j].{comp} = _soaBatch[_j];",
+                  copyBeforeIo: false,
+                  declareOffVar: false);
+            }
+            sw.ExitBlock();
+          } else {
+            EmitScalarRead();
+          }
           sw.ExitBlock();
-        }
-        sw.ExitBlock();
-        sw.EnterBlock("else");
-        sw.WriteLine($"Span<float> {_batchVar} = stackalloc float[64];");
-        sw.WriteLine($"int {_offVar};");
-        foreach (var comp in components) {
-          sw.WriteLine($"{_offVar} = 0;");
-          sw.EnterBlock($"while ({_offVar} < _soaSpan.Length)");
-          sw.WriteLine($"var _n = Math.Min(64, _soaSpan.Length - {_offVar});");
-          sw.WriteLine($"{READER_}.ReadSingles({_batchVar}.Slice(0, _n){commaFmt});");
-          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
-          sw.WriteLine($"_soaSpan[{_offVar} + _j].{comp} = {_batchVar}[_j];");
-          sw.ExitBlock();
-          sw.WriteLine($"{_offVar} += _n;");
-          sw.ExitBlock();
-        }
-        sw.ExitBlock();
-      } else {
-        foreach (var comp in components) {
-          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
-          sw.WriteLine($"_soaSpan[_i].{comp} = {singleReadExpr};");
-          sw.ExitBlock();
-        }
-      }
-      sw.ExitBlock();
-    }
+        });
   }
 
   private static void EmitWriteKnownStructSoa_(
@@ -540,9 +469,9 @@ internal static class StructOfArraysCodegen {
       SequenceTarget target,
       IKnownStructMemberType ks,
       string writerName) {
-    var seqType = target.Kind;
     var components = GetKnownStructComponents_(ks);
     var targetPrefix = CodegenFormatting.GetTargetPrefix(target.SelfAccessor);
+    var arrayType = target.SequenceTypeInfo;
 
     string FormatSingleWrite(string valExpr) {
       if (ks.DynamicFormatNumberChain is { } dynNumChain) {
@@ -555,80 +484,89 @@ internal static class StructOfArraysCodegen {
       return $"{writerName}.WriteSingle({valExpr})";
     }
 
-    void EmitLoopOverReadOnlySpan(string roSpanExpr) {
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaSpan = {roSpanExpr};");
-      var arrayType = target.SequenceTypeInfo;
-      var commaFmt = "";
-      if (ks.DynamicFormatNumberChain == null &&
-          ks.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
-        commaFmt = $", NumberType.{ks.NumberFormat}";
-      }
-      var useBatch =
-          ks.DynamicFormatNumberChain == null &&
-          (arrayType.LengthSourceType != SequenceCountType.ConstLength ||
-           arrayType.ConstLength > 8);
-      if (useBatch) {
-        sw.EnterBlock("if (_soaSpan.Length < 16)");
-        foreach (var comp in components) {
-          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
-          sw.WriteLine($"{FormatSingleWrite($"_soaSpan[_i].{comp}")};");
+    EmitWriteSequenceContainer_(
+        sw,
+        target,
+        (roSpanExpr, _) => {
+          sw.EnterBlock();
+          sw.WriteLine($"var _soaSpan = {roSpanExpr};");
+          var commaFmt = "";
+          if (ks.DynamicFormatNumberChain == null &&
+              ks.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+            commaFmt = $", NumberType.{ks.NumberFormat}";
+          }
+          var useBatch =
+              ks.DynamicFormatNumberChain == null &&
+              (arrayType.LengthSourceType != SequenceCountType.ConstLength ||
+               arrayType.ConstLength > 8);
+          void EmitScalarWrite() {
+            foreach (var comp in components) {
+              sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+              sw.WriteLine($"{FormatSingleWrite($"_soaSpan[_i].{comp}")};");
+              sw.ExitBlock();
+            }
+          }
+          if (useBatch) {
+            sw.EnterBlock("if (_soaSpan.Length < 16)");
+            EmitScalarWrite();
+            sw.ExitBlock();
+            sw.EnterBlock("else");
+            sw.WriteLine("Span<float> _soaBatch = stackalloc float[64];");
+            sw.WriteLine("int _soaOff;");
+            foreach (var comp in components) {
+              EmitBatchWhileChunkLoop_(
+                  sw,
+                  "_soaSpan",
+                  "_soaOff",
+                  $"{writerName}.WriteSingles(_soaBatch.Slice(0, _n){commaFmt});",
+                  $"_soaBatch[_j] = _soaSpan[_soaOff + _j].{comp};",
+                  copyBeforeIo: true,
+                  declareOffVar: false);
+            }
+            sw.ExitBlock();
+          } else {
+            EmitScalarWrite();
+          }
           sw.ExitBlock();
-        }
-        sw.ExitBlock();
-        sw.EnterBlock("else");
-        sw.WriteLine("Span<float> _soaBatch = stackalloc float[64];");
-        sw.WriteLine("int _soaOff;");
-        foreach (var comp in components) {
-          sw.WriteLine("_soaOff = 0;");
-          sw.EnterBlock("while (_soaOff < _soaSpan.Length)");
-          sw.WriteLine("var _n = Math.Min(64, _soaSpan.Length - _soaOff);");
-          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
-          sw.WriteLine($"_soaBatch[_j] = _soaSpan[_soaOff + _j].{comp};");
-          sw.ExitBlock();
-          sw.WriteLine($"{writerName}.WriteSingles(_soaBatch.Slice(0, _n){commaFmt});");
-          sw.WriteLine("_soaOff += _n;");
-          sw.ExitBlock();
-        }
-        sw.ExitBlock();
-      } else {
-        foreach (var comp in components) {
-          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
-          sw.WriteLine($"{FormatSingleWrite($"_soaSpan[_i].{comp}")};");
-          sw.ExitBlock();
-        }
-      }
+        });
+  }
+
+  private static void EmitBatchWhileChunkLoop_(
+      ISourceWriter sw,
+      string spanVar,
+      string offVar,
+      string ioCall,
+      string elementCopyStmt,
+      bool copyBeforeIo,
+      bool declareOffVar = true) {
+    sw.WriteLine(declareOffVar ? $"var {offVar} = 0;" : $"{offVar} = 0;");
+    sw.EnterBlock($"while ({offVar} < {spanVar}.Length)");
+    sw.WriteLine($"var _n = Math.Min(64, {spanVar}.Length - {offVar});");
+    if (copyBeforeIo) {
+      sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+      sw.WriteLine(elementCopyStmt);
+      sw.ExitBlock();
+      sw.WriteLine(ioCall);
+    } else {
+      sw.WriteLine(ioCall);
+      sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+      sw.WriteLine(elementCopyStmt);
       sw.ExitBlock();
     }
+    sw.WriteLine($"{offVar} += _n;");
+    sw.ExitBlock();
+  }
 
-    switch (seqType) {
-      case SequenceType.MUTABLE_ARRAY:
-        EmitLoopOverReadOnlySpan($"{target.Target}.AsSpan()");
-        return;
-      case SequenceType.MEMORY:
-      case SequenceType.READ_ONLY_MEMORY:
-        EmitLoopOverReadOnlySpan($"{target.Target}.Span");
-        return;
-      case SequenceType.IMMUTABLE_ARRAY:
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        EmitLoopOverReadOnlySpan($"{target.Target}.AsSpan()");
-        sw.WriteLine("#else");
-        EmitLoopOverReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
-        sw.WriteLine("#endif");
-        return;
-      case SequenceType.MUTABLE_LIST:
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        EmitLoopOverReadOnlySpan($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
-        sw.WriteLine("#else");
-        EmitLoopOverReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
-        sw.WriteLine("#endif");
-        return;
-      case SequenceType.READ_ONLY_LIST:
-        EmitLoopOverReadOnlySpan($"System.Linq.Enumerable.ToArray({target.Target}).AsSpan()");
-        return;
-      default:
-        throw new NotSupportedException(
-            $"Unsupported [StructOfArrays] KnownStruct write container '{seqType}'.");
+  private static void EmitElementLoopRef_(
+      ISourceWriter sw,
+      bool isValueType,
+      bool isReadOnly,
+      string spanVar) {
+    if (isValueType) {
+      var roPrefix = isReadOnly ? "readonly " : "";
+      sw.WriteLine($"ref {roPrefix}var _e = ref {spanVar}[_i];");
+    } else {
+      sw.WriteLine($"var _e = {spanVar}[_i];");
     }
   }
 
@@ -714,45 +652,35 @@ internal static class StructOfArraysCodegen {
               out var batchValidateMember)) {
         var commaExtra = batchExtraArg != null ? $", {batchExtraArg}" : "";
         var escapedMember = batchMemberName.EscapeKeyword();
-        sw.EnterBlock($"if ({spanVar}.Length < 16)");
-        sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
-        if (container.IsValueType) {
-          sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
-        } else {
-          sw.WriteLine($"var _e = {spanVar}[_i];");
+        void EmitScalarPlaneRead() {
+          sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+          EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: false, spanVar);
+          BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_e.");
+          sw.ExitBlock();
         }
-        BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_e.");
-        sw.ExitBlock();
+
+        sw.EnterBlock($"if ({spanVar}.Length < 16)");
+        EmitScalarPlaneRead();
         sw.ExitBlock();
         sw.EnterBlock("else");
         sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
-        sw.WriteLine("var _soaOff = 0;");
-        sw.EnterBlock($"while (_soaOff < {spanVar}.Length)");
-        sw.WriteLine($"var _n = Math.Min(64, {spanVar}.Length - _soaOff);");
-        sw.WriteLine($"{READER_}.Read{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
-        sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
-        sw.WriteLine($"{spanVar}[_soaOff + _j].{escapedMember} = _soaBatch[_j];");
-        sw.ExitBlock();
-        sw.WriteLine("_soaOff += _n;");
-        sw.ExitBlock();
+        EmitBatchWhileChunkLoop_(
+            sw,
+            spanVar,
+            "_soaOff",
+            $"{READER_}.Read{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});",
+            $"{spanVar}[_soaOff + _j].{escapedMember} = _soaBatch[_j];",
+            copyBeforeIo: false);
         if (batchHasValidate && batchValidateMember != null) {
           sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
-          if (container.IsValueType) {
-            sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
-          } else {
-            sw.WriteLine($"var _e = {spanVar}[_i];");
-          }
+          EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: false, spanVar);
           ValidationCodegen.EmitMemberValidations(sw, batchValidateMember, "_e.");
           sw.ExitBlock();
         }
         sw.ExitBlock();
       } else {
         sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
-        if (container.IsValueType) {
-          sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
-        } else {
-          sw.WriteLine($"var _e = {spanVar}[_i];");
-        }
+        EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: false, spanVar);
         BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_e.");
         sw.ExitBlock();
       }
@@ -776,11 +704,7 @@ internal static class StructOfArraysCodegen {
 
     if (container.AssertMethods.Any(a => a.IsValid)) {
       sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
-      if (container.IsValueType) {
-        sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
-      } else {
-        sw.WriteLine($"var _e = {spanVar}[_i];");
-      }
+      EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: false, spanVar);
       ValidationCodegen.EmitContainerValidations(sw, container, "_e");
       sw.ExitBlock();
     }
@@ -1008,11 +932,7 @@ internal static class StructOfArraysCodegen {
 
     if (container.AssertMethods.Any(a => a.IsValid)) {
       sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
-      if (container.IsValueType) {
-        sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
-      } else {
-        sw.WriteLine($"var _e = {activeSpanVar}[_i];");
-      }
+      EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: true, activeSpanVar);
       ValidationCodegen.EmitContainerValidations(sw, container, "_e");
       sw.ExitBlock();
     }
@@ -1045,43 +965,29 @@ internal static class StructOfArraysCodegen {
         var escapedMember = batchMemberName.EscapeKeyword();
         sw.EnterBlock($"if ({activeSpanVar}.Length < 16)");
         sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
-        if (container.IsValueType) {
-          sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
-        } else {
-          sw.WriteLine($"var _e = {activeSpanVar}[_i];");
-        }
+        EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: true, activeSpanVar);
         BinarySchemaWriterGenerator.EmitSteps(sw, plane.CoreSteps, WRITER_, "_e", writeCtx);
         sw.ExitBlock();
         sw.ExitBlock();
         sw.EnterBlock("else");
         if (batchHasValidate && batchValidateMember != null) {
           sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
-          if (container.IsValueType) {
-            sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
-          } else {
-            sw.WriteLine($"var _e = {activeSpanVar}[_i];");
-          }
+          EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: true, activeSpanVar);
           ValidationCodegen.EmitMemberValidations(sw, batchValidateMember, "_e.");
           sw.ExitBlock();
         }
         sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
-        sw.WriteLine("var _soaOff = 0;");
-        sw.EnterBlock($"while (_soaOff < {activeSpanVar}.Length)");
-        sw.WriteLine($"var _n = Math.Min(64, {activeSpanVar}.Length - _soaOff);");
-        sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
-        sw.WriteLine($"_soaBatch[_j] = {activeSpanVar}[_soaOff + _j].{escapedMember};");
-        sw.ExitBlock();
-        sw.WriteLine($"{WRITER_}.Write{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
-        sw.WriteLine("_soaOff += _n;");
-        sw.ExitBlock();
+        EmitBatchWhileChunkLoop_(
+            sw,
+            activeSpanVar,
+            "_soaOff",
+            $"{WRITER_}.Write{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});",
+            $"_soaBatch[_j] = {activeSpanVar}[_soaOff + _j].{escapedMember};",
+            copyBeforeIo: true);
         sw.ExitBlock();
       } else {
         sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
-        if (container.IsValueType) {
-          sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
-        } else {
-          sw.WriteLine($"var _e = {activeSpanVar}[_i];");
-        }
+        EmitElementLoopRef_(sw, container.IsValueType, isReadOnly: true, activeSpanVar);
         BinarySchemaWriterGenerator.EmitSteps(sw, plane.CoreSteps, WRITER_, "_e", writeCtx);
         sw.ExitBlock();
       }
@@ -1423,15 +1329,13 @@ internal static class StructOfArraysCodegen {
           sw.ExitBlock();
           sw.EnterBlock("else");
           sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
-          sw.WriteLine("var _soaOff = 0;");
-          sw.EnterBlock("while (_soaOff < _soaSpan.Length)");
-          sw.WriteLine("var _n = Math.Min(64, _soaSpan.Length - _soaOff);");
-          sw.WriteLine($"{READER_}.Read{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
-          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
-          sw.WriteLine($"_soaSpan[_soaOff + _j]{plane.MemberPath} = _soaBatch[_j];");
-          sw.ExitBlock();
-          sw.WriteLine("_soaOff += _n;");
-          sw.ExitBlock();
+          EmitBatchWhileChunkLoop_(
+              sw,
+              "_soaSpan",
+              "_soaOff",
+              $"{READER_}.Read{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});",
+              $"_soaSpan[_soaOff + _j]{plane.MemberPath} = _soaBatch[_j];",
+              copyBeforeIo: false);
           sw.ExitBlock();
         } else {
           sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
@@ -1442,65 +1346,15 @@ internal static class StructOfArraysCodegen {
       sw.ExitBlock();
     }
 
-    if (!isUntilEof &&
-        tupleType.IsReadOnly &&
-        !target.HasExplicitTarget &&
-        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
-      var compareSpanExpr = seqType == SequenceType.READ_ONLY_MEMORY
-          ? $"{target.Target}.Span"
-          : target.Target;
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaExpected = new {tupleTypeName}[{countExpr}];");
-      EmitLoopOverMutableSpan("_soaExpected.AsSpan()");
-      sw.WriteLine($"var _soaActual = {compareSpanExpr};");
-      sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
-      sw.WriteLine("Asserts.Equal(_soaActual[_i], _soaExpected[_i]);");
-      sw.ExitBlock();
-      sw.ExitBlock();
-      return;
-    }
-
-    if (seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
-      if (target.HasExplicitTarget) {
-        EmitLoopOverMutableSpan($"{target.Target}.AsSpan()");
-      } else {
-        sw.EnterBlock();
-        sw.WriteLine($"var _soaArr = new {tupleTypeName}[{countExpr}];");
-        EmitLoopOverMutableSpan("_soaArr.AsSpan()");
-        target.EmitCommitFromArray(sw, "_soaArr");
-        sw.ExitBlock();
-      }
-      return;
-    }
-
-    if (seqType == SequenceType.MUTABLE_ARRAY) {
-      EmitLoopOverMutableSpan($"{target.Target}.AsSpan()");
-      return;
-    }
-
-    if (seqType == SequenceType.MEMORY) {
-      EmitLoopOverMutableSpan($"{target.Target}.Span");
-      return;
-    }
-
-    if (seqType == SequenceType.MUTABLE_LIST) {
-      sw.WriteLine("#if NET8_0_OR_GREATER");
-      sw.EnterBlock();
-      sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
-      EmitLoopOverMutableSpan($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
-      sw.ExitBlock();
-      sw.WriteLine("#else");
-      sw.EnterBlock();
-      sw.WriteLine($"var _soaArr = new {tupleTypeName}[{countExpr}];");
-      EmitLoopOverMutableSpan("_soaArr.AsSpan()");
-      sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
-      sw.ExitBlock();
-      sw.WriteLine("#endif");
-      return;
-    }
-
-    throw new NotSupportedException(
-        $"Unsupported [StructOfArrays] tuple sequence container '{seqType}'.");
+    EmitReadSequenceContainer_(
+        sw,
+        target,
+        tupleTypeName,
+        countExpr,
+        isUntilEof,
+        isReadOnlyElem: tupleType.IsReadOnly,
+        isClassElem: false,
+        EmitLoopOverMutableSpan);
   }
 
   private static void EmitWriteTupleSoa_(
@@ -1508,7 +1362,6 @@ internal static class StructOfArraysCodegen {
       SequenceTarget target,
       ITupleMemberType tupleType,
       string writerName) {
-    var seqType = target.Kind;
     var planes = CollectTupleSoaPlanes_(tupleType);
     var arrayType = target.SequenceTypeInfo;
     var useBatch =
@@ -1552,15 +1405,13 @@ internal static class StructOfArraysCodegen {
           sw.ExitBlock();
           sw.EnterBlock("else");
           sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
-          sw.WriteLine("var _soaOff = 0;");
-          sw.EnterBlock("while (_soaOff < _soaSpan.Length)");
-          sw.WriteLine("var _n = Math.Min(64, _soaSpan.Length - _soaOff);");
-          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
-          sw.WriteLine($"_soaBatch[_j] = _soaSpan[_soaOff + _j]{plane.MemberPath};");
-          sw.ExitBlock();
-          sw.WriteLine($"{writerName}.Write{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
-          sw.WriteLine("_soaOff += _n;");
-          sw.ExitBlock();
+          EmitBatchWhileChunkLoop_(
+              sw,
+              "_soaSpan",
+              "_soaOff",
+              $"{writerName}.Write{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});",
+              $"_soaBatch[_j] = _soaSpan[_soaOff + _j]{plane.MemberPath};",
+              copyBeforeIo: true);
           sw.ExitBlock();
         } else {
           sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
@@ -1571,35 +1422,7 @@ internal static class StructOfArraysCodegen {
       sw.ExitBlock();
     }
 
-    switch (seqType) {
-      case SequenceType.MUTABLE_ARRAY:
-        EmitLoopOverReadOnlySpan($"{target.Target}.AsSpan()");
-        return;
-      case SequenceType.MEMORY:
-      case SequenceType.READ_ONLY_MEMORY:
-        EmitLoopOverReadOnlySpan($"{target.Target}.Span");
-        return;
-      case SequenceType.IMMUTABLE_ARRAY:
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        EmitLoopOverReadOnlySpan($"{target.Target}.AsSpan()");
-        sw.WriteLine("#else");
-        EmitLoopOverReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
-        sw.WriteLine("#endif");
-        return;
-      case SequenceType.MUTABLE_LIST:
-        sw.WriteLine("#if NET8_0_OR_GREATER");
-        EmitLoopOverReadOnlySpan($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
-        sw.WriteLine("#else");
-        EmitLoopOverReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
-        sw.WriteLine("#endif");
-        return;
-      case SequenceType.READ_ONLY_LIST:
-        EmitLoopOverReadOnlySpan($"System.Linq.Enumerable.ToArray({target.Target}).AsSpan()");
-        return;
-      default:
-        throw new NotSupportedException(
-            $"Unsupported [StructOfArrays] write tuple container '{seqType}'.");
-    }
+    EmitWriteSequenceContainer_(sw, target, (roSpanExpr, _) => EmitLoopOverReadOnlySpan(roSpanExpr));
   }
 
   private static bool TryGetReadNewBulkPlaneInfo_(

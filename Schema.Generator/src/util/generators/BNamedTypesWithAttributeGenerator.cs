@@ -1,30 +1,19 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.util.diagnostics;
+using schema.util.symbols;
 
 
 namespace schema.util.generators;
 
 public abstract class BNamedTypesWithAttributeGenerator<TAttribute, TModel>
-    : IIncrementalGenerator
+    : BMappedNamedTypesWithAttributeGenerator<TAttribute, TModel>
     where TAttribute : Attribute
     where TModel : class, IEquatable<TModel> {
-  private readonly record struct ParseOutcome(
-      TModel? Model,
-      DiagnosticModel? ExceptionDiagnostic) {
-    public bool HasValue => this.Model is not null ||
-                            this.ExceptionDiagnostic is not null;
-  }
-
-  internal virtual bool FilterNamedTypesBeforeGenerating(
-      TypeDeclarationSyntax syntax,
-      INamedTypeSymbol symbol) => true;
-
   internal abstract TModel ParseModel(
       INamedTypeSymbol symbol,
       SemanticModel semanticModel,
@@ -33,58 +22,18 @@ public abstract class BNamedTypesWithAttributeGenerator<TAttribute, TModel>
   internal abstract IEnumerable<(string fileName, string source)>
       GenerateSourcesForModel(TModel model);
 
-  public void Initialize(IncrementalGeneratorInitializationContext context) {
-    var attributeFullName = typeof(TAttribute).FullName!;
-    var modelProvider = context.SyntaxProvider.ForAttributeWithMetadataName(
-            attributeFullName,
-            static (syntaxNode, _) => syntaxNode is TypeDeclarationSyntax,
-            (attrContext, _) => {
-              if (attrContext.TargetSymbol is not INamedTypeSymbol symbol ||
-                  attrContext.TargetNode is not TypeDeclarationSyntax syntax) {
-                return default;
-              }
+  protected sealed override TModel Map(
+      TypeDeclarationSyntax syntax,
+      INamedTypeSymbol typeSymbol,
+      SemanticModel semanticModel,
+      BetterSymbolCache symbolCache)
+    => this.ParseModel(typeSymbol, semanticModel, syntax);
 
-              // For split partial types carrying [TAttribute] on multiple parts,
-              // only emit from the canonical first declaration holding the attribute.
-              if (!AttributeDeclarationUtil.IsCanonicalAttributeDeclaration(
-                      symbol,
-                      syntax,
-                      attributeFullName)) {
-                return default;
-              }
+  public sealed override IEnumerable<DiagnosticModel>
+      GetDiagnosticsForMappedNamedType(TModel mapped)
+    => Array.Empty<DiagnosticModel>();
 
-              if (!this.FilterNamedTypesBeforeGenerating(syntax, symbol)) {
-                return default;
-              }
-
-              try {
-                var model = this.ParseModel(
-                    symbol,
-                    attrContext.SemanticModel,
-                    syntax);
-                return new ParseOutcome(model, null);
-              } catch (Exception e) {
-                return new ParseOutcome(
-                    null,
-                    DiagnosticModel.ForException(symbol, e));
-              }
-            })
-        .Where(outcome => outcome.HasValue);
-
-    context.RegisterSourceOutput(
-        modelProvider,
-        (outputContext, outcome) => {
-          if (outcome.ExceptionDiagnostic is { } diagnosticModel) {
-            outputContext.ReportDiagnostic(diagnosticModel.ToDiagnostic());
-            return;
-          }
-
-          if (outcome.Model is { } model) {
-            foreach (var (fileName, source) in
-                     this.GenerateSourcesForModel(model)) {
-              outputContext.AddSource(fileName, source);
-            }
-          }
-        });
-  }
+  public sealed override IEnumerable<(string fileName, string source)>
+      GenerateSourcesForMappedNamedType(TModel mapped)
+    => this.GenerateSourcesForModel(mapped);
 }

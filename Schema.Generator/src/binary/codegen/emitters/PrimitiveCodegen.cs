@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 
 using schema.util.asserts;
+using schema.util.generators;
 using schema.util.symbols;
 using schema.util.text;
 
@@ -76,74 +77,35 @@ internal static class PrimitiveCodegen {
         accessText = $"{accessText}.Value";
       }
 
-      var lengthOfStringMembers =
-          integerMemberType?.LengthOfStringMembers ?? default;
-      var isLengthOfString = lengthOfStringMembers.Count > 0;
-      if (isLengthOfString) {
-        accessText = CodegenFormatting.GetStringLengthAccessor(
-            lengthOfStringMembers[0],
-            selfPrefix);
-
-        if (lengthOfStringMembers.Count > 1) {
+      bool ResolveDerivedAccessors<TMember>(
+          EquatableArray<TMember> members,
+          Func<TMember, string> formatAccessor) {
+        if (members.Count == 0) {
+          return false;
+        }
+        accessText = formatAccessor(members[0]);
+        if (members.Count > 1) {
           sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfStringMembers.Select(m => CodegenFormatting.GetStringLengthAccessor(m, selfPrefix)))});");
-              }
-            }
+              $"Asserts.AllEqual({string.Join(", ", members.Select(formatAccessor))});");
+        }
+        return true;
+      }
 
-            var byteLengthOfStringMembers =
-                integerMemberType?.ByteLengthOfStringMembers ?? default;
-            var isByteLengthOfString = byteLengthOfStringMembers.Count > 0;
-            if (isByteLengthOfString) {
-              accessText = CodegenFormatting.GetStringByteCountAccessor(
-                  byteLengthOfStringMembers[0],
-                  writerName,
-                  selfPrefix);
-
-              if (byteLengthOfStringMembers.Count > 1) {
-                sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", byteLengthOfStringMembers.Select(m => CodegenFormatting.GetStringByteCountAccessor(m, writerName, selfPrefix)))});");
-              }
-            }
-
-            var lengthOfSequenceMembers =
-                integerMemberType?.LengthOfSequenceMembers ?? default;
-            var isLengthOfSequence = lengthOfSequenceMembers.Count > 0;
-            if (isLengthOfSequence) {
-              accessText = CodegenFormatting.GetSequenceLengthAccessor(
-                  lengthOfSequenceMembers[0],
-                  selfPrefix);
-
-              if (lengthOfSequenceMembers.Count > 1) {
-                sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", lengthOfSequenceMembers.Select(m => CodegenFormatting.GetSequenceLengthAccessor(m, selfPrefix)))});");
-              }
-            }
-
-            var byteLengthOfSequenceMembers =
-                integerMemberType?.ByteLengthOfSequenceMembers ?? default;
-            var isByteLengthOfSequence = byteLengthOfSequenceMembers.Count > 0;
-            if (isByteLengthOfSequence) {
-              accessText = CodegenFormatting.GetSequenceByteLengthAccessor(
-                  byteLengthOfSequenceMembers[0],
-                  selfPrefix);
-
-              if (byteLengthOfSequenceMembers.Count > 1) {
-                sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", byteLengthOfSequenceMembers.Select(m => CodegenFormatting.GetSequenceByteLengthAccessor(m, selfPrefix)))});");
-              }
-            }
-
-            var hasValueMembers =
-                integerMemberType?.HasValueMembers ?? default;
-            var isHasValue = hasValueMembers.Count > 0;
-            if (isHasValue) {
-              accessText = $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(hasValueMembers[0].Name)} != null";
-
-              if (hasValueMembers.Count > 1) {
-                sw.WriteLine(
-                    $"Asserts.AllEqual({string.Join(", ", hasValueMembers.Select(m => $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(m.Name)} != null"))});");
-              }
-            }
+      var isLengthOfString = ResolveDerivedAccessors(
+          integerMemberType?.LengthOfStringMembers ?? default,
+          m => CodegenFormatting.GetStringLengthAccessor(m, selfPrefix));
+      var isByteLengthOfString = ResolveDerivedAccessors(
+          integerMemberType?.ByteLengthOfStringMembers ?? default,
+          m => CodegenFormatting.GetStringByteCountAccessor(m, writerName, selfPrefix));
+      var isLengthOfSequence = ResolveDerivedAccessors(
+          integerMemberType?.LengthOfSequenceMembers ?? default,
+          m => CodegenFormatting.GetSequenceLengthAccessor(m, selfPrefix));
+      var isByteLengthOfSequence = ResolveDerivedAccessors(
+          integerMemberType?.ByteLengthOfSequenceMembers ?? default,
+          m => CodegenFormatting.GetSequenceByteLengthAccessor(m, selfPrefix));
+      var isHasValue = ResolveDerivedAccessors(
+          integerMemberType?.HasValueMembers ?? default,
+          m => $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(m.Name)} != null");
 
             if (isHasValue) {
               if (primitiveType == SchemaPrimitiveType.Boolean) {
@@ -229,45 +191,25 @@ internal static class PrimitiveCodegen {
             var hopsArg = accessChainToSizeOf.ParentScopeHops > 0
                 ? $", {accessChainToSizeOf.ParentScopeHops}"
                 : "";
-            var bpu = integerMemberType!.SizeOfMemberBytesPerUnit;
-            var hdr = integerMemberType.SizeOfMemberIncludedHeaderBytes;
-            var extraArgs = "";
-            if (bpu != 1) {
-              extraArgs += $", bytesPerUnit: {bpu}";
-            }
-            if (hdr != 0) {
-              extraArgs += $", includedHeaderBytes: {hdr}";
-            }
+            var extraArgs = CodegenFormatting.FormatSizeExtraArgs(
+                integerMemberType!.SizeOfMemberBytesPerUnit,
+                integerMemberType.SizeOfMemberIncludedHeaderBytes);
             sw.WriteLine(
                 $"{writerName}.WriteSizeOfMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg}{extraArgs});");
           } else if (pointerToAttribute != null) {
             var accessChain = pointerToAttribute.AccessChainToOtherMember;
-            var targetHops = accessChain.ParentScopeHops;
-            var hopsArg = targetHops > 0 ? $", {targetHops}" : "";
-            var extraPtrArgs = "";
-            if (pointerToAttribute.BytesPerUnit != 1) {
-              extraPtrArgs += $", bytesPerUnit: {pointerToAttribute.BytesPerUnit}";
-            }
-            if (pointerToAttribute.OffsetBias != 0) {
-              extraPtrArgs += $", offsetBias: {pointerToAttribute.OffsetBias}";
-            }
-            if (pointerToAttribute.PointerOrigin != 0) {
-              extraPtrArgs += $", pointerOrigin: {pointerToAttribute.PointerOrigin}";
-            }
-            string nonNullCall;
-            if (pointerToAttribute.SelfRelative) {
-              nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToSelf(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{extraPtrArgs});";
-            } else if (pointerToAttribute.AccessChainToBaseMember is { } baseChain) {
-              nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToMember(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraPtrArgs});";
-            } else if (pointerToAttribute.BaseQueue is { } baseQueue) {
-              nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToQueue(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{extraPtrArgs});";
-            } else {
-              nonNullCall =
-                  $"{writerName}.WritePointerToMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChain.Path)}{hopsArg}{extraPtrArgs});";
-            }
+            var nonNullCall = CodegenFormatting.FormatWritePointerToCall(
+                writerName,
+                writeIntType,
+                isLabelTarget: false,
+                accessChain.Path,
+                accessChain.ParentScopeHops,
+                pointerToAttribute.SelfRelative,
+                pointerToAttribute.AccessChainToBaseMember,
+                pointerToAttribute.BaseQueue,
+                pointerToAttribute.BytesPerUnit,
+                pointerToAttribute.OffsetBias,
+                pointerToAttribute.PointerOrigin);
 
             if (pointerToAttribute.NullValue is { } nullValue) {
               var escapedRawPath =
@@ -283,27 +225,15 @@ internal static class PrimitiveCodegen {
               sw.WriteLine(nonNullCall);
             }
           } else if (integerMemberType!.SizeOfBasePositionScope) {
-            var bpu = integerMemberType.SizeOfBasePositionScopeBytesPerUnit;
-            var hdr = integerMemberType.SizeOfBasePositionScopeIncludedHeaderBytes;
-            var extraArgs = "";
-            if (bpu != 1) {
-              extraArgs += $", bytesPerUnit: {bpu}";
-            }
-            if (hdr != 0) {
-              extraArgs += $", includedHeaderBytes: {hdr}";
-            }
+            var extraArgs = CodegenFormatting.FormatSizeExtraArgs(
+                integerMemberType.SizeOfBasePositionScopeBytesPerUnit,
+                integerMemberType.SizeOfBasePositionScopeIncludedHeaderBytes);
             sw.WriteLine(
                 $"{writerName}.WriteSizeOfBasePositionScope(IntegerType.{writeIntType}{extraArgs});");
           } else {
-            var bpu = integerMemberType!.SizeOfStreamBytesPerUnit;
-            var hdr = integerMemberType.SizeOfStreamIncludedHeaderBytes;
-            var extraArgs = "";
-            if (bpu != 1) {
-              extraArgs += $", bytesPerUnit: {bpu}";
-            }
-            if (hdr != 0) {
-              extraArgs += $", includedHeaderBytes: {hdr}";
-            }
+            var extraArgs = CodegenFormatting.FormatSizeExtraArgs(
+                integerMemberType!.SizeOfStreamBytesPerUnit,
+                integerMemberType.SizeOfStreamIncludedHeaderBytes);
             sw.WriteLine(
                 $"{writerName}.WriteSizeOfStream(IntegerType.{writeIntType}{extraArgs});");
           }

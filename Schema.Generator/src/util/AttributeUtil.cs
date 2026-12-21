@@ -291,6 +291,54 @@ public static class AttributeUtil {
     return instance;
   }
 
+  /// <summary>
+  /// Extracts the first positional string argument from an attribute, resolving
+  /// <c>nameof(...)</c> chains against <paramref name="parentType"/>.
+  /// </summary>
+  internal static string? GetFirstStringMemberPathArgument(
+      AttributeData attrData,
+      ISymbol parentType) {
+    if (attrData.ConstructorArguments.Length == 0 ||
+        attrData.ConstructorArguments[0].Value is not string) {
+      return null;
+    }
+
+    var firstParamName =
+        attrData.AttributeConstructor is { Parameters.Length: > 0 } ctor
+            ? ctor.Parameters[0].Name
+            : "";
+    return GetConstructorArgumentValue_(
+        attrData.ConstructorArguments[0],
+        0,
+        firstParamName,
+        () => (attrData.ApplicationSyntaxReference?.GetSyntax() as AttributeSyntax)
+            ?.ArgumentList?.Arguments,
+        parentType) as string;
+  }
+
+  /// <summary>
+  /// Extracts a named string argument from an attribute, resolving
+  /// <c>nameof(...)</c> chains against <paramref name="parentType"/>.
+  /// </summary>
+  internal static string? GetNamedStringMemberPathArgument(
+      AttributeData attrData,
+      string namedArgName,
+      ISymbol parentType) {
+    foreach (var namedArg in attrData.NamedArguments) {
+      if (namedArg.Key == namedArgName &&
+          namedArg.Value.Value is string) {
+        return GetNamedArgumentValue_(
+            namedArgName,
+            namedArg.Value,
+            () => (attrData.ApplicationSyntaxReference?.GetSyntax() as AttributeSyntax)
+                ?.ArgumentList?.Arguments,
+            parentType) as string;
+      }
+    }
+
+    return null;
+  }
+
   private static object? GetNamedArgumentValue_(
       string propertyName,
       TypedConstant argument,

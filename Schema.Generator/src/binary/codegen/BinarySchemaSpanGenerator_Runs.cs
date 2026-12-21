@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using schema.binary.parser;
 using schema.binary.steps;
@@ -68,30 +69,11 @@ internal static partial class BinarySchemaSpanGenerator {
     }
 
     foreach (var item in run) {
-      var readMethod = item.WirePrimitiveType switch {
-          SchemaPrimitiveType.Byte   => "ReadByte",
-          SchemaPrimitiveType.SByte  => "ReadSByte",
-          SchemaPrimitiveType.Int16  => "ReadInt16",
-          SchemaPrimitiveType.UInt16 => "ReadUInt16",
-          SchemaPrimitiveType.Int32  => "ReadInt32",
-          SchemaPrimitiveType.UInt32 => "ReadUInt32",
-          SchemaPrimitiveType.Int64  => "ReadInt64",
-          SchemaPrimitiveType.UInt64 => "ReadUInt64",
-          SchemaPrimitiveType.Single => "ReadSingle",
-          SchemaPrimitiveType.Double => "ReadDouble",
-          _                          => throw new ArgumentOutOfRangeException(),
-      };
+      var readMethod = GetSpanReadMethodName_(item.WirePrimitiveType);
       var revArg = item.ByteSize > 1 ? $", {revVar}" : "";
       var rawReadExpr = $"SchemaSpanReader.{readMethod}({sliceVar}, {item.OffsetInRun}{revArg})";
 
-      string finalExpr;
-      if (item.MemberType.PrimitiveType == SchemaPrimitiveType.Boolean) {
-        finalExpr = $"({rawReadExpr}) != 0";
-      } else if (item.MemberType.PrimitiveType == SchemaPrimitiveType.Enum) {
-        finalExpr = $"({item.MemberType.EnumQualifiedName}) ({rawReadExpr})";
-      } else {
-        finalExpr = rawReadExpr;
-      }
+      var finalExpr = FormatScalarReadValueExpr_(rawReadExpr, item.MemberType);
 
       var targetExpr = CodegenFormatting.FormatMemberAccess(item.Member.Name, targetPrefix);
       if (item.MemberType.IsReadOnly) {
@@ -162,33 +144,11 @@ internal static partial class BinarySchemaSpanGenerator {
     }
 
     foreach (var item in run) {
-      var writeMethod = item.WirePrimitiveType switch {
-          SchemaPrimitiveType.Byte   => "WriteByte",
-          SchemaPrimitiveType.SByte  => "WriteSByte",
-          SchemaPrimitiveType.Int16  => "WriteInt16",
-          SchemaPrimitiveType.UInt16 => "WriteUInt16",
-          SchemaPrimitiveType.Int32  => "WriteInt32",
-          SchemaPrimitiveType.UInt32 => "WriteUInt32",
-          SchemaPrimitiveType.Int64  => "WriteInt64",
-          SchemaPrimitiveType.UInt64 => "WriteUInt64",
-          SchemaPrimitiveType.Single => "WriteSingle",
-          SchemaPrimitiveType.Double => "WriteDouble",
-          _                          => throw new ArgumentOutOfRangeException(),
-      };
+      var writeMethod = GetSpanWriteMethodName_(item.WirePrimitiveType);
 
       string valueExpr;
       if (item.ConstantFixupValue is { } cf) {
-        valueExpr = item.WirePrimitiveType switch {
-            SchemaPrimitiveType.Byte   => $"(byte) {cf}",
-            SchemaPrimitiveType.SByte  => $"(sbyte) {cf}",
-            SchemaPrimitiveType.Int16  => $"(short) {cf}",
-            SchemaPrimitiveType.UInt16 => $"(ushort) {cf}",
-            SchemaPrimitiveType.Int32  => $"{cf}",
-            SchemaPrimitiveType.UInt32 => $"{cf}u",
-            SchemaPrimitiveType.Int64  => $"{cf}L",
-            SchemaPrimitiveType.UInt64 => $"{cf}UL",
-            _                          => $"{cf}",
-        };
+        valueExpr = FormatConstantScalarArg_(item.WirePrimitiveType, cf);
       } else {
         string memberAccess;
         if (item.MemberType is IIntegerMemberType intMt) {
@@ -236,6 +196,95 @@ internal static partial class BinarySchemaSpanGenerator {
       sw.WriteLine(
           $"SchemaSpanWriter.{writeMethod}({sliceVar}, {item.OffsetInRun}, {valueExpr}{revArg});");
     }
+  }
+
+  private static string FormatScalarReadValueExpr_(
+      string rawReadExpr,
+      IPrimitiveMemberType primType) {
+    if (primType.PrimitiveType == SchemaPrimitiveType.Boolean) {
+      return $"({rawReadExpr}) != 0";
+    }
+    if (primType.PrimitiveType == SchemaPrimitiveType.Enum) {
+      return $"({primType.EnumQualifiedName}) ({rawReadExpr})";
+    }
+    return rawReadExpr;
+  }
+
+  private static string FormatConstantScalarArg_(
+      SchemaPrimitiveType wireType,
+      long cf)
+    => wireType switch {
+        SchemaPrimitiveType.Byte   => $"(byte) {cf}",
+        SchemaPrimitiveType.SByte  => $"(sbyte) {cf}",
+        SchemaPrimitiveType.Int16  => $"(short) {cf}",
+        SchemaPrimitiveType.UInt16 => $"(ushort) {cf}",
+        SchemaPrimitiveType.Int32  => $"{cf}",
+        SchemaPrimitiveType.UInt32 => $"{cf}u",
+        SchemaPrimitiveType.Int64  => $"{cf}L",
+        SchemaPrimitiveType.UInt64 => $"{cf}UL",
+        _                          => $"{cf}",
+    };
+
+  private static void EmitReadScalarLeafRun_(
+      ISourceWriter sw,
+      IReadOnlyList<(string LocalName, SchemaPrimitiveType WireType, IPrimitiveMemberType PrimType, int Size, int Offset)> scalarRun,
+      int totalBytes,
+      string targetPrefix,
+      string revExpr,
+      ref int runId) {
+    var sliceVar = $"_ts{runId++}";
+    sw.EnterBlock($"if (!sr.TryConsumeSpan({totalBytes}, out var {sliceVar}))");
+    EmitFailReturn_(sw, targetPrefix);
+    sw.ExitBlock();
+
+    var revVar = GetRunRevVar_(sw, scalarRun.Any(s => s.Size > 1), scalarRun.Count > 1, revExpr, "_trv", ref runId);
+    foreach (var s in scalarRun) {
+      var readMethod = GetSpanReadMethodName_(s.WireType);
+      var revArg = s.Size > 1 ? $", {revVar}" : "";
+      var rawRead = $"SchemaSpanReader.{readMethod}({sliceVar}, {s.Offset}{revArg})";
+      sw.WriteLine($"var {s.LocalName} = {FormatScalarReadValueExpr_(rawRead, s.PrimType)};");
+    }
+  }
+
+  private static void EmitWriteScalarLeafRun_(
+      ISourceWriter sw,
+      IReadOnlyList<(string AccessExpr, SchemaPrimitiveType WireType, IPrimitiveMemberType PrimType, int Size, int Offset)> scalarRun,
+      int totalBytes,
+      string revExpr,
+      ref int runId) {
+    var spanVar = $"_ws{runId++}";
+    sw.WriteLine($"var {spanVar} = sw.AllocateSpan({totalBytes});");
+
+    var revVar = GetRunRevVar_(sw, scalarRun.Any(s => s.Size > 1), scalarRun.Count > 1, revExpr, "_wrv", ref runId);
+    foreach (var s in scalarRun) {
+      var writeMethod = GetSpanWriteMethodName_(s.WireType);
+      var revArg = s.Size > 1 ? $", {revVar}" : "";
+      var csharpInt = SchemaGeneratorUtil.GetTypeName(s.WireType.AsNumberType());
+      string valExpr;
+      if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Boolean) {
+        valExpr = $"({csharpInt}) ({s.AccessExpr} ? 1 : 0)";
+      } else if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Enum) {
+        valExpr = $"({csharpInt}) {s.AccessExpr}";
+      } else {
+        valExpr = s.AccessExpr;
+      }
+      sw.WriteLine($"SchemaSpanWriter.{writeMethod}({spanVar}, {s.Offset}, {valExpr}{revArg});");
+    }
+  }
+
+  private static string GetRunRevVar_(
+      ISourceWriter sw,
+      bool needsRev,
+      bool cacheLocal,
+      string revExpr,
+      string prefix,
+      ref int runId) {
+    if (!needsRev || !cacheLocal) {
+      return revExpr;
+    }
+    var revVar = $"{prefix}{runId++}";
+    sw.WriteLine($"var {revVar} = {revExpr};");
+    return revVar;
   }
 }
 

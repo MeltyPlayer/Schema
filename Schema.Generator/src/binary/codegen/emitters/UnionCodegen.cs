@@ -524,6 +524,90 @@ internal static class UnionCodegen {
         ? $"0x{(uint) packed:X8}u"
         : $"0x{packed:X16}UL";
 
+  private static void EmitReadTagOrPackedKey_(
+      ISourceWriter sw,
+      SwitchTagKind tagKind,
+      IntegerType tagIntegerType,
+      string tagQualifiedName,
+      uint tagCharCount,
+      bool usePackedAsciiTag,
+      string tagVar,
+      string keyVar) {
+    if (usePackedAsciiTag) {
+      var helperMethod = tagCharCount <= 4
+          ? "ReadPackedAsciiTag32"
+          : "ReadPackedAsciiTag64";
+      sw.WriteLine(
+          $"var {keyVar} = SchemaBinaryTagHelper.{helperMethod}({READER_}, {tagCharCount});");
+    } else {
+      var readTagExpr = GetReadSwitchTagExpr(
+          tagKind,
+          tagIntegerType,
+          tagQualifiedName,
+          tagCharCount);
+      sw.WriteLine($"var {tagVar} = {readTagExpr};");
+    }
+  }
+
+  private static void EmitEndTagCheckPrefix_(
+      ISourceWriter sw,
+      string endTagLit,
+      uint tagCharCount,
+      bool usePackedAsciiTag,
+      string tagVar,
+      string keyVar,
+      IntegerType sizeType,
+      bool endTagIncludesSize,
+      int includedHeaderBytes) {
+    if (usePackedAsciiTag &&
+        TryPackAsciiTagLiteral_(endTagLit, tagCharCount, out var endPacked)) {
+      sw.EnterBlock(
+          $"if ({keyVar} == {FormatPackedTagLiteral_(endPacked, tagCharCount)})");
+    } else {
+      sw.EnterBlock($"if ({tagVar} == {endTagLit})");
+    }
+    if (sizeType != IntegerType.Undefined && endTagIncludesSize) {
+      var sizeLabel = SchemaGeneratorUtil.GetIntLabel(sizeType);
+      sw.WriteLine($"var _endSize = {READER_}.Read{sizeLabel}();");
+      var endPayloadExpr = includedHeaderBytes != 0
+          ? $"(long) _endSize - ({includedHeaderBytes})"
+          : "(long) _endSize";
+      sw.WriteLine($"var _endScopedEnd = {READER_}.BeginScopedRead({endPayloadExpr});");
+      sw.WriteLine($"{READER_}.EndScopedRead();");
+      sw.WriteLine($"{READER_}.Position = _endScopedEnd;");
+    }
+    sw.WriteLine("break;");
+    sw.ExitBlock();
+  }
+
+  private static void EmitBeginSizedPayloadTry_(
+      ISourceWriter sw,
+      IntegerType sizeType,
+      int includedHeaderBytes) {
+    var sizeLabel = SchemaGeneratorUtil.GetIntLabel(sizeType);
+    sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
+    var payloadExpr = includedHeaderBytes != 0
+        ? $"(long) _chunkSize - ({includedHeaderBytes})"
+        : "(long) _chunkSize";
+    sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
+    sw.EnterBlock("try");
+  }
+
+  private static void EmitUnpackAsciiTagIfNeeded_(
+      ISourceWriter sw,
+      bool usePackedAsciiTag,
+      uint tagCharCount,
+      string tagVar,
+      string keyVar) {
+    if (usePackedAsciiTag) {
+      var unpackMethod = tagCharCount <= 4
+          ? "UnpackAsciiTag32"
+          : "UnpackAsciiTag64";
+      sw.WriteLine(
+          $"var {tagVar} = SchemaBinaryTagHelper.{unpackMethod}({keyVar});");
+    }
+  }
+
   public static void EmitSwitchOnElementsReadSequence(
       ISourceWriter sw,
       ISequenceMemberType sequenceMemberType,
@@ -571,40 +655,27 @@ internal static class UnionCodegen {
         sw.WriteLine($"var _tagPos = {READER_}.Position;");
       }
 
-      if (usePackedAsciiTag) {
-        var helperMethod = inlineTag.TagCharCount <= 4
-            ? "ReadPackedAsciiTag32"
-            : "ReadPackedAsciiTag64";
-        sw.WriteLine(
-            $"var _tagKey = SchemaBinaryTagHelper.{helperMethod}({READER_}, {inlineTag.TagCharCount});");
-      } else {
-        var readTagExpr = GetReadSwitchTagExpr(
-            inlineTag.TagKind,
-            inlineTag.TagIntegerType,
-            inlineTag.TagQualifiedName,
-            inlineTag.TagCharCount);
-        sw.WriteLine($"var _tag = {readTagExpr};");
-      }
+      EmitReadTagOrPackedKey_(
+          sw,
+          inlineTag.TagKind,
+          inlineTag.TagIntegerType,
+          inlineTag.TagQualifiedName,
+          inlineTag.TagCharCount,
+          usePackedAsciiTag,
+          "_tag",
+          "_tagKey");
 
       if (endTagLit != null) {
-        if (usePackedAsciiTag &&
-            TryPackAsciiTagLiteral_(endTagLit, inlineTag.TagCharCount, out var endPacked)) {
-          sw.EnterBlock($"if (_tagKey == {FormatPackedTagLiteral_(endPacked, inlineTag.TagCharCount)})");
-        } else {
-          sw.EnterBlock($"if (_tag == {endTagLit})");
-        }
-        if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
-          var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
-          sw.WriteLine($"var _endSize = {READER_}.Read{sizeLabel}();");
-          var endPayloadExpr = inlineTag.IncludedHeaderBytes != 0
-              ? $"(long) _endSize - ({inlineTag.IncludedHeaderBytes})"
-              : "(long) _endSize";
-          sw.WriteLine($"var _endScopedEnd = {READER_}.BeginScopedRead({endPayloadExpr});");
-          sw.WriteLine($"{READER_}.EndScopedRead();");
-          sw.WriteLine($"{READER_}.Position = _endScopedEnd;");
-        }
-        sw.WriteLine("break;");
-        sw.ExitBlock();
+        EmitEndTagCheckPrefix_(
+            sw,
+            endTagLit,
+            inlineTag.TagCharCount,
+            usePackedAsciiTag,
+            "_tag",
+            "_tagKey",
+            inlineTag.SizeType,
+            inlineTag.EndTagIncludesSize,
+            inlineTag.IncludedHeaderBytes);
       }
 
       if (inlineTag.PeekTag) {
@@ -613,13 +684,7 @@ internal static class UnionCodegen {
 
       sw.WriteLine($"{elementQualified} _elem = default!;");
       if (inlineTag.SizeType != IntegerType.Undefined) {
-        var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
-        sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
-        var payloadExpr = inlineTag.IncludedHeaderBytes != 0
-            ? $"(long) _chunkSize - ({inlineTag.IncludedHeaderBytes})"
-            : "(long) _chunkSize";
-        sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
-        sw.EnterBlock("try");
+        EmitBeginSizedPayloadTry_(sw, inlineTag.SizeType, inlineTag.IncludedHeaderBytes);
       }
 
       sw.EnterBlock(usePackedAsciiTag ? "switch (_tagKey)" : "switch (_tag)");
@@ -634,16 +699,10 @@ internal static class UnionCodegen {
                 usePackedAsciiTag,
                 inlineTag.TagCharCount)) {
           string? passTagExpr = "_tag";
-          if (usePackedAsciiTag) {
-            if (unionCase.HasSwitchTag) {
-              var unpackMethod = inlineTag.TagCharCount <= 4
-                  ? "UnpackAsciiTag32"
-                  : "UnpackAsciiTag64";
-              sw.WriteLine(
-                  $"var _tag = SchemaBinaryTagHelper.{unpackMethod}(_tagKey);");
-            } else {
-              passTagExpr = null;
-            }
+          if (unionCase.HasSwitchTag) {
+            EmitUnpackAsciiTagIfNeeded_(sw, usePackedAsciiTag, inlineTag.TagCharCount, "_tag", "_tagKey");
+          } else if (usePackedAsciiTag) {
+            passTagExpr = null;
           }
           EmitReadCasePayload(sw, unionCase, "_elem", target.SelfAccessor, passTagExpr);
           sw.WriteLine("break;");
@@ -660,28 +719,16 @@ internal static class UnionCodegen {
           sw.WriteLine("continue;");
         } else {
           string? passDefTagExpr = "_tag";
-          if (usePackedAsciiTag) {
-            if (defaultCase.HasSwitchTag) {
-              var unpackMethod = inlineTag.TagCharCount <= 4
-                  ? "UnpackAsciiTag32"
-                  : "UnpackAsciiTag64";
-              sw.WriteLine(
-                  $"var _tag = SchemaBinaryTagHelper.{unpackMethod}(_tagKey);");
-            } else {
-              passDefTagExpr = null;
-            }
+          if (defaultCase.HasSwitchTag) {
+            EmitUnpackAsciiTagIfNeeded_(sw, usePackedAsciiTag, inlineTag.TagCharCount, "_tag", "_tagKey");
+          } else if (usePackedAsciiTag) {
+            passDefTagExpr = null;
           }
           EmitReadCasePayload(sw, defaultCase, "_elem", target.SelfAccessor, passDefTagExpr);
           sw.WriteLine("break;");
         }
       } else {
-        if (usePackedAsciiTag) {
-          var unpackMethod = inlineTag.TagCharCount <= 4
-              ? "UnpackAsciiTag32"
-              : "UnpackAsciiTag64";
-          sw.WriteLine(
-              $"var _tag = SchemaBinaryTagHelper.{unpackMethod}(_tagKey);");
-        }
+        EmitUnpackAsciiTagIfNeeded_(sw, usePackedAsciiTag, inlineTag.TagCharCount, "_tag", "_tagKey");
         sw.WriteLine(
             $"throw new InvalidOperationException(\"Unsupported inline switch tag '\" + _tag + \"' for member '{member.Name}'.\");");
       }
@@ -999,52 +1046,32 @@ internal static class UnionCodegen {
         caseChunks.All(c => TryPackAsciiTagLiteral_(c.TagLiteral, chunkLoop.TagCharCount, out _));
 
     sw.EnterBlock($"while (!{READER_}.Eof)");
-    if (usePackedAsciiTag) {
-      var helperMethod = chunkLoop.TagCharCount <= 4
-          ? "ReadPackedAsciiTag32"
-          : "ReadPackedAsciiTag64";
-      sw.WriteLine(
-          $"var _chunkTagKey = SchemaBinaryTagHelper.{helperMethod}({READER_}, {chunkLoop.TagCharCount});");
-    } else {
-      var readTagExpr = GetReadSwitchTagExpr(
-          chunkLoop.TagKind,
-          chunkLoop.TagIntegerType,
-          chunkLoop.TagQualifiedName,
-          chunkLoop.TagCharCount);
-      sw.WriteLine($"var _chunkTag = {readTagExpr};");
-    }
+    EmitReadTagOrPackedKey_(
+        sw,
+        chunkLoop.TagKind,
+        chunkLoop.TagIntegerType,
+        chunkLoop.TagQualifiedName,
+        chunkLoop.TagCharCount,
+        usePackedAsciiTag,
+        "_chunkTag",
+        "_chunkTagKey");
 
     if (chunkLoop.EndTagLiteral is { } endTagLit) {
-      if (usePackedAsciiTag &&
-          TryPackAsciiTagLiteral_(endTagLit, chunkLoop.TagCharCount, out var endPacked)) {
-        sw.EnterBlock(
-            $"if (_chunkTagKey == {FormatPackedTagLiteral_(endPacked, chunkLoop.TagCharCount)})");
-      } else {
-        sw.EnterBlock($"if (_chunkTag == {endTagLit})");
-      }
-      if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
-        var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
-        sw.WriteLine($"var _endChunkSize = {READER_}.Read{sizeLabel}();");
-        var endPayloadExpr = chunkLoop.IncludedHeaderBytes != 0
-            ? $"(long) _endChunkSize - ({chunkLoop.IncludedHeaderBytes})"
-            : "(long) _endChunkSize";
-        sw.WriteLine($"var _endScoped = {READER_}.BeginScopedRead({endPayloadExpr});");
-        sw.WriteLine($"{READER_}.EndScopedRead();");
-        sw.WriteLine($"{READER_}.Position = _endScoped;");
-      }
-      sw.WriteLine("break;");
-      sw.ExitBlock();
+      EmitEndTagCheckPrefix_(
+          sw,
+          endTagLit,
+          chunkLoop.TagCharCount,
+          usePackedAsciiTag,
+          "_chunkTag",
+          "_chunkTagKey",
+          chunkLoop.SizeType,
+          chunkLoop.EndTagIncludesSize,
+          chunkLoop.IncludedHeaderBytes);
     }
 
     var hasSizedPayload = chunkLoop.SizeType != IntegerType.Undefined;
     if (hasSizedPayload) {
-      var sizeLabel = SchemaGeneratorUtil.GetIntLabel(chunkLoop.SizeType);
-      sw.WriteLine($"var _chunkSize = {READER_}.Read{sizeLabel}();");
-      var payloadExpr = chunkLoop.IncludedHeaderBytes != 0
-          ? $"(long) _chunkSize - ({chunkLoop.IncludedHeaderBytes})"
-          : "(long) _chunkSize";
-      sw.WriteLine($"var _scopedEnd = {READER_}.BeginScopedRead({payloadExpr});");
-      sw.EnterBlock("try");
+      EmitBeginSizedPayloadTry_(sw, chunkLoop.SizeType, chunkLoop.IncludedHeaderBytes);
     }
 
     void EmitReadChunkPayload(ChunkMemberEntry chunk, string tempVar, string selfExpr) {
@@ -1105,23 +1132,11 @@ internal static class UnionCodegen {
     }
     sw.EnterBlock("default:");
     if (!hasSizedPayload) {
-      if (usePackedAsciiTag) {
-        var unpackMethod = chunkLoop.TagCharCount <= 4
-            ? "UnpackAsciiTag32"
-            : "UnpackAsciiTag64";
-        sw.WriteLine(
-            $"var _chunkTag = SchemaBinaryTagHelper.{unpackMethod}(_chunkTagKey);");
-      }
+      EmitUnpackAsciiTagIfNeeded_(sw, usePackedAsciiTag, chunkLoop.TagCharCount, "_chunkTag", "_chunkTagKey");
       sw.WriteLine(
           "throw new InvalidOperationException(\"Unknown unsized chunk tag '\" + _chunkTag + \"'.\");");
     } else if (defaultChunk != null && !chunkLoop.HasMultipleChunkDefaults) {
-      if (usePackedAsciiTag) {
-        var unpackMethod = chunkLoop.TagCharCount <= 4
-            ? "UnpackAsciiTag32"
-            : "UnpackAsciiTag64";
-        sw.WriteLine(
-            $"var _chunkTag = SchemaBinaryTagHelper.{unpackMethod}(_chunkTagKey);");
-      }
+      EmitUnpackAsciiTagIfNeeded_(sw, usePackedAsciiTag, chunkLoop.TagCharCount, "_chunkTag", "_chunkTagKey");
       var memAccess = CodegenFormatting.FormatMemberAccess(defaultChunk.MemberName, targetPrefix);
       var tempVar = $"_chunkVal_{defaultChunk.MemberName.TrimStart('@')}";
       var selfExpr = targetPrefix == "this."
