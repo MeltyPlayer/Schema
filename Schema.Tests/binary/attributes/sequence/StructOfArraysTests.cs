@@ -376,7 +376,7 @@ internal class StructOfArraysTests {
     StringAssert.Contains("internal static void ReadStructOfArraysNew(IBinaryReader br, Span<global::foo.bar.ReadOnlyEntry> items)", recFile);
     StringAssert.Contains("internal static void WriteStructOfArrays(IBinaryWriter bw, ReadOnlySpan<global::foo.bar.ReadOnlyEntry> items)", recFile);
     StringAssert.Contains("var _soa_Tag = new ushort[items.Length];", recFile);
-    StringAssert.Contains("_soa_Tag[_i] = br.ReadUInt16();", recFile);
+    StringAssert.Contains("br.ReadUInt16s(_soa_Tag.AsSpan());", recFile);
     StringAssert.Contains("if (_soa_HasExtra[_i])", recFile);
     StringAssert.Contains("items[_i] = new global::foo.bar.ReadOnlyEntry(_soa_Tag[_i], _soa_HasExtra[_i], _soa_Extra[_i]);", recFile);
 

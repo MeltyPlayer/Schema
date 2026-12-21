@@ -484,10 +484,47 @@ internal static class StructOfArraysCodegen {
     void EmitLoopOverMutableSpan(string spanExpr) {
       sw.EnterBlock();
       sw.WriteLine($"var _soaSpan = {spanExpr};");
-      foreach (var comp in components) {
-        sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
-        sw.WriteLine($"_soaSpan[_i].{comp} = {singleReadExpr};");
+      var _offVar = "_soaOff";
+      var _batchVar = "_soaBatch";
+      var commaFmt = "";
+      if (ks.DynamicFormatNumberChain == null &&
+          ks.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+        commaFmt = $", NumberType.{ks.NumberFormat}";
+      }
+      var useBatch =
+          ks.DynamicFormatNumberChain == null &&
+          (isUntilEof ||
+           arrayType.LengthSourceType != SequenceCountType.ConstLength ||
+           arrayType.ConstLength > 8);
+      if (useBatch) {
+        sw.EnterBlock($"if (_soaSpan.Length < 16)");
+        foreach (var comp in components) {
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"_soaSpan[_i].{comp} = {singleReadExpr};");
+          sw.ExitBlock();
+        }
         sw.ExitBlock();
+        sw.EnterBlock("else");
+        sw.WriteLine($"Span<float> {_batchVar} = stackalloc float[64];");
+        sw.WriteLine($"int {_offVar};");
+        foreach (var comp in components) {
+          sw.WriteLine($"{_offVar} = 0;");
+          sw.EnterBlock($"while ({_offVar} < _soaSpan.Length)");
+          sw.WriteLine($"var _n = Math.Min(64, _soaSpan.Length - {_offVar});");
+          sw.WriteLine($"{READER_}.ReadSingles({_batchVar}.Slice(0, _n){commaFmt});");
+          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+          sw.WriteLine($"_soaSpan[{_offVar} + _j].{comp} = {_batchVar}[_j];");
+          sw.ExitBlock();
+          sw.WriteLine($"{_offVar} += _n;");
+          sw.ExitBlock();
+        }
+        sw.ExitBlock();
+      } else {
+        foreach (var comp in components) {
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"_soaSpan[_i].{comp} = {singleReadExpr};");
+          sw.ExitBlock();
+        }
       }
       sw.ExitBlock();
     }
@@ -516,10 +553,45 @@ internal static class StructOfArraysCodegen {
     void EmitLoopOverReadOnlySpan(string roSpanExpr) {
       sw.EnterBlock();
       sw.WriteLine($"var _soaSpan = {roSpanExpr};");
-      foreach (var comp in components) {
-        sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
-        sw.WriteLine($"{FormatSingleWrite($"_soaSpan[_i].{comp}")};");
+      var arrayType = target.SequenceTypeInfo;
+      var commaFmt = "";
+      if (ks.DynamicFormatNumberChain == null &&
+          ks.NumberFormat is not (NumberType.Undefined or NumberType.Single)) {
+        commaFmt = $", NumberType.{ks.NumberFormat}";
+      }
+      var useBatch =
+          ks.DynamicFormatNumberChain == null &&
+          (arrayType.LengthSourceType != SequenceCountType.ConstLength ||
+           arrayType.ConstLength > 8);
+      if (useBatch) {
+        sw.EnterBlock("if (_soaSpan.Length < 16)");
+        foreach (var comp in components) {
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"{FormatSingleWrite($"_soaSpan[_i].{comp}")};");
+          sw.ExitBlock();
+        }
         sw.ExitBlock();
+        sw.EnterBlock("else");
+        sw.WriteLine("Span<float> _soaBatch = stackalloc float[64];");
+        sw.WriteLine("int _soaOff;");
+        foreach (var comp in components) {
+          sw.WriteLine("_soaOff = 0;");
+          sw.EnterBlock("while (_soaOff < _soaSpan.Length)");
+          sw.WriteLine("var _n = Math.Min(64, _soaSpan.Length - _soaOff);");
+          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+          sw.WriteLine($"_soaBatch[_j] = _soaSpan[_soaOff + _j].{comp};");
+          sw.ExitBlock();
+          sw.WriteLine($"{writerName}.WriteSingles(_soaBatch.Slice(0, _n){commaFmt});");
+          sw.WriteLine("_soaOff += _n;");
+          sw.ExitBlock();
+        }
+        sw.ExitBlock();
+      } else {
+        foreach (var comp in components) {
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"{FormatSingleWrite($"_soaSpan[_i].{comp}")};");
+          sw.ExitBlock();
+        }
       }
       sw.ExitBlock();
     }
@@ -626,14 +698,59 @@ internal static class StructOfArraysCodegen {
             $"{READER_}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(plane.MemberEndianness, "this")});");
       }
 
-      sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
-      if (container.IsValueType) {
-        sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
+      if (TryGetMutableBulkPlaneInfo_(
+              plane,
+              forWrite: false,
+              out var batchElemType,
+              out var batchMemberName,
+              out var batchPluralLabel,
+              out var batchExtraArg,
+              out var batchHasValidate,
+              out var batchValidateMember)) {
+        var commaExtra = batchExtraArg != null ? $", {batchExtraArg}" : "";
+        var escapedMember = batchMemberName.EscapeKeyword();
+        sw.EnterBlock($"if ({spanVar}.Length < 16)");
+        sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+        if (container.IsValueType) {
+          sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
+        } else {
+          sw.WriteLine($"var _e = {spanVar}[_i];");
+        }
+        BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_e.");
+        sw.ExitBlock();
+        sw.ExitBlock();
+        sw.EnterBlock("else");
+        sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
+        sw.WriteLine("var _soaOff = 0;");
+        sw.EnterBlock($"while (_soaOff < {spanVar}.Length)");
+        sw.WriteLine($"var _n = Math.Min(64, {spanVar}.Length - _soaOff);");
+        sw.WriteLine($"{READER_}.Read{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
+        sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+        sw.WriteLine($"{spanVar}[_soaOff + _j].{escapedMember} = _soaBatch[_j];");
+        sw.ExitBlock();
+        sw.WriteLine("_soaOff += _n;");
+        sw.ExitBlock();
+        if (batchHasValidate && batchValidateMember != null) {
+          sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+          if (container.IsValueType) {
+            sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
+          } else {
+            sw.WriteLine($"var _e = {spanVar}[_i];");
+          }
+          ValidationCodegen.EmitMemberValidations(sw, batchValidateMember, "_e.");
+          sw.ExitBlock();
+        }
+        sw.ExitBlock();
       } else {
-        sw.WriteLine($"var _e = {spanVar}[_i];");
+        sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+        if (container.IsValueType) {
+          sw.WriteLine($"ref var _e = ref {spanVar}[_i];");
+        } else {
+          sw.WriteLine($"var _e = {spanVar}[_i];");
+        }
+        BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_e.");
+        sw.ExitBlock();
       }
-      BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_e.");
-      sw.ExitBlock();
 
       if (plane.MemberEndianness != null) {
         sw.WriteLine($"{READER_}.PopEndianness();");
@@ -736,9 +853,25 @@ internal static class StructOfArraysCodegen {
             $"{READER_}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(plane.MemberEndianness, "this")});");
       }
 
-      sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
-      BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_soa_");
-      sw.ExitBlock();
+      if (TryGetReadNewBulkPlaneInfo_(
+              plane,
+              out var bulkMember,
+              out var bulkHasValidate,
+              out var bulkPluralLabel,
+              out var bulkExtraArg)) {
+        var cleanBulkName = bulkMember.Name.TrimStart('@');
+        var commaExtra = bulkExtraArg != null ? $", {bulkExtraArg}" : "";
+        sw.WriteLine($"{READER_}.Read{bulkPluralLabel}(_soa_{cleanBulkName}.AsSpan(){commaExtra});");
+        if (bulkHasValidate) {
+          sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+          ValidationCodegen.EmitMemberValidations(sw, bulkMember, "_soa_");
+          sw.ExitBlock();
+        }
+      } else {
+        sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+        BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_soa_");
+        sw.ExitBlock();
+      }
 
       if (plane.MemberEndianness != null) {
         sw.WriteLine($"{READER_}.PopEndianness();");
@@ -894,14 +1027,59 @@ internal static class StructOfArraysCodegen {
             $"{WRITER_}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(plane.MemberEndianness, "this")});");
       }
 
-      sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
-      if (container.IsValueType) {
-        sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
+      if (TryGetMutableBulkPlaneInfo_(
+              plane,
+              forWrite: true,
+              out var batchElemType,
+              out var batchMemberName,
+              out var batchPluralLabel,
+              out var batchExtraArg,
+              out var batchHasValidate,
+              out var batchValidateMember)) {
+        var commaExtra = batchExtraArg != null ? $", {batchExtraArg}" : "";
+        var escapedMember = batchMemberName.EscapeKeyword();
+        sw.EnterBlock($"if ({activeSpanVar}.Length < 16)");
+        sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
+        if (container.IsValueType) {
+          sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
+        } else {
+          sw.WriteLine($"var _e = {activeSpanVar}[_i];");
+        }
+        BinarySchemaWriterGenerator.EmitSteps(sw, plane.CoreSteps, WRITER_, "_e", writeCtx);
+        sw.ExitBlock();
+        sw.ExitBlock();
+        sw.EnterBlock("else");
+        if (batchHasValidate && batchValidateMember != null) {
+          sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
+          if (container.IsValueType) {
+            sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
+          } else {
+            sw.WriteLine($"var _e = {activeSpanVar}[_i];");
+          }
+          ValidationCodegen.EmitMemberValidations(sw, batchValidateMember, "_e.");
+          sw.ExitBlock();
+        }
+        sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
+        sw.WriteLine("var _soaOff = 0;");
+        sw.EnterBlock($"while (_soaOff < {activeSpanVar}.Length)");
+        sw.WriteLine($"var _n = Math.Min(64, {activeSpanVar}.Length - _soaOff);");
+        sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+        sw.WriteLine($"_soaBatch[_j] = {activeSpanVar}[_soaOff + _j].{escapedMember};");
+        sw.ExitBlock();
+        sw.WriteLine($"{WRITER_}.Write{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
+        sw.WriteLine("_soaOff += _n;");
+        sw.ExitBlock();
+        sw.ExitBlock();
       } else {
-        sw.WriteLine($"var _e = {activeSpanVar}[_i];");
+        sw.EnterBlock($"for (var _i = 0; _i < {activeSpanVar}.Length; ++_i)");
+        if (container.IsValueType) {
+          sw.WriteLine($"ref readonly var _e = ref {activeSpanVar}[_i];");
+        } else {
+          sw.WriteLine($"var _e = {activeSpanVar}[_i];");
+        }
+        BinarySchemaWriterGenerator.EmitSteps(sw, plane.CoreSteps, WRITER_, "_e", writeCtx);
+        sw.ExitBlock();
       }
-      BinarySchemaWriterGenerator.EmitSteps(sw, plane.CoreSteps, WRITER_, "_e", writeCtx);
-      sw.ExitBlock();
 
       if (plane.MemberEndianness != null) {
         sw.WriteLine($"{WRITER_}.PopEndianness();");
@@ -1046,6 +1224,140 @@ internal static class StructOfArraysCodegen {
       }
     }
     return result;
+  }
+
+  private static bool TryGetMutableBulkPlaneInfo_(
+      SoaPlane plane,
+      bool forWrite,
+      out string elemCSharpType,
+      out string memberName,
+      out string pluralLabel,
+      out string? extraFormatArg,
+      out bool hasValidate,
+      out ISchemaValueMember? validateMember) {
+    elemCSharpType = "";
+    memberName = "";
+    pluralLabel = "";
+    extraFormatArg = null;
+    hasValidate = false;
+    validateMember = null;
+
+    if (!TryUnwrapSingleMemberStep_(plane, out var vm, out hasValidate)) {
+      return false;
+    }
+
+    if (vm.IsPosition ||
+        vm.MemberType.IsReadOnly ||
+        vm.MemberType.IsNullable ||
+        vm.MemberType is not IPrimitiveMemberType prim) {
+      return false;
+    }
+
+    if (prim.DynamicFormatNumberChain != null ||
+        prim is IFloatMemberType { FixedPoint: not null } ||
+        prim is IIntegerMemberType { BomBigEndian: not null } ||
+        prim is IIntegerMemberType { DynamicFormatWidthChain: not null }) {
+      return false;
+    }
+
+    if (prim.PrimitiveType is SchemaPrimitiveType.Enum
+                           or SchemaPrimitiveType.Boolean
+                           or SchemaPrimitiveType.Char
+                           or SchemaPrimitiveType.Decimal
+                           or SchemaPrimitiveType.SystemHalf) {
+      return false;
+    }
+
+    if (forWrite &&
+        prim is IIntegerMemberType intMem &&
+        (intMem.LengthOfStringMembers.Count > 0 ||
+         intMem.ByteLengthOfStringMembers.Count > 0 ||
+         intMem.LengthOfSequenceMembers.Count > 0 ||
+         intMem.ByteLengthOfSequenceMembers.Count > 0 ||
+         intMem.HasValueMembers.Count > 0 ||
+         intMem.PointerToAttribute != null ||
+         intMem.Checksum != null ||
+         intMem.SizeOfStream ||
+         intMem.SizeOfBasePositionScope ||
+         intMem.AccessChainToSizeOf != null)) {
+      return false;
+    }
+
+    if (!SchemaGeneratorUtil.TryGetBulkSpanMethod(
+            prim,
+            out pluralLabel,
+            out extraFormatArg,
+            "this")) {
+      return false;
+    }
+
+    elemCSharpType = SchemaTypeSpec.Get(prim.PrimitiveType).CSharpType!;
+    memberName = vm.Name;
+    if (hasValidate) {
+      validateMember = vm;
+    }
+    return true;
+  }
+
+  private static bool TryGetReadNewBulkPlaneInfo_(
+      SoaPlane plane,
+      out ISchemaValueMember vm,
+      out bool hasValidate,
+      out string pluralLabel,
+      out string? extraFormatArg) {
+    pluralLabel = "";
+    extraFormatArg = null;
+
+    if (!TryUnwrapSingleMemberStep_(plane, out vm!, out hasValidate)) {
+      return false;
+    }
+
+    if (vm.IsPosition ||
+        vm.MemberType.IsReadOnly ||
+        vm.MemberType.IsNullable) {
+      return false;
+    }
+
+    if (vm.MemberType is IPrimitiveMemberType { DynamicFormatNumberChain: not null } or
+        IKnownStructMemberType { DynamicFormatNumberChain: not null } or
+        IIntegerMemberType { DynamicFormatWidthChain: not null }) {
+      return false;
+    }
+
+    return SchemaGeneratorUtil.TryGetBulkSpanMethod(
+        vm.MemberType,
+        out pluralLabel,
+        out extraFormatArg,
+        "this");
+  }
+
+  private static bool TryUnwrapSingleMemberStep_(
+      SoaPlane plane,
+      out ISchemaValueMember vm,
+      out bool hasValidate) {
+    vm = null!;
+    hasValidate = false;
+
+    if (plane.CoreSteps.Count != 1) {
+      return false;
+    }
+
+    var step = plane.CoreSteps[0];
+    if (step is ValidateMemberBinaryStep valStep) {
+      hasValidate = true;
+      if (valStep.Children.Count != 1) {
+        return false;
+      }
+      step = valStep.Children[0];
+    }
+
+    if (step is not MemberBinaryStep memStep ||
+        memStep.Member is not ISchemaValueMember valueMember) {
+      return false;
+    }
+
+    vm = valueMember;
+    return true;
   }
 
   private static bool ContainsTerminalMemberStep_(IReadOnlyList<IBinaryStep> steps) {

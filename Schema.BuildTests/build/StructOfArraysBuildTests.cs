@@ -521,4 +521,76 @@ internal partial class StructOfArraysBuildTests {
     var eofDst = ReadNewUntilEofRecordContainer.ReadNew(br2);
     CollectionAssert.AreEqual(eofSrc.Entries, eofDst.Entries);
   }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  public partial struct LargeBulkVertex : IBinaryConvertible {
+    public float PositionX { get; set; }
+    public ushort Index { get; set; }
+    public byte Flags { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial record LargeBulkRecord(
+      float X,
+      uint Id,
+      byte Flags,
+      Vector2 Uv) : IBinaryConvertible;
+
+  [BinarySchema]
+  public sealed partial class LargeBatchSoaContainer : IBinaryConvertible {
+    [WElementCountOf(nameof(MutableVertices))]
+    public int Count { get; private set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public LargeBulkVertex[] MutableVertices { get; set; } = [];
+
+    [StructOfArrays]
+    [ElementCount(150)]
+    public Vector3[] Positions { get; set; } = [];
+
+    [StructOfArrays]
+    [RUntilEof]
+    public LargeBulkRecord[] Records { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestLargeBatchAndBulkSpanPlaneRoundTrip() {
+    const int n = 150;
+    var mutable = new LargeBulkVertex[n];
+    var records = new LargeBulkRecord[n];
+    var positions = new Vector3[n];
+    for (var i = 0; i < n; ++i) {
+      mutable[i] = new LargeBulkVertex {
+          PositionX = i * 1.25f,
+          Index = (ushort) (i * 3 + 1),
+          Flags = (byte) (i & 0xFF),
+      };
+      records[i] = new LargeBulkRecord(
+          X: i * -0.5f,
+          Id: (uint) (1000 + i),
+          Flags: (byte) (255 - i),
+          Uv: new Vector2(i / 150f, 1f - i / 150f));
+      positions[i] = new Vector3(i, i * 2, i * 3);
+    }
+
+    var src = new LargeBatchSoaContainer {
+        MutableVertices = mutable,
+        Records = records,
+        Positions = positions,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<LargeBatchSoaContainer>();
+
+    Assert.AreEqual(n, dst.Count);
+    CollectionAssert.AreEqual(src.MutableVertices, dst.MutableVertices);
+    CollectionAssert.AreEqual(src.Records, dst.Records);
+    CollectionAssert.AreEqual(src.Positions, dst.Positions);
+  }
 }
