@@ -15,12 +15,12 @@ public partial class ExtendedPointersAndSlicingBuildTests {
   [BasePositionScope]
   [WEmitDeferredAtEnd("Data")]
   public partial class BiasedAndMaskedPointerPacket : IBinaryConvertible {
-    [WPointerTo(nameof(BiasedTarget), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+    [WPointerTo(nameof(BiasedTarget), BytesPerUnit = 4, OffsetBias = 4, PointerOrigin = 8)]
     public uint BiasedPtr { get; private set; }
 
     public uint Reserved { get; set; } = 0xAABBCCDD;
 
-    [RAtPointer(nameof(BiasedPtr), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+    [RAtPointer(nameof(BiasedPtr), BytesPerUnit = 4, OffsetBias = 4, PointerOrigin = 8)]
     [WDeferTo("Data")]
     public uint BiasedTarget { get; set; }
   }

@@ -23,5 +23,5 @@ public class WPointerToOrNullAttribute : Attribute, IWPointerToAttribute {
   public bool SelfRelative { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
-  public long SubtractBase { get; set; }
+  public long PointerOrigin { get; set; }
 }

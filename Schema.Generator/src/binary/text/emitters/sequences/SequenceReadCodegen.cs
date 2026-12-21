@@ -960,7 +960,7 @@ internal static class SequenceReadCodegen {
           isConstOffset: false,
           offset.BytesPerUnit,
           offset.AddressMask,
-          offset.SubtractBase,
+          offset.PointerOrigin,
           offset.OffsetBias,
           offset.ResolverAddressTypeQualifiedName);
       sw.WriteLine(
@@ -1084,7 +1084,7 @@ internal static class SequenceReadCodegen {
         offset.OffsetMemberType,
         offset.BytesPerUnit,
         offset.AddressMask,
-        offset.SubtractBase,
+        offset.PointerOrigin,
         offset.OffsetBias,
         offset.FromEnd,
         offset.SelfRelative,

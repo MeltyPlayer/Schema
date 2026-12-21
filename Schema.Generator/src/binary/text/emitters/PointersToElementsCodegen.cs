@@ -47,7 +47,7 @@ internal static class PointersToElementsCodegen {
           isConstOffset: false,
           pointersToElements.BytesPerUnit,
           pointersToElements.AddressMask,
-          pointersToElements.SubtractBase,
+          pointersToElements.PointerOrigin,
           pointersToElements.OffsetBias,
           pointersToElements.ResolverAddressTypeQualifiedName);
 
@@ -226,7 +226,7 @@ internal static class PointersToElementsCodegen {
           isConstOffset: false,
           pointersToElements.BytesPerUnit,
           pointersToElements.AddressMask,
-          pointersToElements.SubtractBase,
+          pointersToElements.PointerOrigin,
           pointersToElements.OffsetBias,
           pointersToElements.ResolverAddressTypeQualifiedName);
 
@@ -332,7 +332,7 @@ internal static class PointersToElementsCodegen {
         pointersToElements.PointerType,
         pointersToElements.BytesPerUnit,
         pointersToElements.AddressMask,
-        pointersToElements.SubtractBase,
+        pointersToElements.PointerOrigin,
         pointersToElements.OffsetBias,
         pointersToElements.FromEnd,
         pointersToElements.SelfRelative,
@@ -407,8 +407,8 @@ internal static class PointersToElementsCodegen {
       if (pointersToElements.OffsetBias != 0) {
         extraArgs += $", offsetBias: {pointersToElements.OffsetBias}";
       }
-      if (pointersToElements.SubtractBase != 0) {
-        extraArgs += $", subtractBase: {pointersToElements.SubtractBase}";
+      if (pointersToElements.PointerOrigin != 0) {
+        extraArgs += $", pointerOrigin: {pointersToElements.PointerOrigin}";
       }
       if (pointersToElements.SelfRelative) {
         sw.WriteLine(

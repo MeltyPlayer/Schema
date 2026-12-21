@@ -24,7 +24,7 @@ public class PointersToElementsAttribute
   bool IPointersToElementsAttribute.FromEnd => false;
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
-  public long SubtractBase { get; set; }
+  public long PointerOrigin { get; set; }
   ulong IPointersToElementsAttribute.AddressMask => 0;
   string? IPointersToElementsAttribute.Resolver => null;
 }

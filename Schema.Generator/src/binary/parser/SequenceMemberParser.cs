@@ -91,7 +91,7 @@ internal static class SequenceMemberParser {
               BytesPerUnit: pointersToElementsAttr.BytesPerUnit,
               FromEnd: pointersToElementsAttr.FromEnd,
               OffsetBias: pointersToElementsAttr.OffsetBias,
-              SubtractBase: pointersToElementsAttr.SubtractBase,
+              PointerOrigin: pointersToElementsAttr.PointerOrigin,
               AddressMask: pointersToElementsAttr.AddressMask,
               ResolverChain: resolverChain,
               ResolverAddressTypeQualifiedName: resolverAddressTypeName)

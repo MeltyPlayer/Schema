@@ -8,7 +8,7 @@ public interface IPointerToAttribute {
   bool SelfRelative { get; }
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
-  long SubtractBase { get; }
+  long PointerOrigin { get; }
   bool TargetIsSequence { get; }
   string TargetSequenceLengthName { get; }
   SequenceType TargetSequenceType { get; }
@@ -27,7 +27,7 @@ public sealed record BoundPointerTo(
     bool SelfRelative,
     uint BytesPerUnit = 1,
     long OffsetBias = 0,
-    long SubtractBase = 0,
+    long PointerOrigin = 0,
     bool TargetIsSequence = false,
     string TargetSequenceLengthName = "",
     SequenceType TargetSequenceType = default,

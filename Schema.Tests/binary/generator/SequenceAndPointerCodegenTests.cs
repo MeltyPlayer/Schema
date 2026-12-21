@@ -127,7 +127,7 @@ internal sealed class SequenceAndPointerCodegenTests {
               Base = nameof(BaseAnchor),
               BytesPerUnit = 2,
               AddressMask = 0xFFFFFFFEu,
-              SubtractBase = 4,
+              PointerOrigin = 4,
               OffsetBias = 8)]
           public SubBlock?[] Blocks { get; set; } = [];
 
@@ -138,7 +138,7 @@ internal sealed class SequenceAndPointerCodegenTests {
               Base = nameof(BaseAnchor),
               BytesPerUnit = 2,
               AddressMask = 0xFFFFFFFEu,
-              SubtractBase = 4,
+              PointerOrigin = 4,
               OffsetBias = 8)]
           public SubBlock?[] PointersBlocks { get; set; } = [];
         }
@@ -165,7 +165,7 @@ internal sealed class SequenceAndPointerCodegenTests {
               0,
               Base = nameof(BaseAnchor),
               BytesPerUnit = 2,
-              SubtractBase = 4,
+              PointerOrigin = 4,
               OffsetBias = 8)]
           public uint[] PtrArr { get; } = new uint[2];
 
@@ -189,7 +189,7 @@ internal sealed class SequenceAndPointerCodegenTests {
               0,
               Base = nameof(BaseAnchor),
               BytesPerUnit = 2,
-              SubtractBase = 4,
+              PointerOrigin = 4,
               OffsetBias = 8)]
           public SubBlock?[] Blocks { get; set; } = [];
 
@@ -203,7 +203,7 @@ internal sealed class SequenceAndPointerCodegenTests {
               0,
               SelfRelative = true,
               BytesPerUnit = 2,
-              SubtractBase = 4,
+              PointerOrigin = 4,
               OffsetBias = 8)]
           public SubBlock?[] DirectPtrBlocks { get; set; } = [];
         }

@@ -153,7 +153,7 @@ internal static class MemberDecoratorParser {
           atPositionAttribute.BytesPerUnit,
           atPositionAttribute.FromEnd,
           atPositionAttribute.OffsetBias,
-          atPositionAttribute.SubtractBase,
+          atPositionAttribute.PointerOrigin,
           atPositionAttribute.AddressMask,
           OffsetMemberIsSequence: offsetIsSequence,
           OffsetSequenceType: offsetSeqInfo?.SequenceType ?? default,
@@ -179,7 +179,7 @@ internal static class MemberDecoratorParser {
           BytesPerUnit: atPositionAttribute.BytesPerUnit,
           FromEnd: atPositionAttribute.FromEnd,
           OffsetBias: atPositionAttribute.OffsetBias,
-          SubtractBase: atPositionAttribute.SubtractBase,
+          PointerOrigin: atPositionAttribute.PointerOrigin,
           AddressMask: atPositionAttribute.AddressMask,
           ResolverChain: resolverChain,
           ResolverAddressTypeQualifiedName: resolverAddressTypeName);

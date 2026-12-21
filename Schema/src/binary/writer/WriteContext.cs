@@ -407,14 +407,14 @@ internal sealed class WriteContext {
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long pointerOrigin = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToBase(
         patch,
         label,
         this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
 
   public void AddLabelPointerRelativeToSelfFixup(
       WriterPatch patch,
@@ -422,14 +422,14 @@ internal sealed class WriteContext {
       long pointerAbsolutePosition,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long pointerOrigin = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToBase(
         patch,
         label,
         pointerAbsolutePosition,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
 
   public void AddLabelPointerRelativeToMemberFixup(
       WriterPatch patch,
@@ -438,7 +438,7 @@ internal sealed class WriteContext {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long pointerOrigin = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToMember(
         patch,
         label,
@@ -447,7 +447,7 @@ internal sealed class WriteContext {
         baseParentScopeHops,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
 
   public void AddLabelPointerRelativeToQueueFixup(
       WriterPatch patch,
@@ -455,14 +455,14 @@ internal sealed class WriteContext {
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long pointerOrigin = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToQueue(
         patch,
         label,
         this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
 
   public void AddComputedFixup(
       WriterPatch patch,
@@ -514,7 +514,7 @@ internal sealed class WriteContext {
       int parentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
@@ -524,7 +524,7 @@ internal sealed class WriteContext {
         this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
         bytesPerUnit,
         offsetBias,
-        subtractBase,
+        pointerOrigin,
         targetElementIndex);
 
   public void AddMemberPointerRelativeToSelfFixup(
@@ -534,7 +534,7 @@ internal sealed class WriteContext {
       long pointerAbsolutePosition,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
@@ -544,7 +544,7 @@ internal sealed class WriteContext {
         pointerAbsolutePosition,
         bytesPerUnit,
         offsetBias,
-        subtractBase,
+        pointerOrigin,
         targetElementIndex);
 
   public void AddMemberPointerRelativeToMemberFixup(
@@ -555,7 +555,7 @@ internal sealed class WriteContext {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToMember(
         patch,
@@ -567,7 +567,7 @@ internal sealed class WriteContext {
         baseParentScopeHops,
         bytesPerUnit,
         offsetBias,
-        subtractBase,
+        pointerOrigin,
         targetElementIndex);
 
   public void AddMemberPointerRelativeToQueueFixup(
@@ -577,7 +577,7 @@ internal sealed class WriteContext {
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToQueue(
         patch,
@@ -587,7 +587,7 @@ internal sealed class WriteContext {
         this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
         bytesPerUnit,
         offsetBias,
-        subtractBase,
+        pointerOrigin,
         targetElementIndex);
 
   public bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle)

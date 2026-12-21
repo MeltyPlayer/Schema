@@ -363,7 +363,7 @@ internal static class ConstantFixupResolver {
         if (relBaseDiff is { } rawDiff) {
           var bpu = ptrAttr.BytesPerUnit;
           if (bpu > 0) {
-            var adjusted = rawDiff - ptrAttr.OffsetBias + ptrAttr.SubtractBase;
+            var adjusted = rawDiff - ptrAttr.OffsetBias + ptrAttr.PointerOrigin;
             if (adjusted % bpu == 0) {
               var finalVal = adjusted / bpu;
               if (FitsInIntegerType(writeIntType, finalVal)) {

@@ -215,10 +215,10 @@ internal class ExtendedPointersAndSlicingTests {
         [BinarySchema]
         [WEmitDeferredAtEnd("Data")]
         public partial class BiasedPacket : IBinaryConvertible {
-          [WPointerTo(nameof(Target), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+          [WPointerTo(nameof(Target), BytesPerUnit = 4, OffsetBias = 4, PointerOrigin = 8)]
           public uint Ptr { get; private set; }
 
-          [RAtPointer(nameof(Ptr), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+          [RAtPointer(nameof(Ptr), BytesPerUnit = 4, OffsetBias = 4, PointerOrigin = 8)]
           [WDeferTo("Data")]
           public uint Target { get; set; }
         }

@@ -74,7 +74,7 @@ public partial class ParallelSequenceAndSparseBuildTests {
     public byte Count { get; private set; }
 
     [RElementCount(nameof(Count))]
-    [WPointerTo(nameof(Items), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+    [WPointerTo(nameof(Items), BytesPerUnit = 4, OffsetBias = 4, PointerOrigin = 8)]
     public List<uint> ScaledOffsets { get; } = [];
 
     [RElementCount(nameof(Count))]
@@ -84,7 +84,7 @@ public partial class ParallelSequenceAndSparseBuildTests {
     [InnerRSequenceByteCount(nameof(ListByteCounts))]
     public List<List<uint>> JaggedList { get; } = [];
 
-    [RAtPointer(nameof(ScaledOffsets), BytesPerUnit = 4, OffsetBias = 4, SubtractBase = 8)]
+    [RAtPointer(nameof(ScaledOffsets), BytesPerUnit = 4, OffsetBias = 4, PointerOrigin = 8)]
     [AlignStart(4)]
     [ElementAlignStart(4)]
     public PointerPayloadItem[] Items { get; set; } = [];

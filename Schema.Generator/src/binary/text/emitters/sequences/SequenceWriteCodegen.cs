@@ -160,8 +160,8 @@ internal static class SequenceWriteCodegen {
     if (ptrAttr.OffsetBias != 0) {
       extraPtrArgs += $", offsetBias: {ptrAttr.OffsetBias}";
     }
-    if (ptrAttr.SubtractBase != 0) {
-      extraPtrArgs += $", subtractBase: {ptrAttr.SubtractBase}";
+    if (ptrAttr.PointerOrigin != 0) {
+      extraPtrArgs += $", pointerOrigin: {ptrAttr.PointerOrigin}";
     }
     extraPtrArgs += ", targetElementIndex: i";
 

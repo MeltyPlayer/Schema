@@ -23,7 +23,7 @@ internal class PointerResolverTests {
 
           public uint Ptr { get; set; }
 
-          [RAtPointerOrNull(nameof(Ptr), 0, Resolver = nameof(resolver_), AddressMask = 0x00FFFFFF, SubtractBase = 0x100)]
+          [RAtPointerOrNull(nameof(Ptr), 0, Resolver = nameof(resolver_), AddressMask = 0x00FFFFFF, PointerOrigin = 0x100)]
           public Item? Target { get; set; }
         }
 

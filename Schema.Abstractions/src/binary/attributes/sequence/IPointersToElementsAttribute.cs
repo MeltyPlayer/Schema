@@ -9,7 +9,7 @@ public interface IPointersToElementsAttribute {
   bool FromEnd { get; }
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
-  long SubtractBase { get; }
+  long PointerOrigin { get; }
   ulong AddressMask { get; }
   string? Resolver { get; }
 }

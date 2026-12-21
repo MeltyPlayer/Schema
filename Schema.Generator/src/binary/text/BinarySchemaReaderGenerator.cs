@@ -351,7 +351,7 @@ public class BinarySchemaReaderGenerator {
               offset.OffsetMemberName == null,
               offset.BytesPerUnit,
               offset.AddressMask,
-              offset.SubtractBase,
+              offset.PointerOrigin,
               offset.OffsetBias,
               offset.ResolverAddressTypeQualifiedName);
 
@@ -432,7 +432,7 @@ public class BinarySchemaReaderGenerator {
             offset.OffsetMemberType,
             offset.BytesPerUnit,
             offset.AddressMask,
-            offset.SubtractBase,
+            offset.PointerOrigin,
             offset.OffsetBias,
             offset.FromEnd,
             offset.SelfRelative,

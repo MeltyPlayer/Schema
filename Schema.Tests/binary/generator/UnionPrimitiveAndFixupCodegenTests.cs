@@ -184,7 +184,7 @@ internal sealed class UnionPrimitiveAndFixupCodegenTests {
           [WPointerTo(nameof(AfterHeader), SelfRelative = true, OffsetBias = 4, BytesPerUnit = 2)]
           public uint RelPtr { get; private set; }
 
-          [WPointerTo(nameof(AfterHeader), Base = nameof(BaseAnchor), SubtractBase = 2)]
+          [WPointerTo(nameof(AfterHeader), Base = nameof(BaseAnchor), PointerOrigin = 2)]
           public uint BasedPtr { get; private set; }
 
           [Ignore]

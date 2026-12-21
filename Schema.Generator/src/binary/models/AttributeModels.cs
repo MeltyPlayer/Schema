@@ -12,7 +12,7 @@ public interface IOffset {
   uint BytesPerUnit { get; }
   bool FromEnd { get; }
   long OffsetBias { get; }
-  long SubtractBase { get; }
+  long PointerOrigin { get; }
   ulong AddressMask { get; }
   bool OffsetMemberIsSequence { get; }
   SequenceType OffsetSequenceType { get; }
@@ -30,7 +30,7 @@ public sealed record OffsetModel(
     uint BytesPerUnit = 1,
     bool FromEnd = false,
     long OffsetBias = 0,
-    long SubtractBase = 0,
+    long PointerOrigin = 0,
     ulong AddressMask = 0,
     bool OffsetMemberIsSequence = false,
     SequenceType OffsetSequenceType = default,
@@ -47,7 +47,7 @@ public sealed record PointersToElementsModel(
     uint BytesPerUnit = 1,
     bool FromEnd = false,
     long OffsetBias = 0,
-    long SubtractBase = 0,
+    long PointerOrigin = 0,
     ulong AddressMask = 0,
     IChain<IAccessChainNode>? ResolverChain = null,
     string? ResolverAddressTypeQualifiedName = null);

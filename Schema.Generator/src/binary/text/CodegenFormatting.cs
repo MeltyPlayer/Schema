@@ -252,7 +252,7 @@ internal static class CodegenFormatting {
       IntegerType? offsetMemberType,
       uint bytesPerUnit,
       ulong addressMask,
-      long subtractBase,
+      long pointerOrigin,
       long offsetBias,
       bool fromEnd,
       bool selfRelative,
@@ -261,14 +261,14 @@ internal static class CodegenFormatting {
       string readerName,
       bool wrapAdditionInParens = true) {
     if (addressMask != 0 ||
-        subtractBase != 0 ||
+        pointerOrigin != 0 ||
         offsetBias != 0 ||
         fromEnd) {
       return FormatExtendedPointerTargetPositionExpr(
           rawOffsetExpr,
           bytesPerUnit,
           addressMask,
-          subtractBase,
+          pointerOrigin,
           offsetBias,
           fromEnd,
           selfRelative,
@@ -313,7 +313,7 @@ internal static class CodegenFormatting {
       string rawOffsetExpr,
       uint bytesPerUnit,
       ulong addressMask,
-      long subtractBase,
+      long pointerOrigin,
       long offsetBias,
       bool fromEnd,
       bool selfRelative,
@@ -326,8 +326,8 @@ internal static class CodegenFormatting {
     if (bytesPerUnit > 1) {
       expr = FormatScaledBytes(expr, bytesPerUnit);
     }
-    if (subtractBase != 0) {
-      expr = $"({expr} - ({subtractBase}L))";
+    if (pointerOrigin != 0) {
+      expr = $"({expr} - ({pointerOrigin}L))";
     }
     if (offsetBias != 0) {
       expr = $"({expr} + ({offsetBias}L))";
@@ -349,11 +349,11 @@ internal static class CodegenFormatting {
       bool isConstOffset,
       uint bytesPerUnit,
       ulong addressMask,
-      long subtractBase,
+      long pointerOrigin,
       long offsetBias,
       string? targetAddressTypeQualifiedName) {
     var hasMath = addressMask != 0 ||
-                  subtractBase != 0 ||
+                  pointerOrigin != 0 ||
                   bytesPerUnit > 1 ||
                   offsetBias != 0;
     if (!hasMath) {
@@ -366,13 +366,13 @@ internal static class CodegenFormatting {
     var expr = addressMask != 0
         ? $"(unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL)"
         : rawOffsetExpr;
-    if (bytesPerUnit > 1 || subtractBase != 0 || offsetBias != 0) {
+    if (bytesPerUnit > 1 || pointerOrigin != 0 || offsetBias != 0) {
       expr = $"(long) ({expr})";
       if (bytesPerUnit > 1) {
         expr = FormatScaledBytes(expr, bytesPerUnit);
       }
-      if (subtractBase != 0) {
-        expr = $"({expr} - ({subtractBase}L))";
+      if (pointerOrigin != 0) {
+        expr = $"({expr} - ({pointerOrigin}L))";
       }
       if (offsetBias != 0) {
         expr = $"({expr} + ({offsetBias}L))";

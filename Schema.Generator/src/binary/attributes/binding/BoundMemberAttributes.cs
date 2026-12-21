@@ -235,7 +235,7 @@ public sealed class BoundMemberAttributes {
         attr.SelfRelative,
         attr.BytesPerUnit,
         attr.OffsetBias,
-        attr.SubtractBase,
+        attr.PointerOrigin,
         TargetIsSequence: seqTarget != null,
         TargetSequenceLengthName: seqTarget?.LengthName ?? "",
         TargetSequenceType: seqTarget?.SequenceType ?? default,

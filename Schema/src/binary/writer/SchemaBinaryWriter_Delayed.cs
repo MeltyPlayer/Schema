@@ -201,9 +201,9 @@ public sealed partial class SchemaBinaryWriter {
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long pointerOrigin = 0) {
     var patch = this.ReservePatch(integerType);
-    this.Context_.AddLabelPointerFixup(patch, label, bytesPerUnit, offsetBias, subtractBase);
+    this.Context_.AddLabelPointerFixup(patch, label, bytesPerUnit, offsetBias, pointerOrigin);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -212,7 +212,7 @@ public sealed partial class SchemaBinaryWriter {
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long pointerOrigin = 0) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
     this.Context_.AddLabelPointerRelativeToSelfFixup(
@@ -221,7 +221,7 @@ public sealed partial class SchemaBinaryWriter {
         pointerAbsPos,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -232,7 +232,7 @@ public sealed partial class SchemaBinaryWriter {
       int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long pointerOrigin = 0) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddLabelPointerRelativeToMemberFixup(
         patch,
@@ -241,7 +241,7 @@ public sealed partial class SchemaBinaryWriter {
         baseParentScopeHops,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -251,7 +251,7 @@ public sealed partial class SchemaBinaryWriter {
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long pointerOrigin = 0) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddLabelPointerRelativeToQueueFixup(
         patch,
@@ -259,7 +259,7 @@ public sealed partial class SchemaBinaryWriter {
         queueName,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        pointerOrigin);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

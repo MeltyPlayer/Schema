@@ -214,13 +214,13 @@ public interface IBinaryWriter
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long pointerOrigin = 0);
   void WritePointerToLabelRelativeToSelf(
       IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long pointerOrigin = 0);
   void WritePointerToLabelRelativeToMember(
       IntegerType integerType,
       WriterLabel label,
@@ -228,14 +228,14 @@ public interface IBinaryWriter
       int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long pointerOrigin = 0);
   void WritePointerToLabelRelativeToQueue(
       IntegerType integerType,
       WriterLabel label,
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long pointerOrigin = 0);
 
   void WriteComputedFixup(
       IntegerType integerType,
@@ -291,7 +291,7 @@ public interface IBinaryWriter
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1);
   void WritePointerToMemberRelativeToSelf(
       IntegerType integerType,
@@ -299,7 +299,7 @@ public interface IBinaryWriter
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1);
   void WritePointerToMemberRelativeToMember(
       IntegerType integerType,
@@ -309,7 +309,7 @@ public interface IBinaryWriter
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1);
   void WritePointerToMemberRelativeToQueue(
       IntegerType integerType,
@@ -318,7 +318,7 @@ public interface IBinaryWriter
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1);
 
 

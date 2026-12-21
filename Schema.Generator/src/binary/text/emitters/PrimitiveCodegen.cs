@@ -251,8 +251,8 @@ internal static class PrimitiveCodegen {
             if (pointerToAttribute.OffsetBias != 0) {
               extraPtrArgs += $", offsetBias: {pointerToAttribute.OffsetBias}";
             }
-            if (pointerToAttribute.SubtractBase != 0) {
-              extraPtrArgs += $", subtractBase: {pointerToAttribute.SubtractBase}";
+            if (pointerToAttribute.PointerOrigin != 0) {
+              extraPtrArgs += $", pointerOrigin: {pointerToAttribute.PointerOrigin}";
             }
             string nonNullCall;
             if (pointerToAttribute.SelfRelative) {

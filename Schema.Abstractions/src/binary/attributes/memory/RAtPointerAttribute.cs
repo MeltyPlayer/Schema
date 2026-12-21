@@ -24,7 +24,7 @@ public class RAtPointerAttribute : Attribute, IAtPointerAttribute {
   public bool FromEnd { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
-  public long SubtractBase { get; set; }
+  public long PointerOrigin { get; set; }
   public ulong AddressMask { get; set; }
   public string? Resolver { get; set; }
 }

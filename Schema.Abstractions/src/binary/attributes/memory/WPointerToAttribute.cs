@@ -11,7 +11,7 @@ public interface IWPointerToAttribute {
   bool SelfRelative { get; }
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
-  long SubtractBase { get; }
+  long PointerOrigin { get; }
 }
 
 /// <summary>
@@ -31,5 +31,5 @@ public class WPointerToAttribute : Attribute, IWPointerToAttribute {
   public bool SelfRelative { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
-  public long SubtractBase { get; set; }
+  public long PointerOrigin { get; set; }
 }
