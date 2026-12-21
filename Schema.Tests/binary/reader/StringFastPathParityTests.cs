@@ -47,29 +47,6 @@ internal sealed class StringFastPathParityTests {
   }
 
   [Test]
-  public void TestUnbufferedStreamReaderSingleByteAndMultiByte() {
-    var latin1 = Encoding.GetEncoding(28591);
-    using var ms1 = new MemoryStream(latin1.GetBytes("abc\xE9"));
-    using var r1 = new UnbufferedStreamReader(ms1, latin1);
-    Assert.That(r1.TryReadChar(out var c0), Is.True);
-    Assert.That(c0, Is.EqualTo('a'));
-    Span<char> buf = stackalloc char[3];
-    Assert.That(r1.ReadChars(buf), Is.EqualTo(3));
-    Assert.That(buf.ToString(), Is.EqualTo("bc\u00E9"));
-    Assert.That(r1.TryReadChar(out _), Is.False);
-
-    using var ms2 = new MemoryStream(Encoding.UTF8.GetBytes("hi🚀!"));
-    using var r2 = new UnbufferedStreamReader(ms2, Encoding.UTF8);
-    Assert.That(r2.ReadChar(), Is.EqualTo('h'));
-    Assert.That(r2.ReadChar(), Is.EqualTo('i'));
-    Span<char> surrogate = stackalloc char[2];
-    surrogate[0] = r2.ReadChar();
-    surrogate[1] = r2.ReadChar();
-    Assert.That(new string(surrogate), Is.EqualTo("🚀"));
-    Assert.That(r2.ReadChar(), Is.EqualTo('!'));
-  }
-
-  [Test]
   public void TestStringExtensionsVectorizedSplitsAndIndexOfFirst() {
     Assert.That("abcdef".IndexOfFirst(['x', 'd', 'b'], 0), Is.EqualTo(1));
     Assert.That("abcdef".IndexOfFirst(['x', 'd', 'b'], 2), Is.EqualTo(3));
@@ -113,6 +90,48 @@ internal sealed class StringFastPathParityTests {
     byte[] threeBytes = [1, 2, 3];
     Assert.Throws<ArgumentOutOfRangeException>(() => reverser.ReverseElements(threeBytes, 0));
     Assert.Throws<ArgumentOutOfRangeException>(() => reverser.ReverseElements(threeBytes, 2));
+  }
+
+  [Test]
+  public void TestZeroAllocSpanAssertsSlowWindowAndSpanWriterOverloads() {
+    Span<byte> buf = stackalloc byte[128];
+    var sw = new SchemaSpanWriter(buf, Endianness.BigEndian);
+    sw.WriteStringWithExactByteCount("hi", 4, '\0');
+    sw.WriteStringWithExactByteCount(TextEncoding.Utf8, "ab".AsSpan(), 4, '_');
+    sw.WriteStringWithExactByteCount(TextEncoding.Utf16, "XY", 6, '\0');
+    sw.WriteStringWithExactByteCount(Encoding.BigEndianUnicode, "Z".AsSpan(), 4, '!');
+
+    using (var bw = new SchemaBinaryWriter(Endianness.LittleEndian)) {
+      bw.WriteBytes(buf.Slice(0, sw.BytesWritten));
+      bw.WriteNullTerminatedString(TextEncoding.Utf16, "slow_utf16");
+      bw.WriteNullTerminatedString(TextEncoding.Utf32, "utf32");
+      bw.WriteNullTerminatedString(TextEncoding.Windows1252, "\u20AC\u00E9");
+
+      var data = bw.ToArray();
+      using var brSpan = new SchemaBinaryReader(data, Endianness.BigEndian);
+      IBinaryReader ifaceBr = brSpan;
+      ifaceBr.AssertStringWithExactByteCount(4, "hi\0\0".AsSpan(), '\0', trimPadding: false);
+      ifaceBr.AssertStringWithExactByteCount(TextEncoding.Utf8, 4, "ab__".AsSpan(), '\0', trimPadding: false);
+      ifaceBr.AssertStringWithExactByteCount(TextEncoding.Utf16, 6, "XY".AsSpan());
+      ifaceBr.AssertStringWithExactByteCount(Encoding.BigEndianUnicode, 4, "Z".AsSpan(), '!');
+
+      ifaceBr.PushContainerEndianness(Endianness.LittleEndian);
+      ifaceBr.AssertNullTerminatedString(TextEncoding.Utf16, "slow_utf16".AsSpan());
+      ifaceBr.AssertNullTerminatedString(TextEncoding.Utf32, "utf32".AsSpan());
+      ifaceBr.AssertNullTerminatedString(TextEncoding.Windows1252, "\u20AC\u00E9".AsSpan());
+
+      // Exercise the non-array-backed MemoryStream slow fallback (> window buffer)
+      var longText = new string('Q', 300);
+      using var longBw = new SchemaBinaryWriter(Endianness.BigEndian);
+      longBw.WriteNullTerminatedString(TextEncoding.Utf16, longText);
+      longBw.WriteNullTerminatedString(TextEncoding.Utf32, "W");
+      longBw.WriteNullTerminatedString(TextEncoding.Utf8, longText);
+
+      using var msBr = new SchemaBinaryReader(new MemoryStream(longBw.ToArray()), Endianness.BigEndian);
+      msBr.AssertNullTerminatedString(TextEncoding.Utf16, longText.AsSpan());
+      msBr.AssertNullTerminatedString(TextEncoding.Utf32, "W".AsSpan());
+      msBr.AssertNullTerminatedString(TextEncoding.Utf8, longText.AsSpan());
+    }
   }
 }
 

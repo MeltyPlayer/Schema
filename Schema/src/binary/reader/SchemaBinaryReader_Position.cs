@@ -213,30 +213,9 @@ public sealed partial class SchemaBinaryReader {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt, byte fillByte) {
-    if (amt == 0) {
-      throw new ArgumentOutOfRangeException(nameof(amt));
-    }
-
-    if (amt == 1) {
-      return;
-    }
-
-    var pos = this.Position;
-    if ((amt & (amt - 1)) == 0) {
-      var delta = (uint) ((-pos) & (amt - 1));
-      if (delta != 0) {
-        this.SkipPadding(delta, fillByte);
-      }
-      return;
-    }
-
-    var rem = pos % amt;
-    if (rem < 0) {
-      rem += amt;
-    }
-
-    if (rem != 0) {
-      this.SkipPadding(amt - rem, fillByte);
+    var delta = (long) AlignUtil.GetAlignmentDelta(this.Position, amt);
+    if (delta != 0) {
+      this.SkipPadding(delta, fillByte);
     }
   }
 

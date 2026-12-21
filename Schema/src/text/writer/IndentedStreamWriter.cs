@@ -5,12 +5,6 @@ using System.Runtime.CompilerServices;
 
 namespace schema.text.writer;
 
-public interface IIndentable {
-  int CurrentIndentAmount { get; }
-  void EnterBlockAndIndent();
-  void ExitBlockAndOutdent();
-}
-
 public interface IIndentedStreamWriter : ITextStream, IIndentable {
   void WriteChar(char c);
   void WriteChars(ReadOnlySpan<char> chars);

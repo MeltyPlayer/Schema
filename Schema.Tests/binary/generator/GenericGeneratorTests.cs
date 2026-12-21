@@ -305,13 +305,19 @@ internal class GenericGeneratorTests {
 
         using schema.binary;
         using schema.binary.attributes;
-        using schema.binary.types.data;
         
         public class A : IBinaryConvertible;
+
+        public class SizedWrapper<T> : IBinaryConvertible
+            where T : IBinaryConvertible, new() {
+          public T Value { get; set; } = new();
+          public void Read(IBinaryReader br) => this.Value.Read(br);
+          public void Write(IBinaryWriter bw) => this.Value.Write(bw);
+        }
         
         [BinarySchema]
         public partial class Parent : IBinaryConvertible {
-          private readonly SizedChunk32<A> impl_ = new();
+          private readonly SizedWrapper<A> impl_ = new();
         }
 
         """,
@@ -320,7 +326,7 @@ internal class GenericGeneratorTests {
         ///   Size: variable (min 0x0 / 0 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - 0x00: impl_ (variable, SizedChunk32&lt;A&gt;)<br/>
+        ///     - 0x00: impl_ (variable, SizedWrapper&lt;A&gt;)<br/>
         /// </remarks>
         public partial class Parent;
 

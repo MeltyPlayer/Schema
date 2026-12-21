@@ -27,6 +27,15 @@ internal partial class CrossAssemblyTests {
   }
 
   [BinarySchema]
+  public partial class ExternalSectionWrapper : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data))]
+    private uint size_;
+
+    [RScopedSize(nameof(size_))]
+    public ExternalParentContainer Data { get; } = new();
+  }
+
+  [BinarySchema]
   public partial class ExternalSectionConsumer : IBinarySerializable {
     [WPointerTo("Section.Data")]
     public uint SectionDataPtr { get; private set; }
@@ -34,8 +43,7 @@ internal partial class CrossAssemblyTests {
     [WSizeOfMember("Section.Data")]
     public uint SectionDataSize { get; private set; }
 
-    public SizedChunk32<ExternalParentContainer> Section { get; } =
-      new(new ExternalParentContainer());
+    public ExternalSectionWrapper Section { get; } = new();
   }
 
   [Test]

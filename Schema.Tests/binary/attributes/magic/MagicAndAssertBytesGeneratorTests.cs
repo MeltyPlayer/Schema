@@ -88,7 +88,6 @@ internal class MagicAndAssertBytesGeneratorTests {
         namespace foo.bar;
 
         [BinarySchema]
-        [Endianness(Endianness.BigEndian)]
         [Magic("AB", Encoding = TextEncoding.Utf16)]
         public partial class Utf16Magic : IBinaryConvertible {
           public ushort Value { get; set; }
@@ -99,7 +98,6 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         /// <remarks>
         ///   Size: 0x6 (6 bytes)<br/>
-        ///   Endianness: BigEndian<br/>
         ///<br/>
         ///   Offsets:<br/>
         ///     - 0x00: Magic(&quot;AB&quot;) (4 B, UTF16)<br/>
@@ -119,10 +117,8 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         public partial class Utf16Magic {
           public void Read(IBinaryReader br) {
-            br.PushContainerEndianness(Endianness.BigEndian);
             br.AssertString(TextEncoding.Utf16, "AB");
             this.Value = br.ReadUInt16();
-            br.PopEndianness();
           }
         }
 
@@ -136,8 +132,79 @@ internal class MagicAndAssertBytesGeneratorTests {
 
         public partial class Utf16Magic {
           public void Write(IBinaryWriter bw) {
-            bw.PushContainerEndianness(Endianness.BigEndian);
             bw.WriteString(TextEncoding.Utf16, "AB");
+            bw.WriteUInt16(this.Value);
+          }
+        }
+
+        """);
+  }
+
+  [Test]
+  public void TestMagicStaticUtf16AndWindows1252EmitsRawBytes() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Endianness(Endianness.BigEndian)]
+        [Magic("AB", Encoding = TextEncoding.Utf16)]
+        public partial class StaticUtf16Magic : IBinaryConvertible {
+          [Magic("\u20AC\u00E9", Encoding = TextEncoding.Windows1252)]
+          public ushort Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x8 (8 bytes)<br/>
+        ///   Endianness: BigEndian<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: Magic(&quot;AB&quot;) (4 B, UTF16)<br/>
+        ///     - 0x04: Magic(&quot;€é&quot;) (2 B, Windows1252)<br/>
+        ///     - 0x06: Value (2 B, U16)<br/>
+        /// </remarks>
+        public partial class StaticUtf16Magic {
+          public const int SCHEMA_SIZE = 0x8;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public partial class StaticUtf16Magic {
+          public void Read(IBinaryReader br) {
+            br.PushContainerEndianness(Endianness.BigEndian);
+            br.AssertBytes([0x00, 0x41, 0x00, 0x42]);
+            br.AssertBytes([0x80, 0xE9]);
+            this.Value = br.ReadUInt16();
+            br.PopEndianness();
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public partial class StaticUtf16Magic {
+          public void Write(IBinaryWriter bw) {
+            bw.PushContainerEndianness(Endianness.BigEndian);
+            bw.WriteBytes([0x00, 0x41, 0x00, 0x42]);
+            bw.WriteBytes([0x80, 0xE9]);
             bw.WriteUInt16(this.Value);
             bw.PopEndianness();
           }

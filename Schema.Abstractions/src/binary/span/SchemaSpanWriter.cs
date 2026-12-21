@@ -112,16 +112,7 @@ public ref struct SchemaSpanWriter {
     }
 
     var pos = this.basePosition_ + this.BytesWritten;
-    ulong delta;
-    if ((amt & (amt - 1)) == 0) {
-      delta = unchecked((ulong) (-pos)) & (amt - 1);
-    } else {
-      var rem = pos % amt;
-      if (rem < 0) {
-        rem += amt;
-      }
-      delta = rem != 0 ? (ulong) (amt - rem) : 0UL;
-    }
+    var delta = AlignUtil.GetAlignmentDelta(pos, amt);
 
     if (delta == 0) {
       return;
@@ -586,24 +577,110 @@ public ref struct SchemaSpanWriter {
   public void WriteStringWithExactByteCount(
       string? value,
       int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        value.AsSpan(),
+        byteCount,
+        TextEncoding.Ascii,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
+      ReadOnlySpan<char> value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        value,
+        byteCount,
+        TextEncoding.Ascii,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
       TextEncoding encodingType,
+      string? value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        value.AsSpan(),
+        byteCount,
+        encodingType,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
+      TextEncoding encodingType,
+      ReadOnlySpan<char> value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        value,
+        byteCount,
+        encodingType,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
+      string? value,
+      int byteCount,
+      TextEncoding encodingType,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(
+        value.AsSpan(),
+        byteCount,
+        encodingType,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
+      ReadOnlySpan<char> value,
+      int byteCount,
+      TextEncoding encodingType,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount_(
+        value,
+        byteCount,
+        SchemaSpanReader.GetEncoding(encodingType, this.endianness_),
+        encodingType == TextEncoding.Utf8,
+        encodingType is TextEncoding.Ascii or TextEncoding.Latin1 or TextEncoding.Windows1252,
+        padChar);
+
+  public void WriteStringWithExactByteCount(
+      Encoding encoding,
+      string? value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount(encoding, value.AsSpan(), byteCount, padChar);
+
+  public void WriteStringWithExactByteCount(
+      Encoding encoding,
+      ReadOnlySpan<char> value,
+      int byteCount,
+      char padChar = '\0')
+    => this.WriteStringWithExactByteCount_(
+        value,
+        byteCount,
+        encoding,
+        encoding.CodePage == 65001,
+        encoding.IsSingleByte,
+        padChar);
+
+  private void WriteStringWithExactByteCount_(
+      ReadOnlySpan<char> src,
+      int byteCount,
+      Encoding encoding,
+      bool isUtf8,
+      bool isSingleByte,
       char padChar) {
     ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
     if (byteCount == 0) {
       return;
     }
 
-    var encoding = SchemaSpanReader.GetEncoding(encodingType, this.endianness_);
     var dst = this.AllocateSpan(byteCount);
-    var src = (value ?? string.Empty).AsSpan();
     var written = 0;
     if (!src.IsEmpty) {
       var actualByteCount = encoding.GetByteCount(src);
       if (actualByteCount <= byteCount) {
         written = encoding.GetBytes(src, dst);
-      } else if (encodingType == TextEncoding.Utf8) {
+      } else if (isUtf8) {
         Utf8.FromUtf16(src, dst, out _, out written, replaceInvalidSequences: true);
-      } else if (encodingType is TextEncoding.Ascii or TextEncoding.Latin1 or TextEncoding.Windows1252) {
+      } else if (isSingleByte) {
         written = encoding.GetBytes(src.Slice(0, byteCount), dst);
       } else {
         encoding.GetEncoder().Convert(src, dst, flush: true, out _, out written, out _);

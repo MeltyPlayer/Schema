@@ -53,21 +53,19 @@ internal partial class WireTypeAttributesAndChunksTests {
     public partial ushort Reserved { get; set; }
   }
 
-  public sealed class SampleMagicChunk : IMagicChunk<GenericBitField> {
-    public string Magic => "TEST";
+  [BinarySchema]
+  [Magic("TEST")]
+  public partial class SampleMagicChunk : IBinaryConvertible {
     public GenericBitField Data { get; set; }
+  }
 
-    public void Read(IBinaryReader br) {
-      br.AssertString(this.Magic);
-      var data = this.Data;
-      data.Read(br);
-      this.Data = data;
-    }
+  [BinarySchema]
+  public partial class Sized32BitFieldChunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data))]
+    public uint Size { get; set; }
 
-    public void Write(IBinaryWriter bw) {
-      bw.WriteString(this.Magic);
-      this.Data.Write(bw);
-    }
+    [RScopedSize(nameof(Size))]
+    public GenericBitField Data { get; set; }
   }
 
   [Test]
@@ -103,17 +101,17 @@ internal partial class WireTypeAttributesAndChunksTests {
   }
 
   [Test]
-  public async Task TestSizedChunk32AndIMagicChunkRoundTrip() {
-    var defaultChunk = new SizedChunk32<GenericBitField>();
-    defaultChunk.Data = new GenericBitField { Channel = 5, Active = true };
-    Assert.AreEqual((ushort) 0, defaultChunk.Size);
+  public async Task TestSizedChunk32AndMagicAttributeRoundTrip() {
+    var defaultChunk = new Sized32BitFieldChunk {
+        Data = new GenericBitField { Channel = 5, Active = true },
+    };
 
     await BinarySchemaAssert.WritesAndReadsIdentically(defaultChunk);
     var bw1 = new SchemaBinaryWriter(Endianness.LittleEndian);
     defaultChunk.Write(bw1);
     var raw1 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw1);
     using var br1 = new SchemaBinaryReader(raw1, Endianness.LittleEndian);
-    var roundTrippedDefault = new SizedChunk32<GenericBitField>();
+    var roundTrippedDefault = new Sized32BitFieldChunk();
     roundTrippedDefault.Read(br1);
     Assert.AreEqual(2u, roundTrippedDefault.Size);
     Assert.AreEqual(5, roundTrippedDefault.Data.Channel);
@@ -129,7 +127,6 @@ internal partial class WireTypeAttributesAndChunksTests {
     using var br2 = new SchemaBinaryReader(raw2, Endianness.LittleEndian);
     var roundTrippedMagic = new SampleMagicChunk();
     roundTrippedMagic.Read(br2);
-    Assert.AreEqual("TEST", roundTrippedMagic.Magic);
     Assert.AreEqual(7, roundTrippedMagic.Data.Channel);
     Assert.IsFalse(roundTrippedMagic.Data.Active);
   }

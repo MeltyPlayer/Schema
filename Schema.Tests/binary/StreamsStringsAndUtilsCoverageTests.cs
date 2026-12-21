@@ -390,18 +390,6 @@ internal sealed class StreamsStringsAndUtilsCoverageTests {
     using var customWritable2 = new SimpleWritable();
     destMs.CopyTo(customWritable2);
     CollectionAssert.AreEqual(new byte[] { 10, 20, 30, 40 }, customWritable2.Impl.ToArray());
-
-    // EndianBinaryBufferedStream
-    using var ebs = new EndianBinaryBufferedStream(Endianness.BigEndian) {
-      BaseStream = new SimpleSeekableReadable([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]),
-    };
-    Assert.AreEqual((byte) 0x01, ebs.ReadByte());
-    Assert.AreEqual((ushort) 0x0203, ebs.Read<ushort>());
-    ebs.FillBuffer(2, 2);
-    CollectionAssert.AreEqual(new byte[] { 0x05, 0x04 }, ebs.Buffer.AsSpan(0, 2).ToArray());
-    Span<ushort> uArr = stackalloc ushort[1];
-    ebs.FillBufferAndReverse(uArr);
-    Assert.Throws<ArgumentOutOfRangeException>(() => ebs.FillBuffer(-1));
   }
 
   [Test]

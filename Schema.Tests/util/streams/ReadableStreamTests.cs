@@ -108,35 +108,4 @@ public class ReadableStreamTests {
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
   }
-
-  [Test]
-  public void TestUnbufferedStreamReaderBomsAndSurrogatePairs() {
-    // FromString uses UTF-16 BOM
-    using (var fromStr = StreamReaderUtil.FromString("ab😀c")) {
-      Assert.False(fromStr.Eof);
-      Assert.Greater(fromStr.MaxRemainingChars, 0);
-      Assert.AreEqual('a', fromStr.ReadChar());
-      Span<char> buf = stackalloc char[4];
-      var read = fromStr.ReadChars(buf);
-      Assert.AreEqual(4, read);
-      Assert.AreEqual("b😀c", new string(buf));
-      Assert.True(fromStr.Eof);
-      Assert.False(fromStr.TryReadChar(out _));
-    }
-
-    // Exercise UTF-8, UTF-16BE, UTF-32LE, and UTF-32BE BOM detection + surrogate split across ReadChars(1)
-    byte[][] boms = [
-        [0xEF, 0xBB, 0xBF, (byte) 'h', (byte) 'i'],
-        [0xFE, 0xFF, 0x00, (byte) 'h', 0x00, (byte) 'i'],
-        [0xFF, 0xFE, 0x00, 0x00, (byte) 'h', 0, 0, 0, (byte) 'i', 0, 0, 0],
-        [0x00, 0x00, 0xFE, 0xFF, 0, 0, 0, (byte) 'h', 0, 0, 0, (byte) 'i'],
-    ];
-    foreach (var data in boms) {
-      using var reader = new UnbufferedStreamReader(new MemoryStream(data), Encoding.UTF8);
-      Assert.AreEqual('h', reader.ReadChar());
-      Assert.AreEqual('i', reader.ReadChar());
-      reader.Position = 0;
-      Assert.AreEqual('h', reader.ReadChar());
-    }
-  }
 }

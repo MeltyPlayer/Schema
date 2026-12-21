@@ -60,32 +60,12 @@ public sealed partial class SchemaBinaryWriter : ITopLevelBinaryWriter {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void Align(uint amt, byte fillByte) {
-    if (amt == 0) {
-      throw new ArgumentOutOfRangeException(nameof(amt));
-    }
-
-    if (amt == 1) {
-      return;
-    }
-
     var localPos = this.context_ != null
         ? this.context_.GetLocalPosition(this.impl_.Position)
         : this.impl_.Position;
-    if ((amt & (amt - 1)) == 0) {
-      var delta = (uint) ((-localPos) & (amt - 1));
-      if (delta != 0) {
-        this.impl_.Fill(delta, fillByte);
-      }
-      return;
-    }
-
-    var rem = localPos % amt;
-    if (rem < 0) {
-      rem += amt;
-    }
-
-    if (rem != 0) {
-      this.impl_.Fill(amt - rem, fillByte);
+    var delta = (long) AlignUtil.GetAlignmentDelta(localPos, amt);
+    if (delta != 0) {
+      this.impl_.Fill(delta, fillByte);
     }
   }
 

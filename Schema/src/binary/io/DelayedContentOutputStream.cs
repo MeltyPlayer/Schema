@@ -163,15 +163,7 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
 
   public void Align(uint amount, byte fillByte) {
     this.AssertNotCompleted_();
-    if (amount == 0) {
-      throw new ArgumentOutOfRangeException(nameof(amount));
-    }
-
-    if (amount == 1) {
-      return;
-    }
-
-    var delta = GetAlign_(this.totalBytesWritten_, amount);
+    var delta = (long) AlignUtil.GetAlignmentDelta(this.totalBytesWritten_, amount);
     if (delta > 0) {
       this.Fill(delta, fillByte);
     }
@@ -1017,16 +1009,6 @@ public sealed class DelayedContentOutputStream : IDelayedContentOutputStream {
       }
       overflow.Clear();
     }
-  }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private static long GetAlign_(long pos, long amt) {
-    if ((amt & (amt - 1)) == 0) {
-      return (-pos) & (amt - 1);
-    }
-
-    var delta = pos % amt;
-    return delta == 0 ? 0 : amt - delta;
   }
 
   private static int GetIntegerByteCount_(IntegerType integerType)

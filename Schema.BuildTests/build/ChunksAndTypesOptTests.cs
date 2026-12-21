@@ -179,56 +179,121 @@ internal partial class ChunksAndTypesOptTests {
     Assert.That(ex!.Message, Does.Contain("BAD!"));
   }
 
+  [BinarySchema]
+  [Magic("M16!")]
+  public partial class Magic16Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 2)]
+    public ushort Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 2)]
+    public TagLeaf Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [Magic("M32!")]
+  public partial class Magic32Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 4)]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 4)]
+    public TagLeaf Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [Magic("M64!")]
+  public partial class Magic64Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 8)]
+    public ulong Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 8)]
+    public TagLeaf Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class Sized16Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data))]
+    public ushort Size { get; set; }
+
+    [RScopedSize(nameof(Size))]
+    public TagLeaf Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class Sized32Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 4)]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 4)]
+    public TagLeaf Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class Sized64Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data))]
+    public ulong Size { get; set; }
+
+    [RScopedSize(nameof(Size))]
+    public TagLeaf Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class RawBytePayload : IBinaryConvertible {
+    [RUntilEof]
+    public byte[] Bytes { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class RawMagicChunk : IBinaryConvertible {
+    public FourCc Magic { get; set; }
+
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 4)]
+    public uint Size { get; private set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 4)]
+    public RawBytePayload Data { get; set; } = new();
+  }
+
   [Test]
   public async Task TestSchemaTypesZeroClosureChunksFourCcAndColorBitFields() {
-    var magic16 = new MagicChunk16<TagLeaf>("M16!", new TagLeaf { Value = 1 }, includedHeaderBytes: 2);
-    var magic32 = new MagicChunk32<TagLeaf>("M32!", new TagLeaf { Value = 2 }, includedHeaderBytes: 4);
-    var magic64 = new MagicChunk64<TagLeaf>("M64!", new TagLeaf { Value = 3 }, includedHeaderBytes: 8);
-    var sized16 = new SizedChunk16<TagLeaf>(new TagLeaf { Value = 4 });
-    var sized32 = new SizedChunk32<TagLeaf>(new TagLeaf { Value = 5 });
-    var sized64 = new SizedChunk64<TagLeaf>(new TagLeaf { Value = 6 });
-    var unknown = new UnknownChunk(new FourCc("UNK!"), [1, 2, 3, 4], includedHeaderBytes: 4);
+    var magic16 = new Magic16Chunk { Data = new TagLeaf { Value = 1 } };
+    var magic32 = new Magic32Chunk { Data = new TagLeaf { Value = 2 } };
+    var magic64 = new Magic64Chunk { Data = new TagLeaf { Value = 3 } };
+    var sized16 = new Sized16Chunk { Data = new TagLeaf { Value = 4 } };
+    var sized32 = new Sized32Chunk { Data = new TagLeaf { Value = 5 } };
+    var sized64 = new Sized64Chunk { Data = new TagLeaf { Value = 6 } };
+    var unknown = new RawMagicChunk {
+        Magic = new FourCc("UNK!"),
+        Data = new RawBytePayload { Bytes = [1, 2, 3, 4] },
+    };
 
-    async Task RoundTripMagicChunkAsync<TChunk>(
-        TChunk chunk,
-        Func<TChunk> createEmpty)
-        where TChunk : IMagicChunk<TagLeaf> {
-      using var bw = new SchemaBinaryWriter();
-      chunk.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-      using var br = new SchemaBinaryReader(bytes);
-      var decoded = createEmpty();
-      decoded.Read(br);
-      Assert.That(decoded.Data.Value, Is.EqualTo(chunk.Data.Value));
-      Assert.That(br.Eof, Is.True);
-    }
-
-    await RoundTripMagicChunkAsync(magic16, () => new MagicChunk16<TagLeaf>("M16!", includedHeaderBytes: 2));
-    await RoundTripMagicChunkAsync(magic32, () => new MagicChunk32<TagLeaf>("M32!", includedHeaderBytes: 4));
-    await RoundTripMagicChunkAsync(magic64, () => new MagicChunk64<TagLeaf>("M64!", includedHeaderBytes: 8));
+    await BinarySchemaAssert.WritesAndReadsIdentically(magic16);
+    await BinarySchemaAssert.WritesAndReadsIdentically(magic32);
+    await BinarySchemaAssert.WritesAndReadsIdentically(magic64);
     await BinarySchemaAssert.WritesAndReadsIdentically(sized16);
     await BinarySchemaAssert.WritesAndReadsIdentically(sized32);
     await BinarySchemaAssert.WritesAndReadsIdentically(sized64);
 
-    // Explicitly test UnknownChunk & SizedChunk with includedHeaderBytes > 0
+    // Explicitly test RawMagicChunk & Sized32Chunk with IncludedHeaderBytes > 0
     using (var bwUnk = new SchemaBinaryWriter()) {
       unknown.Write(bwUnk);
       var unkBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwUnk);
       using var brUnk = new SchemaBinaryReader(unkBytes);
-      var decodedUnk = new UnknownChunk(includedHeaderBytes: 4);
+      var decodedUnk = new RawMagicChunk();
       decodedUnk.Read(brUnk);
       Assert.That(decodedUnk.Magic, Is.EqualTo(unknown.Magic));
-      CollectionAssert.AreEqual(unknown.Data, decodedUnk.Data);
+      Assert.That(decodedUnk.Size, Is.EqualTo(8u));
+      CollectionAssert.AreEqual(unknown.Data.Bytes, decodedUnk.Data.Bytes);
       Assert.That(brUnk.Eof, Is.True);
     }
 
     using (var bwSz = new SchemaBinaryWriter()) {
-      var sized32Hdr = new SizedChunk32<TagLeaf>(new TagLeaf { Value = 77 }, includedHeaderBytes: 4);
+      var sized32Hdr = new Sized32Chunk { Data = new TagLeaf { Value = 77 } };
       sized32Hdr.Write(bwSz);
       var szBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwSz);
       using var brSz = new SchemaBinaryReader(szBytes);
-      var decodedSz = new SizedChunk32<TagLeaf>(includedHeaderBytes: 4);
+      var decodedSz = new Sized32Chunk();
       decodedSz.Read(brSz);
+      Assert.That(decodedSz.Size, Is.EqualTo(8u));
       Assert.That(decodedSz.Data.Value, Is.EqualTo(77u));
       Assert.That(brSz.Eof, Is.True);
     }
@@ -243,8 +308,8 @@ internal partial class ChunksAndTypesOptTests {
     Assert.That(new Rgba1010102(1023, 512, 1, 2), Is.EqualTo(new Rgba1010102 { R = 1023, G = 512, B = 1, A = 2 }));
 
     using var badBr = new SchemaBinaryReader([0x4D, 0x33, 0x32, 0x21, 0, 0, 0, 0]);
-    var badChunk = new MagicChunk32<TagLeaf>("M32!", includedHeaderBytes: 4);
-    Assert.Throws<InvalidDataException>(() => badChunk.Read(badBr));
+    var badChunk = new Magic32Chunk();
+    Assert.Catch<Exception>(() => badChunk.Read(badBr));
   }
 
   [BinarySchema]

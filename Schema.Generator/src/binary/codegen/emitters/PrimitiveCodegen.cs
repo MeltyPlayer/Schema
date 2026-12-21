@@ -269,7 +269,8 @@ internal static class PrimitiveCodegen {
       return false;
     }
 
-    if (exp.Kind == FixedExpectationKind.MAGIC_STRING) {
+    if (exp.Kind == FixedExpectationKind.MAGIC_STRING &&
+        exp.MagicEncoding is not (TextEncoding.Utf16 or TextEncoding.Utf32)) {
       TryFormatUtf8Literal_(exp.MagicValue ?? "", exp.MagicNullTerminated, out utf8Literal);
     }
     return true;
@@ -296,61 +297,43 @@ internal static class PrimitiveCodegen {
   public static void EmitReadExpectation(
       ISourceWriter sw,
       FixedExpectationModel exp,
-      string readerName) {
-    if (TryGetExpectationRawBytes(exp, out var rawBytes, out var utf8Literal)) {
-      if (rawBytes.Length == 0) {
-        return;
-      }
-      if (rawBytes.Length == 1 && exp.Kind == FixedExpectationKind.BYTES) {
-        sw.WriteLine($"{readerName}.AssertByte(0x{rawBytes[0]:X2});");
-        return;
-      }
-      if (utf8Literal != null) {
-        sw.WriteLine($"{readerName}.AssertBytes({utf8Literal});");
-        return;
-      }
-      var listText = string.Join(", ", rawBytes.Select(b => $"0x{b:X2}"));
-      sw.WriteLine($"{readerName}.AssertBytes([{listText}]);");
-      return;
-    }
-
-    var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
-    var (_, encodingWithComma) =
-        CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
-    var method = exp.MagicNullTerminated
-        ? "AssertNullTerminatedString"
-        : "AssertString";
-    sw.WriteLine($"{readerName}.{method}({encodingWithComma}{strLit});");
-  }
+      string readerName)
+    => EmitExpectation_(sw, exp, readerName, isRead: true);
 
   public static void EmitWriteExpectation(
       ISourceWriter sw,
       FixedExpectationModel exp,
-      string writerName) {
+      string writerName)
+    => EmitExpectation_(sw, exp, writerName, isRead: false);
+
+  private static void EmitExpectation_(
+      ISourceWriter sw,
+      FixedExpectationModel exp,
+      string ioName,
+      bool isRead) {
+    var verb = isRead ? "Assert" : "Write";
     if (TryGetExpectationRawBytes(exp, out var rawBytes, out var utf8Literal)) {
       if (rawBytes.Length == 0) {
         return;
       }
       if (rawBytes.Length == 1 && exp.Kind == FixedExpectationKind.BYTES) {
-        sw.WriteLine($"{writerName}.WriteByte(0x{rawBytes[0]:X2});");
+        sw.WriteLine($"{ioName}.{verb}Byte(0x{rawBytes[0]:X2});");
         return;
       }
       if (utf8Literal != null) {
-        sw.WriteLine($"{writerName}.WriteBytes({utf8Literal});");
+        sw.WriteLine($"{ioName}.{verb}Bytes({utf8Literal});");
         return;
       }
       var listText = string.Join(", ", rawBytes.Select(b => $"0x{b:X2}"));
-      sw.WriteLine($"{writerName}.WriteBytes([{listText}]);");
+      sw.WriteLine($"{ioName}.{verb}Bytes([{listText}]);");
       return;
     }
 
     var strLit = CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "");
     var (_, encodingWithComma) =
         CodegenFormatting.GetEncodingArgs(exp.MagicEncoding);
-    var method = exp.MagicNullTerminated
-        ? "WriteNullTerminatedString"
-        : "WriteString";
-    sw.WriteLine($"{writerName}.{method}({encodingWithComma}{strLit});");
+    var suffix = exp.MagicNullTerminated ? "NullTerminatedString" : "String";
+    sw.WriteLine($"{ioName}.{verb}{suffix}({encodingWithComma}{strLit});");
   }
 
   public static string GetReadOneViaMethodText(

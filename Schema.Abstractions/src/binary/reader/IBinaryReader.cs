@@ -185,10 +185,15 @@ public interface IBinaryReader
   string ReadLine(TextEncoding encodingType);
   string ReadLine(Encoding encoding);
 
+  void AssertString(string expectedValue);
+  void AssertString(ReadOnlySpan<char> expectedValue);
+
   void AssertString(TextEncoding encodingType, string expectedValue);
+  void AssertString(TextEncoding encodingType, ReadOnlySpan<char> expectedValue);
   string ReadString(TextEncoding encodingType, long charCount);
 
   void AssertString(Encoding encoding, string expectedValue);
+  void AssertString(Encoding encoding, ReadOnlySpan<char> expectedValue);
   string ReadString(Encoding encoding, long charCount);
 
   string ReadStringWithExactCharCount(
@@ -212,7 +217,24 @@ public interface IBinaryReader
       char padChar = '\0',
       bool trimPadding = true);
   void AssertStringWithExactByteCount(
+      long byteCount,
+      ReadOnlySpan<char> expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true);
+  void AssertStringWithExactByteCount(
       TextEncoding encodingType,
+      long byteCount,
+      string expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true);
+  void AssertStringWithExactByteCount(
+      TextEncoding encodingType,
+      long byteCount,
+      ReadOnlySpan<char> expectedValue,
+      char padChar = '\0',
+      bool trimPadding = true);
+  void AssertStringWithExactByteCount(
+      Encoding encoding,
       long byteCount,
       string expectedValue,
       char padChar = '\0',
@@ -220,7 +242,7 @@ public interface IBinaryReader
   void AssertStringWithExactByteCount(
       Encoding encoding,
       long byteCount,
-      string expectedValue,
+      ReadOnlySpan<char> expectedValue,
       char padChar = '\0',
       bool trimPadding = true);
 
@@ -251,14 +273,19 @@ public interface IBinaryReader
       IntegerType integerType);
 
   void AssertNullTerminatedString(string expectedValue);
+  void AssertNullTerminatedString(ReadOnlySpan<char> expectedValue);
   string ReadNullTerminatedString();
 
   void AssertNullTerminatedString(
       TextEncoding encodingType,
       string expectedValue);
+  void AssertNullTerminatedString(
+      TextEncoding encodingType,
+      ReadOnlySpan<char> expectedValue);
   string ReadNullTerminatedString(TextEncoding encodingType);
 
   void AssertNullTerminatedString(Encoding encoding, string expectedValue);
+  void AssertNullTerminatedString(Encoding encoding, ReadOnlySpan<char> expectedValue);
   string ReadNullTerminatedString(Encoding encoding);
 
   T ReadNew<T>() where T : IBinaryDeserializable, new();

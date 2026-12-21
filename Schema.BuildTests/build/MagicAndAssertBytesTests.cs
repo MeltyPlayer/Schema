@@ -109,5 +109,27 @@ public partial class MagicAndAssertBytesTests {
     Assert.AreEqual(expected.Footer, actual.Footer);
     Assert.AreEqual(expected.Target.Value, actual.Target.Value);
   }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  [Magic("BE16", Encoding = TextEncoding.Utf16)]
+  public partial class StaticUtf16BeMagic : IBinaryConvertible {
+    [Magic("\u20AC\u00E9\u00FF", Encoding = TextEncoding.Windows1252)]
+    public uint Value { get; set; }
+
+    [Magic("U32", Encoding = TextEncoding.Utf32, NullTerminated = true)]
+    public byte Tag { get; set; }
+  }
+
+  [Test]
+  public async Task TestStaticEndianUnicodeAndWindows1252MagicRoundTrip() {
+    // 8 ("BE16" UTF-16BE) + 3 (Windows1252 "€éÿ") + 4 (Value) + 16 ("U32\0" UTF-32BE) + 1 (Tag) = 32
+    Assert.AreEqual(32, StaticUtf16BeMagic.SCHEMA_SIZE);
+    var value = new StaticUtf16BeMagic {
+        Value = 0x11223344,
+        Tag = 0x55,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(value, Endianness.LittleEndian);
+  }
 }
 

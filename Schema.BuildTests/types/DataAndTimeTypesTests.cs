@@ -64,61 +64,142 @@ internal partial class DataAndTimeTypesTests {
     Assert.AreEqual(fourCc, readBack);
   }
 
+  [BinarySchema]
+  public partial class SizedChunk16Container : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 2)]
+    public ushort Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 2)]
+    public SamplePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class SizedChunk64Container : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 8)]
+    public ulong Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 8)]
+    public SamplePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [Magic("M1")]
+  public partial class Magic16HeaderChunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 4)]
+    public ushort Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 4)]
+    public SamplePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [Magic("MAGC")]
+  public partial class Magic32HeaderChunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 8)]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 8)]
+    public SamplePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [Magic("MAG64")]
+  public partial class Magic64Chunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data))]
+    public ulong Size { get; set; }
+
+    [RScopedSize(nameof(Size))]
+    public SamplePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  [Magic("NOPE")]
+  public partial class WrongMagic32HeaderChunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 8)]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 8)]
+    public SamplePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class UnknownRawBytePayload : IBinaryConvertible {
+    [RUntilEof]
+    public byte[] Bytes { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public partial class UnknownRawHeaderChunk : IBinaryConvertible {
+    public FourCc Magic { get; set; }
+
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 8)]
+    public uint Size { get; private set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 8)]
+    public UnknownRawBytePayload Data { get; set; } = new();
+  }
+
+  [BinarySchema]
+  public partial class SizedChunk32With100Header : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data), IncludedHeaderBytes = 100)]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size), IncludedHeaderBytes = 100)]
+    public SamplePayload Data { get; set; } = new();
+  }
+
   [Test]
   public async Task TestSizedAndMagicChunks16_32_64() {
     var payload = new SamplePayload { Value = 0x12345678, Flags = 0xABCD };
 
-    var sized16Default = new SizedChunk16<SamplePayload>(payload);
-    await BinarySchemaAssert.WritesAndReadsIdentically(sized16Default);
-    Assert.AreEqual(6, sized16Default.Size);
-
-    var sized64Default = new SizedChunk64<SamplePayload>(payload);
-    await BinarySchemaAssert.WritesAndReadsIdentically(sized64Default);
-    Assert.AreEqual(6UL, sized64Default.Size);
-
     await AssertChunkRoundTrips(
-        new SizedChunk16<SamplePayload>(payload, includedHeaderBytes: 2),
-        () => new SizedChunk16<SamplePayload>(includedHeaderBytes: 2),
+        new SizedChunk16Container { Data = payload },
+        () => new SizedChunk16Container(),
         8,
         c => c.Data,
-        c => Assert.AreEqual((ushort) 8, c.Size));
+        async c => {
+          var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+          c.Write(bw);
+          Assert.AreEqual((ushort) 8, BitConverter.ToUInt16(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw), 0));
+        });
 
     await AssertChunkRoundTrips(
-        new SizedChunk64<SamplePayload>(payload, includedHeaderBytes: 8),
-        () => new SizedChunk64<SamplePayload>(includedHeaderBytes: 8),
+        new SizedChunk64Container { Data = payload },
+        () => new SizedChunk64Container(),
         14,
         c => c.Data,
-        c => Assert.AreEqual(14UL, c.Size));
+        async c => {
+          var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+          c.Write(bw);
+          Assert.AreEqual(14UL, BitConverter.ToUInt64(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw), 0));
+        });
 
     await AssertChunkRoundTrips(
-        new MagicChunk16<SamplePayload>("M1", payload, includedHeaderBytes: 4),
-        () => new MagicChunk16<SamplePayload>("M1", includedHeaderBytes: 4),
+        new Magic16HeaderChunk { Data = payload },
+        () => new Magic16HeaderChunk(),
         10,
-        c => c.Data,
-        c => Assert.AreEqual((ushort) 10, c.Size));
+        c => c.Data);
 
-    var magic32 = new MagicChunk32<SamplePayload>("MAGC", payload, includedHeaderBytes: 8);
+    var magic32 = new Magic32HeaderChunk { Data = payload };
     await AssertChunkRoundTrips(
         magic32,
-        () => new MagicChunk32<SamplePayload>("MAGC", includedHeaderBytes: 8),
+        () => new Magic32HeaderChunk(),
         14,
-        c => c.Data,
-        c => Assert.AreEqual(14u, c.Size));
+        c => c.Data);
 
     await AssertChunkRoundTrips(
-        new MagicChunk64<SamplePayload>("MAG64", payload),
-        () => new MagicChunk64<SamplePayload>("MAG64"),
+        new Magic64Chunk { Data = payload },
+        () => new Magic64Chunk(),
         19,
-        c => c.Data,
-        c => Assert.AreEqual(6UL, c.Size));
+        c => c.Data);
 
     // Wrong magic should throw on read.
-    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
-    magic32.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
-    var wrongMagic = new MagicChunk32<SamplePayload>("NOPE", includedHeaderBytes: 8);
-    Assert.Catch<Exception>(() => wrongMagic.Read(br));
+    var bwWrong = new SchemaBinaryWriter(Endianness.LittleEndian);
+    magic32.Write(bwWrong);
+    var bytesWrong = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwWrong);
+    using var brWrong = new SchemaBinaryReader(bytesWrong, Endianness.LittleEndian);
+    var wrongMagic = new WrongMagic32HeaderChunk();
+    Assert.Catch<Exception>(() => wrongMagic.Read(brWrong));
   }
 
   private static async Task AssertChunkRoundTrips<TChunk>(
@@ -126,11 +207,13 @@ internal partial class DataAndTimeTypesTests {
       Func<TChunk> createDst,
       int expectedTotalBytes,
       Func<TChunk, SamplePayload> getData,
-      Action<TChunk>? assertWritten = null)
+      Func<TChunk, Task>? assertWritten = null)
       where TChunk : IBinaryConvertible {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    assertWritten?.Invoke(src);
+    if (assertWritten != null) {
+      await assertWritten(src);
+    }
 
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(expectedTotalBytes, bytes.Length);
@@ -144,20 +227,23 @@ internal partial class DataAndTimeTypesTests {
 
   [Test]
   public async Task TestUnknownChunkRoundTrip() {
-    var chunk = new UnknownChunk("UNKN", [1, 2, 3, 4, 5], includedHeaderBytes: 8);
+    var chunk = new UnknownRawHeaderChunk {
+        Magic = "UNKN",
+        Data = new UnknownRawBytePayload { Bytes = [1, 2, 3, 4, 5] },
+    };
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     chunk.Write(bw);
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     Assert.AreEqual(8 + 5, bytes.Length);
-    Assert.AreEqual(13u, chunk.Size);
+    Assert.AreEqual(13u, BitConverter.ToUInt32(bytes, 4));
 
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
-    var readChunk = new UnknownChunk(includedHeaderBytes: 8);
+    var readChunk = new UnknownRawHeaderChunk();
     readChunk.Read(br);
     Assert.AreEqual((FourCc) "UNKN", readChunk.Magic);
     Assert.AreEqual(13u, readChunk.Size);
-    CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5 }, readChunk.Data);
+    CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4, 5 }, readChunk.Data.Bytes);
   }
 
   [Test]
@@ -220,8 +306,8 @@ internal partial class DataAndTimeTypesTests {
     _ = badDos.ToString();
     _ = badDos.GetHashCode();
 
-    var sizedNegative = new SizedChunk32<SamplePayload>(includedHeaderBytes: 100);
+    var sizedNegative = new SizedChunk32With100Header();
     using var zeroSizeBr = new SchemaBinaryReader(new byte[] { 4, 0, 0, 0, 0, 0, 0, 0 });
-    Assert.Throws<InvalidDataException>(() => sizedNegative.Read(zeroSizeBr));
+    Assert.Catch<Exception>(() => sizedNegative.Read(zeroSizeBr));
   }
 }

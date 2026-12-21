@@ -135,7 +135,8 @@ public sealed record FixedExpectationModel(
     string? MagicValue = null,
     TextEncoding MagicEncoding = TextEncoding.Ascii,
     bool MagicNullTerminated = false,
-    EquatableArray<byte> ExpectedBytes = default);
+    EquatableArray<byte> ExpectedBytes = default,
+    Endianness? StaticEndianness = null);
 
 public sealed record ChunkMemberEntry(
     string MemberName,

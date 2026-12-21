@@ -500,21 +500,41 @@ internal partial class SpanAndBulkStructTests {
     bfBr.ReadNewsStatic<Slice7BitFieldFlags>(bfStaticOut);
     CollectionAssert.AreEqual(bfArr, bfStaticOut);
 
-    // UnknownChunk array buffer reuse & MagicChunk ASCII optimization
-    var chunk = new MagicChunk32<UnknownChunk>(
-        "OUTR",
-        new UnknownChunk(new FourCc("DATA"), [1, 2, 3, 4]));
+    // Raw payload array buffer reuse & Magic ASCII optimization
+    var chunk = new OuterMagicChunk {
+        Inner = new InnerDataChunk { Data = [1, 2, 3, 4] },
+    };
     using var chkBw = new SchemaBinaryWriter(Endianness.LittleEndian);
     chunk.Write(chkBw);
     var chkBytes = chkBw.ToArray();
 
-    var targetUnknown = new UnknownChunk(new FourCc("DATA"), new byte[4]);
+    var targetUnknown = new InnerDataChunk { Data = new byte[4] };
     var origBuf = targetUnknown.Data;
-    var targetChunk = new MagicChunk32<UnknownChunk>("OUTR", targetUnknown);
+    var targetChunk = new OuterMagicChunk { Inner = targetUnknown };
     using var chkBr = new SchemaBinaryReader(chkBytes, Endianness.LittleEndian);
     targetChunk.Read(chkBr);
     Assert.That(targetUnknown.Data, Is.SameAs(origBuf));
     CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, targetUnknown.Data);
+  }
+
+  [BinarySchema]
+  [Magic("DATA")]
+  public partial class InnerDataChunk : IBinaryConvertible {
+    [WSequenceByteCountOf(nameof(Data))]
+    public uint Size { get; private set; }
+
+    [RSequenceByteCount(nameof(Size))]
+    public byte[] Data { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Magic("OUTR")]
+  public partial class OuterMagicChunk : IBinaryConvertible {
+    [WSizeOfMember(nameof(Inner))]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size))]
+    public InnerDataChunk Inner { get; set; } = new();
   }
 
   [BinarySchema]

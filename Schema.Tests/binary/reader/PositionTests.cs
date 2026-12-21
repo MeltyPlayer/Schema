@@ -160,26 +160,27 @@ public class PositionTests {
   }
 
   [Test]
-  public void TestStreamPositionManagerScopesAndGuards() {
-    var rs = new ReadableStream(new MemoryStream(new byte[64]));
-    var pm = new StreamPositionManager(rs);
-    Assert.AreEqual(0, pm.Position);
-    Assert.AreEqual(0, pm.AbsolutePosition);
-    Assert.AreEqual(0, pm.BaseOffset);
-    Assert.AreEqual(64, pm.Length);
+  public void TestReaderPositionScopesAndGuards() {
+    using var br = new SchemaBinaryReader(new MemoryStream(new byte[64]));
+    Assert.AreEqual(0, br.Position);
+    Assert.AreEqual(0, br.GetAbsolutePosition());
+    Assert.AreEqual(64, br.Length);
 
-    pm.Position = 10;
-    pm.PushBasePositionScope();
-    Assert.AreEqual(10, pm.BaseOffset);
-    Assert.AreEqual(0, pm.Position);
-    Assert.AreEqual(54, pm.Length);
+    br.Position = 10;
+    br.PushBasePositionScope();
+    Assert.AreEqual(10, br.GetAbsolutePosition());
+    Assert.AreEqual(0, br.Position);
+    Assert.AreEqual(54, br.Length);
 
-    pm.PushScopedRead(4, 20);
-    Assert.Throws<ArgumentOutOfRangeException>(() => pm.Position = -7);
-    Assert.Throws<ArgumentOutOfRangeException>(() => pm.PushScopedRead(-1, 5));
-    Assert.Throws<ArgumentOutOfRangeException>(() => pm.PushScopedRead(0, -1));
-    pm.PopScopedRead();
-    pm.PopBasePositionScope();
-    Assert.AreEqual(0, pm.BaseOffset);
+    br.ScopedReadAt(4, 20, () => {
+      Assert.AreEqual(4, br.Position);
+      Assert.AreEqual(14, br.GetAbsolutePosition());
+      Assert.Throws<ArgumentOutOfRangeException>(() => br.Position = -7);
+    });
+
+    Assert.Throws<ArgumentOutOfRangeException>(() => br.ScopedReadAt(-20, 5, () => { }));
+    Assert.Throws<ArgumentOutOfRangeException>(() => br.ScopedReadAt(0, -1, () => { }));
+    br.PopBasePositionScope();
+    Assert.AreEqual(10, br.GetAbsolutePosition());
   }
 }

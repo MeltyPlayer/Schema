@@ -146,8 +146,14 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                      .Select(a => a.Name)
                      .ToEquatableArray();
 
+    var staticContainerEndianness =
+        containerEndianness is { Kind: EndiannessBindingKind.STATIC }
+            ? containerEndianness.StaticEndianness
+            : (Endianness?) null;
     var containerProvides = ParseProvideModels_(containerSymbol);
-    var containerExpectations = ParseExpectations_(containerBetterSymbol);
+    var containerExpectations = ParseExpectations_(
+        containerBetterSymbol,
+        staticContainerEndianness);
     var parsedMembers =
         TypeInfoParser.Instance
             .ParseMembers(
@@ -243,13 +249,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               boundAttributes!,
               parsedMember,
               memberProvides,
-              provideRequiresNullCheck)
+              provideRequiresNullCheck,
+              staticContainerEndianness)
           : ParseSkippedField_(
               containerSymbol,
               memberBetterSymbol,
               parsedMember,
               memberProvides,
-              provideRequiresNullCheck);
+              provideRequiresNullCheck,
+              staticContainerEndianness);
 
       if (field != null) {
         if (field is ISchemaValueMember { IsSkipped: false } vm) {
@@ -535,7 +543,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
   }
 
   private static EquatableArray<FixedExpectationModel> ParseExpectations_(
-      IBetterSymbol symbol) {
+      IBetterSymbol symbol,
+      Endianness? staticEndianness) {
     var list = new List<FixedExpectationModel>();
     foreach (var attr in symbol.GetAttributes<System.Attribute>()) {
       switch (attr) {
@@ -544,7 +553,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               Kind: FixedExpectationKind.MAGIC_STRING,
               MagicValue: magic.Value,
               MagicEncoding: magic.Encoding,
-              MagicNullTerminated: magic.NullTerminated));
+              MagicNullTerminated: magic.NullTerminated,
+              StaticEndianness: staticEndianness));
           break;
         case AssertBytesAttribute assertBytes:
           list.Add(new FixedExpectationModel(
@@ -624,7 +634,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
           parsedMember,
       EquatableArray<ProvideModel> memberProvides,
-      bool provideRequiresNullCheck) {
+      bool provideRequiresNullCheck,
+      Endianness? staticContainerEndianness) {
     var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
 
     if (parseStatus == TypeInfoParser.ParseStatus.NOT_IMPLEMENTED) {
@@ -745,7 +756,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerTypeSymbol,
         memberTypeInfo!.TypeSymbol);
 
-    var memberExpectations = ParseExpectations_(memberBetterSymbol);
+    var staticMemberEndianness =
+        decorators.Endianness is { Kind: EndiannessBindingKind.STATIC } me
+            ? me.StaticEndianness
+            : decorators.Endianness == null
+                ? staticContainerEndianness
+                : (Endianness?) null;
+    var memberExpectations = ParseExpectations_(
+        memberBetterSymbol,
+        staticMemberEndianness);
     var memberEmitQueues = memberBetterSymbol
                            .GetAttributes<WEmitDeferredAtAttribute>()
                            .Select(a => a.Name)
@@ -793,7 +812,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       (TypeInfoParser.ParseStatus, ISymbol, ITypeSymbol, ITypeInfo?)
           parsedMember,
       EquatableArray<ProvideModel> memberProvides,
-      bool provideRequiresNullCheck) {
+      bool provideRequiresNullCheck,
+      Endianness? staticContainerEndianness) {
     var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
     if (parseStatus == TypeInfoParser.ParseStatus.NOT_IMPLEMENTED) {
       return memberProvides.Count > 0

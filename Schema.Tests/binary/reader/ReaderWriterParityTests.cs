@@ -371,29 +371,7 @@ internal class ReaderWriterParityTests {
   }
 
   [Test]
-  public void TestEndianBinaryBufferedStreamAndSchemaPrimitiveTypeExtensions() {
-    var bytes = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
-    var rs = new ReadableStream(new MemoryStream(bytes));
-    var eb = new EndianBinaryBufferedStream(Endianness.BigEndian) { BaseStream = rs };
-
-    Span<ushort> shorts = stackalloc ushort[4];
-    eb.FillBufferAndReverse(shorts);
-    CollectionAssert.AreEqual(new ushort[] { 0x0102, 0x0304, 0x0506, 0x0708 }, shorts.ToArray());
-
-    rs.Position = 0;
-    eb.FillBuffer(8, optStride: 4);
-    Assert.AreEqual(0x01, eb.Buffer[3]);
-
-    rs.Position = 0;
-    eb.FillBuffer(6, optStride: 3);
-    Assert.AreEqual(0x01, eb.Buffer[2]);
-
-    eb.PushMemberEndianness(Endianness.LittleEndian);
-    rs.Position = 0;
-    eb.FillBuffer(4, optStride: 2);
-    Assert.AreEqual(0x01, eb.Buffer[0]);
-    eb.PopEndianness();
-
+  public void TestSchemaPrimitiveTypeExtensions() {
     foreach (SchemaPrimitiveType p in Enum.GetValues(typeof(SchemaPrimitiveType))) {
       _ = p.CanBeReadAsNumber();
       _ = p.CanBeReadAsInteger();

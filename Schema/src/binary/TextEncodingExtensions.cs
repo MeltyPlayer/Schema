@@ -1,10 +1,20 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 
 namespace schema.binary;
 
 public static class TextEncodingExtensions {
+#if NET8_0_OR_GREATER
+  [ModuleInitializer]
+  internal static void InitializeCodePages() {
+    if (System.Threading.Interlocked.Exchange(ref codePagesRegistered_, 1) == 0) {
+      Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+  }
+#endif
+
   private static readonly Encoding BIG_ENDIAN_UTF32_ =
       new UTF32Encoding(bigEndian: true, byteOrderMark: false);
 

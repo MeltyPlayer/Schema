@@ -43,7 +43,7 @@ public partial class BinarySchemaHotPaths {
   private ChunkedDocument chunksDocToWrite_ = new();
   private byte[] chunksDocBytes_ = [];
   private byte[] magicChunkBytes_ = [];
-  private MagicChunk32<VertexMeshPacket> magicChunkToWrite_ = new("MESH");
+  private MagicMeshPacket magicChunkToWrite_ = new();
   private PinnedByteMemoryManager? nonArrayMemoryOwner_;
   private ReadOnlyMemory<byte> nonArrayFloatPacketMemory_;
   private PinnedByteMemoryManager? nonArrayMixedMemoryOwner_;
@@ -150,6 +150,16 @@ public partial class BinarySchemaHotPaths {
 
     [ElementCount(IntegerType.Int32)]
     public Vector3i[] Indices { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Magic("MESH")]
+  public sealed partial class MagicMeshPacket : IBinaryConvertible {
+    [WSizeOfMember(nameof(Data))]
+    public uint Size { get; set; }
+
+    [RScopedSize(nameof(Size))]
+    public VertexMeshPacket Data { get; set; } = new();
   }
 
   [BinarySchema]
@@ -323,9 +333,9 @@ public partial class BinarySchemaHotPaths {
     }
 
     {
-      this.magicChunkToWrite_ = new MagicChunk32<VertexMeshPacket>(
-          "MESH",
-          this.meshToWrite_);
+      this.magicChunkToWrite_ = new MagicMeshPacket {
+          Data = this.meshToWrite_,
+      };
       this.magicChunkBytes_ = Serialize_(this.magicChunkToWrite_);
     }
 
@@ -496,7 +506,7 @@ public partial class BinarySchemaHotPaths {
     using var brMagic = new SchemaBinaryReader(
         this.magicChunkBytes_,
         Endianness.LittleEndian);
-    var magic = new MagicChunk32<VertexMeshPacket>("MESH");
+    var magic = new MagicMeshPacket();
     magic.Read(brMagic);
 
     return doc.Items.Count + magic.Data.Vertices.Length;
