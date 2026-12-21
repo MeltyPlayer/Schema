@@ -239,5 +239,188 @@ public class SchemaTypesAndChunkGuardsTests {
     Assert.AreEqual(new Rgba32(0, 128, 255, 0), color);
     await BinarySchemaAssert.WritesAndReadsIdentically(color);
   }
+
+  [Test]
+  public void TestChunkIoHelperAndGuardPaths() {
+    var emptyMagic = new MagicChunk32<TestChunkPayload>(
+        "",
+        new TestChunkPayload { Value = 1u, Tag = 2 });
+    var emptyRead = RoundTripManual(emptyMagic, () => new MagicChunk32<TestChunkPayload>(""));
+    Assert.AreEqual(1u, emptyRead.Data.Value);
+
+    var zeroMagic = new MagicChunk32<TestChunkPayload>(
+        "A\0B",
+        new TestChunkPayload { Value = 3u, Tag = 4 });
+    var zeroRead = RoundTripManual(
+        zeroMagic,
+        () => new MagicChunk32<TestChunkPayload>("A\0B"));
+    Assert.AreEqual(3u, zeroRead.Data.Value);
+    Assert.AreEqual(4, zeroRead.Data.Tag);
+
+    var nonAsciiMagic = new MagicChunk32<TestChunkPayload>(
+        "A\u00e9",
+        new TestChunkPayload { Value = 5u, Tag = 6 });
+    Assert.IsNotNull(nonAsciiMagic);
+
+    var sizedTooSmallBytes = new byte[] { 0x01, 0x00, 0x00, 0x00 };
+    using var sized16BadBr = new SchemaBinaryReader(new byte[] { 0x01, 0x00 }, Endianness.LittleEndian);
+    Assert.Throws<InvalidDataException>(() => new SizedChunk16<TestChunkPayload>(includedHeaderBytes: 4).Read(sized16BadBr));
+    using var badBr = new SchemaBinaryReader(sizedTooSmallBytes, Endianness.LittleEndian);
+    Assert.Throws<InvalidDataException>(() => new SizedChunk32<TestChunkPayload>(includedHeaderBytes: 8).Read(badBr));
+    using var sized64BadBr = new SchemaBinaryReader(new byte[8], Endianness.LittleEndian);
+    Assert.Throws<InvalidDataException>(() => new SizedChunk64<TestChunkPayload>(includedHeaderBytes: 1).Read(sized64BadBr));
+
+    var sized16Valid = RoundTripManual(
+        new SizedChunk16<TestChunkPayload>(new TestChunkPayload { Value = 7u, Tag = 8 }, includedHeaderBytes: 2),
+        () => new SizedChunk16<TestChunkPayload>(includedHeaderBytes: 2));
+    Assert.AreEqual(7, sized16Valid.Size);
+    Assert.AreEqual(7u, sized16Valid.Data.Value);
+
+    var sized64Valid = RoundTripManual(
+        new SizedChunk64<TestChunkPayload>(new TestChunkPayload { Value = 9u, Tag = 10 }, includedHeaderBytes: 8),
+        () => new SizedChunk64<TestChunkPayload>(includedHeaderBytes: 8));
+    Assert.AreEqual(13ul, sized64Valid.Size);
+    Assert.AreEqual(9u, sized64Valid.Data.Value);
+
+    var magic16Valid = RoundTripManual(
+        new MagicChunk16<TestChunkPayload>("M16", new TestChunkPayload { Value = 11u, Tag = 12 }, includedHeaderBytes: 2),
+        () => new MagicChunk16<TestChunkPayload>("M16", includedHeaderBytes: 2));
+    Assert.AreEqual(7, magic16Valid.Size);
+    Assert.AreEqual(11u, magic16Valid.Data.Value);
+
+    var magic64Valid = RoundTripManual(
+        new MagicChunk64<TestChunkPayload>("M64", new TestChunkPayload { Value = 13u, Tag = 14 }, includedHeaderBytes: 8),
+        () => new MagicChunk64<TestChunkPayload>("M64", includedHeaderBytes: 8));
+    Assert.AreEqual(13ul, magic64Valid.Size);
+    Assert.AreEqual(13u, magic64Valid.Data.Value);
+
+    Assert.Throws<ArgumentNullException>(() => _ = new MagicChunk16<TestChunkPayload>(null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new MagicChunk16<TestChunkPayload>("AB", (TestChunkPayload) null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new MagicChunk32<TestChunkPayload>(null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new MagicChunk32<TestChunkPayload>("AB", (TestChunkPayload) null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new MagicChunk64<TestChunkPayload>(null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new MagicChunk64<TestChunkPayload>("AB", (TestChunkPayload) null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new SizedChunk16<TestChunkPayload>(null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new SizedChunk32<TestChunkPayload>(null!));
+    Assert.Throws<ArgumentNullException>(() => _ = new SizedChunk64<TestChunkPayload>(null!));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new MagicChunk16<TestChunkPayload>("AB", -1));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new MagicChunk32<TestChunkPayload>("AB", -1));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new MagicChunk64<TestChunkPayload>("AB", -1));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SizedChunk16<TestChunkPayload>(-1));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SizedChunk32<TestChunkPayload>(-1));
+    Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SizedChunk64<TestChunkPayload>(-1));
+  }
+
+  [Test]
+  public void TestMathTypesAndUnixTimestamp64Members() {
+    var v2sA = new Vector2s(1, -2);
+    var v2sB = new Vector2s(1, -2);
+    var v2sC = new Vector2s(2, -2);
+    Assert.IsTrue(v2sA == v2sB && v2sA != v2sC && v2sA.Equals((object) v2sB) && !v2sA.Equals("x"));
+    Assert.AreEqual(v2sA.GetHashCode(), v2sB.GetHashCode());
+    Assert.AreEqual("<1, -2>", v2sA.ToString());
+    Assert.AreEqual(new System.Numerics.Vector2(1, -2), v2sA.ToVector2());
+
+    var v3sA = new Vector3s(1, -2, 3);
+    var v3sB = new Vector3s(1, -2, 4);
+    Assert.IsTrue(v3sA != v3sB && v3sA == new Vector3s(1, -2, 3) && v3sA.Equals((object) new Vector3s(1, -2, 3)));
+    Assert.AreEqual(v3sA.GetHashCode(), new Vector3s(1, -2, 3).GetHashCode());
+    Assert.AreEqual("<1, -2, 3>", v3sA.ToString());
+    Assert.AreEqual(new System.Numerics.Vector3(1, -2, 3), v3sA.ToVector3());
+
+    var v4sA = new Vector4s(1, -2, 3, -4);
+    Assert.IsTrue(v4sA == new Vector4s(1, -2, 3, -4) && v4sA != new Vector4s(1, -2, 3, 5));
+    Assert.IsTrue(v4sA.Equals((object) new Vector4s(1, -2, 3, -4)) && !v4sA.Equals(null));
+    Assert.AreEqual(v4sA.GetHashCode(), new Vector4s(1, -2, 3, -4).GetHashCode());
+    Assert.AreEqual("<1, -2, 3, -4>", v4sA.ToString());
+    Assert.AreEqual(new System.Numerics.Vector4(1, -2, 3, -4), v4sA.ToVector4());
+
+    var v2us = new Vector2us(10, 20);
+    Assert.IsTrue(v2us == new Vector2us(10, 20) && v2us != new Vector2us(10, 21) && v2us.Equals((object) new Vector2us(10, 20)));
+    Assert.AreEqual(v2us.GetHashCode(), new Vector2us(10, 20).GetHashCode());
+    Assert.AreEqual("<10, 20>", v2us.ToString());
+    Assert.AreEqual(new System.Numerics.Vector2(10, 20), v2us.ToVector2());
+
+    var v3us = new Vector3us(10, 20, 30);
+    Assert.IsTrue(v3us == new Vector3us(10, 20, 30) && v3us != new Vector3us(10, 20, 31) && v3us.Equals((object) new Vector3us(10, 20, 30)));
+    Assert.AreEqual(v3us.GetHashCode(), new Vector3us(10, 20, 30).GetHashCode());
+    Assert.AreEqual("<10, 20, 30>", v3us.ToString());
+    Assert.AreEqual(new System.Numerics.Vector3(10, 20, 30), v3us.ToVector3());
+
+    var v4us = new Vector4us(10, 20, 30, 40);
+    Assert.IsTrue(v4us == new Vector4us(10, 20, 30, 40) && v4us != new Vector4us(10, 20, 30, 41) && v4us.Equals((object) new Vector4us(10, 20, 30, 40)));
+    Assert.AreEqual(v4us.GetHashCode(), new Vector4us(10, 20, 30, 40).GetHashCode());
+    Assert.AreEqual("<10, 20, 30, 40>", v4us.ToString());
+    Assert.AreEqual(new System.Numerics.Vector4(10, 20, 30, 40), v4us.ToVector4());
+
+    var v2b = new Vector2b(-1, 2);
+    Assert.IsTrue(v2b == new Vector2b(-1, 2) && v2b != new Vector2b(-1, 3) && v2b.Equals((object) new Vector2b(-1, 2)));
+    Assert.AreEqual(v2b.GetHashCode(), new Vector2b(-1, 2).GetHashCode());
+    Assert.AreEqual("<-1, 2>", v2b.ToString());
+    Assert.AreEqual(new System.Numerics.Vector2(-1, 2), v2b.ToVector2());
+
+    var v3b = new Vector3b(-1, 2, -3);
+    Assert.IsTrue(v3b == new Vector3b(-1, 2, -3) && v3b != new Vector3b(-1, 2, 4) && v3b.Equals((object) new Vector3b(-1, 2, -3)));
+    Assert.AreEqual(v3b.GetHashCode(), new Vector3b(-1, 2, -3).GetHashCode());
+    Assert.AreEqual("<-1, 2, -3>", v3b.ToString());
+    Assert.AreEqual(new System.Numerics.Vector3(-1, 2, -3), v3b.ToVector3());
+
+    var v4b = new Vector4b(-1, 2, -3, 4);
+    Assert.IsTrue(v4b == new Vector4b(-1, 2, -3, 4) && v4b != new Vector4b(-1, 2, -3, 5) && v4b.Equals((object) new Vector4b(-1, 2, -3, 4)));
+    Assert.AreEqual(v4b.GetHashCode(), new Vector4b(-1, 2, -3, 4).GetHashCode());
+    Assert.AreEqual("<-1, 2, -3, 4>", v4b.ToString());
+    Assert.AreEqual(new System.Numerics.Vector4(-1, 2, -3, 4), v4b.ToVector4());
+
+    var v2i = new Vector2i(-10, 20);
+    Assert.IsTrue(v2i == new Vector2i(-10, 20) && v2i != new Vector2i(-10, 21) && v2i.Equals((object) new Vector2i(-10, 20)));
+    Assert.AreEqual(v2i.GetHashCode(), new Vector2i(-10, 20).GetHashCode());
+    Assert.AreEqual("<-10, 20>", v2i.ToString());
+    Assert.AreEqual(new System.Numerics.Vector2(-10, 20), v2i.ToVector2());
+
+    var v3i = new Vector3i(-10, 20, -30);
+    Assert.IsTrue(v3i == new Vector3i(-10, 20, -30) && v3i != new Vector3i(-10, 20, 31) && v3i.Equals((object) new Vector3i(-10, 20, -30)));
+    Assert.AreEqual(v3i.GetHashCode(), new Vector3i(-10, 20, -30).GetHashCode());
+    Assert.AreEqual("<-10, 20, -30>", v3i.ToString());
+    Assert.AreEqual(new System.Numerics.Vector3(-10, 20, -30), v3i.ToVector3());
+
+    var v4i = new Vector4i(-10, 20, -30, 40);
+    Assert.IsTrue(v4i == new Vector4i(-10, 20, -30, 40) && v4i != new Vector4i(-10, 20, -30, 41) && v4i.Equals((object) new Vector4i(-10, 20, -30, 40)));
+    Assert.AreEqual(v4i.GetHashCode(), new Vector4i(-10, 20, -30, 40).GetHashCode());
+    Assert.AreEqual("<-10, 20, -30, 40>", v4i.ToString());
+    Assert.AreEqual(new System.Numerics.Vector4(-10, 20, -30, 40), v4i.ToVector4());
+
+    var v2d = new Vector2d(1.5, -2.5);
+    Assert.IsTrue(v2d == new Vector2d(1.5, -2.5) && v2d != new Vector2d(1.5, 2.5) && v2d.Equals((object) new Vector2d(1.5, -2.5)));
+    Assert.AreEqual(v2d.GetHashCode(), new Vector2d(1.5, -2.5).GetHashCode());
+    Assert.AreEqual("<1.5, -2.5>", v2d.ToString());
+    Assert.AreEqual(new System.Numerics.Vector2(1.5f, -2.5f), v2d.ToVector2());
+
+    var v3d = new Vector3d(1.5, -2.5, 3.5);
+    Assert.IsTrue(v3d == new Vector3d(1.5, -2.5, 3.5) && v3d != new Vector3d(1.5, -2.5, 4.5) && v3d.Equals((object) new Vector3d(1.5, -2.5, 3.5)));
+    Assert.AreEqual(v3d.GetHashCode(), new Vector3d(1.5, -2.5, 3.5).GetHashCode());
+    Assert.AreEqual("<1.5, -2.5, 3.5>", v3d.ToString());
+    Assert.AreEqual(new System.Numerics.Vector3(1.5f, -2.5f, 3.5f), v3d.ToVector3());
+
+    var v4d = new Vector4d(1.5, -2.5, 3.5, -4.5);
+    Assert.IsTrue(v4d == new Vector4d(1.5, -2.5, 3.5, -4.5) && v4d != new Vector4d(1.5, -2.5, 3.5, 4.5) && v4d.Equals((object) new Vector4d(1.5, -2.5, 3.5, -4.5)));
+    Assert.AreEqual(v4d.GetHashCode(), new Vector4d(1.5, -2.5, 3.5, -4.5).GetHashCode());
+    Assert.AreEqual("<1.5, -2.5, 3.5, -4.5>", v4d.ToString());
+    Assert.AreEqual(new System.Numerics.Vector4(1.5f, -2.5f, 3.5f, -4.5f), v4d.ToVector4());
+
+    var m43Id = Matrix4x3.Identity;
+    Assert.AreEqual(System.Numerics.Matrix4x4.Identity, m43Id.ToMatrix4x4());
+    Assert.IsTrue(m43Id == Matrix4x3.Identity && m43Id != new Matrix4x3());
+    Assert.IsTrue(m43Id.Equals((object) Matrix4x3.Identity) && !m43Id.Equals(null));
+    Assert.AreEqual(m43Id.GetHashCode(), Matrix4x3.Identity.GetHashCode());
+
+    var t1 = UnixTimestamp64.FromDateTime(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Unspecified));
+    var t2 = UnixTimestamp64.FromMilliseconds(1704067205000);
+    Assert.AreEqual(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), t1.ToDateTimeUtc());
+    Assert.AreEqual(1704067205000L, t2.ToUnixTimeMilliseconds());
+    Assert.IsTrue(t1 < t2 && t1 <= t2 && t2 > t1 && t2 >= t1 && t1 != t2 && t1 == UnixTimestamp64.FromMilliseconds(1704067200000));
+    Assert.IsTrue(t1.Equals((object) new UnixTimestamp64(t1.Seconds)) && !t1.Equals(null));
+    Assert.AreEqual(t1.GetHashCode(), new UnixTimestamp64(t1.Seconds).GetHashCode());
+    Assert.Less(t1.CompareTo(t2), 0);
+  }
 }
 
