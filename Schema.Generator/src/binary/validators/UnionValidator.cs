@@ -77,6 +77,51 @@ public sealed class UnionValidator : IValueMemberValidator {
           $"Exhaustive {nameof(SwitchOnAttribute)}/{nameof(SwitchOnElementsAttribute)} tag has unhandled cases",
           $"Member '{{0}}' switches on '{{1}}' without [{nameof(SwitchDefaultAttribute)}] and does not handle: {{2}}.");
 
+  public static readonly Rule UNION_SWITCH_CASE_EMPTY_TAGS_RULE
+      = new(
+          $"{nameof(SwitchCaseAttribute)} requires at least one tag value",
+          $"Member '{{0}}' has a {nameof(SwitchCaseAttribute)} with no tag values.");
+
+  public static readonly Rule UNION_CASE_RANGE_UNSUPPORTED_TAG_TYPE_RULE
+      = new(
+          $"{nameof(SwitchCaseRangeAttribute)} requires an integral, char, or enum tag type",
+          $"Member '{{0}}' uses {nameof(SwitchCaseRangeAttribute)} with an unsupported tag type.");
+
+  public static readonly Rule UNION_CASE_RANGE_REVERSED_RULE
+      = new(
+          $"{nameof(SwitchCaseRangeAttribute)} start tag exceeds end tag",
+          $"Member '{{0}}' has a {nameof(SwitchCaseRangeAttribute)} whose StartTagValue is greater than EndTagValue.");
+
+  public static readonly Rule UNION_OVERLAPPING_TAG_RANGE_RULE
+      = new(
+          $"Overlapping {nameof(SwitchCaseRangeAttribute)} or {nameof(SwitchCaseAttribute)} tag values",
+          $"Member '{{0}}' defines overlapping tag ranges or a {nameof(SwitchCaseAttribute)} value contained inside a {nameof(SwitchCaseRangeAttribute)}.");
+
+  public static readonly Rule UNION_SWITCH_TAG_TYPE_MISMATCH_RULE
+      = new(
+          $"[{nameof(SwitchTagAttribute)}] type is incompatible with switch tag",
+          $"Member '{{0}}' dispatches to a case type whose [{nameof(SwitchTagAttribute)}] member is incompatible with the switch tag type.");
+
+  public static readonly Rule UNION_IGNORED_TAG_NOT_SUPPORTED_IN_READ_NEW_RULE
+      = new(
+          $"Computed [{nameof(IgnoreAttribute)}] tag on {nameof(SwitchOnAttribute)} is not supported with ReadNew constructor/init construction",
+          $"Member '{{0}}' switches on an [{nameof(IgnoreAttribute)}] member inside a type using ReadNew constructor/init construction.");
+
+  public static readonly Rule INLINE_SWITCH_PEEK_TAG_SIZE_TYPE_CONFLICT_RULE
+      = new(
+          $"{nameof(SwitchOnElementsAttribute)}.{nameof(SwitchOnElementsAttribute.PeekTag)} cannot combine with {nameof(SwitchOnElementsAttribute.SizeType)}",
+          $"Member '{{0}}' cannot set {nameof(SwitchOnElementsAttribute.PeekTag)} = true together with {nameof(SwitchOnElementsAttribute.SizeType)}.");
+
+  public static readonly Rule INLINE_SWITCH_PEEK_TAG_NULL_CASE_RULE
+      = new(
+          $"{nameof(SwitchOnElementsAttribute)}.{nameof(SwitchOnElementsAttribute.PeekTag)} cannot map to null case",
+          $"Member '{{0}}' sets {nameof(SwitchOnElementsAttribute.PeekTag)} = true and cannot have a null {nameof(SwitchCaseAttribute)} or {nameof(SwitchDefaultAttribute)}.");
+
+  public static readonly Rule INLINE_SWITCH_RANGE_WITHOUT_WRITABLE_TAG_RULE
+      = new(
+          $"{nameof(SwitchCaseRangeAttribute)} on {nameof(IBinarySerializable)} {nameof(SwitchOnElementsAttribute)} requires {nameof(SwitchOnElementsAttribute.PeekTag)} = true or [{nameof(SwitchTagAttribute)}]",
+          $"Member '{{0}}' uses {nameof(SwitchCaseRangeAttribute)} on a writable {nameof(SwitchOnElementsAttribute)} without {nameof(SwitchOnElementsAttribute.PeekTag)} = true or a readable [{nameof(SwitchTagAttribute)}] member on the target case type.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
@@ -86,6 +131,7 @@ public sealed class UnionValidator : IValueMemberValidator {
     var hasUnionCaseAttr =
         memberSymbol.Symbol.GetAttributes()
                     .Any(a => a.AttributeClass?.IsType<SwitchCaseAttribute>() == true ||
+                              a.AttributeClass?.IsType<SwitchCaseRangeAttribute>() == true ||
                               a.AttributeClass?.IsType<SwitchDefaultAttribute>() == true);
 
     if (hasSwitchOn && hasInlineSwitch) {
@@ -112,14 +158,24 @@ public sealed class UnionValidator : IValueMemberValidator {
       if (inlineSwitch.HasInvalidEndTag) {
         memberSymbol.Report(INLINE_SWITCH_INVALID_END_TAG_RULE);
       }
+      if (inlineSwitch.HasPeekTagWithSizeType) {
+        memberSymbol.Report(INLINE_SWITCH_PEEK_TAG_SIZE_TYPE_CONFLICT_RULE);
+      }
+      if (inlineSwitch.HasPeekTagWithNullCase) {
+        memberSymbol.Report(INLINE_SWITCH_PEEK_TAG_NULL_CASE_RULE);
+      }
+      if (inlineSwitch.HasRangeWithoutWritableTagOnWrite) {
+        memberSymbol.Report(INLINE_SWITCH_RANGE_WITHOUT_WRITABLE_TAG_RULE);
+      }
       ValidateCasesAndDefault_(
           memberSymbol,
           inlineSwitch.Cases,
           inlineSwitch.DefaultCase,
           isNullableTarget: seqMember.ElementType.IsNullable,
-          allowDefaultNullSkip: inlineSwitch.SizeType != IntegerType.Undefined,
+          allowDefaultNullSkip: inlineSwitch.SizeType != IntegerType.Undefined && !inlineSwitch.PeekTag,
           tagDisplayName: inlineSwitch.TagDisplayName,
-          missingCases: inlineSwitch.MissingCases);
+          missingCases: inlineSwitch.MissingCases,
+          hasOverlappingTagRanges: inlineSwitch.HasOverlappingTagRanges);
       return;
     }
 
@@ -133,13 +189,23 @@ public sealed class UnionValidator : IValueMemberValidator {
         unionMemberType.DefaultCase,
         isNullableTarget: unionMemberType.IsNullable,
         tagDisplayName: unionMemberType.TagDisplayName,
-        missingCases: unionMemberType.MissingCases);
+        missingCases: unionMemberType.MissingCases,
+        hasOverlappingTagRanges: unionMemberType.HasOverlappingTagRanges);
 
     if (unionMemberType.IsTagReadOnly &&
+        !unionMemberType.IsTagIgnored &&
         (memberSymbol.GetContainingType()
                      ?.TypedSymbol.Implements<IBinarySerializable>() ??
          false)) {
       memberSymbol.Report(UNION_TAG_MUST_BE_WRITABLE_FOR_WRITE_RULE);
+    }
+
+    if (unionMemberType.IsTagIgnored &&
+        unionMemberType.AccessChainToTag.ParentScopeHops == 0 &&
+        memberSymbol.GetContainingType()?.TypedSymbol is { } containingNamed &&
+        containingNamed.IsBinaryDeserializable() &&
+        parser.ReadNewParser.AnalyzePreMemberParse(containingNamed).UsesReadNewConstruction) {
+      memberSymbol.Report(UNION_IGNORED_TAG_NOT_SUPPORTED_IN_READ_NEW_RULE);
     }
   }
 
@@ -150,27 +216,60 @@ public sealed class UnionValidator : IValueMemberValidator {
       bool isNullableTarget,
       bool allowDefaultNullSkip = false,
       string tagDisplayName = "",
-      EquatableArray<string> missingCases = default) {
+      EquatableArray<string> missingCases = default,
+      bool hasOverlappingTagRanges = false) {
     if (cases.Count == 0 && defaultCase == null) {
       memberSymbol.Report(SWITCH_ON_REQUIRES_UNION_CASE_RULE);
     }
 
     var seenTags = new HashSet<string>();
+    var hasDuplicatePointTag = false;
     var hasInvalidCase = false;
     var hasNullCaseOnNonNullable = false;
     var hasTagTypeMismatch = false;
     var hasTagOutOfRange = false;
-    foreach (var unionCase in cases) {
-      if (unionCase.TagValidationStatus == UnionTagValidationStatus.OUT_OF_RANGE) {
+    var hasEmptyTagList = false;
+    var hasUnsupportedRangeTagType = false;
+    var hasReversedRange = false;
+    var hasSwitchTagTypeMismatch = false;
+
+    void CheckTagValidationStatus(UnionTagValidationStatus status) {
+      if (status == UnionTagValidationStatus.OUT_OF_RANGE) {
         hasTagOutOfRange = true;
-      } else if (unionCase.TagValidationStatus is UnionTagValidationStatus.TYPE_MISMATCH
-                                               or UnionTagValidationStatus.NULL_ON_NON_NULLABLE) {
+      } else if (status is UnionTagValidationStatus.TYPE_MISMATCH
+                       or UnionTagValidationStatus.NULL_ON_NON_NULLABLE) {
         hasTagTypeMismatch = true;
       }
+    }
 
-      if (!seenTags.Add(unionCase.TagLiteral)) {
-        memberSymbol.Report(UNION_DUPLICATE_TAG_RULE);
-        break;
+    foreach (var unionCase in cases) {
+      if (unionCase.HasEmptyTagList) {
+        hasEmptyTagList = true;
+      }
+      if (unionCase.HasUnsupportedRangeTagType) {
+        hasUnsupportedRangeTagType = true;
+      }
+      if (unionCase.IsRangeReversed) {
+        hasReversedRange = true;
+      }
+      if (unionCase.HasSwitchTagTypeMismatch) {
+        hasSwitchTagTypeMismatch = true;
+      }
+
+      CheckTagValidationStatus(unionCase.TagValidationStatus);
+      foreach (var extraStatus in unionCase.AdditionalTagValidationStatuses) {
+        CheckTagValidationStatus(extraStatus);
+      }
+
+      if (!unionCase.HasEmptyTagList && !unionCase.IsRange) {
+        if (!seenTags.Add(unionCase.TagLiteral)) {
+          hasDuplicatePointTag = true;
+        }
+        foreach (var extraTag in unionCase.AdditionalTagLiterals) {
+          if (!seenTags.Add(extraTag)) {
+            hasDuplicatePointTag = true;
+          }
+        }
       }
 
       if (!unionCase.IsTargetValid) {
@@ -187,9 +286,37 @@ public sealed class UnionValidator : IValueMemberValidator {
         hasInvalidCase = true;
       }
 
+      if (defaultCase.HasSwitchTagTypeMismatch) {
+        hasSwitchTagTypeMismatch = true;
+      }
+
       if (defaultCase.IsNullCase && !isNullableTarget && !allowDefaultNullSkip) {
         hasNullCaseOnNonNullable = true;
       }
+    }
+
+    if (hasDuplicatePointTag) {
+      memberSymbol.Report(UNION_DUPLICATE_TAG_RULE);
+    }
+
+    if (hasOverlappingTagRanges) {
+      memberSymbol.Report(UNION_OVERLAPPING_TAG_RANGE_RULE);
+    }
+
+    if (hasEmptyTagList) {
+      memberSymbol.Report(UNION_SWITCH_CASE_EMPTY_TAGS_RULE);
+    }
+
+    if (hasUnsupportedRangeTagType) {
+      memberSymbol.Report(UNION_CASE_RANGE_UNSUPPORTED_TAG_TYPE_RULE);
+    }
+
+    if (hasReversedRange) {
+      memberSymbol.Report(UNION_CASE_RANGE_REVERSED_RULE);
+    }
+
+    if (hasSwitchTagTypeMismatch) {
+      memberSymbol.Report(UNION_SWITCH_TAG_TYPE_MISMATCH_RULE);
     }
 
     if (hasInvalidCase) {

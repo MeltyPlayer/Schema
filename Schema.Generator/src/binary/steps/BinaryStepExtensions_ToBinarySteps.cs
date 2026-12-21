@@ -15,7 +15,7 @@ public static partial class BinaryStepExtensions {
     foreach (var member in container.Members) {
       if (member is ISchemaValueMember {
               IsSkipped: false,
-              MemberType: IUnionMemberType unionType
+              MemberType: IUnionMemberType { IsTagIgnored: false } unionType
           } unionMember) {
         steps.Add(new UnionTagSyncBinaryStep {
             Member = unionMember,

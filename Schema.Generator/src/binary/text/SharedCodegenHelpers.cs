@@ -89,6 +89,17 @@ internal static class SharedCodegenHelpers {
         sw.WriteLine(
             $"{inject.QualifiedTypeName}{nullableSuffix} _m_{inject.Name.TrimStart('@')} = default!;");
       }
+
+      if (container.SwitchTagMember is {
+              HasMultipleSwitchTags: false,
+              CanAssignInReadNew: true
+          } switchTag) {
+        var nullableSuffix = switchTag.IsNullable && !switchTag.QualifiedTypeName.EndsWith("?")
+            ? "?"
+            : "";
+        sw.WriteLine(
+            $"{switchTag.QualifiedTypeName}{nullableSuffix} _m_{switchTag.Name.TrimStart('@')} = _switchTag;");
+      }
     }
 
     foreach (var member in container.Members) {

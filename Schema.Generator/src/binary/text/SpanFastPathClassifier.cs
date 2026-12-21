@@ -83,6 +83,13 @@ internal static class SpanFastPathClassifier {
         }
       }
 
+      foreach (var ctor in cur.InstanceConstructors) {
+        if (!ctor.IsStatic &&
+            ctor.Parameters.Any(p => p.HasAttribute<SwitchTagAttribute>())) {
+          return false;
+        }
+      }
+
       foreach (var member in cur.GetMembers()) {
         if (member is IMethodSymbol m &&
             (m.HasAttribute<RLogicAttribute>() || m.HasAttribute<WLogicAttribute>())) {
@@ -317,6 +324,13 @@ internal static class SpanFastPathClassifier {
         return true;
       }
 
+      foreach (var ctor in cur.InstanceConstructors) {
+        if (!ctor.IsStatic &&
+            ctor.Parameters.Any(p => p.HasAttribute<SwitchTagAttribute>())) {
+          return false;
+        }
+      }
+
       foreach (var member in cur.GetMembers()) {
         if (member is (IPropertySymbol or IFieldSymbol) &&
             !member.IsStatic &&
@@ -350,6 +364,7 @@ internal static class SpanFastPathClassifier {
         container.HasBasePositionScope ||
         container.HasAnyProvides ||
         container.InjectedMembers.Count > 0 ||
+        container.SwitchTagMember != null ||
         container.ChildOfParentTypeName != null ||
         container.Chunks != null ||
         container.Transform != null ||

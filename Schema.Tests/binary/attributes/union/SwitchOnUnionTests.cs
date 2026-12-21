@@ -651,4 +651,477 @@ internal class SwitchOnUnionTests {
         """);
     Assert.IsEmpty(completeBool.Diagnostics);
   }
+
+  [Test]
+  public void TestComputedIgnoreTagOnSwitchOn() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public interface ICmd : IBinaryConvertible;
+
+        [BinarySchema]
+        public sealed partial class Packet : IBinaryConvertible {
+          public byte Opcode { get; set; }
+
+          [Ignore]
+          public byte OpcodeClass => (byte) (this.Opcode >> 4);
+
+          [SwitchOn(nameof(OpcodeClass))]
+          [SwitchCase((byte) 0, typeof(CmdA))]
+          [SwitchCase((byte) 1, typeof(CmdB))]
+          public ICmd Command { get; set; } = new CmdA();
+        }
+
+        [BinarySchema]
+        public sealed partial class CmdA : ICmd {
+          public byte Value { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class CmdB : ICmd {
+          public ushort Value { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: variable (min 0x1 / 1 byte)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: Opcode (1 B, U8)<br/>
+        ///     - 0x01: Command (variable, switch on OpcodeClass)<br/>
+        /// </remarks>
+        public partial class Packet;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Packet {
+          public void Read(IBinaryReader br) {
+            this.Opcode = br.ReadByte();
+            switch (this.OpcodeClass) {
+              case (byte) 0: {
+                var value = new CmdA();
+                value.Read(br);
+                this.Command = value;
+                break;
+              }
+              case (byte) 1: {
+                var value = new CmdB();
+                value.Read(br);
+                this.Command = value;
+                break;
+              }
+              default: {
+                throw new InvalidOperationException("Unsupported union tag '" + this.OpcodeClass + "' for member 'Command'.");
+              }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class Packet {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteByte(this.Opcode);
+            switch (this.Command) {
+              case CmdA value: {
+                value.Write(bw);
+                break;
+              }
+              case CmdB value: {
+                value.Write(bw);
+                break;
+              }
+            }
+          }
+        }
+
+        """);
+
+    var readNewIgnoredTag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial record BadRecord(
+            byte Opcode,
+            [property: SwitchOn(nameof(OpcodeClass))]
+            [property: SwitchCase((byte) 0, typeof(CmdA))]
+            CmdA Command) : IBinaryDeserializable {
+          [Ignore]
+          public byte OpcodeClass => (byte) (this.Opcode >> 4);
+        }
+
+        [BinarySchema]
+        public sealed partial class CmdA : IBinaryConvertible {
+          public byte Value { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        readNewIgnoredTag.Diagnostics,
+        UnionValidator.UNION_IGNORED_TAG_NOT_SUPPORTED_IN_READ_NEW_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestMultiTagSwitchCaseAndSwitchCaseRangeDiagnostics() {
+    var emptyTags = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class EmptyTagsPacket : IBinaryDeserializable {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(typeof(CaseA))]
+          public CaseA Value { get; set; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class CaseA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        emptyTags.Diagnostics,
+        UnionValidator.UNION_SWITCH_CASE_EMPTY_TAGS_RULE.DiagnosticDescriptor);
+
+    var reversedRange = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ReversedRangePacket : IBinaryDeserializable {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCaseRange((byte) 10, (byte) 5, typeof(CaseA))]
+          public CaseA Value { get; set; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class CaseA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        reversedRange.Diagnostics,
+        UnionValidator.UNION_CASE_RANGE_REVERSED_RULE.DiagnosticDescriptor);
+
+    var overlappingRange = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class OverlappingRangePacket : IBinaryDeserializable {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCaseRange((byte) 1, (byte) 5, typeof(CaseA))]
+          [SwitchCase((byte) 3, typeof(CaseA))]
+          public CaseA Value { get; set; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class CaseA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        overlappingRange.Diagnostics,
+        UnionValidator.UNION_OVERLAPPING_TAG_RANGE_RULE.DiagnosticDescriptor);
+
+    var stringRange = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class StringRangePacket : IBinaryDeserializable {
+          [CharCount(4)]
+          public string Tag { get; set; } = "AAAA";
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCaseRange("AAAA", "BBBB", typeof(CaseA))]
+          public CaseA Value { get; set; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class CaseA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        stringRange.Diagnostics,
+        UnionValidator.UNION_CASE_RANGE_UNSUPPORTED_TAG_TYPE_RULE.DiagnosticDescriptor);
+
+    var enumRangeCovered = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum Op : byte { A = 0, B = 1, C = 2, D = 3 }
+
+        [BinarySchema]
+        public sealed partial class EnumRangePacket : IBinaryConvertible {
+          public Op Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase(Op.A, typeof(CaseA))]
+          [SwitchCaseRange(Op.B, Op.D, typeof(CaseB))]
+          public object Value { get; set; } = new CaseA();
+        }
+
+        [BinarySchema]
+        public sealed partial class CaseA : IBinaryConvertible { public byte V { get; set; } }
+
+        [BinarySchema]
+        public sealed partial class CaseB : IBinaryConvertible { public ushort V { get; set; } }
+        """);
+    Assert.IsEmpty(enumRangeCovered.Diagnostics);
+  }
+
+  [Test]
+  public void TestPeekTagAndSwitchTagDiagnosticsAndCodegen() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public interface ICmd : IBinaryConvertible;
+
+        [BinarySchema]
+        public sealed partial class PeekStream : IBinaryConvertible {
+          [SwitchOnElements(IntegerType.Byte, PeekTag = true, EndTag = (byte) 0xFF)]
+          [SwitchCase((byte) 1, typeof(SelfTaggedCmd))]
+          [SwitchCaseRange((byte) 0x10, (byte) 0x1F, typeof(SelfTaggedCmd))]
+          public List<ICmd> Commands { get; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class SelfTaggedCmd : ICmd {
+          public byte Opcode { get; set; }
+          public byte Arg { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: Commands (variable, ICmd[])<br/>
+        /// </remarks>
+        public partial class PeekStream;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class PeekStream {
+          public void Read(IBinaryReader br) {
+            {
+              this.Commands.Clear();
+              while (true) {
+                var _tagPos = br.Position;
+                var _tag = br.ReadByte();
+                if (_tag == (byte) 255) {
+                  break;
+                }
+                br.Position = _tagPos;
+                ICmd _elem = default!;
+                switch (_tag) {
+                  case (byte) 1: {
+                    var value = new SelfTaggedCmd();
+                    value.Read(br);
+                    _elem = value;
+                    break;
+                  }
+                  case >= (byte) 16 and <= (byte) 31: {
+                    var value = new SelfTaggedCmd();
+                    value.Read(br);
+                    _elem = value;
+                    break;
+                  }
+                  default: {
+                    throw new InvalidOperationException("Unsupported inline switch tag '" + _tag + "' for member 'Commands'.");
+                  }
+                }
+                this.Commands.Add(_elem);
+              }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class PeekStream {
+          public void Write(IBinaryWriter bw) {
+            {
+              foreach (var _elem in this.Commands) {
+                switch (_elem) {
+                  case SelfTaggedCmd _typed: {
+                    _typed.Write(bw);
+                    break;
+                  }
+                  default: {
+                    throw new InvalidOperationException("Unsupported inline switch element '" + _elem + "' for member 'Commands'.");
+                  }
+                }
+              }
+              bw.WriteByte((byte) 255);
+            }
+          }
+        }
+
+        """);
+
+    var peekSizeConflict = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadPeekSize : IBinaryDeserializable {
+          [SwitchOnElements(IntegerType.Byte, SizeType = IntegerType.UInt16, PeekTag = true, EndTag = (byte) 0)]
+          [SwitchCase((byte) 1, typeof(CmdA))]
+          public List<CmdA> Items { get; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class CmdA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        peekSizeConflict.Diagnostics,
+        UnionValidator.INLINE_SWITCH_PEEK_TAG_SIZE_TYPE_CONFLICT_RULE.DiagnosticDescriptor);
+
+    var peekNullConflict = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadPeekNull : IBinaryDeserializable {
+          [SwitchOnElements(IntegerType.Byte, PeekTag = true, EndTag = (byte) 0)]
+          [SwitchCase((byte) 1, null)]
+          public List<CmdA?> Items { get; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class CmdA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        peekNullConflict.Diagnostics,
+        UnionValidator.INLINE_SWITCH_PEEK_TAG_NULL_CASE_RULE.DiagnosticDescriptor);
+
+    var readonlySwitchTag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadSwitchTag : IBinaryDeserializable {
+          [SwitchTag]
+          public byte Opcode { get; }
+          public byte Payload { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        readonlySwitchTag.Diagnostics,
+        SwitchTagValidator.SWITCH_TAG_MUST_BE_MUTABLE_RULE.DiagnosticDescriptor);
+
+    var mismatchSwitchTag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class Host : IBinaryDeserializable {
+          [CharCount(4)]
+          public string Tag { get; set; } = "ABCD";
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase("ABCD", typeof(IntTagCmd))]
+          public IntTagCmd Cmd { get; set; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class IntTagCmd : IBinaryConvertible {
+          [SwitchTag]
+          public int Tag { get; set; }
+          public byte Arg { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        mismatchSwitchTag.Diagnostics,
+        UnionValidator.UNION_SWITCH_TAG_TYPE_MISMATCH_RULE.DiagnosticDescriptor);
+
+    var rangeWithoutSwitchTagOnWrite = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadWritableRange : IBinaryConvertible {
+          [SwitchOnElements(IntegerType.Byte, EndTag = (byte) 0xFF)]
+          [SwitchCaseRange((byte) 1, (byte) 5, typeof(CmdA))]
+          public List<CmdA> Items { get; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class CmdA : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        rangeWithoutSwitchTagOnWrite.Diagnostics,
+        UnionValidator.INLINE_SWITCH_RANGE_WITHOUT_WRITABLE_TAG_RULE.DiagnosticDescriptor);
+  }
 }

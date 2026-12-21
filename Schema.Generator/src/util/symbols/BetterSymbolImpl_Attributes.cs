@@ -97,10 +97,11 @@ internal static class SchemaAttributeTypes {
       return false;
     }
 
-    // SwitchCaseAttribute, SwitchDefaultAttribute, ProvideToContextAttribute, TransformAttribute, and
+    // SwitchCaseAttribute, SwitchCaseRangeAttribute, SwitchDefaultAttribute, ProvideToContextAttribute, TransformAttribute, and
     // BinaryConverterAttribute take a Type argument or generic type parameter and are bound directly from AttributeData
     // instead of runtime reflection.
     if (attributeClass.IsType<SwitchCaseAttribute>() ||
+        attributeClass.IsType<SwitchCaseRangeAttribute>() ||
         attributeClass.IsType<SwitchDefaultAttribute>() ||
         attributeClass.IsType<ProvideToContextAttribute>() ||
         attributeClass.IsAttribute<TransformAttribute>() ||

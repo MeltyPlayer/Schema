@@ -83,6 +83,7 @@ internal static class SchemaAttributeCatalog {
       nameof(BinaryConverterAttribute),
       nameof(SwitchOnAttribute),
       nameof(SwitchOnElementsAttribute),
+      nameof(SwitchTagAttribute),
       nameof(ChunkCaseAttribute),
       nameof(ChunkDefaultAttribute),
       nameof(ValidateRangeAttribute),

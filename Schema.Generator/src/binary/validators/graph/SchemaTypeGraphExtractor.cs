@@ -294,11 +294,24 @@ internal static class SchemaTypeGraphExtractor {
           sizeOfBasePositionScopeEntries.Add(
               new SizeOfBasePositionScopeEntry(member.Name, attrLoc));
         } else if (attrData.AttributeClass?.IsType<SwitchCaseAttribute>() == true &&
-                   attrData.ConstructorArguments.Length == 2 &&
-                   attrData.ConstructorArguments[1].Value is ITypeSymbol unionTarget) {
-          memberUnionCases.Add(unionTarget);
+                   attrData.ConstructorArguments.Length == 2) {
+          var targetConst =
+              attrData.AttributeConstructor?.Parameters is { Length: 2 } ctorParams &&
+              ctorParams[1].IsParams
+                  ? attrData.ConstructorArguments[0]
+                  : attrData.ConstructorArguments[1];
+          if (targetConst.Kind == TypedConstantKind.Type &&
+              targetConst.Value is ITypeSymbol unionTarget) {
+            memberUnionCases.Add(unionTarget);
+          }
+        } else if (attrData.AttributeClass?.IsType<SwitchCaseRangeAttribute>() == true &&
+                   attrData.ConstructorArguments.Length == 3 &&
+                   attrData.ConstructorArguments[2].Kind == TypedConstantKind.Type &&
+                   attrData.ConstructorArguments[2].Value is ITypeSymbol rangeTarget) {
+          memberUnionCases.Add(rangeTarget);
         } else if (attrData.AttributeClass?.IsType<SwitchDefaultAttribute>() == true &&
                    attrData.ConstructorArguments.Length == 1 &&
+                   attrData.ConstructorArguments[0].Kind == TypedConstantKind.Type &&
                    attrData.ConstructorArguments[0].Value is ITypeSymbol defaultTarget) {
           memberUnionCases.Add(defaultTarget);
         }

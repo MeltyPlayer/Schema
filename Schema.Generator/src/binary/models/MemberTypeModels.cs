@@ -108,7 +108,12 @@ public sealed record SwitchOnElementsModel(
     bool HasInvalidEndTag = false,
     bool HasInvalidTagType = false,
     string TagDisplayName = "",
-    EquatableArray<string> MissingCases = default);
+    EquatableArray<string> MissingCases = default,
+    bool PeekTag = false,
+    bool HasOverlappingTagRanges = false,
+    bool HasPeekTagWithSizeType = false,
+    bool HasPeekTagWithNullCase = false,
+    bool HasRangeWithoutWritableTagOnWrite = false);
 
 public sealed record UnionCaseModel(
     string TagLiteral,
@@ -121,12 +126,31 @@ public sealed record UnionCaseModel(
     UnionTagValidationStatus TagValidationStatus = UnionTagValidationStatus.VALID,
     IMemberType? InlineMemberType = null,
     bool ImplementsInstanceRead = true,
-    bool HasStaticReadNew = false);
+    bool HasStaticReadNew = false,
+    EquatableArray<string> AdditionalTagLiterals = default,
+    EquatableArray<UnionTagValidationStatus> AdditionalTagValidationStatuses = default,
+    bool IsRange = false,
+    string? RangeEndLiteral = null,
+    string? RangeStartUnderlyingLiteral = null,
+    string? RangeEndUnderlyingLiteral = null,
+    bool IsRangeReversed = false,
+    bool HasUnsupportedRangeTagType = false,
+    bool HasEmptyTagList = false,
+    string? SwitchTagMemberName = null,
+    string? SwitchTagQualifiedTypeName = null,
+    bool HasSwitchTag = false,
+    bool IsSwitchTagWritableMember = false,
+    bool HasSwitchTagTypeMismatch = false,
+    bool NeedsSwitchTagCast = false);
 
 public interface IUnionMemberType : IMemberType {
   IChain<IAccessChainNode> AccessChainToTag { get; }
+  SwitchTagKind TagKind { get; }
+  IntegerType TagIntegerType { get; }
   bool IsTagReadOnly { get; }
   bool IsTagNullable { get; }
+  bool IsTagIgnored { get; }
+  bool HasOverlappingTagRanges { get; }
   EquatableArray<UnionCaseModel> Cases { get; }
   UnionCaseModel? DefaultCase { get; }
   string TagDisplayName { get; }
@@ -329,12 +353,16 @@ public sealed record UnionMemberType(
     bool IsReadOnly,
     bool IsNullable,
     IChain<IAccessChainNode> AccessChainToTag,
+    SwitchTagKind TagKind,
+    IntegerType TagIntegerType,
     bool IsTagReadOnly,
     bool IsTagNullable,
     EquatableArray<UnionCaseModel> Cases,
     UnionCaseModel? DefaultCase = null,
     string TagDisplayName = "",
-    EquatableArray<string> MissingCases = default) : IUnionMemberType;
+    EquatableArray<string> MissingCases = default,
+    bool IsTagIgnored = false,
+    bool HasOverlappingTagRanges = false) : IUnionMemberType;
 
 public sealed record KnownStructMemberType(
     bool IsReadOnly,

@@ -59,12 +59,15 @@ internal static class ReadNewParser {
       }
     }
 
+    var switchTagMemberNames = SwitchTagParser.CollectSwitchTagMemberNames(containerSymbol);
     var serializableMemberNames = new HashSet<string>(
         containerSymbol.GetMembers()
                        .Where(m => m is IPropertySymbol or IFieldSymbol &&
                                    !m.IsStatic &&
-                                   !m.HasAttribute<IgnoreAttribute>())
-                       .Select(m => m.Name),
+                                   !m.HasAttribute<IgnoreAttribute>() &&
+                                   !switchTagMemberNames.Contains(m.Name))
+                       .Select(m => m.Name)
+                       .Concat(switchTagMemberNames),
         StringComparer.OrdinalIgnoreCase);
 
     var hasMatchingPrimaryCtor =
@@ -106,7 +109,8 @@ internal static class ReadNewParser {
       PreAnalysis pre,
       IReadOnlyList<ISchemaMember> members,
       IReadOnlyList<InjectMemberModel> injectedMembers,
-      int containerProvidesCount) {
+      int containerProvidesCount,
+      SwitchTagMemberModel? switchTagMember = null) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
     if (!pre.NeedsRead) {
       return null;
@@ -145,6 +149,13 @@ internal static class ReadNewParser {
         if (HasSetterOrNonReadOnlyField_(containerSymbol, inject.Name)) {
           initOrSetMembers.Add(inject.Name);
         }
+      }
+    }
+    if (switchTagMember is { CanAssignInReadNew: true, HasMultipleSwitchTags: false } st) {
+      assignableMembers[st.Name] = (st.Name, false);
+      if (st.HasPropertyOrField &&
+          HasSetterOrNonReadOnlyField_(containerSymbol, st.Name)) {
+        initOrSetMembers.Add(st.Name);
       }
     }
 
@@ -299,10 +310,15 @@ internal static class ReadNewParser {
     }
 
     if (!isRecordPrimary) {
+      var switchTagParamNames = SwitchTagParser.CollectSwitchTagMemberNames(containerSymbol);
       var serializableMemberNames = new HashSet<string>(
           containerSymbol.GetMembers()
-                         .Where(m => m is IPropertySymbol or IFieldSymbol && !m.IsStatic && !m.HasAttribute<IgnoreAttribute>())
-                         .Select(m => m.Name),
+                         .Where(m => m is IPropertySymbol or IFieldSymbol &&
+                                     !m.IsStatic &&
+                                     !m.HasAttribute<IgnoreAttribute>() &&
+                                     !switchTagParamNames.Contains(m.Name))
+                         .Select(m => m.Name)
+                         .Concat(switchTagParamNames),
           StringComparer.OrdinalIgnoreCase);
       foreach (var p in primaryParams.Parameters) {
         if (!serializableMemberNames.Contains(p.Identifier.ValueText)) {

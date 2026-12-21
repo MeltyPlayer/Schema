@@ -120,8 +120,23 @@ public class BinarySchemaReaderGenerator {
       schema.util.generators.EquatableArray<IBinaryStep> steps,
       bool emitSpanFastRead = false) {
     var readNew = container.ReadNewModel!;
-    sw.EnterBlock(
-        $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
+    if (container.SwitchTagMember is {
+            HasMultipleSwitchTags: false,
+            HasReadOnlyError: false,
+            CanAssignInReadNew: true
+        } switchTag) {
+      var nullableSuffix = switchTag.IsNullable && !switchTag.QualifiedTypeName.EndsWith("?")
+          ? "?"
+          : "";
+      sw.WriteLine(
+          $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER}) => ReadNew({READER}, default!);");
+      sw.WriteLine("");
+      sw.EnterBlock(
+          $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER}, {switchTag.QualifiedTypeName}{nullableSuffix} _switchTag)");
+    } else {
+      sw.EnterBlock(
+          $"public static {container.Type.FullTypeKey} ReadNew(IBinaryReader {READER})");
+    }
     if (emitSpanFastRead) {
       EmitReadNewSpanFastPathCheck_(sw);
     }

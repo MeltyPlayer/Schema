@@ -78,6 +78,7 @@ public static class BinarySchemaSymbolUtil {
       INamedTypeSymbol? ownerType = null)
     => symbol.HasAttribute<IgnoreAttribute>() ||
        symbol.HasAttribute<InjectFromContextAttribute>() ||
+       symbol.HasAttribute<SwitchTagAttribute>() ||
        (ownerType != null &&
         ((symbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
           ownerType.IsChild(out _)) ||

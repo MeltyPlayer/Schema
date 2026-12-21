@@ -44,6 +44,13 @@ public class SwitchOnElementsAttribute : Attribute {
   ///   Fixed ASCII/encoded character count when <see cref="TagType"/> is <see cref="string"/>.
   /// </summary>
   public uint TagCharCount { get; set; } = 0;
+
+  /// <summary>
+  ///   When <see langword="true"/>, reads the tag only to select the case and rewinds the reader
+  ///   back to the start of the tag before reading the case type, and skips writing a separate
+  ///   tag prefix before writing the case type.
+  /// </summary>
+  public bool PeekTag { get; set; } = false;
 }
 
 #if NET7_0_OR_GREATER

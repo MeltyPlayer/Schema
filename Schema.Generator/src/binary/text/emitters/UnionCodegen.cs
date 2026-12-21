@@ -24,15 +24,24 @@ internal static class UnionCodegen {
     var selfAccessor = targetPrefix == "_m_" ? "_m_" : "this";
     sw.EnterBlock($"switch ({tagAccessor})");
     foreach (var unionCase in unionMemberType.Cases) {
-      sw.EnterBlock($"case {unionCase.TagLiteral}:");
-      EmitReadCasePayload(sw, unionCase, targetExpr, selfAccessor);
-      sw.WriteLine("break;");
-      sw.ExitBlock();
+      if (EmitUnionCaseLabels_(
+              sw,
+              unionCase,
+              unionMemberType.TagKind,
+              unionMemberType.TagIntegerType,
+              tagAccessor,
+              unionMemberType.IsTagNullable,
+              usePackedAsciiTag: false,
+              tagCharCount: 0)) {
+        EmitReadCasePayload(sw, unionCase, targetExpr, selfAccessor, tagAccessor);
+        sw.WriteLine("break;");
+        sw.ExitBlock();
+      }
     }
 
     sw.EnterBlock("default:");
     if (unionMemberType.DefaultCase is { } defaultCase) {
-      EmitReadCasePayload(sw, defaultCase, targetExpr, selfAccessor);
+      EmitReadCasePayload(sw, defaultCase, targetExpr, selfAccessor, tagAccessor);
       sw.WriteLine("break;");
     } else {
       sw.WriteLine(
@@ -43,11 +52,75 @@ internal static class UnionCodegen {
     sw.ExitBlock();
   }
 
+  private static bool EmitUnionCaseLabels_(
+      ISourceWriter sw,
+      UnionCaseModel unionCase,
+      SwitchTagKind tagKind,
+      IntegerType tagIntType,
+      string tagExpr,
+      bool isTagNullable,
+      bool usePackedAsciiTag,
+      uint tagCharCount) {
+    if (unionCase.HasEmptyTagList) {
+      return false;
+    }
+
+    if (unionCase.IsRange) {
+      if (unionCase.IsRangeReversed || unionCase.HasUnsupportedRangeTagType) {
+        return false;
+      }
+
+      if (tagKind == SwitchTagKind.ENUM &&
+          tagIntType != IntegerType.Undefined &&
+          unionCase.RangeStartUnderlyingLiteral != null &&
+          unionCase.RangeEndUnderlyingLiteral != null) {
+        var underlyingType = SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
+        var labelHeader = isTagNullable
+            ? $"case not null when (({underlyingType}) ({tagExpr}!)) is >= {unionCase.RangeStartUnderlyingLiteral} and <= {unionCase.RangeEndUnderlyingLiteral}:"
+            : $"case var _ when (({underlyingType}) ({tagExpr})) is >= {unionCase.RangeStartUnderlyingLiteral} and <= {unionCase.RangeEndUnderlyingLiteral}:";
+        sw.EnterBlock(labelHeader);
+      } else {
+        var endLit = unionCase.RangeEndLiteral ?? unionCase.TagLiteral;
+        sw.EnterBlock($"case >= {unionCase.TagLiteral} and <= {endLit}:");
+      }
+      return true;
+    }
+
+    var allLiterals = new List<string>(1 + unionCase.AdditionalTagLiterals.Count);
+    if (usePackedAsciiTag &&
+        TryPackAsciiTagLiteral_(unionCase.TagLiteral, tagCharCount, out var firstPacked)) {
+      allLiterals.Add(FormatPackedTagLiteral_(firstPacked, tagCharCount));
+    } else if (!usePackedAsciiTag) {
+      allLiterals.Add(unionCase.TagLiteral);
+    }
+
+    foreach (var extraLit in unionCase.AdditionalTagLiterals) {
+      if (usePackedAsciiTag &&
+          TryPackAsciiTagLiteral_(extraLit, tagCharCount, out var extraPacked)) {
+        allLiterals.Add(FormatPackedTagLiteral_(extraPacked, tagCharCount));
+      } else if (!usePackedAsciiTag) {
+        allLiterals.Add(extraLit);
+      }
+    }
+
+    var distinctLiterals = allLiterals.Distinct().ToArray();
+    if (distinctLiterals.Length == 0) {
+      return false;
+    }
+
+    for (var i = 0; i < distinctLiterals.Length - 1; ++i) {
+      sw.WriteLine($"case {distinctLiterals[i]}:");
+    }
+    sw.EnterBlock($"case {distinctLiterals[distinctLiterals.Length - 1]}:");
+    return true;
+  }
+
   public static void EmitReadCasePayload(
       ISourceWriter sw,
       UnionCaseModel unionCase,
       string assignTargetExpr,
-      string selfAccessor = "this") {
+      string selfAccessor = "this",
+      string? tagValueExpr = null) {
     if (unionCase.IsNullCase) {
       sw.WriteLine($"{assignTargetExpr} = null;");
       return;
@@ -65,14 +138,36 @@ internal static class UnionCodegen {
       return;
     }
 
+    string? passSwitchTagExpr = null;
+    if (unionCase.HasSwitchTag &&
+        !unionCase.HasSwitchTagTypeMismatch &&
+        tagValueExpr != null) {
+      passSwitchTagExpr =
+          unionCase.NeedsSwitchTagCast &&
+          !string.IsNullOrEmpty(unionCase.SwitchTagQualifiedTypeName)
+              ? $"({unionCase.SwitchTagQualifiedTypeName}) ({tagValueExpr})"
+              : tagValueExpr;
+    }
+
     if (!unionCase.ImplementsInstanceRead && unionCase.HasStaticReadNew) {
-      sw.WriteLine(
-          $"{assignTargetExpr} = {unionCase.NonNullableTargetQualifiedName}.ReadNew({READER_});");
+      if (passSwitchTagExpr != null) {
+        sw.WriteLine(
+            $"{assignTargetExpr} = {unionCase.NonNullableTargetQualifiedName}.ReadNew({READER_}, {passSwitchTagExpr});");
+      } else {
+        sw.WriteLine(
+            $"{assignTargetExpr} = {unionCase.NonNullableTargetQualifiedName}.ReadNew({READER_});");
+      }
       return;
     }
 
     sw.WriteLine(
         $"var value = new {unionCase.NonNullableTargetQualifiedName}();");
+    if (passSwitchTagExpr != null &&
+        unionCase.IsSwitchTagWritableMember &&
+        !string.IsNullOrEmpty(unionCase.SwitchTagMemberName)) {
+      sw.WriteLine(
+          $"value.{unionCase.SwitchTagMemberName!.EscapeKeyword()} = {passSwitchTagExpr};");
+    }
     if (unionCase.IsTargetChild) {
       sw.WriteLine($"value.Parent = {selfAccessor};");
     }
@@ -127,7 +222,8 @@ internal static class UnionCodegen {
       IntegerType tagIntType,
       uint tagCharCount,
       string tagExpr,
-      string writerName) {
+      string writerName,
+      bool castIntExpr = false) {
     if (tagKind == SwitchTagKind.STRING) {
       if (tagCharCount > 0) {
         sw.WriteLine(
@@ -139,7 +235,7 @@ internal static class UnionCodegen {
     }
 
     var castTarget = SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
-    var argExpr = tagKind == SwitchTagKind.ENUM
+    var argExpr = tagKind == SwitchTagKind.ENUM || castIntExpr
         ? $"({castTarget}) ({tagExpr})"
         : tagExpr;
     var label = SchemaGeneratorUtil.GetIntLabel(tagIntType);
@@ -151,93 +247,173 @@ internal static class UnionCodegen {
       ISchemaValueMember member,
       IUnionMemberType unionMemberType) {
     var memberName = member.Name.EscapeKeyword();
-      var tagAccessor =
-          $"this.{CodegenFormatting.FormatEscapedMemberPath(unionMemberType.AccessChainToTag.RawPath)}";
-      var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
-      var hasDefaultNullCase = unionMemberType.DefaultCase is { IsNullCase: true };
-      var needsNullGuard = member.MemberType.IsNullable && !hasNullCase && !hasDefaultNullCase;
+    var tagAccessor =
+        $"this.{CodegenFormatting.FormatEscapedMemberPath(unionMemberType.AccessChainToTag.RawPath)}";
+    var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
+    var hasDefaultNullCase = unionMemberType.DefaultCase is { IsNullCase: true };
+    var needsNullGuard = member.MemberType.IsNullable && !hasNullCase && !hasDefaultNullCase;
 
-      if (needsNullGuard) {
-        sw.EnterBlock($"if (this.{memberName} != null)");
-      }
+    var hasEnumRange =
+        unionMemberType.TagKind == SwitchTagKind.ENUM &&
+        unionMemberType.TagIntegerType != IntegerType.Undefined &&
+        unionMemberType.Cases.Any(c => c.IsRange);
+    var underlyingTypeName = hasEnumRange
+        ? SchemaGeneratorUtil.GetTypeName(unionMemberType.TagIntegerType.AsNumberType())
+        : null;
 
-      sw.EnterBlock($"{tagAccessor} = this.{memberName} switch");
-
-      var allExplicitTags =
-          unionMemberType.Cases.Select(c => c.TagLiteral).Distinct().ToArray();
-
-      var allTagSyncArms =
-          (unionMemberType.DefaultCase is {
-              IsNullCase: false,
-              NonNullableTargetQualifiedName: var defTargetName,
-              WriteOrderIndex: var defWriteOrder
+    static IEnumerable<string> CollectCasePatternStrings(
+        IEnumerable<UnionCaseModel> cases,
+        string? enumUnderlyingType) {
+      foreach (var c in cases) {
+        if (c.HasEmptyTagList) {
+          continue;
+        }
+        if (c.IsRange) {
+          if (c.IsRangeReversed || c.HasUnsupportedRangeTagType) {
+            continue;
           }
-              ? [(
-                  TargetTypeName: defTargetName,
-                  MinWriteOrder: defWriteOrder,
-                  IsDefault: true,
-                  Tags: System.Array.Empty<string>())]
-              : Enumerable.Empty<(string TargetTypeName, int MinWriteOrder, bool IsDefault, string[] Tags)>())
-          .Concat(
-              unionMemberType
-                  .Cases
-                  .Where(c => !c.IsNullCase)
-                  .GroupBy(c => c.NonNullableTargetQualifiedName)
-                  .Select(g => (
-                      TargetTypeName: g.Key,
-                      MinWriteOrder: g.Min(c => c.WriteOrderIndex),
-                      IsDefault: false,
-                      Tags: g.Select(x => x.TagLiteral).ToArray())))
-          .OrderBy(a => a.IsDefault ? 0 : 1)
-          .ThenBy(a => a.MinWriteOrder);
-
-      foreach (var arm in allTagSyncArms) {
-        if (arm.IsDefault) {
-          if (allExplicitTags.Length == 0) {
-            sw.WriteLine($"{arm.TargetTypeName} => {tagAccessor},");
+          if (enumUnderlyingType != null &&
+              c.RangeStartUnderlyingLiteral != null &&
+              c.RangeEndUnderlyingLiteral != null) {
+            yield return $"(>= {c.RangeStartUnderlyingLiteral} and <= {c.RangeEndUnderlyingLiteral})";
           } else {
-            sw.WriteLine(
-                $"{arm.TargetTypeName} when {tagAccessor} is not ({string.Join(" or ", allExplicitTags)}) => {tagAccessor},");
+            yield return $"(>= {c.TagLiteral} and <= {c.RangeEndLiteral ?? c.TagLiteral})";
           }
-        } else if (arm.Tags.Length == 1) {
-          sw.WriteLine($"{arm.TargetTypeName} => {arm.Tags[0]},");
+          continue;
+        }
+
+        if (enumUnderlyingType != null) {
+          yield return $"({enumUnderlyingType}) ({c.TagLiteral})";
+          foreach (var extra in c.AdditionalTagLiterals) {
+            yield return $"({enumUnderlyingType}) ({extra})";
+          }
         } else {
-          sw.WriteLine(
-              $"{arm.TargetTypeName} when {tagAccessor} is {string.Join(" or ", arm.Tags)} => {tagAccessor},");
-          sw.WriteLine($"{arm.TargetTypeName} => {arm.Tags[0]},");
+          yield return c.TagLiteral;
+          foreach (var extra in c.AdditionalTagLiterals) {
+            yield return extra;
+          }
         }
       }
+    }
 
-      if (hasDefaultNullCase) {
-        if (allExplicitTags.Length == 0) {
-          sw.WriteLine($"null => {tagAccessor},");
+    string FormatTagMatchesExpr(IReadOnlyList<string> patterns) {
+      var joined = patterns.Count == 1 ? patterns[0] : string.Join(" or ", patterns);
+      if (underlyingTypeName != null) {
+        return unionMemberType.IsTagNullable
+            ? $"{tagAccessor} is {{ }} _t && (({underlyingTypeName}) _t) is ({joined})"
+            : $"(({underlyingTypeName}) ({tagAccessor})) is ({joined})";
+      }
+      return $"{tagAccessor} is ({joined})";
+    }
+
+    string FormatTagNotMatchesExpr(IReadOnlyList<string> patterns) {
+      var joined = string.Join(" or ", patterns);
+      if (underlyingTypeName != null) {
+        return unionMemberType.IsTagNullable
+            ? $"({tagAccessor} is not {{ }} _t || (({underlyingTypeName}) _t) is not ({joined}))"
+            : $"(({underlyingTypeName}) ({tagAccessor})) is not ({joined})";
+      }
+      return $"{tagAccessor} is not ({joined})";
+    }
+
+    if (needsNullGuard) {
+      sw.EnterBlock($"if (this.{memberName} != null)");
+    }
+
+    sw.EnterBlock($"{tagAccessor} = this.{memberName} switch");
+
+    var allExplicitPatterns =
+        CollectCasePatternStrings(unionMemberType.Cases, underlyingTypeName)
+            .Distinct()
+            .ToArray();
+
+    var allTagSyncArms =
+        (unionMemberType.DefaultCase is {
+            IsNullCase: false,
+            NonNullableTargetQualifiedName: var defTargetName,
+            WriteOrderIndex: var defWriteOrder
+        }
+            ? [(
+                TargetTypeName: defTargetName,
+                MinWriteOrder: defWriteOrder,
+                IsDefault: true,
+                Cases: System.Array.Empty<UnionCaseModel>())]
+            : Enumerable.Empty<(string TargetTypeName, int MinWriteOrder, bool IsDefault, UnionCaseModel[] Cases)>())
+        .Concat(
+            unionMemberType
+                .Cases
+                .Where(c => !c.IsNullCase && !c.HasEmptyTagList)
+                .GroupBy(c => c.NonNullableTargetQualifiedName)
+                .Select(g => (
+                    TargetTypeName: g.Key,
+                    MinWriteOrder: g.Min(c => c.WriteOrderIndex),
+                    IsDefault: false,
+                    Cases: g.ToArray())))
+        .OrderBy(a => a.IsDefault ? 0 : 1)
+        .ThenBy(a => a.MinWriteOrder);
+
+    foreach (var arm in allTagSyncArms) {
+      if (arm.IsDefault) {
+        if (allExplicitPatterns.Length == 0) {
+          sw.WriteLine($"{arm.TargetTypeName} => {tagAccessor},");
         } else {
           sw.WriteLine(
-              $"null when {tagAccessor} is not ({string.Join(" or ", allExplicitTags)}) => {tagAccessor},");
+              $"{arm.TargetTypeName} when {FormatTagNotMatchesExpr(allExplicitPatterns)} => {tagAccessor},");
         }
-      }
-
-      if (hasNullCase) {
-        var nullTags = unionMemberType.Cases
-                                      .Where(c => c.IsNullCase)
-                                      .Select(c => c.TagLiteral)
-                                      .ToArray();
-        if (nullTags.Length == 1) {
-          sw.WriteLine($"null => {nullTags[0]},");
+      } else {
+        var isSinglePointCase =
+            arm.Cases.Length == 1 &&
+            !arm.Cases[0].IsRange &&
+            arm.Cases[0].AdditionalTagLiterals.Count == 0;
+        if (isSinglePointCase) {
+          sw.WriteLine($"{arm.TargetTypeName} => {arm.Cases[0].TagLiteral},");
         } else {
-          sw.WriteLine(
-              $"null when {tagAccessor} is {string.Join(" or ", nullTags)} => {tagAccessor},");
-          sw.WriteLine($"null => {nullTags[0]},");
+          var armPatterns = CollectCasePatternStrings(arm.Cases, underlyingTypeName)
+              .Distinct()
+              .ToArray();
+          if (armPatterns.Length > 0) {
+            sw.WriteLine(
+                $"{arm.TargetTypeName} when {FormatTagMatchesExpr(armPatterns)} => {tagAccessor},");
+          }
+          sw.WriteLine($"{arm.TargetTypeName} => {arm.Cases[0].TagLiteral},");
         }
       }
+    }
 
-      sw.WriteLine(
-          $"_ => throw new InvalidOperationException(\"Unsupported union value '\" + this.{memberName} + \"' for member '{member.Name}'.\"),");
-      sw.ExitBlock(";");
-
-      if (needsNullGuard) {
-        sw.ExitBlock();
+    if (hasDefaultNullCase) {
+      if (allExplicitPatterns.Length == 0) {
+        sw.WriteLine($"null => {tagAccessor},");
+      } else {
+        sw.WriteLine(
+            $"null when {FormatTagNotMatchesExpr(allExplicitPatterns)} => {tagAccessor},");
       }
+    }
+
+    if (hasNullCase) {
+      var nullCaseList = unionMemberType.Cases.Where(c => c.IsNullCase).ToArray();
+      var nullPatterns = CollectCasePatternStrings(nullCaseList, underlyingTypeName)
+          .Distinct()
+          .ToArray();
+      if (nullCaseList.Length == 1 &&
+          !nullCaseList[0].IsRange &&
+          nullCaseList[0].AdditionalTagLiterals.Count == 0) {
+        sw.WriteLine($"null => {nullCaseList[0].TagLiteral},");
+      } else {
+        if (nullPatterns.Length > 0) {
+          sw.WriteLine(
+              $"null when {FormatTagMatchesExpr(nullPatterns)} => {tagAccessor},");
+        }
+        sw.WriteLine($"null => {nullCaseList[0].TagLiteral},");
+      }
+    }
+
+    sw.WriteLine(
+        $"_ => throw new InvalidOperationException(\"Unsupported union value '\" + this.{memberName} + \"' for member '{member.Name}'.\"),");
+    sw.ExitBlock(";");
+
+    if (needsNullGuard) {
+      sw.ExitBlock();
+    }
   }
 
   public static void EmitWriteMember(
@@ -384,7 +560,15 @@ internal static class UnionCodegen {
           inlineTag.TagKind == SwitchTagKind.STRING &&
           inlineTag.TagCharCount is > 0 and <= 8 &&
           (endTagLit == null || TryPackAsciiTagLiteral_(endTagLit, inlineTag.TagCharCount, out _)) &&
-          inlineTag.Cases.All(c => TryPackAsciiTagLiteral_(c.TagLiteral, inlineTag.TagCharCount, out _));
+          inlineTag.Cases.All(c =>
+              !c.HasEmptyTagList &&
+              !c.IsRange &&
+              TryPackAsciiTagLiteral_(c.TagLiteral, inlineTag.TagCharCount, out _) &&
+              c.AdditionalTagLiterals.All(extra => TryPackAsciiTagLiteral_(extra, inlineTag.TagCharCount, out _)));
+
+      if (inlineTag.PeekTag) {
+        sw.WriteLine($"var _tagPos = {READER_}.Position;");
+      }
 
       if (usePackedAsciiTag) {
         var helperMethod = inlineTag.TagCharCount <= 4
@@ -422,6 +606,10 @@ internal static class UnionCodegen {
         sw.ExitBlock();
       }
 
+      if (inlineTag.PeekTag) {
+        sw.WriteLine($"{READER_}.Position = _tagPos;");
+      }
+
       sw.WriteLine($"{elementQualified} _elem = default!;");
       if (inlineTag.SizeType != IntegerType.Undefined) {
         var sizeLabel = SchemaGeneratorUtil.GetIntLabel(inlineTag.SizeType);
@@ -435,15 +623,31 @@ internal static class UnionCodegen {
 
       sw.EnterBlock(usePackedAsciiTag ? "switch (_tagKey)" : "switch (_tag)");
       foreach (var unionCase in inlineTag.Cases) {
-        if (usePackedAsciiTag &&
-            TryPackAsciiTagLiteral_(unionCase.TagLiteral, inlineTag.TagCharCount, out var casePacked)) {
-          sw.EnterBlock($"case {FormatPackedTagLiteral_(casePacked, inlineTag.TagCharCount)}:");
-        } else {
-          sw.EnterBlock($"case {unionCase.TagLiteral}:");
+        if (EmitUnionCaseLabels_(
+                sw,
+                unionCase,
+                inlineTag.TagKind,
+                inlineTag.TagIntegerType,
+                "_tag",
+                isTagNullable: false,
+                usePackedAsciiTag,
+                inlineTag.TagCharCount)) {
+          string? passTagExpr = "_tag";
+          if (usePackedAsciiTag) {
+            if (unionCase.HasSwitchTag) {
+              var unpackMethod = inlineTag.TagCharCount <= 4
+                  ? "UnpackAsciiTag32"
+                  : "UnpackAsciiTag64";
+              sw.WriteLine(
+                  $"var _tag = SchemaBinaryTagHelper.{unpackMethod}(_tagKey);");
+            } else {
+              passTagExpr = null;
+            }
+          }
+          EmitReadCasePayload(sw, unionCase, "_elem", target.SelfAccessor, passTagExpr);
+          sw.WriteLine("break;");
+          sw.ExitBlock();
         }
-        EmitReadCasePayload(sw, unionCase, "_elem", target.SelfAccessor);
-        sw.WriteLine("break;");
-        sw.ExitBlock();
       }
 
       sw.EnterBlock("default:");
@@ -454,7 +658,19 @@ internal static class UnionCodegen {
             !hasFixedCount) {
           sw.WriteLine("continue;");
         } else {
-          EmitReadCasePayload(sw, defaultCase, "_elem", target.SelfAccessor);
+          string? passDefTagExpr = "_tag";
+          if (usePackedAsciiTag) {
+            if (defaultCase.HasSwitchTag) {
+              var unpackMethod = inlineTag.TagCharCount <= 4
+                  ? "UnpackAsciiTag32"
+                  : "UnpackAsciiTag64";
+              sw.WriteLine(
+                  $"var _tag = SchemaBinaryTagHelper.{unpackMethod}(_tagKey);");
+            } else {
+              passDefTagExpr = null;
+            }
+          }
+          EmitReadCasePayload(sw, defaultCase, "_elem", target.SelfAccessor, passDefTagExpr);
           sw.WriteLine("break;");
         }
       } else {
@@ -605,18 +821,28 @@ internal static class UnionCodegen {
       var explicitCaseForType = inlineTag.Cases.FirstOrDefault(
           c => !c.IsNullCase &&
                c.NonNullableTargetQualifiedName == unionCase.NonNullableTargetQualifiedName);
-      if (explicitCaseForType == null) {
+      var useSwitchTagMember =
+          unionCase.HasSwitchTag &&
+          !unionCase.HasSwitchTagTypeMismatch &&
+          !string.IsNullOrEmpty(unionCase.SwitchTagMemberName);
+      if (explicitCaseForType == null && !inlineTag.PeekTag && !useSwitchTagMember) {
         continue;
       }
 
       sw.EnterBlock($"case {unionCase.NonNullableTargetQualifiedName} _typed:");
-      EmitWriteSwitchTag(
-          sw,
-          inlineTag.TagKind,
-          inlineTag.TagIntegerType,
-          inlineTag.TagCharCount,
-          explicitCaseForType.TagLiteral,
-          writerName);
+      if (!inlineTag.PeekTag) {
+        var tagWriteExpr = useSwitchTagMember
+            ? $"_typed.{unionCase.SwitchTagMemberName!.EscapeKeyword()}"
+            : explicitCaseForType!.TagLiteral;
+        EmitWriteSwitchTag(
+            sw,
+            inlineTag.TagKind,
+            inlineTag.TagIntegerType,
+            inlineTag.TagCharCount,
+            tagWriteExpr,
+            writerName,
+            castIntExpr: useSwitchTagMember);
+      }
 
       if (inlineTag.SizeType != IntegerType.Undefined) {
         sw.WriteLine(

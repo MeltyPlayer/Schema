@@ -155,6 +155,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                 preReadNew.CtorCandidateMemberNames)
             .ToArray();
 
+    var switchTagMember = SwitchTagParser.ParseContainerSwitchTag(containerSymbol, preReadNew);
+    var switchTagMemberNames = SwitchTagParser.CollectSwitchTagMemberNames(containerSymbol);
+
     var membersWithSymbols =
         new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)>();
     var seenChunkMember = false;
@@ -221,6 +224,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
 
       var isSkipped =
           memberBetterSymbol.HasAttribute<IgnoreAttribute>() ||
+          memberBetterSymbol.HasAttribute<SwitchTagAttribute>() ||
+          switchTagMemberNames.Contains(memberSymbol.Name) ||
           (memberSymbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
            parentSymbol != null) ||
           (containerSymbol.IsIndexed() &&
@@ -277,7 +282,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         preReadNew,
         membersWithSymbols.Select(pair => pair.Member).ToArray(),
         injectedMembers,
-        containerProvides.Count);
+        containerProvides.Count,
+        switchTagMember);
 
     MarkSelfRelativeCapturePositions_(membersWithSymbols);
     ValidateContainerAndMembers_(
@@ -333,7 +339,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         AssertMethods: containerAssertMethods,
         ReadNewModel: readNewModel,
         FixedSize: fixedSize,
-        FixedSizeFillByte: fixedSizeFillByte);
+        FixedSizeFillByte: fixedSizeFillByte,
+        SwitchTagMember: switchTagMember);
 
     FixedSizeAndSkipToPositionValidator.ValidateContainer(
         containerBetterSymbol,
@@ -476,7 +483,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     }
 
     foreach (var (member, memberSymbol, memberTypeInfo, boundAttributes) in membersWithSymbols) {
-      if (memberSymbol.HasAttribute<IgnoreAttribute>()) {
+      if (memberSymbol.HasAttribute<IgnoreAttribute>() ||
+          memberSymbol.HasAttribute<SwitchTagAttribute>()) {
         continue;
       }
 

@@ -37,7 +37,7 @@ internal static class UnionParser {
             assertOrder: true,
             assertAllUseSchema: false,
             out var accessChainToTag,
-            out _,
+            out var tagMemberSymbol,
             out var tagTypeSymbol,
             out var tagTypeInfo)) {
       unionMemberType = null;
@@ -49,15 +49,27 @@ internal static class UnionParser {
         declaredTargetNonNullableType.SpecialType == SpecialType.System_Object;
 
     var tagKind = ResolveTagKindFromSymbol_(tagTypeSymbol);
-    var (cases, finalDefaultCase, validCaseConstants) = ParseSwitchCasesAndDefault_(
-        memberBetterSymbol,
-        declaredTargetNonNullableType,
-        declaredIsObject,
-        tagTypeSymbol,
-        tagTypeInfo,
-        tagIntType: IntegerType.Undefined,
-        tagKind: tagKind,
-        containerTypeSymbol);
+    var tagIntType = tagKind == SwitchTagKind.ENUM &&
+                     tagTypeSymbol.AsNonNullable().IsEnum(out var enumUnderlying)
+        ? enumUnderlying
+        : tagTypeInfo is IIntegerTypeInfo intInfo
+            ? intInfo.IntegerType
+            : IntegerType.Undefined;
+    var isTagIgnored =
+        tagMemberSymbol.Symbol.HasAttribute<IgnoreAttribute>() ||
+        tagMemberSymbol.Symbol.HasAttribute<InjectFromContextAttribute>();
+
+    var (cases, finalDefaultCase, validCaseConstants, validRangeIntervals, hasOverlappingTagRanges) =
+        ParseSwitchCasesAndDefault_(
+            memberBetterSymbol,
+            declaredTargetNonNullableType,
+            declaredIsObject,
+            tagTypeSymbol,
+            tagTypeInfo,
+            tagIntType: tagIntType,
+            tagKind: tagKind,
+            isTagNullable: tagTypeInfo?.IsNullable ?? false,
+            containerTypeSymbol);
 
     var (tagDisplayName, missingCases) = ComputeMissingClosedDomainCases_(
         tagTypeSymbol,
@@ -65,19 +77,24 @@ internal static class UnionParser {
         tagTypeInfo?.IsNullable ?? false,
         validCaseConstants,
         extraTagConstants: [],
+        validRangeIntervals,
         hasDefaultCase: finalDefaultCase != null,
-        hasAnyValidCase: validCaseConstants.Count > 0);
+        hasAnyValidCase: validCaseConstants.Count > 0 || validRangeIntervals.Count > 0);
 
     unionMemberType = new UnionMemberType(
         IsReadOnly: isReadOnly,
         IsNullable: isNullable,
         AccessChainToTag: accessChainToTag,
+        TagKind: tagKind,
+        TagIntegerType: tagIntType,
         IsTagReadOnly: tagTypeInfo.IsReadOnly,
         IsTagNullable: tagTypeInfo.IsNullable,
         Cases: cases,
         DefaultCase: finalDefaultCase,
         TagDisplayName: tagDisplayName,
-        MissingCases: missingCases);
+        MissingCases: missingCases,
+        IsTagIgnored: isTagIgnored,
+        HasOverlappingTagRanges: hasOverlappingTagRanges);
     return true;
   }
 
@@ -125,15 +142,17 @@ internal static class UnionParser {
     var declaredIsObject =
         declaredElemNonNull.SpecialType == SpecialType.System_Object;
 
-    var (cases, defaultCase, validCaseConstants) = ParseSwitchCasesAndDefault_(
-        memberBetterSymbol,
-        declaredElemNonNull,
-        declaredIsObject,
-        tagTypeSymbol,
-        null,
-        tagIntType,
-        tagKind,
-        containerTypeSymbol);
+    var (cases, defaultCase, validCaseConstants, validRangeIntervals, hasOverlappingTagRanges) =
+        ParseSwitchCasesAndDefault_(
+            memberBetterSymbol,
+            declaredElemNonNull,
+            declaredIsObject,
+            tagTypeSymbol,
+            null,
+            tagIntType,
+            tagKind,
+            isTagNullable: false,
+            containerTypeSymbol);
 
     var extraEndTags = new List<TypedConstant>();
     string? endTagLiteral = null;
@@ -180,8 +199,24 @@ internal static class UnionParser {
         isTagNullable: false,
         validCaseConstants,
         extraEndTags,
+        validRangeIntervals,
         hasDefaultCase: defaultCase != null,
-        hasAnyValidCase: validCaseConstants.Count > 0);
+        hasAnyValidCase: validCaseConstants.Count > 0 || validRangeIntervals.Count > 0);
+
+    var isSerializable = containerTypeSymbol.Implements<IBinarySerializable>();
+    var hasPeekTagWithSizeType =
+        inlineAttr.PeekTag && inlineAttr.SizeType != IntegerType.Undefined;
+    var hasPeekTagWithNullCase =
+        inlineAttr.PeekTag &&
+        (cases.Any(c => c.IsNullCase) || defaultCase is { IsNullCase: true });
+    var hasRangeWithoutWritableTagOnWrite =
+        isSerializable &&
+        !inlineAttr.PeekTag &&
+        cases.Any(c => c.IsRange &&
+                       !c.IsNullCase &&
+                       (c.InlineMemberType != null ||
+                        !c.HasSwitchTag ||
+                        string.IsNullOrEmpty(c.SwitchTagMemberName)));
 
     switchOnElementsModel = new SwitchOnElementsModel(
         TagKind: tagKind,
@@ -197,7 +232,12 @@ internal static class UnionParser {
         HasInvalidEndTag: hasInvalidEndTag,
         HasInvalidTagType: hasInvalidTagType,
         TagDisplayName: tagDisplayName,
-        MissingCases: missingCases);
+        MissingCases: missingCases,
+        PeekTag: inlineAttr.PeekTag,
+        HasOverlappingTagRanges: hasOverlappingTagRanges,
+        HasPeekTagWithSizeType: hasPeekTagWithSizeType,
+        HasPeekTagWithNullCase: hasPeekTagWithNullCase,
+        HasRangeWithoutWritableTagOnWrite: hasRangeWithoutWritableTagOnWrite);
     return true;
   }
 
@@ -212,7 +252,20 @@ internal static class UnionParser {
     return SwitchTagKind.INTEGER;
   }
 
-  public static (EquatableArray<UnionCaseModel> Cases, UnionCaseModel? DefaultCase, IReadOnlyList<TypedConstant> ValidCaseConstants)
+  public readonly record struct NumericTagInterval(
+      bool IsRange,
+      bool IsUnsigned,
+      ulong UStart,
+      ulong UEnd,
+      long SStart,
+      long SEnd);
+
+  public static (
+      EquatableArray<UnionCaseModel> Cases,
+      UnionCaseModel? DefaultCase,
+      IReadOnlyList<TypedConstant> ValidCaseConstants,
+      IReadOnlyList<NumericTagInterval> ValidRangeIntervals,
+      bool HasOverlappingTagRanges)
       ParseSwitchCasesAndDefault_(
           IBetterSymbol memberBetterSymbol,
           ITypeSymbol declaredTargetNonNullableType,
@@ -221,6 +274,7 @@ internal static class UnionParser {
           ITypeInfo? tagTypeInfo,
           IntegerType tagIntType,
           SwitchTagKind tagKind,
+          bool isTagNullable,
           INamedTypeSymbol containerTypeSymbol) {
     var effectiveTagIntType = tagIntType;
     if (effectiveTagIntType == IntegerType.Undefined &&
@@ -234,8 +288,135 @@ internal static class UnionParser {
 
     var parsedCases = new List<(ITypeSymbol? Type, UnionCaseModel Model)>();
     var validCaseConstants = new List<TypedConstant>();
+    var pointIntervals = new List<NumericTagInterval>();
+    var rangeIntervals = new List<NumericTagInterval>();
     UnionCaseModel? parsedDefaultCase = null;
     ITypeSymbol? parsedDefaultTargetType = null;
+
+    UnionCaseModel BuildTargetCaseModel(
+        string tagLiteral,
+        TypedConstant targetConst,
+        UnionTagValidationStatus tagValidationStatus,
+        out ITypeSymbol? resolvedTargetType,
+        EquatableArray<string> additionalTagLiterals = default,
+        EquatableArray<UnionTagValidationStatus> additionalTagStatuses = default,
+        bool isRange = false,
+        string? rangeEndLiteral = null,
+        string? rangeStartUnderlyingLiteral = null,
+        string? rangeEndUnderlyingLiteral = null,
+        bool isRangeReversed = false,
+        bool hasUnsupportedRangeTagType = false,
+        bool hasEmptyTagList = false) {
+      if (targetConst.IsNull || targetConst.Value == null) {
+        resolvedTargetType = null;
+        return new UnionCaseModel(
+            TagLiteral: tagLiteral,
+            IsNullCase: true,
+            NonNullableTargetQualifiedName: "",
+            IsTargetChild: false,
+            IsTargetStruct: false,
+            IsTargetValid: true,
+            TagValidationStatus: tagValidationStatus,
+            AdditionalTagLiterals: additionalTagLiterals,
+            AdditionalTagValidationStatuses: additionalTagStatuses,
+            IsRange: isRange,
+            RangeEndLiteral: rangeEndLiteral,
+            RangeStartUnderlyingLiteral: rangeStartUnderlyingLiteral,
+            RangeEndUnderlyingLiteral: rangeEndUnderlyingLiteral,
+            IsRangeReversed: isRangeReversed,
+            HasUnsupportedRangeTagType: hasUnsupportedRangeTagType,
+            HasEmptyTagList: hasEmptyTagList);
+      }
+
+      if (targetConst.Value is not ITypeSymbol targetSym) {
+        resolvedTargetType = null;
+        return new UnionCaseModel(
+            TagLiteral: tagLiteral,
+            IsNullCase: false,
+            NonNullableTargetQualifiedName: "",
+            IsTargetChild: false,
+            IsTargetStruct: false,
+            IsTargetValid: false,
+            TagValidationStatus: tagValidationStatus,
+            AdditionalTagLiterals: additionalTagLiterals,
+            AdditionalTagValidationStatuses: additionalTagStatuses,
+            IsRange: isRange,
+            RangeEndLiteral: rangeEndLiteral,
+            RangeStartUnderlyingLiteral: rangeStartUnderlyingLiteral,
+            RangeEndUnderlyingLiteral: rangeEndUnderlyingLiteral,
+            IsRangeReversed: isRangeReversed,
+            HasUnsupportedRangeTagType: hasUnsupportedRangeTagType,
+            HasEmptyTagList: hasEmptyTagList);
+      }
+
+      var parsedTarget = ParseTargetType_(
+          targetSym,
+          declaredTargetNonNullableType,
+          declaredIsObject,
+          memberBetterSymbol,
+          containerTypeSymbol);
+      resolvedTargetType = parsedTarget.NonNullableSymbol;
+      var usesReadNewOnly = UsesStaticReadNewOnly_(parsedTarget.NonNullableSymbol);
+
+      string? switchTagMemberName = null;
+      string? switchTagQualifiedTypeName = null;
+      var hasSwitchTag = false;
+      var isSwitchTagWritableMember = false;
+      var hasSwitchTagTypeMismatch = false;
+      var needsSwitchTagCast = false;
+
+      if (parsedTarget.InlineMemberType == null &&
+          parsedTarget.NonNullableSymbol is INamedTypeSymbol namedTarget &&
+          SwitchTagParser.TryFindSwitchTag(
+              namedTarget,
+              containerTypeSymbol,
+              null,
+              out var switchTagNullable) &&
+          switchTagNullable is { } switchTag) {
+        hasSwitchTag = true;
+        switchTagMemberName = switchTag.HasPropertyOrField ? switchTag.Name : null;
+        switchTagQualifiedTypeName = switchTag.QualifiedTypeName;
+        isSwitchTagWritableMember = switchTag.IsWritableMember && !switchTag.IsInitOnly;
+        var compatible = SwitchTagParser.AreTypesCompatible(
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            isTagNullable,
+            switchTag.TypeSymbol,
+            out needsSwitchTagCast);
+        hasSwitchTagTypeMismatch = !compatible;
+      }
+
+      return new UnionCaseModel(
+          TagLiteral: tagLiteral,
+          IsNullCase: false,
+          NonNullableTargetQualifiedName: parsedTarget.QualifiedName,
+          IsTargetChild: parsedTarget.IsChild,
+          IsTargetStruct: parsedTarget.IsStruct,
+          IsTargetValid: parsedTarget.IsValid,
+          TagValidationStatus: tagValidationStatus,
+          InlineMemberType: parsedTarget.InlineMemberType,
+          ImplementsInstanceRead: !usesReadNewOnly,
+          HasStaticReadNew: usesReadNewOnly ||
+                            (parsedTarget.NonNullableSymbol.IsBinaryDeserializable() &&
+                             (parsedTarget.NonNullableSymbol.HasAttribute<BinarySchemaAttribute>() ||
+                              parsedTarget.NonNullableSymbol.ImplementsGenericBinaryDeserializable())),
+          AdditionalTagLiterals: additionalTagLiterals,
+          AdditionalTagValidationStatuses: additionalTagStatuses,
+          IsRange: isRange,
+          RangeEndLiteral: rangeEndLiteral,
+          RangeStartUnderlyingLiteral: rangeStartUnderlyingLiteral,
+          RangeEndUnderlyingLiteral: rangeEndUnderlyingLiteral,
+          IsRangeReversed: isRangeReversed,
+          HasUnsupportedRangeTagType: hasUnsupportedRangeTagType,
+          HasEmptyTagList: hasEmptyTagList,
+          SwitchTagMemberName: switchTagMemberName,
+          SwitchTagQualifiedTypeName: switchTagQualifiedTypeName,
+          HasSwitchTag: hasSwitchTag,
+          IsSwitchTagWritableMember: isSwitchTagWritableMember,
+          HasSwitchTagTypeMismatch: hasSwitchTagTypeMismatch,
+          NeedsSwitchTagCast: needsSwitchTagCast);
+    }
 
     foreach (var attributeData in memberBetterSymbol.Symbol.GetAttributes()) {
       if (attributeData.AttributeClass == null) {
@@ -248,38 +429,120 @@ internal static class UnionParser {
         }
 
         var defaultTargetConst = attributeData.ConstructorArguments[0];
-        if (defaultTargetConst.IsNull || defaultTargetConst.Value == null) {
-          parsedDefaultCase = new UnionCaseModel(
-              TagLiteral: "",
-              IsNullCase: true,
-              NonNullableTargetQualifiedName: "",
-              IsTargetChild: false,
-              IsTargetStruct: false,
-              IsTargetValid: true);
-          parsedDefaultTargetType = null;
-        } else if (defaultTargetConst.Value is ITypeSymbol defaultTargetSymbol) {
-          var parsedTarget = ParseTargetType_(
-              defaultTargetSymbol,
-              declaredTargetNonNullableType,
-              declaredIsObject,
-              memberBetterSymbol,
-              containerTypeSymbol);
-          parsedDefaultTargetType = parsedTarget.NonNullableSymbol;
-          var usesReadNewOnly = UsesStaticReadNewOnly_(parsedTarget.NonNullableSymbol);
-          parsedDefaultCase = new UnionCaseModel(
-              TagLiteral: "",
-              IsNullCase: false,
-              NonNullableTargetQualifiedName: parsedTarget.QualifiedName,
-              IsTargetChild: parsedTarget.IsChild,
-              IsTargetStruct: parsedTarget.IsStruct,
-              IsTargetValid: parsedTarget.IsValid,
-              InlineMemberType: parsedTarget.InlineMemberType,
-              ImplementsInstanceRead: !usesReadNewOnly,
-              HasStaticReadNew: usesReadNewOnly ||
-                                (parsedTarget.NonNullableSymbol.IsBinaryDeserializable() &&
-                                 (parsedTarget.NonNullableSymbol.HasAttribute<BinarySchemaAttribute>() ||
-                                  parsedTarget.NonNullableSymbol.ImplementsGenericBinaryDeserializable())));
+        if (!defaultTargetConst.IsNull &&
+            defaultTargetConst.Value is not ITypeSymbol) {
+          continue;
         }
+
+        parsedDefaultCase = BuildTargetCaseModel(
+            "",
+            defaultTargetConst,
+            UnionTagValidationStatus.VALID,
+            out parsedDefaultTargetType);
+        continue;
+      }
+
+      if (attributeData.AttributeClass.IsType<SwitchCaseRangeAttribute>()) {
+        if (attributeData.ConstructorArguments.Length != 3) {
+          continue;
+        }
+
+        var startConst = attributeData.ConstructorArguments[0];
+        var endConst = attributeData.ConstructorArguments[1];
+        var targetConst = attributeData.ConstructorArguments[2];
+        if (!targetConst.IsNull && targetConst.Value is not ITypeSymbol) {
+          continue;
+        }
+
+        var hasUnsupportedRangeType =
+            tagKind == SwitchTagKind.STRING ||
+            tagTypeSymbol?.AsNonNullable().SpecialType
+                is SpecialType.System_Boolean
+                or SpecialType.System_Single
+                or SpecialType.System_Double;
+
+        var startStatus = ValidateTagConstant(
+            startConst,
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            isTagNullable: false);
+        var endStatus = ValidateTagConstant(
+            endConst,
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            isTagNullable: false);
+        var combinedStatus = startStatus != UnionTagValidationStatus.VALID
+            ? startStatus
+            : endStatus;
+
+        var isRangeReversed = false;
+        if (!hasUnsupportedRangeType &&
+            combinedStatus == UnionTagValidationStatus.VALID &&
+            TryBuildPointInterval_(
+                startConst.Value,
+                tagTypeSymbol,
+                tagKind,
+                effectiveTagIntType,
+                out var startInterval) &&
+            TryBuildPointInterval_(
+                endConst.Value,
+                tagTypeSymbol,
+                tagKind,
+                effectiveTagIntType,
+                out var endInterval)) {
+          var cmp = startInterval.IsUnsigned
+              ? startInterval.UStart.CompareTo(endInterval.UStart)
+              : startInterval.SStart.CompareTo(endInterval.SStart);
+          if (cmp > 0) {
+            isRangeReversed = true;
+          } else {
+            rangeIntervals.Add(new NumericTagInterval(
+                IsRange: true,
+                IsUnsigned: startInterval.IsUnsigned,
+                UStart: startInterval.UStart,
+                UEnd: endInterval.UStart,
+                SStart: startInterval.SStart,
+                SEnd: endInterval.SStart));
+          }
+        }
+
+        var startLit = FormatTagLiteral(
+            startConst,
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            containerTypeSymbol);
+        var endLit = FormatTagLiteral(
+            endConst,
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            containerTypeSymbol);
+        string? startUnderlyingLit = null;
+        string? endUnderlyingLit = null;
+        if (tagKind == SwitchTagKind.ENUM &&
+            effectiveTagIntType != IntegerType.Undefined &&
+            !startConst.IsNull && startConst.Value != null &&
+            !endConst.IsNull && endConst.Value != null) {
+          var underlyingPrim = effectiveTagIntType.AsPrimitiveType().GetUnderlyingPrimitiveType();
+          startUnderlyingLit = FormatNumericTagLiteral_(startConst.Value, underlyingPrim);
+          endUnderlyingLit = FormatNumericTagLiteral_(endConst.Value, underlyingPrim);
+        }
+
+        var rangeModel = BuildTargetCaseModel(
+            startLit,
+            targetConst,
+            combinedStatus,
+            out var rangeTargetType,
+            isRange: true,
+            rangeEndLiteral: endLit,
+            rangeStartUnderlyingLiteral: startUnderlyingLit,
+            rangeEndUnderlyingLiteral: endUnderlyingLit,
+            isRangeReversed: isRangeReversed,
+            hasUnsupportedRangeTagType: hasUnsupportedRangeType);
+        parsedCases.Add((rangeTargetType, rangeModel));
         continue;
       }
 
@@ -288,63 +551,78 @@ internal static class UnionParser {
         continue;
       }
 
-      var tagConstant = attributeData.ConstructorArguments[0];
-      var targetConstant = attributeData.ConstructorArguments[1];
+      var ctorParams = attributeData.AttributeConstructor?.Parameters;
+      var isMultiTagCtor =
+          ctorParams is { Length: 2 } && ctorParams.Value[1].IsParams;
 
-      var tagValidationStatus = ValidateTagConstant(
-          tagConstant,
-          tagTypeSymbol,
-          tagKind,
-          effectiveTagIntType,
-          tagTypeInfo?.IsNullable ?? false);
-      if (tagValidationStatus == UnionTagValidationStatus.VALID) {
-        validCaseConstants.Add(tagConstant);
+      TypedConstant targetConstant;
+      IReadOnlyList<TypedConstant> tagConstants;
+      if (isMultiTagCtor) {
+        targetConstant = attributeData.ConstructorArguments[0];
+        var arrConst = attributeData.ConstructorArguments[1];
+        tagConstants = arrConst.Kind == TypedConstantKind.Array
+            ? arrConst.Values
+            : System.Array.Empty<TypedConstant>();
+      } else {
+        tagConstants = [attributeData.ConstructorArguments[0]];
+        targetConstant = attributeData.ConstructorArguments[1];
       }
-      var tagLiteral = FormatTagLiteral(
-          tagConstant,
-          tagTypeSymbol,
-          tagKind,
-          effectiveTagIntType,
-          containerTypeSymbol);
 
-      if (targetConstant.IsNull || targetConstant.Value == null) {
-        parsedCases.Add((null, new UnionCaseModel(
-            TagLiteral: tagLiteral,
-            IsNullCase: true,
-            NonNullableTargetQualifiedName: "",
-            IsTargetChild: false,
-            IsTargetStruct: false,
-            IsTargetValid: true,
-            TagValidationStatus: tagValidationStatus)));
+      if (!targetConstant.IsNull && targetConstant.Value is not ITypeSymbol) {
         continue;
       }
 
-      if (targetConstant.Value is not ITypeSymbol targetTypeSymbol) {
+      if (tagConstants.Count == 0) {
+        var emptyModel = BuildTargetCaseModel(
+            "",
+            targetConstant,
+            UnionTagValidationStatus.VALID,
+            out var emptyTargetType,
+            hasEmptyTagList: true);
+        parsedCases.Add((emptyTargetType, emptyModel));
         continue;
       }
 
-      var caseTarget = ParseTargetType_(
-          targetTypeSymbol,
-          declaredTargetNonNullableType,
-          declaredIsObject,
-          memberBetterSymbol,
-          containerTypeSymbol);
-      var caseUsesReadNewOnly = UsesStaticReadNewOnly_(caseTarget.NonNullableSymbol);
-      parsedCases.Add((caseTarget.NonNullableSymbol, new UnionCaseModel(
-          TagLiteral: tagLiteral,
-          IsNullCase: false,
-          NonNullableTargetQualifiedName: caseTarget.QualifiedName,
-          IsTargetChild: caseTarget.IsChild,
-          IsTargetStruct: caseTarget.IsStruct,
-          IsTargetValid: caseTarget.IsValid,
-          TagValidationStatus: tagValidationStatus,
-          InlineMemberType: caseTarget.InlineMemberType,
-          ImplementsInstanceRead: !caseUsesReadNewOnly,
-          HasStaticReadNew: caseUsesReadNewOnly ||
-                            (caseTarget.NonNullableSymbol.IsBinaryDeserializable() &&
-                             (caseTarget.NonNullableSymbol.HasAttribute<BinarySchemaAttribute>() ||
-                              caseTarget.NonNullableSymbol.ImplementsGenericBinaryDeserializable())))));
+      var tagLiterals = new List<string>(tagConstants.Count);
+      var tagStatuses = new List<UnionTagValidationStatus>(tagConstants.Count);
+      foreach (var tc in tagConstants) {
+        var status = ValidateTagConstant(
+            tc,
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            tagTypeInfo?.IsNullable ?? false);
+        tagStatuses.Add(status);
+        if (status == UnionTagValidationStatus.VALID) {
+          validCaseConstants.Add(tc);
+          if (TryBuildPointInterval_(
+                  tc.Value,
+                  tagTypeSymbol,
+                  tagKind,
+                  effectiveTagIntType,
+                  out var ptInterval)) {
+            pointIntervals.Add(ptInterval);
+          }
+        }
+        tagLiterals.Add(FormatTagLiteral(
+            tc,
+            tagTypeSymbol,
+            tagKind,
+            effectiveTagIntType,
+            containerTypeSymbol));
+      }
+
+      var caseModel = BuildTargetCaseModel(
+          tagLiterals[0],
+          targetConstant,
+          tagStatuses[0],
+          out var caseTargetType,
+          additionalTagLiterals: tagLiterals.Skip(1).ToEquatableArray(),
+          additionalTagStatuses: tagStatuses.Skip(1).ToEquatableArray());
+      parsedCases.Add((caseTargetType, caseModel));
     }
+
+    var hasOverlappingTagRanges = DetectOverlappingRanges_(pointIntervals, rangeIntervals);
 
     var allWriteOrderInput = parsedDefaultCase != null
         ? parsedCases.Append((parsedDefaultTargetType, parsedDefaultCase)).ToList()
@@ -354,7 +632,81 @@ internal static class UnionParser {
     var finalDefaultCase = parsedDefaultCase != null
         ? orderedAll[parsedCases.Count]
         : null;
-    return (cases, finalDefaultCase, validCaseConstants);
+    return (cases, finalDefaultCase, validCaseConstants, rangeIntervals, hasOverlappingTagRanges);
+  }
+
+  private static bool TryBuildPointInterval_(
+      object? value,
+      ITypeSymbol? tagTypeSymbol,
+      SwitchTagKind tagKind,
+      IntegerType effectiveTagIntType,
+      out NumericTagInterval interval) {
+    interval = default;
+    if (value == null || tagKind == SwitchTagKind.STRING) {
+      return false;
+    }
+
+    if (value is char ch) {
+      interval = new NumericTagInterval(false, false, ch, ch, ch, ch);
+      return true;
+    }
+
+    if (value is bool or float or double) {
+      return false;
+    }
+
+    var isUnsigned = effectiveTagIntType == IntegerType.UInt64 ||
+                     tagTypeSymbol?.AsNonNullable().SpecialType == SpecialType.System_UInt64;
+    if (isUnsigned) {
+      try {
+        var u = Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+        interval = new NumericTagInterval(false, true, u, u, 0, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    try {
+      var s = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+      interval = new NumericTagInterval(false, false, 0, 0, s, s);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private static bool DetectOverlappingRanges_(
+      IReadOnlyList<NumericTagInterval> pointIntervals,
+      IReadOnlyList<NumericTagInterval> rangeIntervals) {
+    if (rangeIntervals.Count == 0) {
+      return false;
+    }
+
+    static bool IntervalsOverlap(NumericTagInterval a, NumericTagInterval b) {
+      if (a.IsUnsigned != b.IsUnsigned) {
+        return false;
+      }
+      return a.IsUnsigned
+          ? a.UStart <= b.UEnd && b.UStart <= a.UEnd
+          : a.SStart <= b.SEnd && b.SStart <= a.SEnd;
+    }
+
+    for (var i = 0; i < rangeIntervals.Count; ++i) {
+      var ri = rangeIntervals[i];
+      for (var j = i + 1; j < rangeIntervals.Count; ++j) {
+        if (IntervalsOverlap(ri, rangeIntervals[j])) {
+          return true;
+        }
+      }
+      foreach (var pt in pointIntervals) {
+        if (IntervalsOverlap(ri, pt)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   private static (string TagDisplayName, EquatableArray<string> MissingCases)
@@ -364,6 +716,7 @@ internal static class UnionParser {
           bool isTagNullable,
           IReadOnlyList<TypedConstant> validCaseConstants,
           IReadOnlyList<TypedConstant> extraTagConstants,
+          IReadOnlyList<NumericTagInterval> validRangeIntervals,
           bool hasDefaultCase,
           bool hasAnyValidCase) {
     if (hasDefaultCase || !hasAnyValidCase || tagTypeSymbol == null) {
@@ -393,7 +746,25 @@ internal static class UnionParser {
           continue;
         }
 
-        if (!coveredKeys.Contains(fieldKey) && seenMissingKeys.Add(fieldKey)) {
+        var isCoveredByRange = false;
+        foreach (var r in validRangeIntervals) {
+          if (enumUnderlying == IntegerType.UInt64) {
+            if (r.IsUnsigned && fieldKey >= r.UStart && fieldKey <= r.UEnd) {
+              isCoveredByRange = true;
+              break;
+            }
+          } else {
+            var signedField = unchecked((long) fieldKey);
+            if (!r.IsUnsigned && signedField >= r.SStart && signedField <= r.SEnd) {
+              isCoveredByRange = true;
+              break;
+            }
+          }
+        }
+
+        if (!coveredKeys.Contains(fieldKey) &&
+            !isCoveredByRange &&
+            seenMissingKeys.Add(fieldKey)) {
           missing.Add(enumField.Name);
         }
       }

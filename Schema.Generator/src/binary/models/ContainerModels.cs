@@ -53,6 +53,7 @@ public interface IBinarySchemaContainer {
   TransformModel? Transform { get; }
   EquatableArray<AssertMethodModel> AssertMethods { get; }
   ReadNewModel? ReadNewModel { get; }
+  SwitchTagMemberModel? SwitchTagMember { get; }
 
   bool HasAnyProvides { get; }
 
@@ -101,6 +102,18 @@ public readonly record struct InjectMemberModel(
     bool IsReadOnly,
     bool IsValueType = false,
     bool CanAssignInReadNew = false);
+
+public readonly record struct SwitchTagMemberModel(
+    string Name,
+    string QualifiedTypeName,
+    bool IsNullable,
+    bool HasPropertyOrField,
+    bool IsWritableMember,
+    bool IsInitOnly,
+    bool CanAssignInReadNew,
+    bool HasMultipleSwitchTags = false,
+    bool HasConflictingBinaryAttributes = false,
+    bool HasReadOnlyError = false);
 
 public readonly record struct FixedPointModel(
     int SignBits,
@@ -205,7 +218,8 @@ public sealed record BinarySchemaContainer(
     EquatableArray<AssertMethodModel> AssertMethods = default,
     ReadNewModel? ReadNewModel = null,
     uint? FixedSize = null,
-    byte FixedSizeFillByte = 0) : IBinarySchemaContainer {
+    byte FixedSizeFillByte = 0,
+    SwitchTagMemberModel? SwitchTagMember = null) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(
