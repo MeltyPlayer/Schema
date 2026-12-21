@@ -25,12 +25,15 @@ public class PointersToElementsOrNullAttribute
   public IntegerType PointerType { get; }
   public long? NullValue { get; }
   public string? Base { get; set; }
-  public object? BaseQueue { get; set; }
+  public object? BaseDeferred { get; set; }
+  public object? BaseLabel { get; set; }
   public bool SelfRelative { get; set; }
   bool IPointersToElementsAttribute.FromEnd => false;
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
   public long PointerOrigin { get; set; }
+  public string? PointerOriginMember { get; set; }
+  public bool NullIfZeroResolved { get; set; }
   ulong IPointersToElementsAttribute.AddressMask => 0;
   string? IPointersToElementsAttribute.Resolver => null;
 }

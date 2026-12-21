@@ -13,15 +13,15 @@ internal sealed class WriterHotPathTests {
 
     for (var round = 0; round < 3; ++round) {
       bw.Reset(Endianness.LittleEndian);
-      bw.PushQueueScope("q");
+      bw.PushDeferredScope("q");
       var label = bw.CreateLabel();
       bw.WritePointerToLabel(IntegerType.UInt32, label);
-      bw.DeferToQueue(
+      bw.DeferTo(
           "q",
           (Expected: 0x12345678u, Tag: "ok"),
           static (w, s) => w.WriteUInt32(s.Expected));
       bw.MarkLabel(label);
-      bw.PopAndEmitQueueScope("q");
+      bw.PopAndEmitDeferredScope("q");
       var bytes = bw.ToArray();
       CollectionAssert.AreEqual(
           new byte[] { 4, 0, 0, 0, 0x78, 0x56, 0x34, 0x12 },

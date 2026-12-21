@@ -25,9 +25,80 @@ public readonly record struct RequiredInjectEntry(
     bool AllowSelfProvide = false,
     int MemberOrdinal = 0);
 
-public readonly record struct QueueSectionEntry(
-    SchemaKeyModel QueueKey,
-    int MemberOrdinal);
+public readonly record struct DeferredSectionEntry(
+    SchemaKeyModel DeferredKey,
+    int MemberOrdinal,
+    bool RequiresEmitAfter = true);
+
+public readonly struct MarkedLabelEntry(
+    SchemaKeyModel labelKey,
+    string memberName,
+    bool isConditional,
+    int memberOrdinal,
+    LocationModel location) : IEquatable<MarkedLabelEntry> {
+  public SchemaKeyModel LabelKey { get; } = labelKey;
+  public string MemberName { get; } = memberName;
+  public bool IsConditional { get; } = isConditional;
+  public int MemberOrdinal { get; } = memberOrdinal;
+  public LocationModel Location { get; } = location;
+
+  public bool Equals(MarkedLabelEntry other)
+    => this.LabelKey.Equals(other.LabelKey) &&
+       this.MemberName == other.MemberName &&
+       this.IsConditional == other.IsConditional &&
+       this.MemberOrdinal == other.MemberOrdinal;
+
+  public override bool Equals(object? obj)
+    => obj is MarkedLabelEntry other && this.Equals(other);
+
+  public override int GetHashCode() {
+    unchecked {
+      var hash = 17;
+      hash = hash * 31 + this.LabelKey.GetHashCode();
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.MemberName ?? "");
+      hash = hash * 31 + this.IsConditional.GetHashCode();
+      hash = hash * 31 + this.MemberOrdinal;
+      return hash;
+    }
+  }
+}
+
+public readonly struct LabelPointerEntry(
+    SchemaKeyModel labelKey,
+    string memberName,
+    bool isNullable,
+    bool isBaseLabel,
+    int memberOrdinal,
+    LocationModel location) : IEquatable<LabelPointerEntry> {
+  public SchemaKeyModel LabelKey { get; } = labelKey;
+  public string MemberName { get; } = memberName;
+  public bool IsNullable { get; } = isNullable;
+  public bool IsBaseLabel { get; } = isBaseLabel;
+  public int MemberOrdinal { get; } = memberOrdinal;
+  public LocationModel Location { get; } = location;
+
+  public bool Equals(LabelPointerEntry other)
+    => this.LabelKey.Equals(other.LabelKey) &&
+       this.MemberName == other.MemberName &&
+       this.IsNullable == other.IsNullable &&
+       this.IsBaseLabel == other.IsBaseLabel &&
+       this.MemberOrdinal == other.MemberOrdinal;
+
+  public override bool Equals(object? obj)
+    => obj is LabelPointerEntry other && this.Equals(other);
+
+  public override int GetHashCode() {
+    unchecked {
+      var hash = 17;
+      hash = hash * 31 + this.LabelKey.GetHashCode();
+      hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.MemberName ?? "");
+      hash = hash * 31 + this.IsNullable.GetHashCode();
+      hash = hash * 31 + this.IsBaseLabel.GetHashCode();
+      hash = hash * 31 + this.MemberOrdinal;
+      return hash;
+    }
+  }
+}
 
 public readonly record struct ScopeTrackingNodeSummary(
     string TypeKey,
@@ -49,6 +120,10 @@ public enum RwRoleKind {
   W_POINTER_TO,
   R_AT_POSITION_OR_NULL,
   W_POINTER_TO_OR_NULL,
+  W_POINTER_TO_LABEL,
+  W_POINTER_TO_LABEL_OR_NULL,
+  W_POINTER_TO_DEFERRED,
+  W_POINTER_TO_DEFERRED_OR_NULL,
   R_SCOPED_SIZE,
   W_SIZE_OF_MEMBER,
   R_POINTERS_TO_ELEMENTS,
@@ -139,10 +214,12 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public bool NeedsWrite { get; init; }
   public bool HasPositionOriginBoundary { get; init; }
   public bool HasOpenBinarySerializableMember { get; init; }
-  public EquatableArray<SchemaKeyModel> EmitQueues { get; init; }
-  public EquatableArray<SchemaKeyModel> UsedQueues { get; init; }
-  public EquatableArray<QueueSectionEntry> EmitQueueEntries { get; init; }
-  public EquatableArray<QueueSectionEntry> UsedQueueEntries { get; init; }
+  public EquatableArray<SchemaKeyModel> EmitDeferred { get; init; }
+  public EquatableArray<SchemaKeyModel> UsedDeferred { get; init; }
+  public EquatableArray<DeferredSectionEntry> EmitDeferredEntries { get; init; }
+  public EquatableArray<DeferredSectionEntry> UsedDeferredEntries { get; init; }
+  public EquatableArray<MarkedLabelEntry> MarkedLabels { get; init; }
+  public EquatableArray<LabelPointerEntry> LabelPointers { get; init; }
   public EquatableArray<string> ContainerProvidedKeys { get; init; }
   public EquatableArray<MemberProvideEntry> MemberProvides { get; init; }
   public EquatableArray<RequiredInjectEntry> RequiredInjects { get; init; }
@@ -153,17 +230,28 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public EquatableArray<string> ScopeTrackedTypeKeys { get; init; }
   public EquatableArray<SizeOfBasePositionScopeEntry> SizeOfBasePositionScopeEntries { get; init; }
 
-  public bool TryGetEmitOrdinal(SchemaKeyModel queueKey, out int emitOrdinal) {
-    var canonicalKey = queueKey.CanonicalKey;
-    foreach (var entry in this.EmitQueueEntries) {
-      if (entry.QueueKey.CanonicalKey == canonicalKey) {
+  public bool HasAnyDeferral {
+    get {
+      foreach (var entry in this.UsedDeferredEntries) {
+        if (entry.RequiresEmitAfter) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  public bool TryGetEmitOrdinal(SchemaKeyModel deferredKey, out int emitOrdinal) {
+    var canonicalKey = deferredKey.CanonicalKey;
+    foreach (var entry in this.EmitDeferredEntries) {
+      if (entry.DeferredKey.CanonicalKey == canonicalKey) {
         emitOrdinal = entry.MemberOrdinal;
         return true;
       }
     }
 
-    foreach (var emitQueue in this.EmitQueues) {
-      if (emitQueue.CanonicalKey == canonicalKey) {
+    foreach (var emitDef in this.EmitDeferred) {
+      if (emitDef.CanonicalKey == canonicalKey) {
         emitOrdinal = int.MaxValue;
         return true;
       }
@@ -173,31 +261,54 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
     return false;
   }
 
-  public bool ContainsUsedQueue(SchemaKeyModel queueKey) {
-    var canonicalKey = queueKey.CanonicalKey;
-    foreach (var usedQueue in this.UsedQueues) {
-      if (usedQueue.CanonicalKey == canonicalKey) {
+  public bool ContainsUsedDeferred(SchemaKeyModel deferredKey) {
+    var canonicalKey = deferredKey.CanonicalKey;
+    foreach (var usedDef in this.UsedDeferred) {
+      if (usedDef.CanonicalKey == canonicalKey) {
         return true;
       }
     }
     return false;
   }
 
-  public bool ContainsEmitQueue(SchemaKeyModel queueKey) {
-    var canonicalKey = queueKey.CanonicalKey;
-    foreach (var emitQueue in this.EmitQueues) {
-      if (emitQueue.CanonicalKey == canonicalKey) {
+  public bool ContainsEmitDeferred(SchemaKeyModel deferredKey) {
+    var canonicalKey = deferredKey.CanonicalKey;
+    foreach (var emitDef in this.EmitDeferred) {
+      if (emitDef.CanonicalKey == canonicalKey) {
         return true;
       }
     }
     return false;
   }
 
-  public int GetMaxUsedOrdinal(SchemaKeyModel queueKey) {
-    var canonicalKey = queueKey.CanonicalKey;
+  public bool HasDeferralFor(SchemaKeyModel deferredKey) {
+    var canonicalKey = deferredKey.CanonicalKey;
+    foreach (var entry in this.UsedDeferredEntries) {
+      if (entry.DeferredKey.CanonicalKey == canonicalKey &&
+          entry.RequiresEmitAfter) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public bool ContainsNonDeferralReference(SchemaKeyModel deferredKey) {
+    var canonicalKey = deferredKey.CanonicalKey;
+    foreach (var entry in this.UsedDeferredEntries) {
+      if (entry.DeferredKey.CanonicalKey == canonicalKey &&
+          !entry.RequiresEmitAfter) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public int GetMaxDeferOrdinal(SchemaKeyModel deferredKey) {
+    var canonicalKey = deferredKey.CanonicalKey;
     var maxOrd = -1;
-    foreach (var entry in this.UsedQueueEntries) {
-      if (entry.QueueKey.CanonicalKey == canonicalKey &&
+    foreach (var entry in this.UsedDeferredEntries) {
+      if (entry.DeferredKey.CanonicalKey == canonicalKey &&
+          entry.RequiresEmitAfter &&
           entry.MemberOrdinal > maxOrd) {
         maxOrd = entry.MemberOrdinal;
       }
@@ -206,11 +317,12 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
     return maxOrd;
   }
 
-  public int GetMinUsedOrdinal(SchemaKeyModel queueKey) {
-    var canonicalKey = queueKey.CanonicalKey;
+  public int GetMinDeferOrdinal(SchemaKeyModel deferredKey) {
+    var canonicalKey = deferredKey.CanonicalKey;
     var minOrd = int.MaxValue;
-    foreach (var entry in this.UsedQueueEntries) {
-      if (entry.QueueKey.CanonicalKey == canonicalKey &&
+    foreach (var entry in this.UsedDeferredEntries) {
+      if (entry.DeferredKey.CanonicalKey == canonicalKey &&
+          entry.RequiresEmitAfter &&
           entry.MemberOrdinal < minOrd) {
         minOrd = entry.MemberOrdinal;
       }
@@ -239,10 +351,12 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
            this.NeedsWrite == other.NeedsWrite &&
            this.HasPositionOriginBoundary == other.HasPositionOriginBoundary &&
            this.HasOpenBinarySerializableMember == other.HasOpenBinarySerializableMember &&
-           this.EmitQueues.Equals(other.EmitQueues) &&
-           this.UsedQueues.Equals(other.UsedQueues) &&
-           this.EmitQueueEntries.Equals(other.EmitQueueEntries) &&
-           this.UsedQueueEntries.Equals(other.UsedQueueEntries) &&
+           this.EmitDeferred.Equals(other.EmitDeferred) &&
+           this.UsedDeferred.Equals(other.UsedDeferred) &&
+           this.EmitDeferredEntries.Equals(other.EmitDeferredEntries) &&
+           this.UsedDeferredEntries.Equals(other.UsedDeferredEntries) &&
+           this.MarkedLabels.Equals(other.MarkedLabels) &&
+           this.LabelPointers.Equals(other.LabelPointers) &&
            this.ContainerProvidedKeys.Equals(other.ContainerProvidedKeys) &&
            this.MemberProvides.Equals(other.MemberProvides) &&
            this.RequiredInjects.Equals(other.RequiredInjects) &&
@@ -269,10 +383,12 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
       hash = hash * 31 + this.NeedsWrite.GetHashCode();
       hash = hash * 31 + this.HasPositionOriginBoundary.GetHashCode();
       hash = hash * 31 + this.HasOpenBinarySerializableMember.GetHashCode();
-      hash = hash * 31 + this.EmitQueues.GetHashCode();
-      hash = hash * 31 + this.UsedQueues.GetHashCode();
-      hash = hash * 31 + this.EmitQueueEntries.GetHashCode();
-      hash = hash * 31 + this.UsedQueueEntries.GetHashCode();
+      hash = hash * 31 + this.EmitDeferred.GetHashCode();
+      hash = hash * 31 + this.UsedDeferred.GetHashCode();
+      hash = hash * 31 + this.EmitDeferredEntries.GetHashCode();
+      hash = hash * 31 + this.UsedDeferredEntries.GetHashCode();
+      hash = hash * 31 + this.MarkedLabels.GetHashCode();
+      hash = hash * 31 + this.LabelPointers.GetHashCode();
       hash = hash * 31 + this.ContainerProvidedKeys.GetHashCode();
       hash = hash * 31 + this.MemberProvides.GetHashCode();
       hash = hash * 31 + this.RequiredInjects.GetHashCode();

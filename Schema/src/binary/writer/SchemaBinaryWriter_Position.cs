@@ -106,62 +106,125 @@ public sealed partial class SchemaBinaryWriter {
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WritePointerToMemberRelativeToQueue(
+  public void WritePointerToMemberRelativeToDeferred(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      string queueName,
+      string deferredName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1)
-    => this.WritePointerToMemberRelativeToQueue(
+    => this.WritePointerToMemberRelativeToDeferred(
         integerType,
         targetMemberPath,
         targetParentScopeHops,
-        SchemaKey.From(queueName),
+        SchemaKey.From(deferredName),
         bytesPerUnit,
         offsetBias,
         pointerOrigin,
         targetElementIndex);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WritePointerToMemberRelativeToQueue<TKey>(
+  public void WritePointerToMemberRelativeToDeferred<TKey>(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      TKey queueKey,
+      TKey deferredKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1)
       where TKey : unmanaged, Enum
-    => this.WritePointerToMemberRelativeToQueue(
+    => this.WritePointerToMemberRelativeToDeferred(
         integerType,
         targetMemberPath,
         targetParentScopeHops,
-        SchemaKey.From(queueKey),
+        SchemaKey.From(deferredKey),
         bytesPerUnit,
         offsetBias,
         pointerOrigin,
         targetElementIndex);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WritePointerToMemberRelativeToQueue(
+  public void WritePointerToMemberRelativeToDeferred(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      SchemaKey queueKey,
+      SchemaKey deferredKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1) {
     var patch = this.ReservePatch(integerType);
-    this.Context_.AddMemberPointerRelativeToQueueFixup(
+    this.Context_.AddMemberPointerRelativeToDeferredFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
-        queueKey,
+        deferredKey,
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin,
+        targetElementIndex);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToLabel(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      string labelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1)
+    => this.WritePointerToMemberRelativeToLabel(
+        integerType,
+        targetMemberPath,
+        targetParentScopeHops,
+        SchemaKey.From(labelName),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin,
+        targetElementIndex);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToLabel<TKey>(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      TKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToMemberRelativeToLabel(
+        integerType,
+        targetMemberPath,
+        targetParentScopeHops,
+        SchemaKey.From(labelKey),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin,
+        targetElementIndex);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToLabel(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      SchemaKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1) {
+    var patch = this.ReservePatch(integerType);
+    this.Context_.AddMemberPointerRelativeToLabelFixup(
+        patch,
+        targetMemberPath,
+        targetParentScopeHops,
+        labelKey,
         bytesPerUnit,
         offsetBias,
         pointerOrigin,

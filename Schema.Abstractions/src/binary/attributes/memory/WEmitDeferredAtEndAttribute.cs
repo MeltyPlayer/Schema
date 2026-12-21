@@ -20,4 +20,5 @@ public sealed class WEmitDeferredAtEndAttribute : Attribute {
 
   public string Name { get; }
   public object Key { get; }
+  public uint Align { get; set; }
 }

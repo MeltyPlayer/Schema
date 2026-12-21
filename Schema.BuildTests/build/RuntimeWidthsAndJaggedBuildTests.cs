@@ -270,10 +270,10 @@ public partial class RuntimeWidthsAndJaggedBuildTests {
     [WElementCountOf(nameof(Indices))]
     private byte count_;
 
-    [WPointerTo(nameof(Values), BaseQueue = "deferred")]
+    [WPointerTo(nameof(Values), BaseDeferred = "deferred")]
     private uint valuesOffset_;
 
-    [WPointerTo(nameof(Indices), BaseQueue = "deferred")]
+    [WPointerTo(nameof(Indices), BaseDeferred = "deferred")]
     private uint indicesOffset_;
 
     [WDeferTo("deferred")]

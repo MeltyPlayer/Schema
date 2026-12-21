@@ -16,7 +16,7 @@ internal sealed class WriteContext {
   private WriterLabelTable? labels_;
   private SharedObjectRegistry? sharedObjects_;
   private MemberScopeTree? scopes_;
-  private DeferredQueueTracker? queues_;
+  private DeferredTracker? deferred_;
   private RelocationFixupTable? fixups_;
   private ProvidedStack? provided_;
 
@@ -51,7 +51,7 @@ internal sealed class WriteContext {
     this.labels_?.Reset();
     this.sharedObjects_?.Reset();
     this.scopes_?.Reset();
-    this.queues_?.Reset();
+    this.deferred_?.Reset();
     this.fixups_?.Reset();
   }
 
@@ -63,28 +63,37 @@ internal sealed class WriteContext {
   private MemberScopeTree GetOrCreateScopes_()
     => this.scopes_ ??= new(this.GetOrCreateLabels_(), this);
 
-  private DeferredQueueTracker GetOrCreateQueues_()
-    => this.queues_ ??= new(this.GetOrCreateLabels_());
+  private DeferredTracker GetOrCreateDeferred_()
+    => this.deferred_ ??= new(this.GetOrCreateLabels_());
 
   private RelocationFixupTable GetOrCreateFixups_()
     => this.fixups_ ??= new();
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public long GetLocalPosition(long absolutePosition)
-    => this.queues_ != null
-        ? this.queues_.GetLocalPosition(absolutePosition)
+    => this.deferred_ != null
+        ? this.deferred_.GetLocalPosition(absolutePosition)
         : absolutePosition;
 
   public void PushBasePositionScope(long absolutePosition)
-    => this.GetOrCreateQueues_().PushBasePositionScope(absolutePosition);
+    => this.GetOrCreateDeferred_().PushBasePositionScope(absolutePosition);
 
   public void PopBasePositionScope(long absolutePosition)
-    => this.GetOrCreateQueues_().PopBasePositionScope(absolutePosition);
+    => this.GetOrCreateDeferred_().PopBasePositionScope(absolutePosition);
 
   public WriterLabel CreateLabel() => this.GetOrCreateLabels_().Create();
 
   public void MarkLabel(WriterLabel label, long absolutePosition)
     => this.GetOrCreateLabels_().Mark(label, absolutePosition);
+
+  public void MarkNamedLabel(SchemaKey labelKey, long absolutePosition)
+    => this.GetOrCreateDeferred_().MarkNamedLabel(labelKey, absolutePosition);
+
+  public WriterLabel GetOrCreateNamedLabel(SchemaKey labelKey)
+    => this.GetOrCreateDeferred_().GetOrCreateNamedLabel(labelKey);
+
+  public WriterLabel GetDeferredStartLabel(SchemaKey deferredKey)
+    => this.GetOrCreateDeferred_().GetDeferredStartLabel(deferredKey);
 
   public bool IsCurrentScopeTracked {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -393,7 +402,7 @@ internal sealed class WriteContext {
       uint bytesPerUnit = 1,
       int includedHeaderBytes = 0) {
     var (localBase, endLabel) =
-        this.GetOrCreateQueues_().GetCurrentPositionScopeBounds();
+        this.GetOrCreateDeferred_().GetCurrentPositionScopeBounds();
     this.GetOrCreateFixups_().AddBasePositionScopeSize(
         patch,
         localBase,
@@ -407,14 +416,20 @@ internal sealed class WriteContext {
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToBase(
         patch,
         label,
-        this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
+        this.deferred_ != null ? this.deferred_.CurrentLocalBase : 0L,
         bytesPerUnit,
         offsetBias,
-        pointerOrigin);
+        pointerOrigin,
+        hasNullValue,
+        nullValue,
+        nullWhenEmpty);
 
   public void AddLabelPointerRelativeToSelfFixup(
       WriterPatch patch,
@@ -422,14 +437,20 @@ internal sealed class WriteContext {
       long pointerAbsolutePosition,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToBase(
         patch,
         label,
         pointerAbsolutePosition,
         bytesPerUnit,
         offsetBias,
-        pointerOrigin);
+        pointerOrigin,
+        hasNullValue,
+        nullValue,
+        nullWhenEmpty);
 
   public void AddLabelPointerRelativeToMemberFixup(
       WriterPatch patch,
@@ -438,7 +459,10 @@ internal sealed class WriteContext {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToMember(
         patch,
         label,
@@ -447,22 +471,31 @@ internal sealed class WriteContext {
         baseParentScopeHops,
         bytesPerUnit,
         offsetBias,
-        pointerOrigin);
+        pointerOrigin,
+        hasNullValue,
+        nullValue,
+        nullWhenEmpty);
 
-  public void AddLabelPointerRelativeToQueueFixup(
+  public void AddLabelPointerRelativeToLabelFixup(
       WriterPatch patch,
       WriterLabel label,
-      SchemaKey queueKey,
+      WriterLabel baseAnchorLabel,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
-    => this.GetOrCreateFixups_().AddLabelPointerRelativeToQueue(
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
+    => this.GetOrCreateFixups_().AddLabelPointerRelativeToLabel(
         patch,
         label,
-        this.GetOrCreateQueues_().GetQueueStartLabel(queueKey),
+        baseAnchorLabel,
         bytesPerUnit,
         offsetBias,
-        pointerOrigin);
+        pointerOrigin,
+        hasNullValue,
+        nullValue,
+        nullWhenEmpty);
 
   public void AddComputedFixup(
       WriterPatch patch,
@@ -521,7 +554,7 @@ internal sealed class WriteContext {
         this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
         memberPath,
         parentScopeHops,
-        this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
+        this.deferred_ != null ? this.deferred_.CurrentLocalBase : 0L,
         bytesPerUnit,
         offsetBias,
         pointerOrigin,
@@ -570,21 +603,41 @@ internal sealed class WriteContext {
         pointerOrigin,
         targetElementIndex);
 
-  public void AddMemberPointerRelativeToQueueFixup(
+  public void AddMemberPointerRelativeToDeferredFixup(
       WriterPatch patch,
       string targetMemberPath,
       int targetParentScopeHops,
-      SchemaKey queueKey,
+      SchemaKey deferredKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1)
-    => this.GetOrCreateFixups_().AddMemberPointerRelativeToQueue(
+    => this.GetOrCreateFixups_().AddMemberPointerRelativeToLabel(
         patch,
         this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
         targetMemberPath,
         targetParentScopeHops,
-        this.GetOrCreateQueues_().GetQueueStartLabel(queueKey),
+        this.GetOrCreateDeferred_().GetDeferredStartLabel(deferredKey),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin,
+        targetElementIndex);
+
+  public void AddMemberPointerRelativeToLabelFixup(
+      WriterPatch patch,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      SchemaKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1)
+    => this.GetOrCreateFixups_().AddMemberPointerRelativeToLabel(
+        patch,
+        this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
+        targetMemberPath,
+        targetParentScopeHops,
+        this.GetOrCreateDeferred_().GetOrCreateNamedLabel(labelKey),
         bytesPerUnit,
         offsetBias,
         pointerOrigin,
@@ -607,15 +660,15 @@ internal sealed class WriteContext {
         label,
         this.GetOrCreateSharedObjects_().GetEntry(handle).StartLabel);
 
-  public void PushQueueScope(SchemaKey queueKey)
-    => this.GetOrCreateQueues_().PushQueueScope(queueKey);
+  public void PushDeferredScope(SchemaKey deferredKey)
+    => this.GetOrCreateDeferred_().PushDeferredScope(deferredKey);
 
-  public void DeferToQueue(
-      SchemaKey queueKey,
+  public void DeferTo(
+      SchemaKey deferredKey,
       Action<IBinaryWriter> write,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame)
-    => this.GetOrCreateQueues_().DeferToQueue(
-        queueKey,
+    => this.GetOrCreateDeferred_().DeferTo(
+        deferredKey,
         write,
         this.IsCurrentScopeTracked ? (this.scopes_?.CurrentContainerNodeId ?? 0) : 0,
         this.IsCurrentScopeTracked ? (this.scopes_?.CurrentNodeId ?? 0) : 0,
@@ -623,13 +676,13 @@ internal sealed class WriteContext {
         endiannessFrame,
         this.provided_?.Head);
 
-  public void DeferToQueue<TState>(
-      SchemaKey queueKey,
+  public void DeferTo<TState>(
+      SchemaKey deferredKey,
       TState state,
       Action<IBinaryWriter, TState> write,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame)
-    => this.GetOrCreateQueues_().DeferToQueue(
-        queueKey,
+    => this.GetOrCreateDeferred_().DeferTo(
+        deferredKey,
         state,
         write,
         this.IsCurrentScopeTracked ? (this.scopes_?.CurrentContainerNodeId ?? 0) : 0,
@@ -638,22 +691,22 @@ internal sealed class WriteContext {
         endiannessFrame,
         this.provided_?.Head);
 
-  public void PopAndEmitQueueScope(
-      SchemaKey queueKey,
+  public void PopAndEmitDeferredScope(
+      SchemaKey deferredKey,
       IBinaryWriter writer,
-      long absolutePosition,
-      DelayedContentOutputStream outputStream)
-    => this.GetOrCreateQueues_().PopAndEmitQueueScope(
-        queueKey,
+      DelayedContentOutputStream outputStream,
+      uint align = 0)
+    => this.GetOrCreateDeferred_().PopAndEmitDeferredScope(
+        deferredKey,
         writer,
-        absolutePosition,
         this.scopes_,
         this.provided_,
         outputStream,
-        this);
+        this,
+        align);
 
   public void ResolveAll(IDelayedContentOutputStream outputStream) {
-    this.queues_?.AssertAllQueuesEmitted();
+    this.deferred_?.AssertAllDeferredEmitted();
     if (this.fixups_ != null) {
       this.fixups_.ResolveAll(
           outputStream,

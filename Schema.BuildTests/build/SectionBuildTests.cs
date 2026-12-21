@@ -283,11 +283,11 @@ internal partial class SectionBuildTests {
   public void TestRuntimeUnemittedSectionInsideManualLocalSpaceThrowsInCompleteAndCopyTo() {
     var standalone = new EntryWithSectionedName { Tag = 1, Name = "Orphan" };
     var bw = new SchemaBinaryWriter();
-    bw.PushQueueScope("Strings");
+    bw.PushDeferredScope("Strings");
     bw.PushBasePositionScope();
     standalone.Write(bw);
     bw.PopBasePositionScope();
-    bw.PopAndEmitQueueScope("Strings");
+    bw.PopAndEmitDeferredScope("Strings");
 
     using var ms = new System.IO.MemoryStream();
     var ex = Assert.Throws<System.InvalidOperationException>(
@@ -419,7 +419,7 @@ internal partial class SectionBuildTests {
     [WPointerTo(nameof(FirstBody))]
     public uint FirstBodyAbsOffset { get; private set; }
 
-    [WPointerTo(nameof(SecondBody), BaseQueue = ArchiveSection.Body)]
+    [WPointerTo(nameof(SecondBody), BaseDeferred = ArchiveSection.Body)]
     public uint SecondBodyRelOffset { get; private set; }
 
     [WPointerTo(nameof(TrailingTag))]
@@ -452,7 +452,7 @@ internal partial class SectionBuildTests {
   }
 
   [Test]
-  public async Task TestEnumKeyedQueueAndBaseQueueAndDeferredProvidedRoundTrip() {
+  public async Task TestEnumKeyedQueueAndBaseDeferredAndDeferredProvidedRoundTrip() {
     var src = new EnumQueuedArchive {
         ProvidedVersion = 42,
         FirstName = "HI",
@@ -475,6 +475,169 @@ internal partial class SectionBuildTests {
     Assert.AreEqual(0x3344, dst.SecondBody.Magic);
     Assert.AreEqual(2u, dst.SecondBodyRelOffset);
     Assert.AreEqual(0x99, dst.TrailingTag);
+  }
+
+  public enum Slice3LabelKey {
+    HeaderEnd = 1,
+    BodyStart = 2,
+  }
+
+  public enum Slice3SecKey {
+    OptData = 10,
+    ItemsData = 11,
+  }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd(Slice3SecKey.OptData, Align = 16)]
+  public sealed partial class ConditionalDeferredRoundTripPack : IBinaryConvertible {
+    [WPointerToDeferredOrNull(Slice3SecKey.OptData, NullWhenEmpty = true, NullValue = 0xFFFFFFFF)]
+    private uint optSecPtr_;
+
+    [WPointerToLabelOrNull(Slice3LabelKey.BodyStart, NullValue = -1, NullWhen = nameof(IsBodyNull))]
+    private int bodyPtr_;
+
+    [WPointerToOrNull(nameof(TagText), NullWhenEmpty = true, NullValue = 0)]
+    private uint tagPtr_;
+
+    [WPointerTo(nameof(AlwaysBytes), BaseLabel = Slice3LabelKey.HeaderEnd)]
+    private uint alwaysRelToLabel_;
+
+    [WMarkLabel(Slice3LabelKey.HeaderEnd)]
+    public byte HeaderByte { get; set; }
+
+    [WPointerToOrNull(nameof(OptBytes), NullIfNot = nameof(HasOptBytes), NullValue = 0xDEAD)]
+    public ushort ConditionalAlwaysPtr { get; private set; }
+
+    [RAtPointerOrNull(nameof(ConditionalAlwaysPtr), 0xDEAD)]
+    [UntilSentinel((byte) 0)]
+    [WDeferTo(Slice3SecKey.OptData)]
+    public byte[]? OptBytes { get; set; }
+
+    [RAtPointerOrNull(nameof(tagPtr_), 0)]
+    [NullTerminated]
+    [WDeferTo(Slice3SecKey.OptData)]
+    public string? TagText { get; set; }
+
+    [ElementCount(IntegerType.Byte)]
+    public byte[] AlwaysBytes { get; set; } = [];
+
+    [WHasValue(nameof(BodyVal))]
+    [IntegerFormat(IntegerType.Byte)]
+    private bool hasBody_ { get; set; }
+
+    [RIf(nameof(hasBody_))]
+    [RAtPointerOrNull(nameof(bodyPtr_), -1)]
+    [WMarkLabel(Slice3LabelKey.BodyStart)]
+    [WDeferTo(Slice3SecKey.OptData)]
+    public uint? BodyVal { get; set; }
+
+    [schema.binary.attributes.Ignore]
+    private bool IsBodyNull => this.BodyVal == null;
+
+    [schema.binary.attributes.Ignore]
+    private bool HasOptBytes => this.OptBytes is { Length: > 0 };
+
+    [schema.binary.attributes.Ignore]
+    public uint ExposedOptSecPtr => this.optSecPtr_;
+    [schema.binary.attributes.Ignore]
+    public uint ExposedTagPtr => this.tagPtr_;
+    [schema.binary.attributes.Ignore]
+    public int ExposedBodyPtr => this.bodyPtr_;
+    [schema.binary.attributes.Ignore]
+    public uint ExposedAlwaysRelToLabel => this.alwaysRelToLabel_;
+  }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd(Slice3SecKey.ItemsData, Align = 8)]
+  public sealed partial class DeferredNullableTableArchive : IBinarySerializable {
+    [WPointerToDeferredOrNull(Slice3SecKey.ItemsData, NullWhenEmpty = true, NullValue = 0)]
+    public uint SecOffset { get; private set; }
+
+    [WElementCountOf(nameof(Items))]
+    public byte Count { get; private set; }
+
+    [RElementCount(nameof(Count))]
+    [PointersToElementsOrNull(IntegerType.UInt32, 0)]
+    [WDeferTo(Slice3SecKey.ItemsData)]
+    public DeferredElem?[] Items { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class DeferredElem : IBinaryConvertible {
+    public uint Code { get; set; }
+  }
+
+  [Test]
+  public async Task TestAlignedDeferredEmptyOmittedAndNonEmptyAlignedAndConditionalLabels() {
+    // Case 1: Empty aligned deferred block + all-null Elements -> 0 alignment padding emitted!
+    var emptyTable = new DeferredNullableTableArchive {
+        Items = [null, null],
+    };
+    var emptyBw = new SchemaBinaryWriter();
+    emptyTable.Write(emptyBw);
+    var emptyBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(emptyBw);
+    // 4 (SecOffset=0) + 1 (Count=2) + 8 (2 * uint null 0) = 13 bytes, NOT padded to 16!
+    Assert.AreEqual(13, emptyBytes.Length);
+    Assert.AreEqual(0u, System.BitConverter.ToUInt32(emptyBytes, 0));
+
+    // Case 2: One non-null deferred element -> padded to align 8 (offset 16), SecOffset = 16!
+    var nonEmptyTable = new DeferredNullableTableArchive {
+        Items = [null, new DeferredElem { Code = 0x12345678 }],
+    };
+    var nonEmptyBw = new SchemaBinaryWriter();
+    nonEmptyTable.Write(nonEmptyBw);
+    var nonEmptyBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(nonEmptyBw);
+    Assert.AreEqual(20, nonEmptyBytes.Length);
+    Assert.AreEqual(16u, System.BitConverter.ToUInt32(nonEmptyBytes, 0));
+    Assert.AreEqual(0u, System.BitConverter.ToUInt32(nonEmptyBytes, 5));
+    Assert.AreEqual(16u, System.BitConverter.ToUInt32(nonEmptyBytes, 9));
+    Assert.AreEqual(0x12345678u, System.BitConverter.ToUInt32(nonEmptyBytes, 16));
+
+    // Case 3: Empty/null deferred data -> 0 padding emitted, NullWhen/NullIfNot/NullWhenEmpty emit sentinels!
+    var condEmpty = new ConditionalDeferredRoundTripPack {
+        HeaderByte = 0x55,
+        OptBytes = null,
+        TagText = null,
+        AlwaysBytes = [0xAA, 0xBB],
+        BodyVal = null,
+    };
+    var condEmptyBw = new SchemaBinaryWriter();
+    condEmpty.Write(condEmptyBw);
+    var condEmptyBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(condEmptyBw);
+    using var condEmptyBr = new SchemaBinaryReader(new MemoryStream(condEmptyBytes));
+    var condEmptyRead = condEmptyBr.ReadNew<ConditionalDeferredRoundTripPack>();
+    Assert.AreEqual(0xFFFFFFFFu, condEmptyRead.ExposedOptSecPtr);
+    Assert.AreEqual(-1, condEmptyRead.ExposedBodyPtr);
+    Assert.AreEqual(0u, condEmptyRead.ExposedTagPtr);
+    Assert.AreEqual((ushort) 0xDEAD, condEmptyRead.ConditionalAlwaysPtr);
+    Assert.AreEqual(4u, condEmptyRead.ExposedAlwaysRelToLabel); // HeaderByte(1) + ConditionalAlwaysPtr(2) + AlwaysBytesCount(1) = 4
+    Assert.AreEqual(0x55, condEmptyRead.HeaderByte);
+    Assert.IsNull(condEmptyRead.OptBytes);
+    Assert.IsNull(condEmptyRead.TagText);
+    Assert.IsNull(condEmptyRead.BodyVal);
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB }, condEmptyRead.AlwaysBytes);
+
+    // Case 4: Non-empty aligned deferred section (Align = 16) + NullWhenEmpty on "" string!
+    var condFull = new ConditionalDeferredRoundTripPack {
+        HeaderByte = 0x77,
+        OptBytes = [0x99],
+        TagText = "", // non-null empty string: deferred body written, NullWhenEmpty sets tagPtr_ = 0!
+        AlwaysBytes = [0xCC],
+        BodyVal = 0x11223344u,
+    };
+    var condFullBw = new SchemaBinaryWriter();
+    condFull.Write(condFullBw);
+    var condFullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(condFullBw);
+    using var condFullBr = new SchemaBinaryReader(new MemoryStream(condFullBytes));
+    var condFullRead = condFullBr.ReadNew<ConditionalDeferredRoundTripPack>();
+    Assert.AreEqual(0u, condFullRead.ExposedOptSecPtr % 16);
+    Assert.Greater(condFullRead.ExposedOptSecPtr, 0u);
+    Assert.AreEqual(0u, condFullRead.ExposedTagPtr); // NullWhenEmpty turned "" into 0 pointer!
+    Assert.AreEqual(condFullRead.ExposedOptSecPtr, (uint) condFullRead.ConditionalAlwaysPtr);
+    Assert.AreEqual((int) condFullRead.ExposedOptSecPtr + 3, condFullRead.ExposedBodyPtr); // OptBytes(0x99, 0x00) + TagText(""\0) = 3 bytes
+    Assert.AreEqual(0x11223344u, condFullRead.BodyVal);
+    CollectionAssert.AreEqual(new byte[] { 0x99 }, condFullRead.OptBytes);
+    CollectionAssert.AreEqual(new byte[] { 0xCC }, condFullRead.AlwaysBytes);
   }
 }
 

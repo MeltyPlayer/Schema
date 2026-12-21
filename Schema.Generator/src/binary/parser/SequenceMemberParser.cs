@@ -18,7 +18,8 @@ internal static class SequenceMemberParser {
       ITypeInfo memberTypeInfo,
       IMemberType memberType,
       BoundMemberAttributes boundAttributes,
-      IOffset? memberOffset = null) {
+      IOffset? memberOffset = null,
+      bool usesReadNewConstruction = false) {
     memberType = SEQUENCE_LENGTH_PARSER_.ParseIntoMemberType(
         memberBetterSymbol,
         containerBetterSymbol,
@@ -55,22 +56,37 @@ internal static class SequenceMemberParser {
           memberBetterSymbol.HasAttribute<RPointersToElementsAttribute>() ||
           memberBetterSymbol.HasAttribute<RPointersToElementsOrNullAttribute>();
 
-      IChain<IAccessChainNode>? baseChain = null;
-      if (!string.IsNullOrWhiteSpace(pointersToElementsAttr.Base)) {
-        AccessChainUtil.TryGetAccessChainForRelativeMember(
-            memberBetterSymbol,
-            containerBetterSymbol,
-            pointersToElementsAttr.Base!,
-            memberBetterSymbol.Name,
-            assertOrder: true,
-            assertAllUseSchema: !isReadOnlyPtrs &&
-                                containerTypeSymbol.Implements<IBinarySerializable>(),
-            out baseChain);
-      }
+      var ptrsAttrData = System.Linq.Enumerable.FirstOrDefault(
+          memberBetterSymbol.Symbol.GetAttributes(),
+          a => a.AttributeClass is { } cls &&
+               (cls.IsAttribute<PointersToElementsAttribute>() ||
+                cls.IsAttribute<PointersToElementsOrNullAttribute>() ||
+                cls.IsAttribute<RPointersToElementsAttribute>() ||
+                cls.IsAttribute<RPointersToElementsOrNullAttribute>()));
 
-      var baseQueue =
-          SchemaKeyParser.GetFirstMemberBaseQueue(memberBetterSymbol.Symbol) ??
-          SchemaKeyModel.None;
+      PointerAttributeParseHelper.ParseBaseModifiers(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          ptrsAttrData,
+          pointersToElementsAttr.Base,
+          assertOrder: true,
+          assertAllUseSchema: !isReadOnlyPtrs &&
+                              containerTypeSymbol.Implements<IBinarySerializable>(),
+          out var baseChain,
+          out var baseDeferred,
+          out var baseLabel);
+
+      PointerAttributeParseHelper.ParseOriginModifiers(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          pointersToElementsAttr.PointerOrigin,
+          pointersToElementsAttr.PointerOriginMember,
+          assertOrder: true,
+          usesReadNewConstruction: isReadOnlyPtrs && usesReadNewConstruction,
+          out var originMemberChain,
+          out var hasConflictingOrigin,
+          out var hasInvalidOriginMember,
+          out var isReadNewParentOriginError);
 
       PointerResolverParser.TryParse(
           containerBetterSymbol,
@@ -80,13 +96,19 @@ internal static class SequenceMemberParser {
           out var resolverChain,
           out var resolverAddressTypeName);
 
+      var nullIfZeroResolved =
+          (pointersToElementsAttr as RPointersToElementsOrNullAttribute)?.NullIfZeroResolved ??
+          (pointersToElementsAttr as PointersToElementsOrNullAttribute)?.NullIfZeroResolved ??
+          false;
+
       sequenceMemberType = sequenceMemberType with {
           PointersToElements = new PointersToElementsModel(
               pointersToElementsAttr.PointerType,
               pointersToElementsAttr.NullValue,
               IsReadOnly: isReadOnlyPtrs,
               BaseChain: baseChain,
-              BaseQueue: baseQueue,
+              BaseDeferred: baseDeferred,
+              BaseLabel: baseLabel,
               SelfRelative: pointersToElementsAttr.SelfRelative,
               BytesPerUnit: pointersToElementsAttr.BytesPerUnit,
               FromEnd: pointersToElementsAttr.FromEnd,
@@ -94,7 +116,12 @@ internal static class SequenceMemberParser {
               PointerOrigin: pointersToElementsAttr.PointerOrigin,
               AddressMask: pointersToElementsAttr.AddressMask,
               ResolverChain: resolverChain,
-              ResolverAddressTypeQualifiedName: resolverAddressTypeName)
+              ResolverAddressTypeQualifiedName: resolverAddressTypeName,
+              PointerOriginMemberChain: originMemberChain,
+              NullIfZeroResolved: nullIfZeroResolved,
+              HasConflictingOrigin: hasConflictingOrigin,
+              HasInvalidOriginMember: hasInvalidOriginMember,
+              IsReadNewParentOriginError: isReadNewParentOriginError)
       };
     }
 

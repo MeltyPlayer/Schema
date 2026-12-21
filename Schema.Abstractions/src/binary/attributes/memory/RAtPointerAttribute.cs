@@ -25,6 +25,8 @@ public class RAtPointerAttribute : Attribute, IAtPointerAttribute {
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
   public long PointerOrigin { get; set; }
+  public string? PointerOriginMember { get; set; }
+  bool IAtPointerAttribute.NullIfZeroResolved => false;
   public ulong AddressMask { get; set; }
   public string? Resolver { get; set; }
   public string? Index { get; set; }

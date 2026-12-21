@@ -196,15 +196,155 @@ public sealed partial class SchemaBinaryWriter {
     => this.Context_.MarkLabel(label, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkLabel(string labelName)
+    => this.Context_.MarkNamedLabel(SchemaKey.From(labelName), this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkLabel<TKey>(TKey labelKey) where TKey : unmanaged, Enum
+    => this.Context_.MarkNamedLabel(SchemaKey.From(labelKey), this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkLabel(SchemaKey labelKey)
+    => this.Context_.MarkNamedLabel(labelKey, this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabel(
       IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0) {
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelCore_(
+        integerType, label, bytesPerUnit, offsetBias, pointerOrigin,
+        hasNullValue: false, nullValue: 0, nullWhenEmpty: false);
+
+  private void WritePointerToLabelCore_(
+      IntegerType integerType,
+      WriterLabel label,
+      uint bytesPerUnit,
+      long offsetBias,
+      long pointerOrigin,
+      bool hasNullValue,
+      long nullValue,
+      bool nullWhenEmpty) {
     var patch = this.ReservePatch(integerType);
-    this.Context_.AddLabelPointerFixup(patch, label, bytesPerUnit, offsetBias, pointerOrigin);
+    this.Context_.AddLabelPointerFixup(
+        patch, label, bytesPerUnit, offsetBias, pointerOrigin,
+        hasNullValue, nullValue, nullWhenEmpty);
   }
+
+  private void WritePointerToLabelSelfCore_(
+      IntegerType integerType,
+      WriterLabel label,
+      uint bytesPerUnit,
+      long offsetBias,
+      long pointerOrigin,
+      bool hasNullValue,
+      long nullValue,
+      bool nullWhenEmpty) {
+    var pointerAbsPos = this.impl_.Position;
+    var patch = this.ReservePatch(integerType);
+    this.Context_.AddLabelPointerRelativeToSelfFixup(
+        patch, label, pointerAbsPos, bytesPerUnit, offsetBias, pointerOrigin,
+        hasNullValue, nullValue, nullWhenEmpty);
+  }
+
+  private void WritePointerToLabelMemberCore_(
+      IntegerType integerType,
+      WriterLabel label,
+      string baseMemberPath,
+      int baseParentScopeHops,
+      uint bytesPerUnit,
+      long offsetBias,
+      long pointerOrigin,
+      bool hasNullValue,
+      long nullValue,
+      bool nullWhenEmpty) {
+    var patch = this.ReservePatch(integerType);
+    this.Context_.AddLabelPointerRelativeToMemberFixup(
+        patch, label, baseMemberPath, baseParentScopeHops,
+        bytesPerUnit, offsetBias, pointerOrigin,
+        hasNullValue, nullValue, nullWhenEmpty);
+  }
+
+  private void WritePointerToLabelAnchorCore_(
+      IntegerType integerType,
+      WriterLabel label,
+      WriterLabel baseAnchorLabel,
+      uint bytesPerUnit,
+      long offsetBias,
+      long pointerOrigin,
+      bool hasNullValue,
+      long nullValue,
+      bool nullWhenEmpty) {
+    var patch = this.ReservePatch(integerType);
+    this.Context_.AddLabelPointerRelativeToLabelFixup(
+        patch, label, baseAnchorLabel, bytesPerUnit, offsetBias, pointerOrigin,
+        hasNullValue, nullValue, nullWhenEmpty);
+  }
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabel(
+      IntegerType integerType,
+      string labelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabel(integerType, SchemaKey.From(labelName), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabel<TKey>(
+      IntegerType integerType,
+      TKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToLabel(integerType, SchemaKey.From(labelKey), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabel(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelCore_(
+        integerType, this.Context_.GetOrCreateNamedLabel(labelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNull(
+      IntegerType integerType,
+      string labelName,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelOrNull(integerType, SchemaKey.From(labelName), nullValue, bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNull<TKey>(
+      IntegerType integerType,
+      TKey labelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToLabelOrNull(integerType, SchemaKey.From(labelKey), nullValue, bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNull(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelCore_(
+        integerType, this.Context_.GetOrCreateNamedLabel(labelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, false);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToSelf(
@@ -212,17 +352,51 @@ public sealed partial class SchemaBinaryWriter {
       WriterLabel label,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0) {
-    var pointerAbsPos = this.impl_.Position;
-    var patch = this.ReservePatch(integerType);
-    this.Context_.AddLabelPointerRelativeToSelfFixup(
-        patch,
-        label,
-        pointerAbsPos,
-        bytesPerUnit,
-        offsetBias,
-        pointerOrigin);
-  }
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelSelfCore_(
+        integerType, label, bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToSelf(
+      IntegerType integerType,
+      string labelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelRelativeToSelf(integerType, SchemaKey.From(labelName), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToSelf<TKey>(
+      IntegerType integerType,
+      TKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToLabelRelativeToSelf(integerType, SchemaKey.From(labelKey), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelSelfCore_(
+        integerType, this.Context_.GetOrCreateNamedLabel(labelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNullRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelSelfCore_(
+        integerType, this.Context_.GetOrCreateNamedLabel(labelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, false);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WritePointerToLabelRelativeToMember(
@@ -232,68 +406,372 @@ public sealed partial class SchemaBinaryWriter {
       int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0) {
-    var patch = this.ReservePatch(integerType);
-    this.Context_.AddLabelPointerRelativeToMemberFixup(
-        patch,
-        label,
-        baseMemberPath,
-        baseParentScopeHops,
-        bytesPerUnit,
-        offsetBias,
-        pointerOrigin);
-  }
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelMemberCore_(
+        integerType, label, baseMemberPath, baseParentScopeHops,
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WritePointerToLabelRelativeToQueue(
+  public void WritePointerToLabelRelativeToMember(
       IntegerType integerType,
-      WriterLabel label,
-      string queueName,
+      string labelName,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0)
-    => this.WritePointerToLabelRelativeToQueue(
-        integerType,
-        label,
-        SchemaKey.From(queueName),
-        bytesPerUnit,
-        offsetBias,
-        pointerOrigin);
+    => this.WritePointerToLabelRelativeToMember(
+        integerType, SchemaKey.From(labelName), baseMemberPath, baseParentScopeHops,
+        bytesPerUnit, offsetBias, pointerOrigin);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WritePointerToLabelRelativeToQueue<TKey>(
+  public void WritePointerToLabelRelativeToMember<TKey>(
       IntegerType integerType,
-      WriterLabel label,
-      TKey queueKey,
+      TKey labelKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0)
       where TKey : unmanaged, Enum
-    => this.WritePointerToLabelRelativeToQueue(
-        integerType,
-        label,
-        SchemaKey.From(queueKey),
-        bytesPerUnit,
-        offsetBias,
-        pointerOrigin);
+    => this.WritePointerToLabelRelativeToMember(
+        integerType, SchemaKey.From(labelKey), baseMemberPath, baseParentScopeHops,
+        bytesPerUnit, offsetBias, pointerOrigin);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void WritePointerToLabelRelativeToQueue(
+  public void WritePointerToLabelRelativeToMember(
       IntegerType integerType,
-      WriterLabel label,
-      SchemaKey queueKey,
+      SchemaKey labelKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0) {
-    var patch = this.ReservePatch(integerType);
-    this.Context_.AddLabelPointerRelativeToQueueFixup(
-        patch,
-        label,
-        queueKey,
-        bytesPerUnit,
-        offsetBias,
-        pointerOrigin);
-  }
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelMemberCore_(
+        integerType, this.Context_.GetOrCreateNamedLabel(labelKey),
+        baseMemberPath, baseParentScopeHops, bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNullRelativeToMember(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelMemberCore_(
+        integerType, this.Context_.GetOrCreateNamedLabel(labelKey),
+        baseMemberPath, baseParentScopeHops, bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToDeferred(
+      IntegerType integerType,
+      WriterLabel label,
+      string deferredName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelRelativeToDeferred(
+        integerType, label, SchemaKey.From(deferredName), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToDeferred<TKey>(
+      IntegerType integerType,
+      WriterLabel label,
+      TKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToLabelRelativeToDeferred(
+        integerType, label, SchemaKey.From(deferredKey), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToDeferred(
+      IntegerType integerType,
+      WriterLabel label,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType, label, this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetOrCreateNamedLabel(labelKey),
+        this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNullRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      SchemaKey deferredKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetOrCreateNamedLabel(labelKey),
+        this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToLabel(
+      IntegerType integerType,
+      WriterLabel label,
+      string baseLabelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelRelativeToLabel(
+        integerType, label, SchemaKey.From(baseLabelName), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToLabel<TKey>(
+      IntegerType integerType,
+      WriterLabel label,
+      TKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToLabelRelativeToLabel(
+        integerType, label, SchemaKey.From(baseLabelKey), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToLabel(
+      IntegerType integerType,
+      WriterLabel label,
+      SchemaKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType, label, this.Context_.GetOrCreateNamedLabel(baseLabelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetLabelKey,
+      SchemaKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetOrCreateNamedLabel(targetLabelKey),
+        this.Context_.GetOrCreateNamedLabel(baseLabelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelOrNullRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetLabelKey,
+      SchemaKey baseLabelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetOrCreateNamedLabel(targetLabelKey),
+        this.Context_.GetOrCreateNamedLabel(baseLabelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferred(
+      IntegerType integerType,
+      string deferredName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToDeferred(integerType, SchemaKey.From(deferredName), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferred<TKey>(
+      IntegerType integerType,
+      TKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToDeferred(integerType, SchemaKey.From(deferredKey), bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferred(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelCore_(
+        integerType, this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNull(
+      IntegerType integerType,
+      string deferredName,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToDeferredOrNull(
+        integerType, SchemaKey.From(deferredName), nullWhenEmpty, nullValue, bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNull<TKey>(
+      IntegerType integerType,
+      TKey deferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToDeferredOrNull(
+        integerType, SchemaKey.From(deferredKey), nullWhenEmpty, nullValue, bytesPerUnit, offsetBias, pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNull(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelCore_(
+        integerType, this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, nullWhenEmpty);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelSelfCore_(
+        integerType, this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNullRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelSelfCore_(
+        integerType, this.Context_.GetDeferredStartLabel(deferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, nullWhenEmpty);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredRelativeToMember(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelMemberCore_(
+        integerType, this.Context_.GetDeferredStartLabel(deferredKey),
+        baseMemberPath, baseParentScopeHops, bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNullRelativeToMember(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelMemberCore_(
+        integerType, this.Context_.GetDeferredStartLabel(deferredKey),
+        baseMemberPath, baseParentScopeHops, bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, nullWhenEmpty);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseDeferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetDeferredStartLabel(targetDeferredKey),
+        this.Context_.GetDeferredStartLabel(baseDeferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNullRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseDeferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetDeferredStartLabel(targetDeferredKey),
+        this.Context_.GetDeferredStartLabel(baseDeferredKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, nullWhenEmpty);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetDeferredStartLabel(targetDeferredKey),
+        this.Context_.GetOrCreateNamedLabel(baseLabelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, false, 0, false);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToDeferredOrNullRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseLabelKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelAnchorCore_(
+        integerType,
+        this.Context_.GetDeferredStartLabel(targetDeferredKey),
+        this.Context_.GetOrCreateNamedLabel(baseLabelKey),
+        bytesPerUnit, offsetBias, pointerOrigin, true, nullValue, nullWhenEmpty);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void WriteComputedFixup(

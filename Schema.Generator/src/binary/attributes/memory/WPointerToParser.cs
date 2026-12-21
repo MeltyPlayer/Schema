@@ -10,7 +10,8 @@ internal class WPointerToParser : IAttributeParser {
                                          IMemberType memberType,
                                          BoundMemberAttributes boundAttributes) {
     var pointerToAttribute = boundAttributes.GetPointerTo();
-    if (pointerToAttribute == null) {
+    var keyedPointer = boundAttributes.GetKeyedPointer();
+    if (pointerToAttribute == null && keyedPointer == null) {
       return memberType;
     }
 
@@ -18,10 +19,12 @@ internal class WPointerToParser : IAttributeParser {
         memberType is IntegerMemberType integerMemberType) {
       return integerMemberType with {
           PointerToAttribute = pointerToAttribute,
+          KeyedPointer = keyedPointer,
       };
     }
 
-    if (memberTypeInfo is ISequenceTypeInfo {
+    if (pointerToAttribute != null &&
+        memberTypeInfo is ISequenceTypeInfo {
             ArrayRank: 1,
             ElementTypeInfo: IIntegerTypeInfo { IsNullable: false }
         } &&

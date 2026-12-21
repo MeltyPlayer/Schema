@@ -56,7 +56,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Endianness: null,
         AlignEnd: null,
         PadEnd: null,
-        EmitQueues: EquatableArray<SchemaKeyModel>.Empty,
+        EmitDeferred: EquatableArray<EmitDeferredModel>.Empty,
         ContainerProvides: EquatableArray<ProvideModel>.Empty,
         InjectedMembers: EquatableArray<InjectMemberModel>.Empty,
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
@@ -146,7 +146,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         preReadNew.UsesReadNewConstruction);
     var hasGenerateStructOfArraysAttr =
         containerSymbol.HasAttribute<GenerateStructOfArraysAttribute>();
-    var emitQueues = ParseEmitAtEndQueueKeys_(containerSymbol);
+    var emitDeferred = ParseEmitAtEndDeferredModels_(containerSymbol);
 
     var staticContainerEndianness =
         containerEndianness is { Kind: EndiannessBindingKind.STATIC }
@@ -192,9 +192,10 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         var hasRunAtWriteTimeAttribute =
             memberBetterSymbol.HasAttribute<WLogicAttribute>();
         if (hasRunAtReadTimeAttribute || hasRunAtWriteTimeAttribute) {
-          var methodEmitQueues = hasRunAtWriteTimeAttribute
-              ? ParseEmitAtQueueKeys_(methodSymbol)
-              : EquatableArray<SchemaKeyModel>.Empty;
+          var methodEmitDeferred = hasRunAtWriteTimeAttribute
+              ? ParseEmitAtDeferredModels_(methodSymbol)
+              : EquatableArray<EmitDeferredModel>.Empty;
+          var methodMarkLabels = ParseMarkLabelKeys_(methodSymbol);
           membersWithSymbols.Add((
               new SchemaMethodMember(
                   methodSymbol.Name,
@@ -204,7 +205,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                   IsWriteLogic: hasRunAtWriteTimeAttribute &&
                                 methodSymbol.Parameters.Length == 1 &&
                                 methodSymbol.Parameters[0].Type.IsType<IBinaryWriter>(),
-                  EmitQueuesBefore: methodEmitQueues),
+                  EmitDeferredBefore: methodEmitDeferred,
+                  MarkLabels: methodMarkLabels),
               memberBetterSymbol,
               null,
               null));
@@ -324,7 +326,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Endianness: containerEndianness,
         AlignEnd: alignEnd,
         PadEnd: padEnd,
-        EmitQueues: emitQueues,
+        EmitDeferred: emitDeferred,
         ContainerProvides: containerProvides,
         InjectedMembers: injectedMembers.ToEquatableArray(),
         PadEndFillByte: padEndFillByte,
@@ -565,28 +567,43 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     return list.ToEquatableArray();
   }
 
-  private static EquatableArray<SchemaKeyModel> ParseEmitAtEndQueueKeys_(
+  private static EquatableArray<EmitDeferredModel> ParseEmitAtEndDeferredModels_(
       ISymbol containerSymbol) {
-    var list = new List<SchemaKeyModel>();
+    var list = new List<EmitDeferredModel>();
     foreach (var attrData in containerSymbol.GetAttributeData<WEmitDeferredAtEndAttribute>()) {
-      if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var key)) {
-        list.Add(key);
+      if (SchemaKeyParser.TryParseEmitDeferredAttribute(attrData, out var key, out var align)) {
+        list.Add(new EmitDeferredModel(key, align));
       }
     }
     return list.ToEquatableArray();
   }
 
-  private static EquatableArray<SchemaKeyModel> ParseEmitAtQueueKeys_(
+  private static EquatableArray<EmitDeferredModel> ParseEmitAtDeferredModels_(
+      ISymbol memberSymbol) {
+    var list = new List<EmitDeferredModel>();
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var attrData in memberSymbol.GetAttributeData<WEmitDeferredAtAttribute>()) {
+      if (SchemaKeyParser.TryParseEmitDeferredAttribute(attrData, out var key, out var align) &&
+          seen.Add(key.CanonicalKey)) {
+        list.Add(new EmitDeferredModel(key, align));
+      }
+    }
+    return list.ToEquatableArray();
+  }
+
+  private static EquatableArray<SchemaKeyModel> ParseMarkLabelKeys_(
       ISymbol memberSymbol) {
     var list = new List<SchemaKeyModel>();
     var seen = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var attrData in memberSymbol.GetAttributeData<WEmitDeferredAtAttribute>()) {
-      if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var key) &&
+    foreach (var attrData in memberSymbol.GetAttributeData<WMarkLabelAttribute>()) {
+      if (SchemaKeyParser.TryParseMarkLabelAttribute(attrData, out var key) &&
           seen.Add(key.CanonicalKey)) {
         list.Add(key);
       }
     }
-    return list.ToEquatableArray();
+    return list.Count == 0
+        ? EquatableArray<SchemaKeyModel>.Empty
+        : list.ToEquatableArray();
   }
 
   private static EquatableArray<ProvideModel> ParseProvideModels_(ISymbol symbol) {
@@ -776,7 +793,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           memberTypeInfo!,
           memberType,
           boundAttributes,
-          decorators.Offset);
+          decorators.Offset,
+          usesReadNewConstruction);
 
       new SupportedElementTypeAsserter()
           .AssertElementTypesAreSupported(memberBetterSymbol,
@@ -849,7 +867,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var memberExpectations = ParseExpectations_(
         memberBetterSymbol,
         staticMemberEndianness);
-    var memberEmitQueues = ParseEmitAtQueueKeys_(memberSymbol);
+    var memberEmitDeferred = ParseEmitAtDeferredModels_(memberSymbol);
 
     return new SchemaValueMember(
         Name: memberSymbol.Name,
@@ -862,7 +880,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         If: decorators.If,
         Offset: decorators.Offset,
         ScopedSize: decorators.ScopedSize,
-        QueueKey: decorators.QueueKey,
+        DeferredKey: decorators.DeferredKey,
+        MarkLabels: decorators.MarkLabels,
         IsPosition: decorators.IsPosition,
         CaptureReadPosition: false,
         IsShared: decorators.IsShared,
@@ -872,7 +891,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         PadStartFillByte: decorators.PadStartFillByte,
         PadEndFillByte: decorators.PadEndFillByte,
         Expectations: memberExpectations,
-        EmitQueuesBefore: memberEmitQueues,
+        EmitDeferredBefore: memberEmitDeferred,
         IsNotEof: decorators.IsNotEof,
         IsChunkMember: decorators.IsChunkMember,
         Transform: memberTransform,
@@ -919,7 +938,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         If: null,
         Offset: null,
         ScopedSize: null,
-        QueueKey: default,
+        DeferredKey: default,
+        MarkLabels: default,
         IsPosition: false,
         CaptureReadPosition: false,
         IsShared: false,

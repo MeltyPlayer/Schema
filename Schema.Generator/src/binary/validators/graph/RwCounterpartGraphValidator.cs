@@ -149,6 +149,17 @@ internal static class RwCounterpartGraphValidator {
               hasMatchingReciprocal = true;
               break;
             }
+
+            // Keyed write pointers ([WPointerToLabel*], [WPointerToDeferred*]) act as valid
+            // write counterparts for [RAtPointer*] on the same pointer field with nullability parity.
+            if (rev.MemberName == entry.TargetMemberName &&
+                ((entry.Role == RwRoleKind.R_AT_POSITION &&
+                  rev.Role is RwRoleKind.W_POINTER_TO_LABEL or RwRoleKind.W_POINTER_TO_DEFERRED) ||
+                 (entry.Role == RwRoleKind.R_AT_POSITION_OR_NULL &&
+                  rev.Role is RwRoleKind.W_POINTER_TO_LABEL_OR_NULL or RwRoleKind.W_POINTER_TO_DEFERRED_OR_NULL))) {
+              hasMatchingReciprocal = true;
+              break;
+            }
           }
 
           if (!hasMatchingReciprocal &&

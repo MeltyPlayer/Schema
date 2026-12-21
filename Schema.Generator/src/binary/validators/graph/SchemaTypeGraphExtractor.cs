@@ -132,10 +132,12 @@ internal static class SchemaTypeGraphExtractor {
         symbol.IsBinarySerializable() &&
         symbol.MemberNames.All(m => m != "Write");
 
-    var emitQueues = new List<SchemaKeyModel>();
-    var usedQueues = new List<SchemaKeyModel>();
-    var emitQueueEntries = new List<QueueSectionEntry>();
-    var usedQueueEntries = new List<QueueSectionEntry>();
+    var emitDeferred = new List<SchemaKeyModel>();
+    var usedDeferred = new List<SchemaKeyModel>();
+    var emitDeferredEntries = new List<DeferredSectionEntry>();
+    var usedDeferredEntries = new List<DeferredSectionEntry>();
+    var markedLabels = new List<MarkedLabelEntry>();
+    var labelPointers = new List<LabelPointerEntry>();
     var containerProvidedKeys = new HashSet<string>(StringComparer.Ordinal);
     var memberProvides = new List<MemberProvideEntry>();
     var requiredInjects = new List<RequiredInjectEntry>();
@@ -145,7 +147,7 @@ internal static class SchemaTypeGraphExtractor {
     var hasPositionOriginBoundary =
         symbol.HasAttribute(typeof(BasePositionScopeAttribute));
 
-    static void AddUniqueQueueKey_(List<SchemaKeyModel> list, SchemaKeyModel key) {
+    static void AddUniqueKey_(List<SchemaKeyModel> list, SchemaKeyModel key) {
       var canonical = key.CanonicalKey;
       foreach (var existing in list) {
         if (existing.CanonicalKey == canonical) {
@@ -157,9 +159,9 @@ internal static class SchemaTypeGraphExtractor {
 
     foreach (var attrData in symbol.GetAttributes()) {
       if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
-          SchemaKeyParser.TryParseQueueAttribute(attrData, out var key)) {
-        AddUniqueQueueKey_(emitQueues, key);
-        emitQueueEntries.Add(new QueueSectionEntry(key, int.MaxValue));
+          SchemaKeyParser.TryParseDeferredAttribute(attrData, out var key)) {
+        AddUniqueKey_(emitDeferred, key);
+        emitDeferredEntries.Add(new DeferredSectionEntry(key, int.MaxValue));
       }
     }
 
@@ -186,9 +188,20 @@ internal static class SchemaTypeGraphExtractor {
         if (methodSymbol.HasAttribute(typeof(WLogicAttribute))) {
           foreach (var attrData in methodSymbol.GetAttributes()) {
             if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true &&
-                SchemaKeyParser.TryParseQueueAttribute(attrData, out var qKey)) {
-              AddUniqueQueueKey_(emitQueues, qKey);
-              emitQueueEntries.Add(new QueueSectionEntry(qKey, methodOrdinal));
+                SchemaKeyParser.TryParseDeferredAttribute(attrData, out var dKey)) {
+              AddUniqueKey_(emitDeferred, dKey);
+              emitDeferredEntries.Add(new DeferredSectionEntry(dKey, methodOrdinal));
+            } else if (attrData.AttributeClass?.IsType<WMarkLabelAttribute>() == true &&
+                       SchemaKeyParser.TryParseMarkLabelAttribute(attrData, out var lKey)) {
+              var attrLoc = LocationModel.FromLocation(
+                  attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
+                  methodSymbol.Locations.FirstOrDefault());
+              markedLabels.Add(new MarkedLabelEntry(
+                  lKey,
+                  methodSymbol.Name,
+                  isConditional: false,
+                  methodOrdinal,
+                  attrLoc));
             }
           }
         }
@@ -198,10 +211,12 @@ internal static class SchemaTypeGraphExtractor {
               methodOrdinal,
               compilation,
               ref hasPositionOriginBoundary,
-              usedQueues,
-              emitQueues,
-              usedQueueEntries,
-              emitQueueEntries,
+              usedDeferred,
+              emitDeferred,
+              usedDeferredEntries,
+              emitDeferredEntries,
+              markedLabels,
+              labelPointers,
               containerProvidedKeys,
               requiredInjects);
         }
@@ -282,32 +297,98 @@ internal static class SchemaTypeGraphExtractor {
       }
 
       var memberUnionCases = new List<ITypeSymbol>();
+      var memberIsConditionalMark =
+          member.HasAttribute(typeof(IfAttribute)) ||
+          member.HasAttribute(typeof(RIfAttribute)) ||
+          member.HasAttribute(typeof(RIfNotAttribute)) ||
+          member.HasAttribute(typeof(RIfFlagAttribute)) ||
+          member.HasAttribute(typeof(RIfNotEofAttribute)) ||
+          (memberType != null && IsInjectOptionalNullable_(memberType, out _));
       foreach (var attrData in member.GetAttributes()) {
-        if (attrData.AttributeClass?.IsType<WDeferToAttribute>() == true) {
+        var attrCls = attrData.AttributeClass;
+        if (attrCls == null) {
+          continue;
+        }
+
+        if (attrCls.IsType<WDeferToAttribute>()) {
           deferredMembers.Add(member.Name);
-          if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var secKey)) {
-            AddUniqueQueueKey_(usedQueues, secKey);
-            usedQueueEntries.Add(new QueueSectionEntry(secKey, currentOrdinal));
+          if (SchemaKeyParser.TryParseDeferredAttribute(attrData, out var secKey)) {
+            AddUniqueKey_(usedDeferred, secKey);
+            usedDeferredEntries.Add(new DeferredSectionEntry(secKey, currentOrdinal, RequiresEmitAfter: true));
           }
-        } else if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true) {
-          if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var emitKey)) {
-            AddUniqueQueueKey_(emitQueues, emitKey);
-            emitQueueEntries.Add(new QueueSectionEntry(emitKey, currentOrdinal));
+        } else if (attrCls.IsType<WEmitDeferredAtAttribute>()) {
+          if (SchemaKeyParser.TryParseDeferredAttribute(attrData, out var emitKey)) {
+            AddUniqueKey_(emitDeferred, emitKey);
+            emitDeferredEntries.Add(new DeferredSectionEntry(emitKey, currentOrdinal));
           }
-        } else if (attrData.AttributeClass?.IsAttribute<WPointerToAttribute>() == true ||
-                   attrData.AttributeClass?.IsAttribute<WPointerToOrNullAttribute>() == true ||
-                   attrData.AttributeClass?.IsAttribute<PointersToElementsAttribute>() == true ||
-                   attrData.AttributeClass?.IsAttribute<PointersToElementsOrNullAttribute>() == true) {
-          SchemaKeyParser.TryParseBaseQueueNamedArg(
+        } else if (attrCls.IsType<WMarkLabelAttribute>()) {
+          if (SchemaKeyParser.TryParseMarkLabelAttribute(attrData, out var labelKey)) {
+            var attrLoc = LocationModel.FromLocation(
+                attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
+                member.Locations.FirstOrDefault());
+            markedLabels.Add(new MarkedLabelEntry(
+                labelKey,
+                member.Name,
+                memberIsConditionalMark,
+                currentOrdinal,
+                attrLoc));
+          }
+        } else if (attrCls.IsAttribute<WPointerToAttribute>() ||
+                   attrCls.IsAttribute<WPointerToOrNullAttribute>() ||
+                   attrCls.IsAttribute<WPointerToLabelAttribute>() ||
+                   attrCls.IsAttribute<WPointerToLabelOrNullAttribute>() ||
+                   attrCls.IsAttribute<WPointerToDeferredAttribute>() ||
+                   attrCls.IsAttribute<WPointerToDeferredOrNullAttribute>() ||
+                   attrCls.IsAttribute<PointersToElementsAttribute>() ||
+                   attrCls.IsAttribute<PointersToElementsOrNullAttribute>()) {
+          var attrLoc = LocationModel.FromLocation(
+              attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
+              member.Locations.FirstOrDefault());
+
+          if ((attrCls.IsAttribute<WPointerToDeferredAttribute>() ||
+               attrCls.IsAttribute<WPointerToDeferredOrNullAttribute>()) &&
+              SchemaKeyParser.TryParseKeyedPointerAttribute(attrData, out var targetDeferredKey)) {
+            AddUniqueKey_(usedDeferred, targetDeferredKey);
+            usedDeferredEntries.Add(new DeferredSectionEntry(targetDeferredKey, currentOrdinal, RequiresEmitAfter: false));
+          }
+
+          if ((attrCls.IsAttribute<WPointerToLabelAttribute>() ||
+               attrCls.IsAttribute<WPointerToLabelOrNullAttribute>()) &&
+              SchemaKeyParser.TryParseKeyedPointerAttribute(attrData, out var targetLabelKey)) {
+            labelPointers.Add(new LabelPointerEntry(
+                targetLabelKey,
+                member.Name,
+                isNullable: attrCls.IsAttribute<WPointerToLabelOrNullAttribute>(),
+                isBaseLabel: false,
+                currentOrdinal,
+                attrLoc));
+          }
+
+          SchemaKeyParser.TryParseBaseDeferredNamedArg(
               attrData,
-              out var hasBaseQueue,
-              out var baseQueueKey,
-              out var isInvalidBaseQueue);
-          if (hasBaseQueue && !isInvalidBaseQueue) {
-            AddUniqueQueueKey_(usedQueues, baseQueueKey);
-            usedQueueEntries.Add(new QueueSectionEntry(baseQueueKey, currentOrdinal));
+              out var hasBaseDeferred,
+              out var baseDeferredKey,
+              out var isInvalidBaseDeferred);
+          if (hasBaseDeferred && !isInvalidBaseDeferred) {
+            AddUniqueKey_(usedDeferred, baseDeferredKey);
+            usedDeferredEntries.Add(new DeferredSectionEntry(baseDeferredKey, currentOrdinal, RequiresEmitAfter: false));
           }
-        } else if (attrData.AttributeClass?.IsType<WSizeOfBasePositionScopeAttribute>() == true) {
+
+          SchemaKeyParser.TryParseBaseLabelNamedArg(
+              attrData,
+              out var hasBaseLabel,
+              out var baseLabelKey,
+              out var isInvalidBaseLabel);
+          if (hasBaseLabel && !isInvalidBaseLabel) {
+            labelPointers.Add(new LabelPointerEntry(
+                baseLabelKey,
+                member.Name,
+                isNullable: false,
+                isBaseLabel: true,
+                currentOrdinal,
+                attrLoc));
+          }
+        } else if (attrCls.IsType<WSizeOfBasePositionScopeAttribute>()) {
           var attrLoc = LocationModel.FromLocation(
               attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
               member.Locations.FirstOrDefault());
@@ -391,10 +472,12 @@ internal static class SchemaTypeGraphExtractor {
         NeedsWrite = needsWrite,
         HasPositionOriginBoundary = hasPositionOriginBoundary,
         HasOpenBinarySerializableMember = hasOpenBinarySerializableMember,
-        EmitQueues = emitQueues.ToEquatableArray(),
-        UsedQueues = usedQueues.ToEquatableArray(),
-        EmitQueueEntries = emitQueueEntries.ToEquatableArray(),
-        UsedQueueEntries = usedQueueEntries.ToEquatableArray(),
+        EmitDeferred = emitDeferred.ToEquatableArray(),
+        UsedDeferred = usedDeferred.ToEquatableArray(),
+        EmitDeferredEntries = emitDeferredEntries.ToEquatableArray(),
+        UsedDeferredEntries = usedDeferredEntries.ToEquatableArray(),
+        MarkedLabels = markedLabels.ToEquatableArray(),
+        LabelPointers = labelPointers.ToEquatableArray(),
         ContainerProvidedKeys =
             containerProvidedKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray(),
         MemberProvides = memberProvides.ToEquatableArray(),
@@ -636,6 +719,19 @@ internal static class SchemaTypeGraphExtractor {
         attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
         memberSymbol.Locations.FirstOrDefault());
 
+    if (spec.SecondaryPathProperty is { } secondaryProp) {
+      var basePath = AttributeUtil.GetNamedStringMemberPathArgument(
+          attrData,
+          secondaryProp,
+          containerSymbol);
+      if (!string.IsNullOrWhiteSpace(basePath)) {
+        MemberPathResolver.WalkMemberPathForRw(
+            containerSymbol,
+            basePath!,
+            scopeTrackedTypeKeys);
+      }
+    }
+
     if (!spec.HasTargetPath) {
       target.Add(new RwRoleEntry {
           MemberName = memberSymbol.Name,
@@ -672,19 +768,6 @@ internal static class SchemaTypeGraphExtractor {
           IsCollectionLikeNamedType_(attachedNamed) ||
           attachedMemberType is IArrayTypeSymbol) {
         scopeTrackedTypeKeys.Add($"{walk.TargetTypeKey}#{walk.TargetMemberName}");
-      }
-    }
-
-    if (spec.SecondaryPathProperty is { } secondaryProp) {
-      var basePath = AttributeUtil.GetNamedStringMemberPathArgument(
-          attrData,
-          secondaryProp,
-          containerSymbol);
-      if (!string.IsNullOrWhiteSpace(basePath)) {
-        MemberPathResolver.WalkMemberPathForRw(
-            containerSymbol,
-            basePath!,
-            scopeTrackedTypeKeys);
       }
     }
 

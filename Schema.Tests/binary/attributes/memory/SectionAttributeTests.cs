@@ -90,26 +90,26 @@ internal class SectionAttributeTests {
           public void Write(IBinaryWriter bw) {
             bw.PushTrackedContainerScope();
             try {
-              bw.PushQueueScope("Data");
-              bw.PushQueueScope("Strings");
+              bw.PushDeferredScope("Data");
+              bw.PushDeferredScope("Strings");
               bw.MarkStartOfMember("LabelPtr");
               bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, "Label");
               bw.MarkEndOfMember();
               bw.MarkStartOfMember("PayloadPtr");
               bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, "Payload");
               bw.MarkEndOfMember();
-              bw.DeferToQueue("Strings", this, static (_bw, _self) => {
+              bw.DeferTo("Strings", this, static (_bw, _self) => {
                 _bw.MarkStartOfMember("Label");
                 _bw.WriteNullTerminatedString(_self.Label);
                 _bw.MarkEndOfMember();
               });
-              bw.DeferToQueue("Data", this, static (_bw, _self) => {
+              bw.DeferTo("Data", this, static (_bw, _self) => {
                 _bw.MarkStartOfMember("Payload");
                 _bw.WriteUInt32(_self.Payload);
                 _bw.MarkEndOfMember();
               });
-              bw.PopAndEmitQueueScope("Data");
-              bw.PopAndEmitQueueScope("Strings");
+              bw.PopAndEmitDeferredScope("Data");
+              bw.PopAndEmitDeferredScope("Strings");
             }
             finally {
               bw.PopContainerScope();
@@ -190,7 +190,7 @@ internal class SectionAttributeTests {
           public void Write(IBinaryWriter bw) {
             bw.PushTrackedContainerScope();
             try {
-              bw.PushQueueScope("Strings");
+              bw.PushDeferredScope("Strings");
               bw.MarkStartOfMember("NamePtr");
               if (this.Name == null) {
                 bw.WriteUInt32((uint) (0L));
@@ -200,13 +200,13 @@ internal class SectionAttributeTests {
               }
               bw.MarkEndOfMember();
               if (this.Name != null) {
-                bw.DeferToQueue("Strings", this, static (_bw, _self) => {
+                bw.DeferTo("Strings", this, static (_bw, _self) => {
                   _bw.MarkStartOfMember("Name");
                   _bw.WriteNullTerminatedString(_self.Name);
                   _bw.MarkEndOfMember();
                 });
               }
-              bw.PopAndEmitQueueScope("Strings");
+              bw.PopAndEmitDeferredScope("Strings");
             }
             finally {
               bw.PopContainerScope();
@@ -235,7 +235,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         unusedEmitSection.Diagnostics,
-        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+        DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor);
 
     var duplicateEmit = BinarySchemaTestUtil.ParseFirst(
         """
@@ -256,7 +256,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         duplicateEmit.Diagnostics,
-        QueueValidator.DUPLICATE_EMIT_QUEUE_RULE.DiagnosticDescriptor);
+        DeferredValidator.DUPLICATE_EMIT_DEFERRED_RULE.DiagnosticDescriptor);
 
     var invalidMemberSection = BinarySchemaTestUtil.ParseFirst(
         """
@@ -274,7 +274,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         invalidMemberSection.Diagnostics,
-        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
+        DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
   }
 
   [Test]
@@ -344,7 +344,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         standalone.Diagnostics,
-        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
+        DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor);
 
     // Multi-parent: GoodParent emits "Strings", BadParent omits it -> error attached to BadParent (not Child)
     var multiParent = BinarySchemaTestUtil.ParseAll(
@@ -380,7 +380,7 @@ internal class SectionAttributeTests {
     Assert.IsEmpty(byName["GoodParent"].Diagnostics);
     BinarySchemaTestUtil.AssertDiagnostics(
         byName["BadParent"].Diagnostics,
-        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
+        DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor);
   }
 
   [Test]
@@ -413,10 +413,10 @@ internal class SectionAttributeTests {
     }
     BinarySchemaTestUtil.AssertDiagnostics(
         attrMap["Parent"].Diagnostics,
-        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+        DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor);
     BinarySchemaTestUtil.AssertDiagnostics(
         attrMap["LocalChild"].Diagnostics,
-        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
+        DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor);
 
     // Manual IBinarySerializable with PushBasePositionScope() acts as leaf boundary too!
     var manualLocalBoundary = BinarySchemaTestUtil.ParseAll(
@@ -456,8 +456,8 @@ internal class SectionAttributeTests {
     // Root has EMIT_SECTION_NOT_USED_RULE + orphan diagnostic attached to first container (Root) for ManualLocalWrapper
     BinarySchemaTestUtil.AssertDiagnostics(
         manualMap["Root"].Diagnostics,
-        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor,
-        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor);
+        DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor,
+        DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(manualMap["SectionChild"].Diagnostics);
 
     // Downward tracking through manual IBinarySerializable without PushBasePosition works cleanly
@@ -523,7 +523,7 @@ internal class SectionAttributeTests {
     }
     BinarySchemaTestUtil.AssertDiagnostics(
         shadowMap["Parent"].Diagnostics,
-        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+        DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor);
     Assert.IsEmpty(shadowMap["Middle"].Diagnostics);
     Assert.IsEmpty(shadowMap["Child"].Diagnostics);
 
@@ -555,7 +555,7 @@ internal class SectionAttributeTests {
             c => System.Linq.Enumerable.Any(
                 c.Diagnostics,
                 d => d.Descriptor.Equals(
-                    QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor))));
+                    DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor))));
   }
 
   [Test]
@@ -634,7 +634,7 @@ internal class SectionAttributeTests {
         """);
     Assert.IsTrue(System.Linq.Enumerable.Any(
         deferAfterEmit.Diagnostics,
-        d => d.Id == QueueValidator.DEFERRED_AFTER_EMIT_RULE.DiagnosticDescriptor.Id));
+        d => d.Id == DeferredValidator.DEFERRED_AFTER_EMIT_RULE.DiagnosticDescriptor.Id));
 
     var unusedEmitAt = BinarySchemaTestUtil.ParseFirst(
         """
@@ -651,7 +651,7 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         unusedEmitAt.Diagnostics,
-        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+        DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor);
 
     var validEmitAt = BinarySchemaTestUtil.ParseFirst(
         """
@@ -695,7 +695,7 @@ internal class SectionAttributeTests {
         [WEmitDeferredAtEnd(QueueKind.Data)]
         [WEmitDeferredAtEnd(QueueKind.Strings)]
         public sealed partial class Root : IBinarySerializable {
-          [WPointerTo(nameof(DataPtr), BaseQueue = QueueKind.DataAlias)]
+          [WPointerTo(nameof(DataPtr), BaseDeferred = QueueKind.DataAlias)]
           public uint BaseRelativePtr { get; private set; }
 
           [WDeferTo(QueueKind.DataAlias)]
@@ -736,8 +736,8 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         isolatedEnums[0].Diagnostics,
-        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor,
-        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+        DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor,
+        DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor);
 
     var invalidKeys = BinarySchemaTestUtil.ParseFirst(
         """
@@ -749,7 +749,7 @@ internal class SectionAttributeTests {
         [BinarySchema]
         [WEmitDeferredAtEnd(typeof(int))]
         public sealed partial class InvalidKeys : IBinaryConvertible {
-          [WPointerTo(nameof(Payload), BaseQueue = 123)]
+          [WPointerTo(nameof(Payload), BaseDeferred = 123)]
           public uint Ptr { get; private set; }
 
           [RAtPointer(nameof(Ptr))]
@@ -759,9 +759,164 @@ internal class SectionAttributeTests {
         """);
     BinarySchemaTestUtil.AssertDiagnostics(
         invalidKeys.Diagnostics,
-        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
-        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
-        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
+        DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
+        DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
+        DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestMarkLabelAndKeyedPointerDiagnosticsAndCodegen() {
+    // 1. Valid keyed labels, deferred pointers (before & after emit), conditional nullable label, and Align
+    var valid = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum SecId { Strs = 1 }
+        public enum LblId { Start = 1, Opt = 2 }
+
+        [BinarySchema]
+        public sealed partial class KeyedHost : IBinarySerializable {
+          [WPointerToDeferred(SecId.Strs)]
+          public uint PostEmitStrPtr { get; private set; }
+
+          [WPointerToDeferredOrNull(SecId.Strs, NullWhenEmpty = true, NullValue = 0)]
+          public uint OptStrPtr { get; private set; }
+
+          [WPointerToLabel(LblId.Start)]
+          public uint StartPtr { get; private set; }
+
+          [WPointerToLabelOrNull(LblId.Opt, NullValue = -1, NullWhen = nameof(ForceNull))]
+          public int OptPtr { get; private set; }
+
+          [schema.binary.attributes.Ignore]
+          public bool ForceNull { get; set; }
+
+          [AlignStart(4)]
+          [WMarkLabel(LblId.Start)]
+          [WDeferTo(SecId.Strs)]
+          [NullTerminated]
+          public string Text { get; set; } = "";
+
+          [WEmitDeferredAt(SecId.Strs, Align = 16)]
+          public byte Marker { get; set; }
+
+          [WPointerToDeferred(SecId.Strs)]
+          public uint FooterStrPtr { get; private set; }
+
+          [WPointerTo(nameof(Marker), BaseLabel = LblId.Start)]
+          public uint MarkerFromStart { get; private set; }
+
+          [IntegerFormat(IntegerType.Byte)]
+          private bool hasOpt_ { get; set; }
+
+          [RIf(nameof(hasOpt_))]
+          [WMarkLabel(LblId.Opt)]
+          public byte? OptPayload { get; set; }
+        }
+        """);
+    Assert.IsEmpty(valid[0].Diagnostics);
+    var writerCode = new schema.binary.codegen.BinarySchemaWriterGenerator().Generate(valid[0]);
+    StringAssert.Contains("bw.PopAndEmitDeferredScope(((global::foo.bar.SecId)unchecked((int)1)), 16);", writerCode);
+    StringAssert.Contains("bw.MarkLabel(((global::foo.bar.LblId)unchecked((int)1)));", writerCode);
+    StringAssert.Contains("bw.WritePointerToDeferredOrNull(IntegerType.UInt32, SchemaKey.From(((global::foo.bar.SecId)unchecked((int)1))), nullWhenEmpty: true);", writerCode);
+    StringAssert.Contains("bw.WritePointerToLabelOrNull(IntegerType.Int32, SchemaKey.From(((global::foo.bar.LblId)unchecked((int)2))), nullValue: -1);", writerCode);
+
+    // 2. Duplicate, empty, and invalid-target [WMarkLabel] diagnostics
+    var badLabels = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadLabels : IBinarySerializable {
+          [WMarkLabel("")]
+          public byte Empty { get; set; }
+
+          [WMarkLabel("dup")]
+          public byte A { get; set; }
+
+          [WMarkLabel("dup")]
+          public byte B { get; set; }
+
+          [schema.binary.attributes.Ignore]
+          [WMarkLabel("ignored")]
+          public byte Ignored { get; set; }
+
+          [RLogic]
+          [WMarkLabel("readOnly")]
+          private void OnRead(IBinaryReader br) { }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badLabels.Diagnostics,
+        LabelValidator.LABEL_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
+        LabelValidator.DUPLICATE_MARK_LABEL_RULE.DiagnosticDescriptor,
+        LabelValidator.MARK_LABEL_INVALID_MEMBER_RULE.DiagnosticDescriptor,
+        LabelValidator.MARK_LABEL_INVALID_MEMBER_RULE.DiagnosticDescriptor);
+
+    // 3. Missing label and non-nullable pointer/BaseLabel targeting conditional [WMarkLabel]
+    var crossGraph = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ChildOpt : IBinarySerializable {
+          [WMarkLabel("inChild")]
+          public byte Val { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class LabelGraphErrors : IBinarySerializable {
+          [WPointerToLabel("missing")]
+          public uint MissingPtr { get; private set; }
+
+          [WPointerToLabel("cond")]
+          public uint CondPtr { get; private set; }
+
+          [WPointerTo(nameof(Tail), BaseLabel = "inChild")]
+          public uint BadBaseLabel { get; private set; }
+
+          public uint? CondVal { get; set; }
+
+          [WMarkLabel("cond")]
+          public uint? MarkedCondVal { get; set; }
+
+          public ChildOpt? OptChild { get; set; }
+
+          public byte Tail { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        crossGraph[1].Diagnostics,
+        LabelValidator.MISSING_MARK_LABEL_RULE.DiagnosticDescriptor,
+        LabelValidator.POINTER_TO_CONDITIONAL_LABEL_RULE.DiagnosticDescriptor,
+        LabelValidator.POINTER_TO_CONDITIONAL_LABEL_RULE.DiagnosticDescriptor);
+
+    // 4. [WPointerToDeferred] targeting un-emitted deferred block still triggers MISSING_EMIT_DEFERRED_RULE
+    var unemittedDef = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MissingDefPtr : IBinarySerializable {
+          [WPointerToDeferred("NeverEmitted")]
+          public uint Ptr { get; private set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        unemittedDef.Diagnostics,
+        DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor);
   }
 }
 

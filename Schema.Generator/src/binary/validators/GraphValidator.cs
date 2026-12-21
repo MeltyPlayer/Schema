@@ -175,13 +175,18 @@ public static class GraphValidator {
       return ImmutableArray<SchemaGraphDiagnostic>.Empty;
     }
 
-    var hasQueues = false;
+    var hasDeferred = false;
+    var hasLabels = false;
     var hasBasePos = false;
     var hasRequiredInjects = false;
     var hasRwWork = false;
     foreach (var node in rawNodes) {
-      if (node.UsedQueues.Count > 0 || node.EmitQueues.Count > 0) {
-        hasQueues = true;
+      if (node.UsedDeferred.Count > 0 || node.EmitDeferred.Count > 0) {
+        hasDeferred = true;
+      }
+
+      if (node.LabelPointers.Count > 0) {
+        hasLabels = true;
       }
 
       if (!node.IsAbstractOrInterface && !node.IsGenericDefinition) {
@@ -201,24 +206,28 @@ public static class GraphValidator {
         }
       }
 
-      if (hasQueues && hasBasePos && hasRequiredInjects && hasRwWork) {
+      if (hasDeferred && hasLabels && hasBasePos && hasRequiredInjects && hasRwWork) {
         break;
       }
     }
 
-    if (!hasQueues && !hasBasePos && !hasRequiredInjects && !hasRwWork) {
+    if (!hasDeferred && !hasLabels && !hasBasePos && !hasRequiredInjects && !hasRwWork) {
       return ImmutableArray<SchemaGraphDiagnostic>.Empty;
     }
 
     var graph = SchemaGraphContext.Build(
         rawNodes,
-        buildImplementers: hasQueues || hasRwWork,
-        buildParentEdges: hasQueues || hasBasePos || hasRequiredInjects,
+        buildImplementers: hasDeferred || hasLabels || hasRwWork,
+        buildParentEdges: hasDeferred || hasLabels || hasBasePos || hasRequiredInjects,
         includeProvidedKeysOnEdges: hasRequiredInjects);
     var diagnostics = ImmutableArray.CreateBuilder<SchemaGraphDiagnostic>();
 
-    if (hasQueues) {
-      QueueGraphValidator.Validate(graph, diagnostics);
+    if (hasDeferred) {
+      DeferredGraphValidator.Validate(graph, diagnostics);
+    }
+
+    if (hasLabels) {
+      LabelGraphValidator.Validate(graph, diagnostics);
     }
 
     if (hasBasePos) {

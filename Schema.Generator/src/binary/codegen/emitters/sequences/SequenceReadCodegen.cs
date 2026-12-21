@@ -633,7 +633,7 @@ internal static class SequenceReadCodegen {
         nextOffset.NextOffsetIntegerType,
         nextOffset.BytesPerUnit,
         nextOffset.AddressMask,
-        nextOffset.PointerOrigin,
+        nextOffset.PointerOrigin != 0 ? $"{nextOffset.PointerOrigin}L" : null,
         nextOffset.OffsetBias,
         nextOffset.FromEnd,
         nextOffset.SelfRelative,
@@ -1195,6 +1195,11 @@ internal static class SequenceReadCodegen {
       sw.WriteLine($"Asserts.True(_offsets.{offsetsLengthProp} >= {target.LengthExpr});");
     }
 
+    var pointerOriginExpr = CodegenFormatting.FormatPointerOriginExpr(
+        offset.PointerOrigin,
+        offset.PointerOriginMemberChain,
+        target.SelfAccessor);
+
     if (offset.ResolverChain is { } resolverChain) {
       var resolverExpr = CodegenFormatting.FormatMemberAccess(
           resolverChain.RawPath,
@@ -1208,13 +1213,24 @@ internal static class SequenceReadCodegen {
         sw.WriteLine($"{writeTarget} = null;");
         sw.WriteLine("continue;");
         sw.ExitBlock();
+        if (offset.NullIfZeroResolved) {
+          var zeroCond = CodegenFormatting.FormatNullIfZeroResolvedCondition(
+              "ptr",
+              offset.AddressMask,
+              pointerOriginExpr,
+              isNotZero: false);
+          sw.EnterBlock($"if ({zeroCond})");
+          sw.WriteLine($"{writeTarget} = null;");
+          sw.WriteLine("continue;");
+          sw.ExitBlock();
+        }
       }
       var resolvedAddrExpr = CodegenFormatting.FormatResolvedAddressExpr(
           "ptr",
           isConstOffset: false,
           offset.BytesPerUnit,
           offset.AddressMask,
-          offset.PointerOrigin,
+          pointerOriginExpr,
           offset.OffsetBias,
           offset.ResolverAddressTypeQualifiedName);
       sw.WriteLine(
@@ -1320,6 +1336,17 @@ internal static class SequenceReadCodegen {
       sw.WriteLine($"{writeTarget} = null;");
       sw.WriteLine("continue;");
       sw.ExitBlock();
+      if (offset.NullIfZeroResolved) {
+        var zeroCond = CodegenFormatting.FormatNullIfZeroResolvedCondition(
+            "ptr",
+            offset.AddressMask,
+            pointerOriginExpr,
+            isNotZero: false);
+        sw.EnterBlock($"if ({zeroCond})");
+        sw.WriteLine($"{writeTarget} = null;");
+        sw.WriteLine("continue;");
+        sw.ExitBlock();
+      }
     }
 
     string? selfBaseExpr = null;
@@ -1338,7 +1365,7 @@ internal static class SequenceReadCodegen {
         offset.OffsetMemberType,
         offset.BytesPerUnit,
         offset.AddressMask,
-        offset.PointerOrigin,
+        pointerOriginExpr,
         offset.OffsetBias,
         offset.FromEnd,
         offset.SelfRelative,

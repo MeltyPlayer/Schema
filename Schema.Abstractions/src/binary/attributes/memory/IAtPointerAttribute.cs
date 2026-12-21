@@ -10,6 +10,8 @@ public interface IAtPointerAttribute {
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
   long PointerOrigin { get; }
+  string? PointerOriginMember { get; }
+  bool NullIfZeroResolved { get; }
   ulong AddressMask { get; }
   string? Resolver { get; }
   string? Index { get; }

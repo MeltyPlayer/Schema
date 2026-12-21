@@ -8,75 +8,75 @@ namespace schema.binary;
 
 public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushQueueScope(string queueName)
-    => this.Context_.PushQueueScope(SchemaKey.From(queueName));
+  public void PushDeferredScope(string deferredName)
+    => this.Context_.PushDeferredScope(SchemaKey.From(deferredName));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushQueueScope<TKey>(TKey queueKey)
+  public void PushDeferredScope<TKey>(TKey deferredKey)
       where TKey : unmanaged, Enum
-    => this.Context_.PushQueueScope(SchemaKey.From(queueKey));
+    => this.Context_.PushDeferredScope(SchemaKey.From(deferredKey));
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void PushQueueScope(SchemaKey queueKey)
-    => this.Context_.PushQueueScope(queueKey);
+  public void PushDeferredScope(SchemaKey deferredKey)
+    => this.Context_.PushDeferredScope(deferredKey);
 
-  public void DeferToQueue(string queueName, Action<IBinaryWriter> write)
-    => this.DeferToQueue(SchemaKey.From(queueName), write);
+  public void DeferTo(string deferredName, Action<IBinaryWriter> write)
+    => this.DeferTo(SchemaKey.From(deferredName), write);
 
-  public void DeferToQueue<TKey>(TKey queueKey, Action<IBinaryWriter> write)
+  public void DeferTo<TKey>(TKey deferredKey, Action<IBinaryWriter> write)
       where TKey : unmanaged, Enum
-    => this.DeferToQueue(SchemaKey.From(queueKey), write);
+    => this.DeferTo(SchemaKey.From(deferredKey), write);
 
-  public void DeferToQueue(SchemaKey queueKey, Action<IBinaryWriter> write) {
+  public void DeferTo(SchemaKey deferredKey, Action<IBinaryWriter> write) {
     var frame = this.impl_.PeekEndiannessFrame();
-    this.Context_.DeferToQueue(queueKey, write, frame);
+    this.Context_.DeferTo(deferredKey, write, frame);
   }
 
-  public void DeferToQueue<TState>(
-      string queueName,
+  public void DeferTo<TState>(
+      string deferredName,
       TState state,
       Action<IBinaryWriter, TState> write)
-    => this.DeferToQueue(SchemaKey.From(queueName), state, write);
+    => this.DeferTo(SchemaKey.From(deferredName), state, write);
 
-  public void DeferToQueue<TKey, TState>(
-      TKey queueKey,
+  public void DeferTo<TKey, TState>(
+      TKey deferredKey,
       TState state,
       Action<IBinaryWriter, TState> write)
       where TKey : unmanaged, Enum
-    => this.DeferToQueue(SchemaKey.From(queueKey), state, write);
+    => this.DeferTo(SchemaKey.From(deferredKey), state, write);
 
-  public void DeferToQueue<TState>(
-      SchemaKey queueKey,
+  public void DeferTo<TState>(
+      SchemaKey deferredKey,
       TState state,
       Action<IBinaryWriter, TState> write) {
     var frame = this.impl_.PeekEndiannessFrame();
-    this.Context_.DeferToQueue(queueKey, state, write, frame);
+    this.Context_.DeferTo(deferredKey, state, write, frame);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void DeferToQueue(string queueName, Action write)
-    => this.DeferToQueue(SchemaKey.From(queueName), write, static (_, a) => a());
+  public void DeferTo(string deferredName, Action write)
+    => this.DeferTo(SchemaKey.From(deferredName), write, static (_, a) => a());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void DeferToQueue<TKey>(TKey queueKey, Action write)
+  public void DeferTo<TKey>(TKey deferredKey, Action write)
       where TKey : unmanaged, Enum
-    => this.DeferToQueue(SchemaKey.From(queueKey), write, static (_, a) => a());
+    => this.DeferTo(SchemaKey.From(deferredKey), write, static (_, a) => a());
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void DeferToQueue(SchemaKey queueKey, Action write)
-    => this.DeferToQueue(queueKey, write, static (_, a) => a());
+  public void DeferTo(SchemaKey deferredKey, Action write)
+    => this.DeferTo(deferredKey, write, static (_, a) => a());
 
-  public void PopAndEmitQueueScope(string queueName)
-    => this.PopAndEmitQueueScope(SchemaKey.From(queueName));
+  public void PopAndEmitDeferredScope(string deferredName, uint align = 0)
+    => this.PopAndEmitDeferredScope(SchemaKey.From(deferredName), align);
 
-  public void PopAndEmitQueueScope<TKey>(TKey queueKey)
+  public void PopAndEmitDeferredScope<TKey>(TKey deferredKey, uint align = 0)
       where TKey : unmanaged, Enum
-    => this.PopAndEmitQueueScope(SchemaKey.From(queueKey));
+    => this.PopAndEmitDeferredScope(SchemaKey.From(deferredKey), align);
 
-  public void PopAndEmitQueueScope(SchemaKey queueKey)
-    => this.Context_.PopAndEmitQueueScope(
-        queueKey,
+  public void PopAndEmitDeferredScope(SchemaKey deferredKey, uint align = 0)
+    => this.Context_.PopAndEmitDeferredScope(
+        deferredKey,
         this,
-        this.impl_.Position,
-        this.impl_);
+        this.impl_,
+        align);
 }

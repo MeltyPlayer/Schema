@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
+using schema.util.generators;
 using schema.util.symbols;
 
 
@@ -16,7 +19,8 @@ internal readonly record struct MemberDecorators(
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
-    SchemaKeyModel QueueKey,
+    SchemaKeyModel DeferredKey,
+    EquatableArray<SchemaKeyModel> MarkLabels,
     bool IsPosition,
     bool IsShared,
     EndiannessModel? Endianness,
@@ -71,8 +75,9 @@ internal static class MemberDecoratorParser {
         containerNeedsWrite,
         usesReadNewConstruction);
     var scopedSizeAttribute = boundAttributes.GetScopedSize();
-    var queueKey =
-        SchemaKeyParser.GetMemberDeferQueueKey(memberBetterSymbol.Symbol);
+    var deferredKey =
+        SchemaKeyParser.GetMemberDeferKey(memberBetterSymbol.Symbol);
+    var markLabels = ParseMarkLabels_(memberBetterSymbol.Symbol);
     var isShared = memberBetterSymbol.HasAttribute<SharedReferenceAttribute>();
     var endianness =
         new EndiannessParser().ParseMemberEndianness(
@@ -93,7 +98,8 @@ internal static class MemberDecoratorParser {
         If: ifAttribute,
         Offset: offset,
         ScopedSize: scopedSizeAttribute,
-        QueueKey: queueKey,
+        DeferredKey: deferredKey,
+        MarkLabels: markLabels,
         IsPosition: isPosition,
         IsShared: isShared,
         Endianness: endianness,
@@ -101,6 +107,21 @@ internal static class MemberDecoratorParser {
         IsChunkMember: isChunkMember,
         SkipToPosition: skipToPosition,
         FixedSize: fixedSize);
+  }
+
+  private static EquatableArray<SchemaKeyModel> ParseMarkLabels_(
+      ISymbol memberSymbol) {
+    var list = new List<SchemaKeyModel>();
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var attrData in memberSymbol.GetAttributeData<WMarkLabelAttribute>()) {
+      if (SchemaKeyParser.TryParseMarkLabelAttribute(attrData, out var key) &&
+          seen.Add(key.CanonicalKey)) {
+        list.Add(key);
+      }
+    }
+    return list.Count == 0
+        ? EquatableArray<SchemaKeyModel>.Empty
+        : list.ToEquatableArray();
   }
 
   private static IOffset? ParseOffset_(
@@ -127,6 +148,20 @@ internal static class MemberDecoratorParser {
           assertAllUseSchema: false,
           out baseChain);
     }
+
+    var nullIfZeroResolved =
+        (atPositionAttribute as RAtPointerOrNullAttribute)?.NullIfZeroResolved ?? false;
+    PointerAttributeParseHelper.ParseOriginModifiers(
+        containerBetterSymbol,
+        memberBetterSymbol,
+        atPositionAttribute.PointerOrigin,
+        atPositionAttribute.PointerOriginMember,
+        assertOrder: true,
+        usesReadNewConstruction,
+        out var originMemberChain,
+        out var hasConflictingOrigin,
+        out var hasInvalidOriginMember,
+        out var isReadNewParentOriginError);
 
     if (atPositionAttribute.OffsetName is { } offsetName) {
       SymbolTypeUtil.TryGetMemberRelativeToAnother(
@@ -197,7 +232,12 @@ internal static class MemberDecoratorParser {
           HasStrideWithoutIndex: hasStrideWithoutIndex,
           HasIndexOnSequenceOffset: hasIndexOnSeq,
           IsReadNewParentIndexError: isReadNewParentIndex,
-          HasIndexedRAtPointerOnConvertible: hasIndexedConvertible);
+          HasIndexedRAtPointerOnConvertible: hasIndexedConvertible,
+          PointerOriginMemberChain: originMemberChain,
+          NullIfZeroResolved: nullIfZeroResolved,
+          HasConflictingOrigin: hasConflictingOrigin,
+          HasInvalidOriginMember: hasInvalidOriginMember,
+          IsReadNewParentOriginError: isReadNewParentOriginError);
     }
 
     if (atPositionAttribute.ConstOffset is { } constOffset) {
@@ -246,7 +286,12 @@ internal static class MemberDecoratorParser {
           HasStrideWithoutIndex: hasStrideWithoutIndex,
           HasIndexOnSequenceOffset: hasIndexOnSeq,
           IsReadNewParentIndexError: isReadNewParentIndex,
-          HasIndexedRAtPointerOnConvertible: hasIndexedConvertible);
+          HasIndexedRAtPointerOnConvertible: hasIndexedConvertible,
+          PointerOriginMemberChain: originMemberChain,
+          NullIfZeroResolved: nullIfZeroResolved,
+          HasConflictingOrigin: hasConflictingOrigin,
+          HasInvalidOriginMember: hasInvalidOriginMember,
+          IsReadNewParentOriginError: isReadNewParentOriginError);
     }
 
     return null;

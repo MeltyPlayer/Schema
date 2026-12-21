@@ -6,7 +6,8 @@ namespace schema.binary;
 
 public interface ISchemaMember {
   string Name { get; }
-  EquatableArray<SchemaKeyModel> EmitQueuesBefore { get; }
+  EquatableArray<EmitDeferredModel> EmitDeferredBefore { get; }
+  EquatableArray<SchemaKeyModel> MarkLabels { get; }
 }
 
 public interface ISchemaMethodMember : ISchemaMember {
@@ -33,7 +34,7 @@ public interface ISchemaValueMember : ISchemaMember {
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
-  SchemaKeyModel QueueKey { get; }
+  SchemaKeyModel DeferredKey { get; }
   bool IsPosition { get; }
   bool CaptureReadPosition { get; }
   bool IsShared { get; }
@@ -76,13 +77,15 @@ public sealed record SchemaMethodMember(
     string Name,
     bool IsReadLogic = true,
     bool IsWriteLogic = false,
-    EquatableArray<SchemaKeyModel> EmitQueuesBefore = default) : ISchemaMethodMember;
+    EquatableArray<EmitDeferredModel> EmitDeferredBefore = default,
+    EquatableArray<SchemaKeyModel> MarkLabels = default) : ISchemaMethodMember;
 
 public sealed record SchemaProvideMember(
     string Name,
     EquatableArray<ProvideModel> Provides,
     bool ProvideRequiresNullCheck,
-    EquatableArray<SchemaKeyModel> EmitQueuesBefore = default) : ISchemaProvideMember;
+    EquatableArray<EmitDeferredModel> EmitDeferredBefore = default,
+    EquatableArray<SchemaKeyModel> MarkLabels = default) : ISchemaProvideMember;
 
 public sealed record SchemaValueMember(
     string Name,
@@ -95,7 +98,7 @@ public sealed record SchemaValueMember(
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
-    SchemaKeyModel QueueKey,
+    SchemaKeyModel DeferredKey,
     bool IsPosition,
     bool CaptureReadPosition,
     bool IsShared,
@@ -105,7 +108,8 @@ public sealed record SchemaValueMember(
     byte PadStartFillByte = 0,
     byte PadEndFillByte = 0,
     EquatableArray<FixedExpectationModel> Expectations = default,
-    EquatableArray<SchemaKeyModel> EmitQueuesBefore = default,
+    EquatableArray<EmitDeferredModel> EmitDeferredBefore = default,
+    EquatableArray<SchemaKeyModel> MarkLabels = default,
     bool IsNotEof = false,
     bool IsChunkMember = false,
     TransformModel? Transform = null,
@@ -129,7 +133,7 @@ public sealed record SchemaValueMember(
         If: null,
         Offset: null,
         ScopedSize: null,
-        QueueKey: default,
+        DeferredKey: default,
         IsPosition: false,
         CaptureReadPosition: false,
         IsShared: false,

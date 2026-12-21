@@ -37,6 +37,7 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   uint SizeOfMemberBytesPerUnit { get; }
   int SizeOfMemberIncludedHeaderBytes { get; }
   IPointerToAttribute? PointerToAttribute { get; }
+  BoundKeyedPointer? KeyedPointer { get; }
   IChain<IAccessChainNode>? DynamicFormatWidthChain { get; }
   bool HasInvalidDynamicFormatWidth { get; }
   ChecksumModel? Checksum { get; }
@@ -288,6 +289,7 @@ public sealed record IntegerMemberType(
     EquatableArray<IMemberReference> LengthOfSequenceMembers,
     IChain<IAccessChainNode>? AccessChainToSizeOf,
     IPointerToAttribute? PointerToAttribute,
+    BoundKeyedPointer? KeyedPointer = null,
     EquatableArray<IMemberReference> ByteLengthOfSequenceMembers = default,
     EquatableArray<IMemberReference> HasValueMembers = default,
     uint SizeOfStreamBytesPerUnit = 1,

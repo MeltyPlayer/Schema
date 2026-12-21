@@ -18,6 +18,10 @@ internal static class PointersToElementsCodegen {
         SchemaGeneratorUtil.GetIntLabel(pointersToElements.PointerType);
 
     var elementType = target.ElementType;
+    var pointerOriginExpr = CodegenFormatting.FormatPointerOriginExpr(
+        pointersToElements.PointerOrigin,
+        pointersToElements.PointerOriginMemberChain,
+        target.SelfAccessor);
 
     sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
     if (pointersToElements.SelfRelative) {
@@ -36,6 +40,22 @@ internal static class PointersToElementsCodegen {
       }
       sw.WriteLine("continue;");
       sw.ExitBlock();
+
+      if (pointersToElements.NullIfZeroResolved) {
+        var zeroCond = CodegenFormatting.FormatNullIfZeroResolvedCondition(
+            "ptr",
+            pointersToElements.AddressMask,
+            pointerOriginExpr,
+            isNotZero: false);
+        sw.EnterBlock($"if ({zeroCond})");
+        if (target.NeedsSpanSafeDeferredPointerAssign) {
+          sw.WriteLine($"{target.WriteIndexExpr("i")} = null;");
+        } else {
+          sw.WriteLine($"{target.Target}[i] = null;");
+        }
+        sw.WriteLine("continue;");
+        sw.ExitBlock();
+      }
     }
 
     var targetPrefix = target.SelfAccessor == "_m_" ? "_m_" : "this.";
@@ -47,7 +67,7 @@ internal static class PointersToElementsCodegen {
           isConstOffset: false,
           pointersToElements.BytesPerUnit,
           pointersToElements.AddressMask,
-          pointersToElements.PointerOrigin,
+          pointerOriginExpr,
           pointersToElements.OffsetBias,
           pointersToElements.ResolverAddressTypeQualifiedName);
 
@@ -159,6 +179,11 @@ internal static class PointersToElementsCodegen {
       sw.WriteLine("var i = 0;");
     }
 
+    var pointerOriginExpr = CodegenFormatting.FormatPointerOriginExpr(
+        pointersToElements.PointerOrigin,
+        pointersToElements.PointerOriginMemberChain,
+        target.SelfAccessor);
+
     sw.EnterBlock("while (true)");
     if (pointersToElements.SelfRelative) {
       sw.WriteLine($"var _ptrPos = {READER_}.Position;");
@@ -179,6 +204,21 @@ internal static class PointersToElementsCodegen {
       }
       sw.WriteLine("continue;");
       sw.ExitBlock();
+
+      if (pointersToElements.NullIfZeroResolved) {
+        var zeroCond = CodegenFormatting.FormatNullIfZeroResolvedCondition(
+            "ptr",
+            pointersToElements.AddressMask,
+            pointerOriginExpr,
+            isNotZero: false);
+        sw.EnterBlock($"if ({zeroCond})");
+        sw.WriteLine($"{listTarget}.Add(null);");
+        if (isIndexed) {
+          sw.WriteLine("++i;");
+        }
+        sw.WriteLine("continue;");
+        sw.ExitBlock();
+      }
     }
 
     if (pointersToElements.ResolverChain is { } resolverChain) {
@@ -189,7 +229,7 @@ internal static class PointersToElementsCodegen {
           isConstOffset: false,
           pointersToElements.BytesPerUnit,
           pointersToElements.AddressMask,
-          pointersToElements.PointerOrigin,
+          pointerOriginExpr,
           pointersToElements.OffsetBias,
           pointersToElements.ResolverAddressTypeQualifiedName);
 
@@ -264,12 +304,16 @@ internal static class PointersToElementsCodegen {
     var explicitBaseExpr = pointersToElements.BaseChain is { } ptrsBaseChain
         ? access.FormatMember(ptrsBaseChain.RawPath)
         : null;
+    var pointerOriginExpr = CodegenFormatting.FormatPointerOriginExpr(
+        pointersToElements.PointerOrigin,
+        pointersToElements.PointerOriginMemberChain,
+        target.SelfAccessor);
     return CodegenFormatting.FormatPointerTargetPositionExpr(
         "ptr",
         pointersToElements.PointerType,
         pointersToElements.BytesPerUnit,
         pointersToElements.AddressMask,
-        pointersToElements.PointerOrigin,
+        pointerOriginExpr,
         pointersToElements.OffsetBias,
         pointersToElements.FromEnd,
         pointersToElements.SelfRelative,
@@ -336,6 +380,11 @@ internal static class PointersToElementsCodegen {
         $"var {ptrsVar} = {countVar} == 0 ? Array.Empty<WriterLabel>() : System.Buffers.ArrayPool<WriterLabel>.Shared.Rent({countVar});");
     sw.EnterBlock("try");
 
+    var originExpr = CodegenFormatting.FormatPointerOriginExpr(
+        pointersToElements.PointerOrigin,
+        pointersToElements.PointerOriginMemberChain,
+        target.SelfAccessor);
+
     void WritePointerForLabel()
       => sw.WriteLine(CodegenFormatting.FormatWritePointerToCall(
           writerName,
@@ -345,10 +394,11 @@ internal static class PointersToElementsCodegen {
           targetHops: 0,
           pointersToElements.SelfRelative,
           pointersToElements.BaseChain,
-          pointersToElements.BaseQueue,
+          pointersToElements.BaseDeferred,
+          pointersToElements.BaseLabel,
           pointersToElements.BytesPerUnit,
           pointersToElements.OffsetBias,
-          pointersToElements.PointerOrigin));
+          originExpr));
 
     sw.EnterBlock($"for (var i = 0; i < {countVar}; ++i)");
     if (isNullableElement) {
@@ -393,15 +443,15 @@ internal static class PointersToElementsCodegen {
     sw.WriteLine($"var _label = {ptrsVar}[i];");
     var isChild = elementType is IContainerMemberType { IsChild: true };
     var isIndexed = elementType is IContainerMemberType { IsIndexed: true };
-    var queueKey = member.QueueKey;
-    var hasQueue = !queueKey.IsEmpty;
+    var deferredKey = member.DeferredKey;
+    var hasDeferred = !deferredKey.IsEmpty;
 
     if (member.IsShared) {
       sw.EnterBlock(
           $"if ({writerName}.TryBeginSharedWrite(e, out var _shared))");
     }
 
-    var elemWriterName = hasQueue
+    var elemWriterName = hasDeferred
         ? CodegenFormatting.GetInnerWriterName(writerName, WRITER_)
         : writerName;
 
@@ -411,7 +461,7 @@ internal static class PointersToElementsCodegen {
     var deferredSharedExpr = "_shared";
     var idxExpr = "i";
 
-    if (hasQueue) {
+    if (hasDeferred) {
       var needsSelf =
           isChild ||
           member.Endianness is { Kind: EndiannessBindingKind.DYNAMIC_MEMBER } ||
@@ -440,7 +490,7 @@ internal static class PointersToElementsCodegen {
 
       var stateExpr = string.Join(", ", stateArgs);
       sw.EnterBlock(
-          $"{writerName}.DeferToQueue({CodegenFormatting.FormatSchemaKeyArgument(queueKey)}, ({stateExpr}), static ({elemWriterName}, _s) =>");
+          $"{writerName}.DeferTo({CodegenFormatting.FormatSchemaKeyArgument(deferredKey)}, ({stateExpr}), static ({elemWriterName}, _s) =>");
       if (member.Endianness != null) {
         sw.WriteLine(
             $"{elemWriterName}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(member.Endianness, deferredSelfExpr)});");
@@ -466,7 +516,7 @@ internal static class PointersToElementsCodegen {
       sw.WriteLine($"{elemWriterName}.EndSharedWrite({deferredSharedExpr});");
     }
 
-    if (hasQueue) {
+    if (hasDeferred) {
       if (member.Endianness != null) {
         sw.WriteLine($"{elemWriterName}.PopEndianness();");
       }

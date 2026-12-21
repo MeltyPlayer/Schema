@@ -209,7 +209,59 @@ public interface IBinaryWriter
 
   WriterLabel CreateLabel();
   void MarkLabel(WriterLabel label);
+  void MarkLabel(string labelName);
+  void MarkLabel<TKey>(TKey labelKey) where TKey : unmanaged, Enum;
+  void MarkLabel(SchemaKey labelKey);
+
   void WritePointerToLabel(
+      IntegerType integerType,
+      WriterLabel label,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabel(
+      IntegerType integerType,
+      string labelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabel<TKey>(
+      IntegerType integerType,
+      TKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToLabel(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelOrNull(
+      IntegerType integerType,
+      string labelName,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelOrNull<TKey>(
+      IntegerType integerType,
+      TKey labelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToLabelOrNull(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+
+  void WritePointerToLabelRelativeToSelf(
       IntegerType integerType,
       WriterLabel label,
       uint bytesPerUnit = 1,
@@ -217,10 +269,31 @@ public interface IBinaryWriter
       long pointerOrigin = 0);
   void WritePointerToLabelRelativeToSelf(
       IntegerType integerType,
-      WriterLabel label,
+      string labelName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0);
+  void WritePointerToLabelRelativeToSelf<TKey>(
+      IntegerType integerType,
+      TKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToLabelRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelOrNullRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+
   void WritePointerToLabelRelativeToMember(
       IntegerType integerType,
       WriterLabel label,
@@ -229,25 +302,222 @@ public interface IBinaryWriter
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0);
-  void WritePointerToLabelRelativeToQueue(
+  void WritePointerToLabelRelativeToMember(
       IntegerType integerType,
-      WriterLabel label,
-      string queueName,
+      string labelName,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0);
-  void WritePointerToLabelRelativeToQueue<TKey>(
+  void WritePointerToLabelRelativeToMember<TKey>(
       IntegerType integerType,
-      WriterLabel label,
-      TKey queueKey,
+      TKey labelKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0)
       where TKey : unmanaged, Enum;
-  void WritePointerToLabelRelativeToQueue(
+  void WritePointerToLabelRelativeToMember(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelOrNullRelativeToMember(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+
+  void WritePointerToLabelRelativeToDeferred(
       IntegerType integerType,
       WriterLabel label,
-      SchemaKey queueKey,
+      string deferredName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelRelativeToDeferred<TKey>(
+      IntegerType integerType,
+      WriterLabel label,
+      TKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToLabelRelativeToDeferred(
+      IntegerType integerType,
+      WriterLabel label,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelOrNullRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey labelKey,
+      SchemaKey deferredKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+
+  void WritePointerToLabelRelativeToLabel(
+      IntegerType integerType,
+      WriterLabel label,
+      string baseLabelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelRelativeToLabel<TKey>(
+      IntegerType integerType,
+      WriterLabel label,
+      TKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToLabelRelativeToLabel(
+      IntegerType integerType,
+      WriterLabel label,
+      SchemaKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetLabelKey,
+      SchemaKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToLabelOrNullRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetLabelKey,
+      SchemaKey baseLabelKey,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+
+  void WritePointerToDeferred(
+      IntegerType integerType,
+      string deferredName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferred<TKey>(
+      IntegerType integerType,
+      TKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToDeferred(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredOrNull(
+      IntegerType integerType,
+      string deferredName,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredOrNull<TKey>(
+      IntegerType integerType,
+      TKey deferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToDeferredOrNull(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredOrNullRelativeToSelf(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredRelativeToMember(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredOrNullRelativeToMember(
+      IntegerType integerType,
+      SchemaKey deferredKey,
+      string baseMemberPath,
+      int baseParentScopeHops = 0,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseDeferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredOrNullRelativeToDeferred(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseDeferredKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseLabelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
+  void WritePointerToDeferredOrNullRelativeToLabel(
+      IntegerType integerType,
+      SchemaKey targetDeferredKey,
+      SchemaKey baseLabelKey,
+      bool nullWhenEmpty = false,
+      long nullValue = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0);
@@ -326,30 +596,58 @@ public interface IBinaryWriter
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1);
-  void WritePointerToMemberRelativeToQueue(
+  void WritePointerToMemberRelativeToDeferred(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      string queueName,
+      string deferredName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1);
-  void WritePointerToMemberRelativeToQueue<TKey>(
+  void WritePointerToMemberRelativeToDeferred<TKey>(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      TKey queueKey,
+      TKey deferredKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1)
       where TKey : unmanaged, Enum;
-  void WritePointerToMemberRelativeToQueue(
+  void WritePointerToMemberRelativeToDeferred(
       IntegerType integerType,
       string targetMemberPath,
       int targetParentScopeHops,
-      SchemaKey queueKey,
+      SchemaKey deferredKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1);
+  void WritePointerToMemberRelativeToLabel(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      string labelName,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1);
+  void WritePointerToMemberRelativeToLabel<TKey>(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      TKey labelKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1)
+      where TKey : unmanaged, Enum;
+  void WritePointerToMemberRelativeToLabel(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      SchemaKey labelKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
@@ -365,25 +663,26 @@ public interface IBinaryWriter
   void AliasLabelToSharedStart(WriterLabel label, SharedWriteHandle handle);
 
 
-  // Queues
+  // Deferred Blocks
 
-  void PushQueueScope(string queueName);
-  void PushQueueScope<TKey>(TKey queueKey) where TKey : unmanaged, Enum;
-  void PushQueueScope(SchemaKey queueKey);
-  void DeferToQueue(string queueName, Action<IBinaryWriter> write);
-  void DeferToQueue<TKey>(TKey queueKey, Action<IBinaryWriter> write)
+  void PushDeferredScope(string deferredName);
+  void PushDeferredScope<TKey>(TKey deferredKey) where TKey : unmanaged, Enum;
+  void PushDeferredScope(SchemaKey deferredKey);
+  void DeferTo(string deferredName, Action<IBinaryWriter> write);
+  void DeferTo<TKey>(TKey deferredKey, Action<IBinaryWriter> write)
       where TKey : unmanaged, Enum;
-  void DeferToQueue(SchemaKey queueKey, Action<IBinaryWriter> write);
-  void DeferToQueue<TState>(string queueName, TState state, Action<IBinaryWriter, TState> write);
-  void DeferToQueue<TKey, TState>(TKey queueKey, TState state, Action<IBinaryWriter, TState> write)
+  void DeferTo(SchemaKey deferredKey, Action<IBinaryWriter> write);
+  void DeferTo<TState>(string deferredName, TState state, Action<IBinaryWriter, TState> write);
+  void DeferTo<TKey, TState>(TKey deferredKey, TState state, Action<IBinaryWriter, TState> write)
       where TKey : unmanaged, Enum;
-  void DeferToQueue<TState>(SchemaKey queueKey, TState state, Action<IBinaryWriter, TState> write);
-  void DeferToQueue(string queueName, Action write);
-  void DeferToQueue<TKey>(TKey queueKey, Action write)
+  void DeferTo<TState>(SchemaKey deferredKey, TState state, Action<IBinaryWriter, TState> write);
+  void DeferTo(string deferredName, Action write);
+  void DeferTo<TKey>(TKey deferredKey, Action write)
       where TKey : unmanaged, Enum;
-  void DeferToQueue(SchemaKey queueKey, Action write);
-  void PopAndEmitQueueScope(string queueName);
-  void PopAndEmitQueueScope<TKey>(TKey queueKey) where TKey : unmanaged, Enum;
-  void PopAndEmitQueueScope(SchemaKey queueKey);
+  void DeferTo(SchemaKey deferredKey, Action write);
+  void PopAndEmitDeferredScope(string deferredName, uint align = 0);
+  void PopAndEmitDeferredScope<TKey>(TKey deferredKey, uint align = 0)
+      where TKey : unmanaged, Enum;
+  void PopAndEmitDeferredScope(SchemaKey deferredKey, uint align = 0);
 }
 

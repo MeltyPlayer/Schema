@@ -193,7 +193,7 @@ internal static class BinarySchemaRemarksFormatter {
                    LengthSourceType: SequenceCountType.ConstLength,
                } ptrSeq &&
                SizeUtil.TryGetSize(pointersToElements.PointerType, out var ptrSize)) {
-      if (!valueMember.QueueKey.IsEmpty) {
+      if (!valueMember.DeferredKey.IsEmpty) {
         sizeText = SchemaRemarksFormatting.FormatByteCount(
             checked((int) ptrSeq.ConstLength) * ptrSize);
       } else if (pointersToElements.NullValue == null &&
@@ -232,8 +232,8 @@ internal static class BinarySchemaRemarksFormatter {
       }
     }
 
-    var memberQueueDisplay = !valueMember.QueueKey.IsEmpty
-        ? valueMember.QueueKey.FormatForDisplay()
+    var memberQueueDisplay = !valueMember.DeferredKey.IsEmpty
+        ? valueMember.DeferredKey.FormatForDisplay()
         : null;
     var effectiveQueue = deferredQueueName ?? memberQueueDisplay;
     if (!string.IsNullOrWhiteSpace(effectiveQueue) &&

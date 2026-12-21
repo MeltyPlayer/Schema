@@ -115,8 +115,9 @@ public class BinarySchemaOffsetsGenerator {
           $"///   Injects: {SchemaRemarksFormatting.Escape(injects)}<br/>");
     }
 
-    var emitQueues = container.EmitQueues
-                              .Concat(container.Members.SelectMany(m => m.EmitQueuesBefore))
+    var emitQueues = container.EmitDeferred
+                              .Concat(container.Members.SelectMany(m => m.EmitDeferredBefore))
+                              .Select(e => e.DeferredKey)
                               .Where(q => !q.IsEmpty)
                               .Select(q => q.FormatForDisplay())
                               .Distinct()

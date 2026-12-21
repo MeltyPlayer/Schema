@@ -130,6 +130,7 @@ public sealed class ScalingAndByteLengthValidator
         (valueMember.ScopedSize?.BytesPerUnit == 0) ||
         (valueMember.MemberType is IIntegerMemberType intMem &&
          (intMem.PointerToAttribute?.BytesPerUnit == 0 ||
+          intMem.KeyedPointer?.BytesPerUnit == 0 ||
           intMem.SizeOfMemberBytesPerUnit == 0 ||
           intMem.SizeOfStreamBytesPerUnit == 0 ||
           intMem.SizeOfBasePositionScopeBytesPerUnit == 0)) ||
@@ -213,6 +214,7 @@ public sealed class ScalingAndByteLengthValidator
           patchedInt.SizeOfBasePositionScope ||
           patchedInt.AccessChainToSizeOf != null ||
           patchedInt.PointerToAttribute != null ||
+          patchedInt.KeyedPointer != null ||
           patchedInt.Checksum != null) &&
          IsVarLen(altFmt.AsIntegerType())) ||
         (valueMember.MemberType is ISequenceMemberType {

@@ -12,6 +12,7 @@ internal sealed class WriterLabelTable {
   private struct LabelState {
     public long Position;
     public int AliasTargetLabelId;
+    public bool IsEmpty;
   }
 
   private readonly List<LabelState> labels_ = [];
@@ -24,14 +25,21 @@ internal sealed class WriterLabelTable {
         new LabelState {
             Position = -1,
             AliasTargetLabelId = -1,
+            IsEmpty = false,
         });
     return new WriterLabel(id);
   }
 
-  public void Mark(WriterLabel label, long absolutePosition) {
+  public bool IsDirectlyMarked(WriterLabel label) {
+    Asserts.True(label.Id >= 0 && label.Id < this.labels_.Count);
+    return this.labels_[label.Id].Position >= 0;
+  }
+
+  public void Mark(WriterLabel label, long absolutePosition, bool isEmpty = false) {
     Asserts.True(label.Id >= 0 && label.Id < this.labels_.Count);
     var state = this.labels_[label.Id];
     state.Position = absolutePosition;
+    state.IsEmpty = isEmpty;
     this.labels_[label.Id] = state;
   }
 
@@ -66,10 +74,18 @@ internal sealed class WriterLabelTable {
   public bool TryResolvePosition(
       WriterLabel label,
       out long position,
-      out int errorKind) {
+      out int errorKind)
+    => this.TryResolvePosition(label, out position, out errorKind, out _);
+
+  public bool TryResolvePosition(
+      WriterLabel label,
+      out long position,
+      out int errorKind,
+      out bool isEmpty) {
     if (!label.IsValid || label.Id >= this.labels_.Count) {
       position = 0;
       errorKind = 1;
+      isEmpty = false;
       return false;
     }
 
@@ -84,18 +100,26 @@ internal sealed class WriterLabelTable {
       if (state.Position < 0) {
         position = 0;
         errorKind = 2;
+        isEmpty = false;
         return false;
       }
 
       position = state.Position;
       errorKind = 0;
+      isEmpty = state.IsEmpty;
       return true;
     }
 
     position = 0;
     errorKind = 3;
+    isEmpty = false;
     return false;
   }
+
+  internal static InvalidOperationException CreateResolveError(
+      int errorKind,
+      string contextDesc)
+    => CreateResolveError_(errorKind, contextDesc, null, null);
 
   private static InvalidOperationException CreateResolveError_(
       int errorKind,

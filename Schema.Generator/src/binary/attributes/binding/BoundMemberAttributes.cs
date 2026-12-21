@@ -43,6 +43,9 @@ public sealed class BoundMemberAttributes {
   private bool hasPointerTo_;
   private IPointerToAttribute? pointerTo_;
 
+  private bool hasKeyedPointer_;
+  private BoundKeyedPointer? keyedPointer_;
+
   private bool hasScopedSize_;
   private IScopedSizeAttribute? scopedSize_;
 
@@ -203,6 +206,10 @@ public sealed class BoundMemberAttributes {
       return null;
     }
 
+    var attrData = this.memberSymbol_.Symbol.GetAttributes().FirstOrDefault(a =>
+        a.AttributeClass?.IsAttribute<WPointerToAttribute>() == true ||
+        a.AttributeClass?.IsAttribute<WPointerToOrNullAttribute>() == true);
+
     if (!this.Resolver.TryGetAccessChainRelativeToContainer(
             attr.OtherMemberName,
             false,
@@ -212,34 +219,203 @@ public sealed class BoundMemberAttributes {
       return null;
     }
 
-    IChain<IAccessChainNode>? baseChain = null;
-    if (!string.IsNullOrWhiteSpace(attr.Base) &&
-        !this.Resolver.TryGetAccessChainRelativeToContainer(
-            attr.Base!,
-            false,
-            true,
-            out baseChain)) {
-      return null;
-    }
+    PointerAttributeParseHelper.ParseBaseModifiers(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        attrData,
+        attr.Base,
+        assertOrder: false,
+        assertAllUseSchema: true,
+        out var baseChain,
+        out var baseDeferred,
+        out var baseLabel);
 
-    var baseQueue =
-        SchemaKeyParser.GetFirstMemberBaseQueue(this.memberSymbol_.Symbol) ??
-        SchemaKeyModel.None;
+    PointerAttributeParseHelper.ParseOriginModifiers(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        attr.PointerOrigin,
+        attr.PointerOriginMember,
+        assertOrder: false,
+        usesReadNewConstruction: false,
+        out var originMemberChain,
+        out var hasConflictingOrigin,
+        out var hasInvalidOriginMember,
+        out _);
+
+    var orNullAttr = attr as WPointerToOrNullAttribute;
+    var nullWhenEmpty = orNullAttr?.NullWhenEmpty ?? false;
+    PointerAttributeParseHelper.ParseBoolConditionModifier(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        orNullAttr?.NullWhen,
+        out var nullWhenChain,
+        out var hasInvalidNullWhen);
+    PointerAttributeParseHelper.ParseBoolConditionModifier(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        orNullAttr?.NullIfNot,
+        out var nullIfNotChain,
+        out var hasInvalidNullIfNot);
 
     var seqTarget = targetTypeInfo as ISequenceTypeInfo;
+    var targetIsString = targetTypeInfo is IStringTypeInfo;
+    var targetElemSeqInfo = seqTarget?.ElementTypeInfo as ISequenceTypeInfo;
+    var targetElemIsSeqOrStr =
+        seqTarget?.ElementTypeInfo is IStringTypeInfo or ISequenceTypeInfo;
+
     return this.pointerTo_ = new BoundPointerTo(
         accessChain,
         attr.NullValue,
         baseChain,
-        baseQueue,
+        baseDeferred,
+        baseLabel,
         attr.SelfRelative,
         attr.BytesPerUnit,
         attr.OffsetBias,
         attr.PointerOrigin,
+        originMemberChain,
+        nullWhenEmpty,
+        nullWhenChain,
+        nullIfNotChain,
         TargetIsSequence: seqTarget != null,
         TargetSequenceLengthName: seqTarget?.LengthName ?? "",
         TargetSequenceType: seqTarget?.SequenceType ?? default,
-        TargetElementIsNullable: seqTarget?.ElementTypeInfo.IsNullable ?? false);
+        TargetElementIsNullable: seqTarget?.ElementTypeInfo.IsNullable ?? false,
+        TargetIsString: targetIsString,
+        TargetElementIsSequenceOrString: targetElemIsSeqOrStr,
+        TargetElementLengthName: targetElemSeqInfo?.LengthName ?? "",
+        HasConflictingOrigin: hasConflictingOrigin,
+        HasInvalidOriginMember: hasInvalidOriginMember,
+        HasInvalidNullWhen: hasInvalidNullWhen,
+        HasInvalidNullIfNot: hasInvalidNullIfNot);
+  }
+
+  public BoundKeyedPointer? GetKeyedPointer() {
+    if (this.hasKeyedPointer_) {
+      return this.keyedPointer_;
+    }
+
+    this.hasKeyedPointer_ = true;
+    var count = 0;
+    IWKeyedPointerAttribute? firstAttr = null;
+    AttributeData? firstAttrData = null;
+    KeyedPointerTargetKind targetKind = default;
+    var nullWhenEmpty = false;
+    string? nullWhenName = null;
+    string? nullIfNotName = null;
+
+    void Consider(IWKeyedPointerAttribute? attr, KeyedPointerTargetKind kind) {
+      if (attr == null) {
+        return;
+      }
+
+      if (count == 0) {
+        firstAttr = attr;
+        targetKind = kind;
+      }
+      ++count;
+    }
+
+    var labelAttr = this.memberSymbol_.GetAttribute<WPointerToLabelAttribute>();
+    var labelOrNullAttr = this.memberSymbol_.GetAttribute<WPointerToLabelOrNullAttribute>();
+    var defAttr = this.memberSymbol_.GetAttribute<WPointerToDeferredAttribute>();
+    var defOrNullAttr = this.memberSymbol_.GetAttribute<WPointerToDeferredOrNullAttribute>();
+
+    Consider(labelAttr, KeyedPointerTargetKind.LABEL);
+    Consider(labelOrNullAttr, KeyedPointerTargetKind.LABEL);
+    Consider(defAttr, KeyedPointerTargetKind.DEFERRED);
+    Consider(defOrNullAttr, KeyedPointerTargetKind.DEFERRED);
+
+    if (firstAttr == null) {
+      return null;
+    }
+
+    if (labelOrNullAttr != null && ReferenceEquals(firstAttr, labelOrNullAttr)) {
+      nullWhenName = labelOrNullAttr.NullWhen;
+      nullIfNotName = labelOrNullAttr.NullIfNot;
+    } else if (defOrNullAttr != null && ReferenceEquals(firstAttr, defOrNullAttr)) {
+      nullWhenEmpty = defOrNullAttr.NullWhenEmpty;
+      nullWhenName = defOrNullAttr.NullWhen;
+      nullIfNotName = defOrNullAttr.NullIfNot;
+    }
+
+    foreach (var ad in this.memberSymbol_.Symbol.GetAttributes()) {
+      var cls = ad.AttributeClass;
+      if (cls == null) {
+        continue;
+      }
+
+      if (cls.IsAttribute<WPointerToLabelAttribute>() ||
+          cls.IsAttribute<WPointerToLabelOrNullAttribute>() ||
+          cls.IsAttribute<WPointerToDeferredAttribute>() ||
+          cls.IsAttribute<WPointerToDeferredOrNullAttribute>()) {
+        firstAttrData = ad;
+        break;
+      }
+    }
+
+    var targetKey = SchemaKeyModel.None;
+    var hasValidTargetKey =
+        firstAttrData != null &&
+        SchemaKeyParser.TryParseKeyedPointerAttribute(firstAttrData, out targetKey);
+
+    PointerAttributeParseHelper.ParseBaseModifiers(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        firstAttrData,
+        firstAttr.Base,
+        assertOrder: false,
+        assertAllUseSchema: true,
+        out var baseChain,
+        out var baseDeferred,
+        out var baseLabel);
+
+    PointerAttributeParseHelper.ParseOriginModifiers(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        firstAttr.PointerOrigin,
+        firstAttr.PointerOriginMember,
+        assertOrder: false,
+        usesReadNewConstruction: false,
+        out var originMemberChain,
+        out var hasConflictingOrigin,
+        out var hasInvalidOriginMember,
+        out _);
+
+    PointerAttributeParseHelper.ParseBoolConditionModifier(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        nullWhenName,
+        out var nullWhenChain,
+        out var hasInvalidNullWhen);
+    PointerAttributeParseHelper.ParseBoolConditionModifier(
+        this.containerSymbol_,
+        this.memberSymbol_,
+        nullIfNotName,
+        out var nullIfNotChain,
+        out var hasInvalidNullIfNot);
+
+    return this.keyedPointer_ = new BoundKeyedPointer(
+        targetKind,
+        hasValidTargetKey ? targetKey : SchemaKeyModel.None,
+        firstAttr.NullValue,
+        baseChain,
+        baseDeferred,
+        baseLabel,
+        firstAttr.SelfRelative,
+        firstAttr.BytesPerUnit,
+        firstAttr.OffsetBias,
+        firstAttr.PointerOrigin,
+        originMemberChain,
+        nullWhenEmpty,
+        nullWhenChain,
+        nullIfNotChain,
+        HasInvalidTargetKey: !hasValidTargetKey,
+        HasConflictingOrigin: hasConflictingOrigin,
+        HasInvalidOriginMember: hasInvalidOriginMember,
+        HasInvalidNullWhen: hasInvalidNullWhen,
+        HasInvalidNullIfNot: hasInvalidNullIfNot,
+        HasMultipleKeyedPointers: count > 1);
   }
 
   public IScopedSizeAttribute? GetScopedSize() {

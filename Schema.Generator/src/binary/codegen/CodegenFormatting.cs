@@ -279,12 +279,39 @@ internal static class CodegenFormatting {
     return $"({idxExpr} * {offset.StrideBytes}L)";
   }
 
+  public static string? FormatPointerOriginExpr(
+      long constOrigin,
+      IChain<IAccessChainNode>? originMemberChain,
+      string selfAccessor) {
+    if (originMemberChain != null) {
+      var targetPrefix = GetTargetPrefix(selfAccessor);
+      var access = FormatMemberAccess(originMemberChain.RawPath, targetPrefix);
+      return $"unchecked((long) ({access}))";
+    }
+
+    return constOrigin != 0 ? $"{constOrigin}L" : null;
+  }
+
+  public static string FormatNullIfZeroResolvedCondition(
+      string rawOffsetExpr,
+      ulong addressMask,
+      string? pointerOriginExpr,
+      bool isNotZero) {
+    var maskedExpr = addressMask != 0
+        ? $"((long) (unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL))"
+        : $"(long) ({rawOffsetExpr})";
+    var resolvedExpr = pointerOriginExpr != null
+        ? $"({maskedExpr} - ({pointerOriginExpr}))"
+        : maskedExpr;
+    return isNotZero ? $"{resolvedExpr} != 0" : $"{resolvedExpr} == 0";
+  }
+
   public static string FormatPointerTargetPositionExpr(
       string rawOffsetExpr,
       IntegerType? offsetMemberType,
       uint bytesPerUnit,
       ulong addressMask,
-      long pointerOrigin,
+      string? pointerOriginExpr,
       long offsetBias,
       bool fromEnd,
       bool selfRelative,
@@ -294,7 +321,7 @@ internal static class CodegenFormatting {
       bool wrapAdditionInParens = true,
       string? indexedOffsetTerm = null) {
     if (addressMask != 0 ||
-        pointerOrigin != 0 ||
+        pointerOriginExpr != null ||
         offsetBias != 0 ||
         fromEnd ||
         indexedOffsetTerm != null) {
@@ -302,7 +329,7 @@ internal static class CodegenFormatting {
           rawOffsetExpr,
           bytesPerUnit,
           addressMask,
-          pointerOrigin,
+          pointerOriginExpr,
           offsetBias,
           fromEnd,
           selfRelative,
@@ -348,7 +375,7 @@ internal static class CodegenFormatting {
       string rawOffsetExpr,
       uint bytesPerUnit,
       ulong addressMask,
-      long pointerOrigin,
+      string? pointerOriginExpr,
       long offsetBias,
       bool fromEnd,
       bool selfRelative,
@@ -362,8 +389,8 @@ internal static class CodegenFormatting {
     if (bytesPerUnit > 1) {
       expr = FormatScaledBytes(expr, bytesPerUnit);
     }
-    if (pointerOrigin != 0) {
-      expr = $"({expr} - ({pointerOrigin}L))";
+    if (pointerOriginExpr != null) {
+      expr = $"({expr} - ({pointerOriginExpr}))";
     }
     if (offsetBias != 0) {
       expr = $"({expr} + ({offsetBias}L))";
@@ -389,12 +416,12 @@ internal static class CodegenFormatting {
       bool isConstOffset,
       uint bytesPerUnit,
       ulong addressMask,
-      long pointerOrigin,
+      string? pointerOriginExpr,
       long offsetBias,
       string? targetAddressTypeQualifiedName,
       string? indexedOffsetTerm = null) {
     var hasMath = addressMask != 0 ||
-                  pointerOrigin != 0 ||
+                  pointerOriginExpr != null ||
                   bytesPerUnit > 1 ||
                   offsetBias != 0 ||
                   indexedOffsetTerm != null;
@@ -408,13 +435,13 @@ internal static class CodegenFormatting {
     var expr = addressMask != 0
         ? $"(unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL)"
         : rawOffsetExpr;
-    if (bytesPerUnit > 1 || pointerOrigin != 0 || offsetBias != 0 || indexedOffsetTerm != null) {
+    if (bytesPerUnit > 1 || pointerOriginExpr != null || offsetBias != 0 || indexedOffsetTerm != null) {
       expr = $"(long) ({expr})";
       if (bytesPerUnit > 1) {
         expr = FormatScaledBytes(expr, bytesPerUnit);
       }
-      if (pointerOrigin != 0) {
-        expr = $"({expr} - ({pointerOrigin}L))";
+      if (pointerOriginExpr != null) {
+        expr = $"({expr} - ({pointerOriginExpr}))";
       }
       if (offsetBias != 0) {
         expr = $"({expr} + ({offsetBias}L))";
@@ -464,6 +491,9 @@ internal static class CodegenFormatting {
         _ => throw new System.InvalidOperationException("SchemaKeyModel cannot be formatted when empty."),
     };
 
+  public static string FormatSchemaKeyAsSchemaKeyExpr(SchemaKeyModel key)
+    => $"SchemaKey.From({FormatSchemaKeyArgument(key)})";
+
   public static string FormatWritePointerToCall(
       string writerName,
       IntegerType writeIntType,
@@ -472,10 +502,11 @@ internal static class CodegenFormatting {
       int targetHops,
       bool selfRelative,
       IChain<IAccessChainNode>? baseChain,
-      SchemaKeyModel baseQueue,
+      SchemaKeyModel baseDeferred,
+      SchemaKeyModel baseLabel,
       uint bytesPerUnit,
       long offsetBias,
-      long pointerOrigin,
+      string? pointerOriginExpr,
       string? targetElementIndexExpr = null) {
     var extraArgs = "";
     if (bytesPerUnit != 1) {
@@ -484,8 +515,8 @@ internal static class CodegenFormatting {
     if (offsetBias != 0) {
       extraArgs += $", offsetBias: {offsetBias}";
     }
-    if (pointerOrigin != 0) {
-      extraArgs += $", pointerOrigin: {pointerOrigin}";
+    if (pointerOriginExpr != null) {
+      extraArgs += $", pointerOrigin: {pointerOriginExpr}";
     }
     if (targetElementIndexExpr != null) {
       extraArgs += $", targetElementIndex: {targetElementIndexExpr}";
@@ -499,8 +530,11 @@ internal static class CodegenFormatting {
       if (baseChain != null) {
         return $"{writerName}.WritePointerToLabelRelativeToMember(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
       }
-      if (!baseQueue.IsEmpty) {
-        return $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatSchemaKeyArgument(baseQueue)}{extraArgs});";
+      if (!baseDeferred.IsEmpty) {
+        return $"{writerName}.WritePointerToLabelRelativeToDeferred(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatSchemaKeyArgument(baseDeferred)}{extraArgs});";
+      }
+      if (!baseLabel.IsEmpty) {
+        return $"{writerName}.WritePointerToLabelRelativeToLabel(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatSchemaKeyArgument(baseLabel)}{extraArgs});";
       }
       return $"{writerName}.WritePointerToLabel(IntegerType.{writeIntType}, {targetOrLabelExpr}{extraArgs});";
     }
@@ -513,10 +547,62 @@ internal static class CodegenFormatting {
     if (baseChain != null) {
       return $"{writerName}.WritePointerTo{kind}RelativeToMember(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
     }
-    if (!baseQueue.IsEmpty) {
-      return $"{writerName}.WritePointerTo{kind}RelativeToQueue(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatSchemaKeyArgument(baseQueue)}{extraArgs});";
+    if (!baseDeferred.IsEmpty) {
+      return $"{writerName}.WritePointerTo{kind}RelativeToDeferred(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatSchemaKeyArgument(baseDeferred)}{extraArgs});";
+    }
+    if (!baseLabel.IsEmpty) {
+      return $"{writerName}.WritePointerTo{kind}RelativeToLabel(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatSchemaKeyArgument(baseLabel)}{extraArgs});";
     }
     return $"{writerName}.WritePointerTo{kind}RelativeToScope(IntegerType.{writeIntType}, {pathLiteral}{hopsArg}{extraArgs});";
+  }
+
+  public static string FormatWriteKeyedPointerToCall(
+      string writerName,
+      IntegerType writeIntType,
+      BoundKeyedPointer keyedPtr,
+      string selfAccessor) {
+    var isDeferred = keyedPtr.TargetKind == KeyedPointerTargetKind.DEFERRED;
+    var kind = isDeferred ? "Deferred" : "Label";
+    var isOrNull = keyedPtr.NullValue.HasValue;
+    var orNullSuffix = isOrNull ? "OrNull" : "";
+    var targetSchemaKeyExpr = FormatSchemaKeyAsSchemaKeyExpr(keyedPtr.TargetKey);
+    var originExpr = FormatPointerOriginExpr(
+        keyedPtr.PointerOrigin,
+        keyedPtr.PointerOriginMemberChain,
+        selfAccessor);
+
+    var extraArgs = "";
+    if (isOrNull) {
+      if (isDeferred && keyedPtr.NullWhenEmpty) {
+        extraArgs += ", nullWhenEmpty: true";
+      }
+      if (keyedPtr.NullValue!.Value != 0) {
+        extraArgs += $", nullValue: {keyedPtr.NullValue.Value}";
+      }
+    }
+    if (keyedPtr.BytesPerUnit != 1) {
+      extraArgs += $", bytesPerUnit: {keyedPtr.BytesPerUnit}";
+    }
+    if (keyedPtr.OffsetBias != 0) {
+      extraArgs += $", offsetBias: {keyedPtr.OffsetBias}";
+    }
+    if (originExpr != null) {
+      extraArgs += $", pointerOrigin: {originExpr}";
+    }
+
+    if (keyedPtr.SelfRelative) {
+      return $"{writerName}.WritePointerTo{kind}{orNullSuffix}RelativeToSelf(IntegerType.{writeIntType}, {targetSchemaKeyExpr}{extraArgs});";
+    }
+    if (keyedPtr.AccessChainToBaseMember is { } baseChain) {
+      return $"{writerName}.WritePointerTo{kind}{orNullSuffix}RelativeToMember(IntegerType.{writeIntType}, {targetSchemaKeyExpr}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
+    }
+    if (!keyedPtr.BaseDeferred.IsEmpty) {
+      return $"{writerName}.WritePointerTo{kind}{orNullSuffix}RelativeToDeferred(IntegerType.{writeIntType}, {targetSchemaKeyExpr}, {FormatSchemaKeyAsSchemaKeyExpr(keyedPtr.BaseDeferred)}{extraArgs});";
+    }
+    if (!keyedPtr.BaseLabel.IsEmpty) {
+      return $"{writerName}.WritePointerTo{kind}{orNullSuffix}RelativeToLabel(IntegerType.{writeIntType}, {targetSchemaKeyExpr}, {FormatSchemaKeyAsSchemaKeyExpr(keyedPtr.BaseLabel)}{extraArgs});";
+    }
+    return $"{writerName}.WritePointerTo{kind}{orNullSuffix}(IntegerType.{writeIntType}, {targetSchemaKeyExpr}{extraArgs});";
   }
 }
 

@@ -43,7 +43,7 @@ public interface IBinarySchemaContainer {
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
   FixedSizeModel? FixedSize { get; }
-  EquatableArray<SchemaKeyModel> EmitQueues { get; }
+  EquatableArray<EmitDeferredModel> EmitDeferred { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
@@ -114,6 +114,10 @@ public sealed record SkipToPositionModel(
     => this.DynamicBytePositionChain != null ||
        this.DynamicBytePositionRawName != null;
 }
+
+public readonly record struct EmitDeferredModel(
+    SchemaKeyModel DeferredKey,
+    uint Align = 0);
 
 public readonly record struct SectionModel(
     string Name,
@@ -232,7 +236,7 @@ public sealed record BinarySchemaContainer(
     EndiannessModel? Endianness,
     AlignEndModel? AlignEnd,
     uint? PadEnd,
-    EquatableArray<SchemaKeyModel> EmitQueues,
+    EquatableArray<EmitDeferredModel> EmitDeferred,
     EquatableArray<ProvideModel> ContainerProvides,
     EquatableArray<InjectMemberModel> InjectedMembers,
     byte PadEndFillByte = 0,

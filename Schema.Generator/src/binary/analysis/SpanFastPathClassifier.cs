@@ -373,7 +373,7 @@ internal static class SpanFastPathClassifier {
         container.ChildOfParentTypeName != null ||
         container.Chunks != null ||
         container.Transform != null ||
-        container.EmitQueues.Count > 0 ||
+        container.EmitDeferred.Count > 0 ||
         container.AssertMethods.Count > 0 ||
         container.Endianness is {
             Kind: EndiannessBindingKind.BOM or EndiannessBindingKind.DYNAMIC_MEMBER
@@ -420,14 +420,19 @@ internal static class SpanFastPathClassifier {
         ref int? knownOffset) {
       foreach (var step in list) {
         switch (step) {
-          case AtPositionBinarySteps or QueueBinaryStep
-              or PushQueueScopeBinaryStep or EmitQueueBinaryStep
+          case AtPositionBinarySteps or DeferredBinaryStep
+              or PushDeferredScopeBinaryStep or EmitDeferredBinaryStep
               or PositionScopeBinaryStep or ScopedSizeBinaryStep
               or TransformBinaryStep or UnionTagSyncBinaryStep
               or ProvideBinaryStep or SharedMemberBinaryStep
               or SharedMemberBeginEndBinaryStep or AssignParentBinaryStep
               or CapturePositionBinaryStep or ChunksBinaryStep:
             return false;
+          case MarkLabelBinaryStep:
+            if (!forRead) {
+              return false;
+            }
+            break;
           case CaptureContainerStartBinaryStep:
             break;
           case CaptureMemberStartBinaryStep:
@@ -666,7 +671,8 @@ internal static class SpanFastPathClassifier {
       return true;
     }
 
-    if (!vm.QueueKey.IsEmpty ||
+    if (!vm.DeferredKey.IsEmpty ||
+        (!forRead && vm.MarkLabels.Count > 0) ||
         vm.IsShared ||
         vm.Offset != null ||
         vm.Transform != null ||
@@ -693,6 +699,7 @@ internal static class SpanFastPathClassifier {
 
       if ((intType.AccessChainToSizeOf != null ||
            intType.PointerToAttribute != null ||
+           intType.KeyedPointer != null ||
            intType.SizeOfBasePositionScope) &&
           !constantFixups.ContainsKey(vm.Name)) {
         return false;

@@ -341,6 +341,12 @@ public class BinarySchemaReaderGenerator {
             ? CodegenFormatting.FormatMemberAccess(offsetMemberName, targetPrefix)
             : $"{offset.ConstOffset}";
 
+        var selfAccessor = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
+        var pointerOriginExpr = CodegenFormatting.FormatPointerOriginExpr(
+            offset.PointerOrigin,
+            offset.PointerOriginMemberChain,
+            selfAccessor);
+
         var conditions = new List<string>();
         if (nullValue != null && offset.OffsetMemberName != null) {
           var nullValueExpr = offset.OffsetMemberType is { } offsetMemberType
@@ -349,6 +355,13 @@ public class BinarySchemaReaderGenerator {
                   nullValue.Value)
               : $"{nullValue.Value}";
           conditions.Add($"{offsetExpr} != {nullValueExpr}");
+          if (offset.NullIfZeroResolved) {
+            conditions.Add(CodegenFormatting.FormatNullIfZeroResolvedCondition(
+                offsetExpr,
+                offset.AddressMask,
+                pointerOriginExpr,
+                isNotZero: true));
+          }
         }
 
         var indexedOffsetTerm =
@@ -362,7 +375,7 @@ public class BinarySchemaReaderGenerator {
               offset.OffsetMemberName == null,
               offset.BytesPerUnit,
               offset.AddressMask,
-              offset.PointerOrigin,
+              pointerOriginExpr,
               offset.OffsetBias,
               offset.ResolverAddressTypeQualifiedName,
               indexedOffsetTerm);
@@ -421,7 +434,7 @@ public class BinarySchemaReaderGenerator {
             offset.OffsetMemberType,
             offset.BytesPerUnit,
             offset.AddressMask,
-            offset.PointerOrigin,
+            pointerOriginExpr,
             offset.OffsetBias,
             offset.FromEnd,
             offset.SelfRelative,
@@ -620,11 +633,11 @@ public class BinarySchemaReaderGenerator {
         }
         break;
       }
-      case QueueBinaryStep queueBinaryStep: {
-        HandleSteps_(sw, queueBinaryStep.Children, inBlock, targetPrefix);
+      case DeferredBinaryStep deferredBinaryStep: {
+        HandleSteps_(sw, deferredBinaryStep.Children, inBlock, targetPrefix);
         break;
       }
-      case PushQueueScopeBinaryStep or EmitQueueBinaryStep: {
+      case PushDeferredScopeBinaryStep or EmitDeferredBinaryStep or MarkLabelBinaryStep: {
         break;
       }
       case CapturePositionBinaryStep capStep: {

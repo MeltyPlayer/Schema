@@ -261,12 +261,12 @@ public static partial class BinaryStepExtensions {
               activeConditions: activeConditions);
           break;
         }
-        case QueueBinaryStep queueStep: {
+        case DeferredBinaryStep defStep: {
           CollectOutOfLineMembers_(
-              queueStep.Children,
+              defStep.Children,
               outOfLineEntries,
               offset: null,
-              queueName: queueStep.QueueKey.FormatForDisplay(),
+              queueName: defStep.DeferredKey.FormatForDisplay(),
               overriddenEndianness: overriddenEndianness,
               activeConditions: activeConditions);
           break;
@@ -377,7 +377,8 @@ public static partial class BinaryStepExtensions {
           break;
         }
         case ClearMemberBinaryStep
-            or PushQueueScopeBinaryStep
+            or PushDeferredScopeBinaryStep
+            or MarkLabelBinaryStep
             or ProvideBinaryStep
             or CapturePositionBinaryStep
             or CaptureContainerStartBinaryStep
@@ -419,12 +420,12 @@ public static partial class BinaryStepExtensions {
           minSize = minBeforeTransform;
           break;
         }
-        case EmitQueueBinaryStep emitQueueStep: {
+        case EmitDeferredBinaryStep emitDefStep: {
           var hasSubsequentStreamStep = false;
           for (var j = stepIdx + 1; j < steps.Count; ++j) {
-            if (steps[j] is not (EmitQueueBinaryStep or AlignEndBinaryStep
+            if (steps[j] is not (EmitDeferredBinaryStep or AlignEndBinaryStep
                     or PadEndBinaryStep or ClearMemberBinaryStep
-                    or ProvideBinaryStep)) {
+                    or ProvideBinaryStep or MarkLabelBinaryStep)) {
               hasSubsequentStreamStep = true;
               break;
             }
@@ -433,7 +434,7 @@ public static partial class BinaryStepExtensions {
             stepOffsets.Add(new RawControlOffset {
                 Kind = RawControlOffsetKind.EMIT_QUEUE,
                 Offset = containerSize,
-                Name = emitQueueStep.QueueKey.FormatForDisplay(),
+                Name = emitDefStep.DeferredKey.FormatForDisplay(),
             });
           }
           containerSize = null;
@@ -679,12 +680,12 @@ public static partial class BinaryStepExtensions {
               overriddenEndianness: overriddenEndianness,
               activeConditions: activeConditions);
           break;
-        case QueueBinaryStep innerQueue:
+        case DeferredBinaryStep innerDef:
           CollectOutOfLineMembers_(
-              innerQueue.Children,
+              innerDef.Children,
               outOfLineEntries,
               offset,
-              innerQueue.QueueKey.FormatForDisplay(),
+              innerDef.DeferredKey.FormatForDisplay(),
               overriddenEndianness,
               activeConditions);
           break;
@@ -744,7 +745,7 @@ public static partial class BinaryStepExtensions {
         } ptrSequenceType &&
         SizeUtil.TryGetSize(pointersToElements.PointerType, out var ptrSize)) {
       var ptrTableBytes = checked((int) ptrSequenceType.ConstLength) * ptrSize;
-      if (!valueMember.QueueKey.IsEmpty) {
+      if (!valueMember.DeferredKey.IsEmpty) {
         containerSize += ptrTableBytes;
         minSize += ptrTableBytes;
       } else if (pointersToElements.NullValue == null &&

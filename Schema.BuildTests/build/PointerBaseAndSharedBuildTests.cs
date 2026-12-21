@@ -124,17 +124,17 @@ internal partial class PointerBaseAndSharedBuildTests {
 
   [BinarySchema]
   [WEmitDeferredAtEnd("Bodies")]
-  public sealed partial class BaseQueueRoot : IBinarySerializable {
+  public sealed partial class BaseDeferredRoot : IBinarySerializable {
     public uint Magic { get; set; } = 0x53454354;
 
-    [WPointerTo(nameof(FirstBody), BaseQueue = "Bodies")]
+    [WPointerTo(nameof(FirstBody), BaseDeferred = "Bodies")]
     public uint FirstBodyInSectionOffset { get; private set; }
 
-    [WPointerTo(nameof(SecondBody), BaseQueue = "Bodies")]
+    [WPointerTo(nameof(SecondBody), BaseDeferred = "Bodies")]
     public uint SecondBodyInSectionOffset { get; private set; }
 
     [ElementCount(IntegerType.Byte)]
-    [PointersToElements(IntegerType.UInt32, BaseQueue = "Bodies")]
+    [PointersToElements(IntegerType.UInt32, BaseDeferred = "Bodies")]
     [WDeferTo("Bodies")]
     public byte[] ExtraValues { get; set; } = [];
 
@@ -150,7 +150,7 @@ internal partial class PointerBaseAndSharedBuildTests {
   [BinarySchema]
   [WEmitDeferredAtEnd("Bodies")]
   public sealed partial class InnerShadowedSection : IBinarySerializable {
-    [WPointerTo(nameof(InnerVal), BaseQueue = "Bodies")]
+    [WPointerTo(nameof(InnerVal), BaseDeferred = "Bodies")]
     public uint InnerRelOffset { get; private set; }
 
     public uint Padding { get; set; } = 0xCCCCCCCC;
@@ -160,8 +160,8 @@ internal partial class PointerBaseAndSharedBuildTests {
   }
 
   [Test]
-  public async Task TestBaseQueueAndNestedShadowedSection() {
-    var root = new BaseQueueRoot {
+  public async Task TestBaseDeferredAndNestedShadowedSection() {
+    var root = new BaseDeferredRoot {
         ExtraValues = [0x10, 0x20],
         FirstBody = 0x11223344,
         SecondBody = 0x55667788,
@@ -517,5 +517,107 @@ internal partial class PointerBaseAndSharedBuildTests {
     using var br3 = new SchemaBinaryReader(new MemoryStream(rnRaw));
     var dst3 = ReadNewIndexedRecord.ReadNew(br3);
     Assert.That(dst3.Selected, Is.EqualTo(0xDEADBEEFu));
+  }
+
+  [BinarySchema]
+  [BasePositionScope]
+  [WEmitDeferredAtEnd("data", Align = 4)]
+  public sealed partial class DynamicOriginAndZeroResolvedPacket : IBinaryConvertible {
+    [schema.binary.attributes.Ignore]
+    public uint ComputedOrigin => this.RamBase;
+
+    public uint RamBase { get; set; }
+
+    [WPointerToOrNull(nameof(First), PointerOriginMember = nameof(ComputedOrigin), NullValue = 0)]
+    public uint FirstPtr { get; private set; }
+
+    [WPointerToOrNull(nameof(Second), PointerOriginMember = nameof(RamBase), OffsetBias = 2, NullValue = 0xFFFFFFFF)]
+    public uint SecondPtr { get; private set; }
+
+    [WPointerTo(nameof(Footer), BaseLabel = "mid")]
+    public uint FooterRelToMid { get; private set; }
+
+    [RAtPointerOrNull(nameof(FirstPtr), 0, PointerOriginMember = nameof(ComputedOrigin), NullIfZeroResolved = true)]
+    [WDeferTo("data")]
+    public uint? First { get; set; }
+
+    // Note OffsetBias = 2: when raw SecondPtr == RamBase (resolved 0 before bias), NullIfZeroResolved must treat as null!
+    [RAtPointerOrNull(nameof(SecondPtr), 0xFFFFFFFF, PointerOriginMember = nameof(RamBase), OffsetBias = 2, NullIfZeroResolved = true)]
+    [WDeferTo("data")]
+    public uint? Second { get; set; }
+
+    [WMarkLabel("mid")]
+    public ushort Mid { get; set; }
+
+    public ushort Footer { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class ParallelOriginAndNullZeroTable : IBinaryConvertible {
+    public uint BaseAddr { get; set; }
+
+    [WElementCountOf(nameof(Values))]
+    public byte Count { get; private set; }
+
+    [RElementCount(nameof(Count))]
+    [PointersToElementsOrNull(IntegerType.UInt32, 0xFFFFFFFF, PointerOriginMember = nameof(BaseAddr), NullIfZeroResolved = true)]
+    public uint?[] Values { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestPointerOriginMemberAndNullIfZeroResolvedRoundTrip() {
+    var src = new DynamicOriginAndZeroResolvedPacket {
+        RamBase = 0x8000_0000,
+        First = 0x11223344,
+        Second = 0x55667788,
+        Mid = 0xAABB,
+        Footer = 0xCCDD,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<DynamicOriginAndZeroResolvedPacket>();
+    Assert.That(dst.RamBase, Is.EqualTo(0x8000_0000u));
+    Assert.That(dst.First, Is.EqualTo(0x11223344u));
+    Assert.That(dst.Second, Is.EqualTo(0x55667788u));
+    Assert.That(dst.Mid, Is.EqualTo((ushort) 0xAABB));
+    Assert.That(dst.Footer, Is.EqualTo((ushort) 0xCCDD));
+    // Verify wire pointer was emitted with + RamBase!
+    Assert.That(BitConverter.ToUInt32(bytes, 4), Is.GreaterThan(0x8000_0000u));
+    // Verify FooterRelToMid = 2
+    Assert.That(BitConverter.ToUInt32(bytes, 12), Is.EqualTo(2u));
+
+    // Verify NullIfZeroResolved: craft raw buffer where FirstPtr == RamBase (resolved=0) and SecondPtr == RamBase (resolved=0 BEFORE bias)
+    var crafted = new byte[bytes.Length];
+    bytes.CopyTo(crafted, 0);
+    BitConverter.TryWriteBytes(crafted.AsSpan(4, 4), 0x8000_0000u); // raw - origin == 0 -> null!
+    BitConverter.TryWriteBytes(crafted.AsSpan(8, 4), 0x8000_0000u); // raw - origin == 0 BEFORE bias -> null!
+    using var brNull = new SchemaBinaryReader(new MemoryStream(crafted));
+    var nullDst = brNull.ReadNew<DynamicOriginAndZeroResolvedPacket>();
+    Assert.That(nullDst.First, Is.Null);
+    Assert.That(nullDst.Second, Is.Null);
+
+    // Parallel table round-trip + NullIfZeroResolved check
+    var tblSrc = new ParallelOriginAndNullZeroTable {
+        BaseAddr = 0x1000,
+        Values = [null, 0xCAFEBABEu, 0x12345678u],
+    };
+    var tblBw = new SchemaBinaryWriter();
+    tblSrc.Write(tblBw);
+    var tblBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(tblBw);
+    using var tblBr = new SchemaBinaryReader(new MemoryStream(tblBytes));
+    var tblDst = tblBr.ReadNew<ParallelOriginAndNullZeroTable>();
+    Assert.That(tblDst.Values, Is.EqualTo(new uint?[] { null, 0xCAFEBABEu, 0x12345678u }));
+
+    // Patch second pointer (at offset 9) to BaseAddr (0x1000 -> resolved 0) -> NullIfZeroResolved reads null!
+    BitConverter.TryWriteBytes(tblBytes.AsSpan(9, 4), 0x1000u);
+    using var tblBrZero = new SchemaBinaryReader(new MemoryStream(tblBytes));
+    var tblZero = tblBrZero.ReadNew<ParallelOriginAndNullZeroTable>();
+    Assert.That(tblZero.Values[0], Is.Null);
+    Assert.That(tblZero.Values[1], Is.Null);
+    Assert.That(tblZero.Values[2], Is.EqualTo(0x12345678u));
   }
 }

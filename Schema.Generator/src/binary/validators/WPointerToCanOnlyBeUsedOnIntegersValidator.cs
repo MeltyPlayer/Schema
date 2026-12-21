@@ -16,6 +16,11 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
           $"{nameof(WPointerToOrNullAttribute)} can only be used on integers",
           $"Member '{{0}}' is not a non-nullable supported integer, so it cannot have a {nameof(WPointerToOrNullAttribute)}.");
 
+  public static readonly Rule WPOINTER_TO_KEYED_CAN_ONLY_BE_USED_ON_INTEGERS_RULE
+      = new(
+          "Keyed write pointer attribute can only be used on integers",
+          "Member '{0}' is not a non-nullable supported integer, so it cannot have [WPointerToLabel*] or [WPointerToDeferred*].");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -51,6 +56,13 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
 
     if (memberSymbol.HasAttribute<WPointerToOrNullAttribute>()) {
       memberSymbol.Report(WPOINTER_TO_OR_NULL_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+    }
+
+    if (memberSymbol.HasAttribute<WPointerToLabelAttribute>() ||
+        memberSymbol.HasAttribute<WPointerToLabelOrNullAttribute>() ||
+        memberSymbol.HasAttribute<WPointerToDeferredAttribute>() ||
+        memberSymbol.HasAttribute<WPointerToDeferredOrNullAttribute>()) {
+      memberSymbol.Report(WPOINTER_TO_KEYED_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
   }
 }

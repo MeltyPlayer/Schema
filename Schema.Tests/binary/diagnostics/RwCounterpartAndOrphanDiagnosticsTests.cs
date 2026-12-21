@@ -955,5 +955,58 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         structure.Diagnostics,
         RequiredIntegerFormatAttributeValidator.BOOLEAN_NEEDS_INTEGER_FORMAT_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestRAtPointerWithKeyedWritePointerCounterpartParity() {
+    var valid = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd("main")]
+        [WEmitDeferredAtEnd("opt")]
+        public sealed partial class ValidKeyedCounterpart : IBinaryConvertible {
+          [WPointerToLabel("body")]
+          public uint BodyPtr { get; private set; }
+
+          [WPointerToDeferredOrNull("opt", NullWhenEmpty = true, NullValue = 0)]
+          public uint OptPtr { get; private set; }
+
+          [WMarkLabel("body")]
+          [RAtPointer(nameof(BodyPtr))]
+          [WDeferTo("main")]
+          public uint Body { get; set; }
+
+          [RAtPointerOrNull(nameof(OptPtr), NullValue = 0)]
+          [NullTerminated]
+          [WDeferTo("opt")]
+          public string? Opt { get; set; }
+        }
+        """);
+    Assert.IsEmpty(valid.Diagnostics);
+
+    var mismatchedNullability = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MismatchedNullability : IBinaryConvertible {
+          [WPointerToLabelOrNull("body", NullValue = 0)]
+          public uint BodyPtr { get; private set; }
+
+          [WMarkLabel("body")]
+          [RAtPointer(nameof(BodyPtr))]
+          public uint Body { get; set; }
+        }
+        """);
+    Assert.IsTrue(mismatchedNullability.Diagnostics.Any(d =>
+        d.Id == RwCounterpartValidator.MISSING_W_COUNTERPART_RULE.DiagnosticDescriptor.Id));
+  }
 }
 

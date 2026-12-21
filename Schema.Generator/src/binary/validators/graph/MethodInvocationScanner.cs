@@ -17,10 +17,12 @@ internal static class MethodInvocationScanner {
       int methodOrdinal,
       Compilation compilation,
       ref bool hasPositionOriginBoundary,
-      List<SchemaKeyModel> usedQueues,
-      List<SchemaKeyModel> emitQueues,
-      List<QueueSectionEntry> usedQueueEntries,
-      List<QueueSectionEntry> emitQueueEntries,
+      List<SchemaKeyModel> usedDeferred,
+      List<SchemaKeyModel> emitDeferred,
+      List<DeferredSectionEntry> usedDeferredEntries,
+      List<DeferredSectionEntry> emitDeferredEntries,
+      List<MarkedLabelEntry> markedLabels,
+      List<LabelPointerEntry> labelPointers,
       HashSet<string> containerProvidedKeys,
       List<RequiredInjectEntry> requiredInjects) {
     foreach (var syntaxRef in methodSymbol.DeclaringSyntaxReferences) {
@@ -46,25 +48,179 @@ internal static class MethodInvocationScanner {
             hasPositionOriginBoundary = true;
             break;
           }
-          case nameof(IBinaryWriter.DeferToQueue): {
+          case nameof(IBinaryWriter.DeferTo): {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
                 SchemaKeyParser.TryParseInvocationArgument(
                     invocation.ArgumentList.Arguments[0].Expression,
                     semanticModel,
                     out var secKey)) {
-              AddUniqueKey_(usedQueues, secKey);
-              usedQueueEntries.Add(new QueueSectionEntry(secKey, methodOrdinal));
+              AddUniqueKey_(usedDeferred, secKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(secKey, methodOrdinal, RequiresEmitAfter: true));
             }
             break;
           }
-          case nameof(IBinaryWriter.PopAndEmitQueueScope): {
+          case nameof(IBinaryWriter.PopAndEmitDeferredScope): {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
                 SchemaKeyParser.TryParseInvocationArgument(
                     invocation.ArgumentList.Arguments[0].Expression,
                     semanticModel,
                     out var secKey)) {
-              AddUniqueKey_(emitQueues, secKey);
-              emitQueueEntries.Add(new QueueSectionEntry(secKey, int.MaxValue));
+              AddUniqueKey_(emitDeferred, secKey);
+              emitDeferredEntries.Add(new DeferredSectionEntry(secKey, int.MaxValue));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.MarkLabel): {
+            if (invocation.ArgumentList.Arguments.Count >= 1 &&
+                SchemaKeyParser.TryParseInvocationArgument(
+                    invocation.ArgumentList.Arguments[0].Expression,
+                    semanticModel,
+                    out var lblKey)) {
+              markedLabels.Add(new MarkedLabelEntry(
+                  lblKey,
+                  methodSymbol.Name,
+                  isConditional: false,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToDeferred):
+          case nameof(IBinaryWriter.WritePointerToDeferredOrNull):
+          case nameof(IBinaryWriter.WritePointerToDeferredRelativeToSelf):
+          case nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToSelf):
+          case nameof(IBinaryWriter.WritePointerToDeferredRelativeToMember):
+          case nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToMember): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 2 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[1].Expression, semanticModel, out var defKey)) {
+              AddUniqueKey_(usedDeferred, defKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(defKey, methodOrdinal, RequiresEmitAfter: false));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToDeferredRelativeToDeferred):
+          case nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToDeferred): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 2 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[1].Expression, semanticModel, out var defKey)) {
+              AddUniqueKey_(usedDeferred, defKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(defKey, methodOrdinal, RequiresEmitAfter: false));
+            }
+            if (args.Count >= 3 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[2].Expression, semanticModel, out var baseDefKey)) {
+              AddUniqueKey_(usedDeferred, baseDefKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(baseDefKey, methodOrdinal, RequiresEmitAfter: false));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToDeferredRelativeToLabel):
+          case nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToLabel): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 2 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[1].Expression, semanticModel, out var defKey)) {
+              AddUniqueKey_(usedDeferred, defKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(defKey, methodOrdinal, RequiresEmitAfter: false));
+            }
+            if (args.Count >= 3 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[2].Expression, semanticModel, out var baseLblKey)) {
+              labelPointers.Add(new LabelPointerEntry(
+                  baseLblKey,
+                  methodSymbol.Name,
+                  isNullable: false,
+                  isBaseLabel: true,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToMemberRelativeToDeferred): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 4 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[3].Expression, semanticModel, out var baseDefKey)) {
+              AddUniqueKey_(usedDeferred, baseDefKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(baseDefKey, methodOrdinal, RequiresEmitAfter: false));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToMemberRelativeToLabel): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 4 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[3].Expression, semanticModel, out var baseLblKey)) {
+              labelPointers.Add(new LabelPointerEntry(
+                  baseLblKey,
+                  methodSymbol.Name,
+                  isNullable: false,
+                  isBaseLabel: true,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToLabel):
+          case nameof(IBinaryWriter.WritePointerToLabelOrNull):
+          case nameof(IBinaryWriter.WritePointerToLabelRelativeToSelf):
+          case nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToSelf):
+          case nameof(IBinaryWriter.WritePointerToLabelRelativeToMember):
+          case nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToMember): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 2 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[1].Expression, semanticModel, out var lblKey)) {
+              var isNullPtr = invokedMethod.Name.Contains("OrNull");
+              labelPointers.Add(new LabelPointerEntry(
+                  lblKey,
+                  methodSymbol.Name,
+                  isNullable: isNullPtr,
+                  isBaseLabel: false,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToLabelRelativeToDeferred):
+          case nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToDeferred): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 2 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[1].Expression, semanticModel, out var lblKey)) {
+              var isNullPtr = invokedMethod.Name.Contains("OrNull");
+              labelPointers.Add(new LabelPointerEntry(
+                  lblKey,
+                  methodSymbol.Name,
+                  isNullable: isNullPtr,
+                  isBaseLabel: false,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
+            }
+            if (args.Count >= 3 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[2].Expression, semanticModel, out var baseDefKey)) {
+              AddUniqueKey_(usedDeferred, baseDefKey);
+              usedDeferredEntries.Add(new DeferredSectionEntry(baseDefKey, methodOrdinal, RequiresEmitAfter: false));
+            }
+            break;
+          }
+          case nameof(IBinaryWriter.WritePointerToLabelRelativeToLabel):
+          case nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToLabel): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 2 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[1].Expression, semanticModel, out var lblKey)) {
+              var isNullPtr = invokedMethod.Name.Contains("OrNull");
+              labelPointers.Add(new LabelPointerEntry(
+                  lblKey,
+                  methodSymbol.Name,
+                  isNullable: isNullPtr,
+                  isBaseLabel: false,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
+            }
+            if (args.Count >= 3 &&
+                SchemaKeyParser.TryParseInvocationArgument(args[2].Expression, semanticModel, out var baseLblKey)) {
+              labelPointers.Add(new LabelPointerEntry(
+                  baseLblKey,
+                  methodSymbol.Name,
+                  isNullable: false,
+                  isBaseLabel: true,
+                  methodOrdinal,
+                  schema.util.diagnostics.LocationModel.FromLocation(invocation.GetLocation())));
             }
             break;
           }
@@ -162,8 +318,31 @@ internal static class MethodInvocationScanner {
     };
 
     return methodName is nameof(IBasePositionScopeStack.PushBasePositionScope)
-                      or nameof(IBinaryWriter.DeferToQueue)
-                      or nameof(IBinaryWriter.PopAndEmitQueueScope)
+                      or nameof(IBinaryWriter.DeferTo)
+                      or nameof(IBinaryWriter.PopAndEmitDeferredScope)
+                      or nameof(IBinaryWriter.MarkLabel)
+                      or nameof(IBinaryWriter.WritePointerToLabel)
+                      or nameof(IBinaryWriter.WritePointerToLabelOrNull)
+                      or nameof(IBinaryWriter.WritePointerToLabelRelativeToSelf)
+                      or nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToSelf)
+                      or nameof(IBinaryWriter.WritePointerToLabelRelativeToMember)
+                      or nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToMember)
+                      or nameof(IBinaryWriter.WritePointerToLabelRelativeToDeferred)
+                      or nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToDeferred)
+                      or nameof(IBinaryWriter.WritePointerToLabelRelativeToLabel)
+                      or nameof(IBinaryWriter.WritePointerToLabelOrNullRelativeToLabel)
+                      or nameof(IBinaryWriter.WritePointerToDeferred)
+                      or nameof(IBinaryWriter.WritePointerToDeferredOrNull)
+                      or nameof(IBinaryWriter.WritePointerToDeferredRelativeToSelf)
+                      or nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToSelf)
+                      or nameof(IBinaryWriter.WritePointerToDeferredRelativeToMember)
+                      or nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToMember)
+                      or nameof(IBinaryWriter.WritePointerToDeferredRelativeToDeferred)
+                      or nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToDeferred)
+                      or nameof(IBinaryWriter.WritePointerToDeferredRelativeToLabel)
+                      or nameof(IBinaryWriter.WritePointerToDeferredOrNullRelativeToLabel)
+                      or nameof(IBinaryWriter.WritePointerToMemberRelativeToDeferred)
+                      or nameof(IBinaryWriter.WritePointerToMemberRelativeToLabel)
                       or nameof(IProvidedStack.PushProvided)
                       or nameof(IProvidedStack.PushProvidedKeyed)
                       or nameof(IProvidedStack.GetProvided);

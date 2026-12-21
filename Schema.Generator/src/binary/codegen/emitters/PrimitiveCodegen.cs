@@ -68,6 +68,7 @@ internal static class PrimitiveCodegen {
             SizeOfBasePositionScope: false,
             AccessChainToSizeOf: null,
             PointerToAttribute: null,
+            KeyedPointer: null,
             Checksum: null,
         };
     if (isNotDelayed) {
@@ -196,8 +197,39 @@ internal static class PrimitiveCodegen {
                 integerMemberType.SizeOfMemberIncludedHeaderBytes);
             sw.WriteLine(
                 $"{writerName}.WriteSizeOfMemberRelativeToScope(IntegerType.{writeIntType}, {CodegenFormatting.FormatStringLiteral(accessChainToSizeOf.Path)}{hopsArg}{extraArgs});");
+          } else if (integerMemberType?.KeyedPointer is { } keyedPtr) {
+            var nonNullCall = CodegenFormatting.FormatWriteKeyedPointerToCall(
+                writerName,
+                writeIntType,
+                keyedPtr,
+                selfAccessor);
+            var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
+            var preNullConds = new System.Collections.Generic.List<string>();
+            if (keyedPtr.NullWhenChain is { } nwChain) {
+              preNullConds.Add(
+                  CodegenFormatting.FormatMemberAccess(nwChain.RawPath, targetPrefix));
+            }
+            if (keyedPtr.NullIfNotChain is { } ninChain) {
+              preNullConds.Add(
+                  $"!({CodegenFormatting.FormatMemberAccess(ninChain.RawPath, targetPrefix)})");
+            }
+            if (keyedPtr.NullValue is { } nullValue && preNullConds.Count > 0) {
+              sw.EnterBlock($"if ({string.Join(" || ", preNullConds)})");
+              sw.WriteLine(
+                  $"{GetNullWritePrimitiveText(writeIntType, nullValue, writerName)};");
+              sw.ExitBlock();
+              sw.EnterBlock("else");
+              sw.WriteLine(nonNullCall);
+              sw.ExitBlock();
+            } else {
+              sw.WriteLine(nonNullCall);
+            }
           } else if (pointerToAttribute != null) {
             var accessChain = pointerToAttribute.AccessChainToOtherMember;
+            var originExpr = CodegenFormatting.FormatPointerOriginExpr(
+                pointerToAttribute.PointerOrigin,
+                pointerToAttribute.PointerOriginMemberChain,
+                selfAccessor);
             var nonNullCall = CodegenFormatting.FormatWritePointerToCall(
                 writerName,
                 writeIntType,
@@ -206,21 +238,61 @@ internal static class PrimitiveCodegen {
                 accessChain.ParentScopeHops,
                 pointerToAttribute.SelfRelative,
                 pointerToAttribute.AccessChainToBaseMember,
-                pointerToAttribute.BaseQueue,
+                pointerToAttribute.BaseDeferred,
+                pointerToAttribute.BaseLabel,
                 pointerToAttribute.BytesPerUnit,
                 pointerToAttribute.OffsetBias,
-                pointerToAttribute.PointerOrigin);
+                originExpr);
 
             if (pointerToAttribute.NullValue is { } nullValue) {
-              var escapedRawPath =
-                  CodegenFormatting.FormatEscapedMemberPath(accessChain.RawPath);
-              sw.EnterBlock($"if ({selfAccessor}.{escapedRawPath} == null)");
-              sw.WriteLine(
-                  $"{GetNullWritePrimitiveText(writeIntType, nullValue, writerName)};");
-              sw.ExitBlock();
-              sw.EnterBlock("else");
-              sw.WriteLine(nonNullCall);
-              sw.ExitBlock();
+              var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
+              var targetAccess = CodegenFormatting.FormatMemberAccess(
+                  accessChain.RawPath,
+                  targetPrefix);
+              var targetNullable = accessChain.Target.IsNullable;
+              var nullConds = new System.Collections.Generic.List<string>();
+
+              if (pointerToAttribute.NullWhenEmpty) {
+                if (pointerToAttribute.TargetIsString) {
+                  nullConds.Add($"string.IsNullOrEmpty({targetAccess})");
+                } else if (pointerToAttribute.TargetIsSequence) {
+                  if (pointerToAttribute.TargetSequenceType == SequenceType.IMMUTABLE_ARRAY) {
+                    nullConds.Add(targetNullable
+                        ? $"({targetAccess} == null || {targetAccess}.Value.IsDefaultOrEmpty)"
+                        : $"{targetAccess}.IsDefaultOrEmpty");
+                  } else {
+                    var lenName = pointerToAttribute.TargetSequenceLengthName;
+                    nullConds.Add(targetNullable
+                        ? $"({targetAccess} == null || {targetAccess}.{lenName} == 0)"
+                        : $"{targetAccess}.{lenName} == 0");
+                  }
+                } else if (targetNullable) {
+                  nullConds.Add($"{targetAccess} == null");
+                }
+              } else if (targetNullable) {
+                nullConds.Add($"{targetAccess} == null");
+              }
+
+              if (pointerToAttribute.NullWhenChain is { } nwChain) {
+                nullConds.Add(
+                    CodegenFormatting.FormatMemberAccess(nwChain.RawPath, targetPrefix));
+              }
+              if (pointerToAttribute.NullIfNotChain is { } ninChain) {
+                nullConds.Add(
+                    $"!({CodegenFormatting.FormatMemberAccess(ninChain.RawPath, targetPrefix)})");
+              }
+
+              if (nullConds.Count > 0) {
+                sw.EnterBlock($"if ({string.Join(" || ", nullConds)})");
+                sw.WriteLine(
+                    $"{GetNullWritePrimitiveText(writeIntType, nullValue, writerName)};");
+                sw.ExitBlock();
+                sw.EnterBlock("else");
+                sw.WriteLine(nonNullCall);
+                sw.ExitBlock();
+              } else {
+                sw.WriteLine(nonNullCall);
+              }
             } else {
               sw.WriteLine(nonNullCall);
             }

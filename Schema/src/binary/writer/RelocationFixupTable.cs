@@ -16,11 +16,11 @@ internal sealed class RelocationFixupTable {
     BASE_SCOPE_SIZE,
     LABEL_RELATIVE_TO_BASE,
     LABEL_RELATIVE_TO_MEMBER,
-    LABEL_RELATIVE_TO_QUEUE,
+    LABEL_RELATIVE_TO_LABEL,
     MEMBER_SIZE,
     MEMBER_START_RELATIVE_TO_BASE,
     MEMBER_START_RELATIVE_TO_MEMBER,
-    MEMBER_START_RELATIVE_TO_QUEUE,
+    MEMBER_START_RELATIVE_TO_LABEL,
     COMPUTED,
     MEMBER_COMPUTED,
   }
@@ -32,6 +32,9 @@ internal sealed class RelocationFixupTable {
     public int IncludedHeaderBytes { get; init; }
     public long OffsetBias { get; init; }
     public long PointerOrigin { get; init; }
+    public bool HasNullValue { get; init; }
+    public long NullValue { get; init; }
+    public bool NullWhenEmpty { get; init; }
     public long BasePosition { get; init; }
     public WriterLabel TargetLabel { get; init; }
     public WriterLabel EndLabel { get; init; }
@@ -43,7 +46,7 @@ internal sealed class RelocationFixupTable {
     public int BaseScopeNodeId { get; init; }
     public string? BaseMemberPath { get; init; }
     public int BaseParentScopeHops { get; init; }
-    public WriterLabel BaseQueueLabel { get; init; }
+    public WriterLabel BaseAnchorLabel { get; init; }
   }
 
   private static readonly Comparison<(Fixup Fixup, long StartPos, long Length)>
@@ -101,7 +104,10 @@ internal sealed class RelocationFixupTable {
       long basePosition,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -111,6 +117,9 @@ internal sealed class RelocationFixupTable {
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             OffsetBias = offsetBias,
             PointerOrigin = pointerOrigin,
+            HasNullValue = hasNullValue,
+            NullValue = nullValue,
+            NullWhenEmpty = nullWhenEmpty,
         });
 
   public void AddLabelPointerRelativeToMember(
@@ -121,7 +130,10 @@ internal sealed class RelocationFixupTable {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -133,24 +145,33 @@ internal sealed class RelocationFixupTable {
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             OffsetBias = offsetBias,
             PointerOrigin = pointerOrigin,
+            HasNullValue = hasNullValue,
+            NullValue = nullValue,
+            NullWhenEmpty = nullWhenEmpty,
         });
 
-  public void AddLabelPointerRelativeToQueue(
+  public void AddLabelPointerRelativeToLabel(
       WriterPatch patch,
       WriterLabel label,
-      WriterLabel queueLabel,
+      WriterLabel baseAnchorLabel,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long pointerOrigin = 0)
+      long pointerOrigin = 0,
+      bool hasNullValue = false,
+      long nullValue = 0,
+      bool nullWhenEmpty = false)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
-            Kind = FixupKind.LABEL_RELATIVE_TO_QUEUE,
+            Kind = FixupKind.LABEL_RELATIVE_TO_LABEL,
             TargetLabel = label,
-            BaseQueueLabel = queueLabel,
+            BaseAnchorLabel = baseAnchorLabel,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             OffsetBias = offsetBias,
             PointerOrigin = pointerOrigin,
+            HasNullValue = hasNullValue,
+            NullValue = nullValue,
+            NullWhenEmpty = nullWhenEmpty,
         });
 
   public void AddMemberSize(
@@ -223,12 +244,12 @@ internal sealed class RelocationFixupTable {
             PointerOrigin = pointerOrigin,
         });
 
-  public void AddMemberPointerRelativeToQueue(
+  public void AddMemberPointerRelativeToLabel(
       WriterPatch patch,
       int targetScopeNodeId,
       string targetMemberPath,
       int targetParentScopeHops,
-      WriterLabel queueLabel,
+      WriterLabel baseAnchorLabel,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
@@ -236,12 +257,12 @@ internal sealed class RelocationFixupTable {
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
-            Kind = FixupKind.MEMBER_START_RELATIVE_TO_QUEUE,
+            Kind = FixupKind.MEMBER_START_RELATIVE_TO_LABEL,
             TargetScopeNodeId = targetScopeNodeId,
             TargetMemberPath = targetMemberPath,
             TargetParentScopeHops = targetParentScopeHops,
             TargetElementIndexPlusOne = targetElementIndex + 1,
-            BaseQueueLabel = queueLabel,
+            BaseAnchorLabel = baseAnchorLabel,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             OffsetBias = offsetBias,
             PointerOrigin = pointerOrigin,
@@ -306,14 +327,40 @@ internal sealed class RelocationFixupTable {
           break;
         }
         case FixupKind.LABEL_RELATIVE_TO_BASE: {
-          resolvedValue =
-              labels.ResolvePosition(fixup.TargetLabel, "pointer target") -
-              fixup.BasePosition;
+          if (!labels.TryResolvePosition(
+                  fixup.TargetLabel,
+                  out var targetPos,
+                  out var errorKind,
+                  out var isEmpty)) {
+            if (errorKind == 2 && fixup.HasNullValue) {
+              outputStream.PatchIntegerSlot(fixup.Patch, fixup.NullValue);
+              continue;
+            }
+            throw WriterLabelTable.CreateResolveError(errorKind, "pointer target");
+          }
+          if (fixup.NullWhenEmpty && isEmpty) {
+            outputStream.PatchIntegerSlot(fixup.Patch, fixup.NullValue);
+            continue;
+          }
+          resolvedValue = targetPos - fixup.BasePosition;
           break;
         }
         case FixupKind.LABEL_RELATIVE_TO_MEMBER: {
-          var targetPos =
-              labels.ResolvePosition(fixup.TargetLabel, "pointer target");
+          if (!labels.TryResolvePosition(
+                  fixup.TargetLabel,
+                  out var targetPos,
+                  out var errorKind,
+                  out var isEmpty)) {
+            if (errorKind == 2 && fixup.HasNullValue) {
+              outputStream.PatchIntegerSlot(fixup.Patch, fixup.NullValue);
+              continue;
+            }
+            throw WriterLabelTable.CreateResolveError(errorKind, "pointer target");
+          }
+          if (fixup.NullWhenEmpty && isEmpty) {
+            outputStream.PatchIntegerSlot(fixup.Patch, fixup.NullValue);
+            continue;
+          }
           var (baseStart, _) = scopes.GetMemberLabels(
               fixup.BaseScopeNodeId,
               fixup.BaseMemberPath!,
@@ -325,11 +372,24 @@ internal sealed class RelocationFixupTable {
           resolvedValue = targetPos - basePos;
           break;
         }
-        case FixupKind.LABEL_RELATIVE_TO_QUEUE: {
-          var targetPos =
-              labels.ResolvePosition(fixup.TargetLabel, "pointer target");
+        case FixupKind.LABEL_RELATIVE_TO_LABEL: {
+          if (!labels.TryResolvePosition(
+                  fixup.TargetLabel,
+                  out var targetPos,
+                  out var errorKind,
+                  out var isEmpty)) {
+            if (errorKind == 2 && fixup.HasNullValue) {
+              outputStream.PatchIntegerSlot(fixup.Patch, fixup.NullValue);
+              continue;
+            }
+            throw WriterLabelTable.CreateResolveError(errorKind, "pointer target");
+          }
+          if (fixup.NullWhenEmpty && isEmpty) {
+            outputStream.PatchIntegerSlot(fixup.Patch, fixup.NullValue);
+            continue;
+          }
           var basePos =
-              labels.ResolvePosition(fixup.BaseQueueLabel, "queue start");
+              labels.ResolvePosition(fixup.BaseAnchorLabel, "anchor label");
           resolvedValue = targetPos - basePos;
           break;
         }
@@ -385,7 +445,7 @@ internal sealed class RelocationFixupTable {
           resolvedValue = targetPos - basePos;
           break;
         }
-        case FixupKind.MEMBER_START_RELATIVE_TO_QUEUE: {
+        case FixupKind.MEMBER_START_RELATIVE_TO_LABEL: {
           var targetStart = scopes.GetMemberStartLabel(
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
@@ -396,7 +456,7 @@ internal sealed class RelocationFixupTable {
               "member",
               fixup.TargetMemberPath);
           var basePos =
-              labels.ResolvePosition(fixup.BaseQueueLabel, "queue start");
+              labels.ResolvePosition(fixup.BaseAnchorLabel, "anchor label");
           resolvedValue = targetPos - basePos;
           break;
         }

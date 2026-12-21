@@ -262,8 +262,8 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
           vm.FixedSize != null ||
           vm.ScopedSize != null ||
           vm.Transform != null ||
-          !vm.QueueKey.IsEmpty ||
-          vm.EmitQueuesBefore.Count > 0 ||
+          !vm.DeferredKey.IsEmpty ||
+          vm.EmitDeferredBefore.Count > 0 ||
           vm.Offset != null ||
           vm.IsShared ||
           vm.Endianness is {

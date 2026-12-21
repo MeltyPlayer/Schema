@@ -181,7 +181,7 @@ internal class PointersToElementsTests {
 
         public partial class StringTable {
           public void Write(IBinaryWriter bw) {
-            bw.PushQueueScope("Strings");
+            bw.PushDeferredScope("Strings");
             bw.WriteByte((byte) this.Names.Length);
             {
               var _ptrsCount_Names = this.Names.Length;
@@ -203,7 +203,7 @@ internal class PointersToElementsTests {
                     continue;
                   }
                   var _label = _ptrs_Names[i];
-                  bw.DeferToQueue("Strings", (Elem: e, Label: _label), static (_bw, _s) => {
+                  bw.DeferTo("Strings", (Elem: e, Label: _label), static (_bw, _s) => {
                     _bw.MarkLabel(_s.Label);
                     _bw.WriteNullTerminatedString(_s.Elem);
                   });
@@ -215,7 +215,7 @@ internal class PointersToElementsTests {
                 }
               }
             }
-            bw.PopAndEmitQueueScope("Strings");
+            bw.PopAndEmitDeferredScope("Strings");
           }
         }
 

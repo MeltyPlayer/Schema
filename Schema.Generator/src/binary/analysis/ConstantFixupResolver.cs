@@ -17,7 +17,7 @@ internal static class ConstantFixupResolver {
 
     var memberSpans = new Dictionary<string, (int SegmentId, long StartOffset, int? TrackedSize)>(
         StringComparer.Ordinal);
-    var hasQueues = container.EmitQueues.Count > 0;
+    var hasDeferred = container.EmitDeferred.Count > 0;
     var fixupCandidates = new List<(ISchemaValueMember Member, IIntegerMemberType IntType, int SegmentId, long StartOffset)>();
 
     var segmentId = 0;
@@ -27,8 +27,8 @@ internal static class ConstantFixupResolver {
     void CollectCandidatesOnly(IReadOnlyList<IBinaryStep> innerSteps) {
       foreach (var inner in innerSteps) {
         switch (inner) {
-          case QueueBinaryStep or PushQueueScopeBinaryStep or EmitQueueBinaryStep:
-            hasQueues = true;
+          case DeferredBinaryStep or PushDeferredScopeBinaryStep or EmitDeferredBinaryStep:
+            hasDeferred = true;
             if (inner is IGroupBinaryStep qg) {
               CollectCandidatesOnly(qg.Children);
             }
@@ -184,8 +184,8 @@ internal static class ConstantFixupResolver {
             }
             break;
           }
-          case QueueBinaryStep or PushQueueScopeBinaryStep or EmitQueueBinaryStep: {
-            hasQueues = true;
+          case DeferredBinaryStep or PushDeferredScopeBinaryStep or EmitDeferredBinaryStep: {
+            hasDeferred = true;
             if (step is IGroupBinaryStep qg) {
               CollectCandidatesOnly(qg.Children);
             }
@@ -193,9 +193,12 @@ internal static class ConstantFixupResolver {
             offsetInSegment = 0;
             break;
           }
+          case MarkLabelBinaryStep: {
+            break;
+          }
           case AlignStartBinaryStep alignStart: {
             if (hasRootStartOffset &&
-                !hasQueues &&
+                !hasDeferred &&
                 segmentId == 0 &&
                 alignStart.Attribute.Method == AlignSourceType.Const &&
                 alignStart.Attribute.ConstAlign > 0) {
@@ -212,7 +215,7 @@ internal static class ConstantFixupResolver {
           }
           case AlignEndBinaryStep alignEnd: {
             if (hasRootStartOffset &&
-                !hasQueues &&
+                !hasDeferred &&
                 segmentId == 0 &&
                 alignEnd.Attribute.Method == AlignSourceType.Const &&
                 alignEnd.Attribute.ConstAlign > 0) {
@@ -259,7 +262,7 @@ internal static class ConstantFixupResolver {
     }
 
     ScanTop(steps);
-    var totalFixedContainerSize = !hasQueues && segmentId == 0 ? offsetInSegment : (long?) null;
+    var totalFixedContainerSize = !hasDeferred && segmentId == 0 ? offsetInSegment : (long?) null;
 
     foreach (var (vm, intType, ptrSeg, ptrOff) in fixupCandidates) {
       var writeIntType = (intType.UseAltFormat
@@ -286,7 +289,14 @@ internal static class ConstantFixupResolver {
             }
           }
         }
-      } else if (intType.PointerToAttribute is { } ptrAttr &&
+      } else if (intType.KeyedPointer == null &&
+                 intType.PointerToAttribute is {
+                     PointerOriginMemberChain: null,
+                     BaseLabel.IsEmpty: true,
+                     NullWhenEmpty: false,
+                     NullWhenChain: null,
+                     NullIfNotChain: null,
+                 } ptrAttr &&
                  ptrAttr.AccessChainToOtherMember is {
                      ParentScopeHops: 0,
                      Path: var targetPath
@@ -307,9 +317,9 @@ internal static class ConstantFixupResolver {
                    targetPos.SegmentId == basePos.SegmentId) {
           relBaseDiff = targetPos.StartOffset - basePos.StartOffset;
         } else if (container.HasBasePositionScope &&
-                   !hasQueues &&
+                   !hasDeferred &&
                    ptrAttr.AccessChainToBaseMember == null &&
-                   ptrAttr.BaseQueue.IsEmpty &&
+                   ptrAttr.BaseDeferred.IsEmpty &&
                    targetPos.SegmentId == 0) {
           relBaseDiff = targetPos.StartOffset;
         }
@@ -328,7 +338,7 @@ internal static class ConstantFixupResolver {
         }
       } else if (intType.SizeOfBasePositionScope &&
                  container.HasBasePositionScope &&
-                 !hasQueues &&
+                 !hasDeferred &&
                  totalFixedContainerSize is { } baseScopeSize) {
         var bpu = intType.SizeOfBasePositionScopeBytesPerUnit;
         if (bpu > 0) {

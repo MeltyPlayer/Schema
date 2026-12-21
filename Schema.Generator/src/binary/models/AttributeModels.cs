@@ -13,6 +13,11 @@ public interface IOffset {
   bool FromEnd { get; }
   long OffsetBias { get; }
   long PointerOrigin { get; }
+  IChain<IAccessChainNode>? PointerOriginMemberChain { get; }
+  bool NullIfZeroResolved { get; }
+  bool HasConflictingOrigin { get; }
+  bool HasInvalidOriginMember { get; }
+  bool IsReadNewParentOriginError { get; }
   ulong AddressMask { get; }
   bool OffsetMemberIsSequence { get; }
   SequenceType OffsetSequenceType { get; }
@@ -55,14 +60,20 @@ public sealed record OffsetModel(
     bool HasIndexOnSequenceOffset = false,
     bool IsUnableToInferStride = false,
     bool IsReadNewParentIndexError = false,
-    bool HasIndexedRAtPointerOnConvertible = false) : IOffset;
+    bool HasIndexedRAtPointerOnConvertible = false,
+    IChain<IAccessChainNode>? PointerOriginMemberChain = null,
+    bool NullIfZeroResolved = false,
+    bool HasConflictingOrigin = false,
+    bool HasInvalidOriginMember = false,
+    bool IsReadNewParentOriginError = false) : IOffset;
 
 public sealed record PointersToElementsModel(
     IntegerType PointerType,
     long? NullValue,
     bool IsReadOnly,
     IChain<IAccessChainNode>? BaseChain,
-    SchemaKeyModel BaseQueue,
+    SchemaKeyModel BaseDeferred,
+    SchemaKeyModel BaseLabel,
     bool SelfRelative,
     uint BytesPerUnit = 1,
     bool FromEnd = false,
@@ -70,7 +81,12 @@ public sealed record PointersToElementsModel(
     long PointerOrigin = 0,
     ulong AddressMask = 0,
     IChain<IAccessChainNode>? ResolverChain = null,
-    string? ResolverAddressTypeQualifiedName = null);
+    string? ResolverAddressTypeQualifiedName = null,
+    IChain<IAccessChainNode>? PointerOriginMemberChain = null,
+    bool NullIfZeroResolved = false,
+    bool HasConflictingOrigin = false,
+    bool HasInvalidOriginMember = false,
+    bool IsReadNewParentOriginError = false);
 
 public readonly record struct SiblingOffsetRef(
     string MemberName,

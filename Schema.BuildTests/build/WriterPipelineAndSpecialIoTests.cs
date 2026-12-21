@@ -94,12 +94,12 @@ internal partial class WriterPipelineAndSpecialIoTests {
     bw.AbortTransformWrite();
 
     var deferredRan = false;
-    bw.PushQueueScope("q");
-    bw.DeferToQueue("q", () => {
+    bw.PushDeferredScope("q");
+    bw.DeferTo("q", () => {
       deferredRan = true;
       bw.WriteByte(0x7F);
     });
-    bw.PopAndEmitQueueScope("q");
+    bw.PopAndEmitDeferredScope("q");
     Assert.That(deferredRan, Is.True);
 
     var output = bw.ToArray();

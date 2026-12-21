@@ -24,7 +24,7 @@ public static partial class BinaryStepExtensions {
       }
     }
 
-    AddPushQueueScopeSteps_(container, steps);
+    AddPushDeferredScopeSteps_(container, steps);
 
     var containerEndianness = container.Endianness;
     int? endiannessSplitStepIdx = null;
@@ -36,9 +36,12 @@ public static partial class BinaryStepExtensions {
         container.ReadNewModel is not { UsesReadNewConstruction: true };
 
     foreach (var member in container.Members) {
-      foreach (var queueKey in member.EmitQueuesBefore) {
-        if (!queueKey.IsEmpty) {
-          steps.Add(new EmitQueueBinaryStep { QueueKey = queueKey });
+      foreach (var emitDef in member.EmitDeferredBefore) {
+        if (!emitDef.DeferredKey.IsEmpty) {
+          steps.Add(new EmitDeferredBinaryStep {
+              DeferredKey = emitDef.DeferredKey,
+              Align = emitDef.Align,
+          });
         }
       }
 
@@ -77,15 +80,17 @@ public static partial class BinaryStepExtensions {
         var isPointersToElements =
             resolvedMemberType is ISequenceMemberType { PointersToElements: not null };
         var hasSectionWrapper =
-            !valueMember.QueueKey.IsEmpty && !isPointersToElements;
+            !valueMember.DeferredKey.IsEmpty && !isPointersToElements;
         var wrapInlineShared =
             valueMember.IsShared && !hasSectionWrapper && !isPointersToElements;
         var wrapSectionShared = valueMember.IsShared && hasSectionWrapper;
         var shouldSkipWhenNull =
             valueMember.MemberType.IsNullable &&
-            (resolvedMemberType is not IContainerMemberType || wrapInlineShared) &&
+            (resolvedMemberType is not IContainerMemberType ||
+             wrapInlineShared ||
+             valueMember.MarkLabels.Count > 0) &&
             valueMember.If == null &&
-            valueMember.QueueKey.IsEmpty;
+            valueMember.DeferredKey.IsEmpty;
         var guardExpectationsForNullableContainer =
             resolvedMemberType is IContainerMemberType &&
             valueMember.MemberType.IsNullable &&
@@ -135,7 +140,8 @@ public static partial class BinaryStepExtensions {
             valueMember.MemberType.IsNullable &&
             !wrapInlineShared &&
             valueMember.If == null &&
-            valueMember.QueueKey.IsEmpty;
+            valueMember.DeferredKey.IsEmpty &&
+            valueMember.MarkLabels.Count == 0;
         if (!valueMember.IsPosition &&
             resolvedMemberType is IContainerMemberType {
                 IsChild: true,
@@ -177,6 +183,17 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
+        if (shouldSkipWhenNull && valueMember.MarkLabels.Count > 0) {
+          var labelInsertIdx = 0;
+          foreach (var labelKey in valueMember.MarkLabels) {
+            if (!labelKey.IsEmpty) {
+              wrappedCore.Insert(
+                  labelInsertIdx++,
+                  new MarkLabelBinaryStep { LabelKey = labelKey });
+            }
+          }
+        }
+
         if (shouldSkipWhenNull) {
           wrappedCore = [
               new NullableGuardBinaryStep {
@@ -189,6 +206,13 @@ public static partial class BinaryStepExtensions {
 
         memberSteps.AddRange(wrappedCore);
       } else {
+        if (member is ISchemaMethodMember { IsWriteLogic: true, MarkLabels.Count: > 0 }) {
+          foreach (var labelKey in member.MarkLabels) {
+            if (!labelKey.IsEmpty) {
+              memberSteps.Add(new MarkLabelBinaryStep { LabelKey = labelKey });
+            }
+          }
+        }
         memberSteps.Add(new MemberBinaryStep { Member = member });
       }
 
@@ -263,6 +287,24 @@ public static partial class BinaryStepExtensions {
           });
         }
 
+        var skipInlineLabelInsert =
+            outerValueMember.MemberType.IsNullable &&
+            outerValueMember.If == null &&
+            outerValueMember.DeferredKey.IsEmpty;
+        if (!skipInlineLabelInsert && outerValueMember.MarkLabels.Count > 0) {
+          var labelIdx =
+              (outerValueMember.AlignStart != null ? 1 : 0) +
+              (outerValueMember.SkipToPosition != null || outerValueMember.PadStart is > 0 ? 1 : 0) +
+              (outerValueMember.FixedSize != null ? 1 : 0);
+          foreach (var labelKey in outerValueMember.MarkLabels) {
+            if (!labelKey.IsEmpty) {
+              memberSteps.Insert(
+                  labelIdx++,
+                  new MarkLabelBinaryStep { LabelKey = labelKey });
+            }
+          }
+        }
+
         if (outerValueMember.PadEnd is > 0 and var padEnd) {
           memberSteps.Add(new PadEndBinaryStep {
               Count = padEnd,
@@ -295,14 +337,14 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (!outerValueMember.QueueKey.IsEmpty &&
+        if (!outerValueMember.DeferredKey.IsEmpty &&
             outerValueMember.MemberType is not ISequenceMemberType {
                 PointersToElements: not null
             }) {
           memberSteps = [
-              new QueueBinaryStep {
+              new DeferredBinaryStep {
                   Member = outerValueMember,
-                  QueueKey = outerValueMember.QueueKey,
+                  DeferredKey = outerValueMember.DeferredKey,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
@@ -379,7 +421,7 @@ public static partial class BinaryStepExtensions {
       steps.Add(new ChunksBinaryStep { Chunks = chunks });
     }
 
-    AddEmitQueueSteps_(container, steps);
+    AddEmitDeferredSteps_(container, steps);
 
     if (container.PadEnd is > 0 and var containerPadEnd) {
       steps.Add(new PadEndBinaryStep {
@@ -445,33 +487,38 @@ public static partial class BinaryStepExtensions {
     return steps.ToEquatableArray();
   }
 
-  private static void AddPushQueueScopeSteps_(
+  private static void AddPushDeferredScopeSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
     var pushedKeys = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var queueKey in container.EmitQueues.Concat(
-                 container.Members.SelectMany(m => m.EmitQueuesBefore))) {
-      if (queueKey.IsEmpty) {
+    foreach (var emitDef in container.EmitDeferred.Concat(
+                 container.Members.SelectMany(m => m.EmitDeferredBefore))) {
+      var deferredKey = emitDef.DeferredKey;
+      if (deferredKey.IsEmpty) {
         continue;
       }
 
-      if (pushedKeys.Add(queueKey.CanonicalKey)) {
-        steps.Add(new PushQueueScopeBinaryStep { QueueKey = queueKey });
+      if (pushedKeys.Add(deferredKey.CanonicalKey)) {
+        steps.Add(new PushDeferredScopeBinaryStep { DeferredKey = deferredKey });
       }
     }
   }
 
-  private static void AddEmitQueueSteps_(
+  private static void AddEmitDeferredSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
     var emittedKeys = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var queueKey in container.EmitQueues) {
-      if (queueKey.IsEmpty) {
+    foreach (var emitDef in container.EmitDeferred) {
+      var deferredKey = emitDef.DeferredKey;
+      if (deferredKey.IsEmpty) {
         continue;
       }
 
-      if (emittedKeys.Add(queueKey.CanonicalKey)) {
-        steps.Add(new EmitQueueBinaryStep { QueueKey = queueKey });
+      if (emittedKeys.Add(deferredKey.CanonicalKey)) {
+        steps.Add(new EmitDeferredBinaryStep {
+            DeferredKey = deferredKey,
+            Align = emitDef.Align,
+        });
       }
     }
   }

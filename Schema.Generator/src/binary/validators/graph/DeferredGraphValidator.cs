@@ -8,12 +8,12 @@ using schema.util.diagnostics;
 
 namespace schema.binary.validators;
 
-internal static class QueueGraphValidator {
+internal static class DeferredGraphValidator {
   public static void Validate(
       SchemaGraphContext graph,
       ImmutableArray<SchemaGraphDiagnostic>.Builder diagnostics) {
     var nodesByKey = graph.NodesByKey;
-    var reportedMissingQueues = new HashSet<(string TargetKey, string Queue)>();
+    var reportedMissing = new HashSet<(string TargetKey, string DeferredKey)>();
 
     var serializableParentEdges =
         new Dictionary<string, List<ResolvedParentEdge>>(StringComparer.Ordinal);
@@ -32,23 +32,27 @@ internal static class QueueGraphValidator {
         continue;
       }
 
-      foreach (var queueKey in node.UsedQueues) {
-        var canonicalQueueKey = queueKey.CanonicalKey;
-        var maxUsedOrdinal = node.GetMaxUsedOrdinal(queueKey);
+      foreach (var deferredKey in node.UsedDeferred) {
+        var canonicalKey = deferredKey.CanonicalKey;
+        var hasSelfDeferral = node.HasDeferralFor(deferredKey);
+        var maxDeferOrdinal = node.GetMaxDeferOrdinal(deferredKey);
+
         var failingTargets = SchemaGraphContext.FindFailingRootsUpward(
             node.TypeKey,
             nodesByKey,
             serializableParentEdges,
             stopAtPositionOriginBoundary: true,
-            isSelfSatisfied: current => ReferenceEquals(current, node) &&
-                                        current.TryGetEmitOrdinal(queueKey, out var selfEmitOrd) &&
-                                        selfEmitOrd > maxUsedOrdinal,
-            isEdgeSatisfied: edge => nodesByKey.TryGetValue(edge.ParentKey, out var parentNode) &&
-                                     parentNode.TryGetEmitOrdinal(queueKey, out var parentEmitOrd) &&
-                                     parentEmitOrd > edge.MemberOrdinal);
+            isSelfSatisfied: current =>
+                ReferenceEquals(current, node) &&
+                current.TryGetEmitOrdinal(deferredKey, out var selfEmitOrd) &&
+                (!hasSelfDeferral || selfEmitOrd > maxDeferOrdinal),
+            isEdgeSatisfied: edge =>
+                nodesByKey.TryGetValue(edge.ParentKey, out var parentNode) &&
+                parentNode.TryGetEmitOrdinal(deferredKey, out var parentEmitOrd) &&
+                (!node.HasAnyDeferral && !hasSelfDeferral || parentEmitOrd > edge.MemberOrdinal));
 
         foreach (var failingKey in failingTargets.OrderBy(k => k, StringComparer.Ordinal)) {
-          if (!reportedMissingQueues.Add((failingKey, canonicalQueueKey))) {
+          if (!reportedMissing.Add((failingKey, canonicalKey))) {
             continue;
           }
 
@@ -57,10 +61,10 @@ internal static class QueueGraphValidator {
               TargetTypeKey: failingKey,
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
-                  QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor,
+                  DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor,
                   failingNode.Location.ToLocation(),
                   failingNode.DisplayName,
-                  queueKey.FormatForValidatorArg(),
+                  deferredKey.FormatForValidatorArg(),
                   node.DisplayName)));
         }
       }
@@ -71,13 +75,15 @@ internal static class QueueGraphValidator {
         continue;
       }
 
-      foreach (var queueKey in node.EmitQueues) {
-        if (!node.TryGetEmitOrdinal(queueKey, out var emitOrdinal)) {
+      foreach (var deferredKey in node.EmitDeferred) {
+        if (!node.TryGetEmitOrdinal(deferredKey, out var emitOrdinal)) {
           emitOrdinal = int.MaxValue;
         }
 
-        if (node.ContainsUsedQueue(queueKey) &&
-            node.GetMinUsedOrdinal(queueKey) < emitOrdinal) {
+        if (node.ContainsUsedDeferred(deferredKey) &&
+            (!node.HasDeferralFor(deferredKey) ||
+             node.ContainsNonDeferralReference(deferredKey) ||
+             node.GetMinDeferOrdinal(deferredKey) < emitOrdinal)) {
           continue;
         }
 
@@ -87,8 +93,7 @@ internal static class QueueGraphValidator {
         var queue = new Queue<string>();
 
         foreach (var directChild in node.DirectChildren) {
-          if (directChild.MemberOrdinal >= emitOrdinal ||
-              !nodesByKey.TryGetValue(directChild.TargetTypeKey, out var targetNode)) {
+          if (!nodesByKey.TryGetValue(directChild.TargetTypeKey, out var targetNode)) {
             continue;
           }
 
@@ -113,12 +118,12 @@ internal static class QueueGraphValidator {
             continue;
           }
 
-          if (childNode.ContainsUsedQueue(queueKey)) {
+          if (childNode.ContainsUsedDeferred(deferredKey)) {
             used = true;
             break;
           }
 
-          if (childNode.ContainsEmitQueue(queueKey)) {
+          if (childNode.ContainsEmitDeferred(deferredKey)) {
             continue;
           }
 
@@ -138,12 +143,13 @@ internal static class QueueGraphValidator {
               TargetTypeKey: node.TypeKey,
               TargetHasBinarySchema: node.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
-                  QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor,
+                  DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor,
                   node.Location.ToLocation(),
                   node.DisplayName,
-                  queueKey.FormatForValidatorArg())));
+                  deferredKey.FormatForValidatorArg())));
         }
       }
     }
   }
 }
+

@@ -127,7 +127,7 @@ internal static class SchemaKeyParser {
     return false;
   }
 
-  public static bool TryParseQueueAttribute(
+  public static bool TryParseDeferredAttribute(
       AttributeData attrData,
       out SchemaKeyModel key) {
     if (attrData.ConstructorArguments.Length < 1) {
@@ -138,36 +138,87 @@ internal static class SchemaKeyParser {
     return TryParseConstant(attrData.ConstructorArguments[0], out key, out _);
   }
 
-  public static void TryParseBaseQueueNamedArg(
+  public static bool TryParseEmitDeferredAttribute(
       AttributeData attrData,
-      out bool hasBaseQueue,
+      out SchemaKeyModel key,
+      out uint align) {
+    align = 0;
+    foreach (var named in attrData.NamedArguments) {
+      if (named.Key == nameof(WEmitDeferredAtAttribute.Align) &&
+          named.Value.Value is uint u) {
+        align = u;
+        break;
+      }
+    }
+
+    return TryParseDeferredAttribute(attrData, out key);
+  }
+
+  public static bool TryParseMarkLabelAttribute(
+      AttributeData attrData,
+      out SchemaKeyModel key)
+    => TryParseDeferredAttribute(attrData, out key);
+
+  public static bool TryParseKeyedPointerAttribute(
+      AttributeData attrData,
+      out SchemaKeyModel key)
+    => TryParseDeferredAttribute(attrData, out key);
+
+  public static void TryParseBaseDeferredNamedArg(
+      AttributeData attrData,
+      out bool hasBaseDeferred,
+      out SchemaKeyModel key,
+      out bool isInvalid)
+    => TryParseNamedSchemaKeyArg_(
+        attrData,
+        nameof(IWPointerToAttribute.BaseDeferred),
+        out hasBaseDeferred,
+        out key,
+        out isInvalid);
+
+  public static void TryParseBaseLabelNamedArg(
+      AttributeData attrData,
+      out bool hasBaseLabel,
+      out SchemaKeyModel key,
+      out bool isInvalid)
+    => TryParseNamedSchemaKeyArg_(
+        attrData,
+        nameof(IWPointerToAttribute.BaseLabel),
+        out hasBaseLabel,
+        out key,
+        out isInvalid);
+
+  private static void TryParseNamedSchemaKeyArg_(
+      AttributeData attrData,
+      string namedArgName,
+      out bool hasArg,
       out SchemaKeyModel key,
       out bool isInvalid) {
     foreach (var named in attrData.NamedArguments) {
-      if (named.Key != nameof(IWPointerToAttribute.BaseQueue)) {
+      if (named.Key != namedArgName) {
         continue;
       }
 
       if (TryParseConstant(named.Value, out key, out var isExplicitNull)) {
-        hasBaseQueue = true;
+        hasArg = true;
         isInvalid = false;
         return;
       }
 
       if (isExplicitNull) {
-        hasBaseQueue = false;
+        hasArg = false;
         key = SchemaKeyModel.None;
         isInvalid = false;
         return;
       }
 
-      hasBaseQueue = true;
+      hasArg = true;
       key = SchemaKeyModel.None;
       isInvalid = true;
       return;
     }
 
-    hasBaseQueue = false;
+    hasArg = false;
     key = SchemaKeyModel.None;
     isInvalid = false;
   }
@@ -252,7 +303,15 @@ internal static class SchemaKeyParser {
     }
   }
 
-  public static SchemaKeyModel? GetFirstMemberBaseQueue(ISymbol memberSymbol) {
+  public static SchemaKeyModel? GetFirstMemberBaseDeferred(ISymbol memberSymbol)
+    => GetFirstMemberBaseKey_(memberSymbol, nameof(IWPointerToAttribute.BaseDeferred));
+
+  public static SchemaKeyModel? GetFirstMemberBaseLabel(ISymbol memberSymbol)
+    => GetFirstMemberBaseKey_(memberSymbol, nameof(IWPointerToAttribute.BaseLabel));
+
+  private static SchemaKeyModel? GetFirstMemberBaseKey_(
+      ISymbol memberSymbol,
+      string namedArgName) {
     foreach (var attrData in memberSymbol.GetAttributes()) {
       var cls = attrData.AttributeClass;
       if (cls == null) {
@@ -261,10 +320,19 @@ internal static class SchemaKeyParser {
 
       if (cls.IsAttribute<WPointerToAttribute>() ||
           cls.IsAttribute<WPointerToOrNullAttribute>() ||
+          cls.IsAttribute<WPointerToLabelAttribute>() ||
+          cls.IsAttribute<WPointerToLabelOrNullAttribute>() ||
+          cls.IsAttribute<WPointerToDeferredAttribute>() ||
+          cls.IsAttribute<WPointerToDeferredOrNullAttribute>() ||
           cls.IsAttribute<PointersToElementsAttribute>() ||
           cls.IsAttribute<PointersToElementsOrNullAttribute>()) {
-        TryParseBaseQueueNamedArg(attrData, out var hasBaseQueue, out var key, out var isInvalid);
-        if (hasBaseQueue && !isInvalid) {
+        TryParseNamedSchemaKeyArg_(
+            attrData,
+            namedArgName,
+            out var hasArg,
+            out var key,
+            out var isInvalid);
+        if (hasArg && !isInvalid) {
           return key;
         }
       }
@@ -273,10 +341,10 @@ internal static class SchemaKeyParser {
     return null;
   }
 
-  public static SchemaKeyModel GetMemberDeferQueueKey(ISymbol memberSymbol) {
+  public static SchemaKeyModel GetMemberDeferKey(ISymbol memberSymbol) {
     foreach (var attrData in memberSymbol.GetAttributes()) {
       if (attrData.AttributeClass?.IsType<WDeferToAttribute>() == true &&
-          TryParseQueueAttribute(attrData, out var key)) {
+          TryParseDeferredAttribute(attrData, out var key)) {
         return key;
       }
     }

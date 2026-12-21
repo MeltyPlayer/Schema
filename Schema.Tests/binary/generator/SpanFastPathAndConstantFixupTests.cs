@@ -275,7 +275,7 @@ internal class SpanFastPathAndConstantFixupTests {
         [BinarySchema]
         [WEmitDeferredAtEnd("deferred")]
         public partial class DeferredChild : IBinaryConvertible {
-          [WPointerTo(nameof(Data), BaseQueue = "deferred")]
+          [WPointerTo(nameof(Data), BaseDeferred = "deferred")]
           public uint Ptr { get; private set; }
 
           [WDeferTo("deferred")]
@@ -368,6 +368,55 @@ internal class SpanFastPathAndConstantFixupTests {
 
     StringAssert.Contains("if (sr.StreamPosition != this.AfterMagicPos)", generated);
     StringAssert.Contains("class ParentWithByteCountChild : ISchemaSpanFast", generated);
+  }
+
+  [Test]
+  public void TestSlice3DisqualifiesConstantFixupAndAllowsReadOnlySpanWithMarkLabel() {
+    var generated = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class WithOriginMemberAndLabel : IBinaryConvertible {
+          [schema.binary.attributes.Ignore]
+          public long OriginVal => 0x10;
+
+          [WPointerTo(nameof(Tail), PointerOriginMember = nameof(OriginVal))]
+          public uint TailPtr { get; private set; }
+
+          [WMarkLabel("lbl")]
+          [RAtPointer(nameof(TailPtr), PointerOriginMember = nameof(OriginVal))]
+          public uint Tail { get; set; }
+
+          [WPointerToLabelOrNull("lbl", NullValue = -1)]
+          public int LabelPtr { get; private set; }
+        }
+        """);
+
+    // Constant fixup must NOT fold when PointerOriginMember is present!
+    StringAssert.Contains("bw.WritePointerToMemberRelativeToScope(IntegerType.UInt32, \"Tail\", pointerOrigin: unchecked((long) (this.OriginVal)));", generated);
+    // [WMarkLabel] + [WPointerToLabel] must NOT disqualify read-side Span fast-path? Wait: [RAtPointer] disqualifies Span read, let's check simple read-only type with [WMarkLabel] still gets Span read if write uses WMarkLabel? No, IBinaryConvertible with [WMarkLabel] can still generate ISchemaSpanReadable!
+    var readSpanWithLabel = GenerateAllSources_(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class ConvertibleWithLabelReadFast : IBinaryConvertible {
+          [WPointerToLabel("target")]
+          public uint Ptr { get; private set; }
+
+          [WMarkLabel("target")]
+          public uint Target { get; set; }
+        }
+        """);
+    StringAssert.Contains("ISchemaSpanFastMutableReadable", readSpanWithLabel);
+    Assert.That(readSpanWithLabel, Does.Not.Contain("ISchemaSpanFastWritable"));
   }
 }
 

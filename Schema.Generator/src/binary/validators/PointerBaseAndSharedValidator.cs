@@ -11,7 +11,32 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
   public static readonly Rule CANNOT_COMBINE_POINTER_BASE_MODES_RULE
       = new(
           "Pointer base modes cannot be combined",
-          "Member '{0}' specifies multiple incompatible addressing modes (Base, BaseQueue, SelfRelative, FromEnd, Resolver) on the same attribute. At most one may be used.");
+          "Member '{0}' specifies multiple incompatible addressing modes (Base, BaseDeferred, BaseLabel, SelfRelative, FromEnd, Resolver) on the same attribute. At most one may be used.");
+
+  public static readonly Rule CANNOT_COMBINE_POINTER_ATTRIBUTES_RULE
+      = new(
+          "Member cannot combine multiple write pointer attributes",
+          "Member '{0}' specifies multiple write pointer attributes ([WPointerTo*], [WPointerToLabel*], or [WPointerToDeferred*]). Only one may be used.");
+
+  public static readonly Rule CONFLICTING_POINTER_ORIGIN_RULE
+      = new(
+          "PointerOrigin and PointerOriginMember cannot both be specified",
+          "Member '{0}' specifies both a non-zero PointerOrigin and PointerOriginMember. Specify at most one.");
+
+  public static readonly Rule INVALID_POINTER_ORIGIN_MEMBER_RULE
+      = new(
+          "PointerOriginMember must resolve to a non-nullable integer",
+          "Member '{0}' specifies PointerOriginMember that must resolve to a non-empty, non-nullable integer member.");
+
+  public static readonly Rule READ_NEW_PARENT_ORIGIN_RULE
+      = new(
+          "PointerOriginMember cannot reference Parent in ReadNew type",
+          "Member '{0}' is in a ReadNew type and cannot reference Parent.* in PointerOriginMember.");
+
+  public static readonly Rule INVALID_NULL_CONDITION_MEMBER_RULE
+      = new(
+          "NullWhen/NullIfNot must resolve to a non-nullable bool",
+          "Member '{0}' specifies NullWhen or NullIfNot that must resolve to a non-empty, non-nullable boolean member or property.");
 
   public static readonly Rule POINTER_RESOLVER_MUST_IMPLEMENT_INTERFACE_RULE
       = new(
@@ -174,6 +199,15 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       if (off.IsUnableToInferStride) {
         memberSymbol.Report(INDEXED_AT_POINTER_UNABLE_TO_INFER_STRIDE_RULE);
       }
+      if (off.HasConflictingOrigin) {
+        memberSymbol.Report(CONFLICTING_POINTER_ORIGIN_RULE);
+      }
+      if (off.HasInvalidOriginMember) {
+        memberSymbol.Report(INVALID_POINTER_ORIGIN_MEMBER_RULE);
+      }
+      if (off.IsReadNewParentOriginError) {
+        memberSymbol.Report(READ_NEW_PARENT_ORIGIN_RULE);
+      }
     }
   }
 
@@ -191,36 +225,119 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
     var ptrAttr =
         (IWPointerToAttribute?) memberSymbol.GetAttribute<WPointerToAttribute>() ??
         memberSymbol.GetAttribute<WPointerToOrNullAttribute>();
+    var keyedPtr = (valueMember.MemberType as IIntegerMemberType)?.KeyedPointer;
+
+    if (ptrAttr != null && keyedPtr != null) {
+      memberSymbol.Report(CANNOT_COMBINE_POINTER_ATTRIBUTES_RULE);
+      return;
+    }
+
+    if (keyedPtr != null) {
+      if (keyedPtr.HasMultipleKeyedPointers) {
+        memberSymbol.Report(CANNOT_COMBINE_POINTER_ATTRIBUTES_RULE);
+        return;
+      }
+
+      var hasInvalidBaseDeferred = false;
+      var hasBaseDeferred = false;
+      var hasBaseLabel = false;
+      foreach (var attrData in memberSymbol.Symbol.GetAttributes()) {
+        var cls = attrData.AttributeClass;
+        if (cls != null &&
+            (cls.IsAttribute<WPointerToLabelAttribute>() ||
+             cls.IsAttribute<WPointerToLabelOrNullAttribute>() ||
+             cls.IsAttribute<WPointerToDeferredAttribute>() ||
+             cls.IsAttribute<WPointerToDeferredOrNullAttribute>())) {
+          SchemaKeyParser.TryParseBaseDeferredNamedArg(
+              attrData,
+              out hasBaseDeferred,
+              out _,
+              out hasInvalidBaseDeferred);
+          SchemaKeyParser.TryParseBaseLabelNamedArg(
+              attrData,
+              out hasBaseLabel,
+              out _,
+              out _);
+          break;
+        }
+      }
+
+      if (hasInvalidBaseDeferred) {
+        memberSymbol.Report(DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE);
+      }
+
+      var kModeCount =
+          (keyedPtr.AccessChainToBaseMember != null ? 1 : 0) +
+          (hasBaseDeferred ? 1 : 0) +
+          (hasBaseLabel ? 1 : 0) +
+          (keyedPtr.SelfRelative ? 1 : 0);
+      if (kModeCount > 1) {
+        memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
+      }
+
+      if (keyedPtr.HasConflictingOrigin) {
+        memberSymbol.Report(CONFLICTING_POINTER_ORIGIN_RULE);
+      }
+      if (keyedPtr.HasInvalidOriginMember) {
+        memberSymbol.Report(INVALID_POINTER_ORIGIN_MEMBER_RULE);
+      }
+      if (keyedPtr.HasInvalidNullWhen || keyedPtr.HasInvalidNullIfNot) {
+        memberSymbol.Report(INVALID_NULL_CONDITION_MEMBER_RULE);
+      }
+      return;
+    }
+
     if (ptrAttr == null) {
       return;
     }
 
-    var hasBaseQueue = false;
-    var hasInvalidBaseQueue = false;
+    var hasBaseDeferredArg = false;
+    var hasInvalidBaseDeferredArg = false;
+    var hasBaseLabelArg = false;
     foreach (var attrData in memberSymbol.Symbol.GetAttributes()) {
       var cls = attrData.AttributeClass;
       if (cls != null &&
           (cls.IsAttribute<WPointerToAttribute>() ||
            cls.IsAttribute<WPointerToOrNullAttribute>())) {
-        SchemaKeyParser.TryParseBaseQueueNamedArg(
+        SchemaKeyParser.TryParseBaseDeferredNamedArg(
             attrData,
-            out hasBaseQueue,
+            out hasBaseDeferredArg,
             out _,
-            out hasInvalidBaseQueue);
+            out hasInvalidBaseDeferredArg);
+        SchemaKeyParser.TryParseBaseLabelNamedArg(
+            attrData,
+            out hasBaseLabelArg,
+            out _,
+            out _);
         break;
       }
     }
 
-    if (hasInvalidBaseQueue) {
-      memberSymbol.Report(QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
+    if (hasInvalidBaseDeferredArg) {
+      memberSymbol.Report(DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE);
     }
 
     var modeCount =
         (!string.IsNullOrWhiteSpace(ptrAttr.Base) ? 1 : 0) +
-        (hasBaseQueue ? 1 : 0) +
+        (hasBaseDeferredArg ? 1 : 0) +
+        (hasBaseLabelArg ? 1 : 0) +
         (ptrAttr.SelfRelative ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
+    }
+
+    var boundPtr = (valueMember.MemberType as IIntegerMemberType)?.PointerToAttribute
+        ?? ((valueMember.MemberType as ISequenceMemberType)?.ElementType as IIntegerMemberType)?.PointerToAttribute;
+    if (boundPtr != null) {
+      if (boundPtr.HasConflictingOrigin) {
+        memberSymbol.Report(CONFLICTING_POINTER_ORIGIN_RULE);
+      }
+      if (boundPtr.HasInvalidOriginMember) {
+        memberSymbol.Report(INVALID_POINTER_ORIGIN_MEMBER_RULE);
+      }
+      if (boundPtr.HasInvalidNullWhen || boundPtr.HasInvalidNullIfNot) {
+        memberSymbol.Report(INVALID_NULL_CONDITION_MEMBER_RULE);
+      }
     }
   }
 
@@ -233,31 +350,49 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       return;
     }
 
+    var hasBaseDeferredArg = false;
+    var hasBaseLabelArg = false;
     foreach (var attrData in memberSymbol.Symbol.GetAttributes()) {
       var cls = attrData.AttributeClass;
       if (cls != null &&
           (cls.IsAttribute<PointersToElementsAttribute>() ||
            cls.IsAttribute<PointersToElementsOrNullAttribute>())) {
-        SchemaKeyParser.TryParseBaseQueueNamedArg(
+        SchemaKeyParser.TryParseBaseDeferredNamedArg(
             attrData,
+            out hasBaseDeferredArg,
             out _,
-            out _,
-            out var hasInvalidBaseQueue);
-        if (hasInvalidBaseQueue) {
-          memberSymbol.Report(QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
+            out var hasInvalidBaseDeferred);
+        if (hasInvalidBaseDeferred) {
+          memberSymbol.Report(DeferredValidator.DEFERRED_NAME_MUST_NOT_BE_EMPTY_RULE);
         }
+        SchemaKeyParser.TryParseBaseLabelNamedArg(
+            attrData,
+            out hasBaseLabelArg,
+            out _,
+            out _);
         break;
       }
     }
 
     var modeCount =
         (ptrsModel.BaseChain != null ? 1 : 0) +
-        (!ptrsModel.BaseQueue.IsEmpty ? 1 : 0) +
+        (hasBaseDeferredArg || !ptrsModel.BaseDeferred.IsEmpty ? 1 : 0) +
+        (hasBaseLabelArg || !ptrsModel.BaseLabel.IsEmpty ? 1 : 0) +
         (ptrsModel.ResolverChain != null ? 1 : 0) +
         (ptrsModel.SelfRelative ? 1 : 0) +
         (ptrsModel.FromEnd ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
+    }
+
+    if (ptrsModel.HasConflictingOrigin) {
+      memberSymbol.Report(CONFLICTING_POINTER_ORIGIN_RULE);
+    }
+    if (ptrsModel.HasInvalidOriginMember) {
+      memberSymbol.Report(INVALID_POINTER_ORIGIN_MEMBER_RULE);
+    }
+    if (ptrsModel.IsReadNewParentOriginError) {
+      memberSymbol.Report(READ_NEW_PARENT_ORIGIN_RULE);
     }
 
     if (ptrsModel.ResolverChain != null &&

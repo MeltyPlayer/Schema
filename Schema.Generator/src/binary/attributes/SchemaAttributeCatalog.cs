@@ -43,12 +43,22 @@ internal static class SchemaAttributeCatalog {
       nameof(IgnoreAttribute),
   ];
 
-  private static readonly HashSet<string> BASE_QUEUE_ATTR_NAMES_ = [
+  private static readonly HashSet<string> BASE_DEFERRED_ATTR_NAMES_ = [
       nameof(WDeferToAttribute),
       nameof(WPointerToAttribute),
       nameof(WPointerToOrNullAttribute),
+      nameof(WPointerToLabelAttribute),
+      nameof(WPointerToLabelOrNullAttribute),
+      nameof(WPointerToDeferredAttribute),
+      nameof(WPointerToDeferredOrNullAttribute),
       nameof(PointersToElementsAttribute),
       nameof(PointersToElementsOrNullAttribute),
+  ];
+
+  private static readonly HashSet<string> TARGET_DEFERRED_ATTR_NAMES_ = [
+      nameof(WDeferToAttribute),
+      nameof(WPointerToDeferredAttribute),
+      nameof(WPointerToDeferredOrNullAttribute),
   ];
 
   private static readonly HashSet<string> SPAN_DISQUALIFIED_CONTAINER_ATTRS_ = [
@@ -112,6 +122,11 @@ internal static class SchemaAttributeCatalog {
   private static readonly HashSet<string> SPAN_WRITE_ONLY_DISQUALIFIED_MEMBER_ATTRS_ = [
       nameof(WPointerToAttribute),
       nameof(WPointerToOrNullAttribute),
+      nameof(WPointerToLabelAttribute),
+      nameof(WPointerToLabelOrNullAttribute),
+      nameof(WPointerToDeferredAttribute),
+      nameof(WPointerToDeferredOrNullAttribute),
+      nameof(WMarkLabelAttribute),
       nameof(WSizeOfMemberAttribute),
       nameof(WSizeOfStreamAttribute),
       nameof(WSizeOfBasePositionScopeAttribute),
@@ -141,6 +156,26 @@ internal static class SchemaAttributeCatalog {
           "WPointerToOrNull",
           TrackTargetScopes: true,
           SecondaryPathProperty: nameof(IWPointerToAttribute.Base)),
+      [nameof(WPointerToLabelAttribute)] = new(
+          RwRoleKind.W_POINTER_TO_LABEL,
+          "WPointerToLabel",
+          HasTargetPath: false,
+          SecondaryPathProperty: nameof(IWKeyedPointerAttribute.Base)),
+      [nameof(WPointerToLabelOrNullAttribute)] = new(
+          RwRoleKind.W_POINTER_TO_LABEL_OR_NULL,
+          "WPointerToLabelOrNull",
+          HasTargetPath: false,
+          SecondaryPathProperty: nameof(IWKeyedPointerAttribute.Base)),
+      [nameof(WPointerToDeferredAttribute)] = new(
+          RwRoleKind.W_POINTER_TO_DEFERRED,
+          "WPointerToDeferred",
+          HasTargetPath: false,
+          SecondaryPathProperty: nameof(IWKeyedPointerAttribute.Base)),
+      [nameof(WPointerToDeferredOrNullAttribute)] = new(
+          RwRoleKind.W_POINTER_TO_DEFERRED_OR_NULL,
+          "WPointerToDeferredOrNull",
+          HasTargetPath: false,
+          SecondaryPathProperty: nameof(IWKeyedPointerAttribute.Base)),
       [nameof(RScopedSizeAttribute)] = new(RwRoleKind.R_SCOPED_SIZE, "RScopedSize"),
       [nameof(WSizeOfMemberAttribute)] = new(
           RwRoleKind.W_SIZE_OF_MEMBER,
@@ -191,23 +226,32 @@ internal static class SchemaAttributeCatalog {
     return false;
   }
 
-  public static bool TryGetQueueReference(
+  public static bool TryGetDeferredReference(
       AttributeData attrData,
-      out SchemaKeyModel queueKey) {
-    queueKey = SchemaKeyModel.None;
+      out SchemaKeyModel deferredKey,
+      out bool isDeferTarget) {
+    deferredKey = SchemaKeyModel.None;
+    isDeferTarget = false;
     var attrClass = attrData.AttributeClass;
     if (attrClass == null ||
         !IsSchemaAttribute(attrClass) ||
-        !BASE_QUEUE_ATTR_NAMES_.Contains(attrClass.Name)) {
+        !BASE_DEFERRED_ATTR_NAMES_.Contains(attrClass.Name)) {
       return false;
     }
 
-    if (attrClass.Name == nameof(WDeferToAttribute)) {
-      SchemaKeyParser.TryParseQueueAttribute(attrData, out queueKey);
+    if (TARGET_DEFERRED_ATTR_NAMES_.Contains(attrClass.Name)) {
+      SchemaKeyParser.TryParseDeferredAttribute(attrData, out deferredKey);
+      isDeferTarget = attrClass.Name == nameof(WDeferToAttribute);
+      if (isDeferTarget) {
+        return true;
+      }
+
+      // WPointerToDeferred* can ALSO specify BaseDeferred. If caller only wants one, we return target here;
+      // use TryParseBaseDeferredNamedArg separately if needed.
       return true;
     }
 
-    SchemaKeyParser.TryParseBaseQueueNamedArg(attrData, out _, out queueKey, out _);
+    SchemaKeyParser.TryParseBaseDeferredNamedArg(attrData, out _, out deferredKey, out _);
     return true;
   }
 

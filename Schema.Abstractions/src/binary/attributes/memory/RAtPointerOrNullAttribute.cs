@@ -18,6 +18,8 @@ public class RAtPointerOrNullAttribute(string offsetName, long nullValue = 0)
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
   public long PointerOrigin { get; set; }
+  public string? PointerOriginMember { get; set; }
+  public bool NullIfZeroResolved { get; set; }
   public ulong AddressMask { get; set; }
   public string? Resolver { get; set; }
   public string? Index { get; set; }

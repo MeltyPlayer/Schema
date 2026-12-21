@@ -151,7 +151,7 @@ public sealed class FixedSizeAndSkipToPositionValidator
       memberSymbol.Report(SKIP_TO_POSITION_CANNOT_COMBINE_WITH_PAD_START_RULE);
     }
 
-    if (valueMember.Offset != null || !valueMember.QueueKey.IsEmpty) {
+    if (valueMember.Offset != null || !valueMember.DeferredKey.IsEmpty) {
       memberSymbol.Report(
           SKIP_TO_POSITION_CANNOT_COMBINE_WITH_OFFSET_OR_QUEUE_RULE);
     }

@@ -195,6 +195,15 @@ public class BinarySchemaWriterGenerator {
                 ScanPointerToAttr(ptrAttr);
               }
 
+              if (intType.KeyedPointer is { AccessChainToBaseMember: { } kpBaseChain }) {
+                hasLocalMemberRefs = true;
+                if (kpBaseChain.ParentScopeHops > 0) {
+                  hasUpwardParentRefs = true;
+                } else {
+                  AddFirstSegmentIfMulti_(kpBaseChain.Path, targets);
+                }
+              }
+
               if (intType.Checksum is { HasInvalidTarget: false } checksum) {
                 hasLocalMemberRefs = true;
                 if (checksum.StartChain.ParentScopeHops > 0) {
@@ -419,7 +428,7 @@ public class BinarySchemaWriterGenerator {
 
         if (shouldSkipWhenNull) {
           sw.ExitBlock();
-          if (ctx.EmitMemberScopes && member.QueueKey.IsEmpty) {
+          if (ctx.EmitMemberScopes && member.DeferredKey.IsEmpty) {
             sw.EnterBlock("else");
             sw.WriteLine($"{writerName}.MarkStartOfMember(\"{member.Name}\");");
             sw.WriteLine($"{writerName}.MarkEndOfMember();");
@@ -463,9 +472,14 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"{writerName}.PopEndianness();");
         break;
       }
-      case PushQueueScopeBinaryStep pushQueueScopeBinaryStep: {
+      case PushDeferredScopeBinaryStep pushDeferredScopeStep: {
         sw.WriteLine(
-            $"{writerName}.PushQueueScope({CodegenFormatting.FormatSchemaKeyArgument(pushQueueScopeBinaryStep.QueueKey)});");
+            $"{writerName}.PushDeferredScope({CodegenFormatting.FormatSchemaKeyArgument(pushDeferredScopeStep.DeferredKey)});");
+        break;
+      }
+      case MarkLabelBinaryStep markLabelStep: {
+        sw.WriteLine(
+            $"{writerName}.MarkLabel({CodegenFormatting.FormatSchemaKeyArgument(markLabelStep.LabelKey)});");
         break;
       }
       case UnionTagSyncBinaryStep or CapturePositionBinaryStep
@@ -543,32 +557,37 @@ public class BinarySchemaWriterGenerator {
         sw.WriteLine($"{writerName}.{endMethod}();");
         break;
       }
-      case QueueBinaryStep queueBinaryStep: {
-        var queueKeyArg =
-            CodegenFormatting.FormatSchemaKeyArgument(queueBinaryStep.QueueKey);
+      case DeferredBinaryStep deferredBinaryStep: {
+        var deferredKeyArg =
+            CodegenFormatting.FormatSchemaKeyArgument(deferredBinaryStep.DeferredKey);
         var innerWriterName =
             CodegenFormatting.GetInnerWriterName(writerName, WRITER);
         var canUseStatic =
             !ctx.IsValueType &&
             selfAccessor == "this" &&
             writerName == WRITER &&
-            !ContainsSharedBeginEnd_(queueBinaryStep.Children);
+            !ContainsSharedBeginEnd_(deferredBinaryStep.Children);
         if (canUseStatic) {
           sw.EnterBlock(
-              $"{writerName}.DeferToQueue({queueKeyArg}, this, static ({innerWriterName}, _self) =>");
-          HandleSteps_(sw, queueBinaryStep.Children, innerWriterName, "_self", ctx);
+              $"{writerName}.DeferTo({deferredKeyArg}, this, static ({innerWriterName}, _self) =>");
+          HandleSteps_(sw, deferredBinaryStep.Children, innerWriterName, "_self", ctx);
           sw.ExitBlock(");");
         } else {
           sw.EnterBlock(
-              $"{writerName}.DeferToQueue({queueKeyArg}, {innerWriterName} =>");
-          HandleSteps_(sw, queueBinaryStep.Children, innerWriterName, selfAccessor, ctx);
+              $"{writerName}.DeferTo({deferredKeyArg}, {innerWriterName} =>");
+          HandleSteps_(sw, deferredBinaryStep.Children, innerWriterName, selfAccessor, ctx);
           sw.ExitBlock(");");
         }
         break;
       }
-      case EmitQueueBinaryStep emitQueueBinaryStep: {
+      case EmitDeferredBinaryStep emitDeferredBinaryStep: {
+        var deferredKeyArg =
+            CodegenFormatting.FormatSchemaKeyArgument(emitDeferredBinaryStep.DeferredKey);
+        var alignArg = emitDeferredBinaryStep.Align > 0
+            ? $", {emitDeferredBinaryStep.Align}"
+            : "";
         sw.WriteLine(
-            $"{writerName}.PopAndEmitQueueScope({CodegenFormatting.FormatSchemaKeyArgument(emitQueueBinaryStep.QueueKey)});");
+            $"{writerName}.PopAndEmitDeferredScope({deferredKeyArg}{alignArg});");
         break;
       }
       case ChunksBinaryStep chunksStep: {

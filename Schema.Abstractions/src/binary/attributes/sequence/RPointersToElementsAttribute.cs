@@ -19,12 +19,15 @@ public class RPointersToElementsAttribute
   public IntegerType PointerType { get; }
   public long? NullValue => null;
   public string? Base { get; set; }
-  object? IPointersToElementsAttribute.BaseQueue => null;
+  object? IPointersToElementsAttribute.BaseDeferred => null;
+  object? IPointersToElementsAttribute.BaseLabel => null;
   public bool SelfRelative { get; set; }
   public bool FromEnd { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }
   public long PointerOrigin { get; set; }
+  public string? PointerOriginMember { get; set; }
+  bool IPointersToElementsAttribute.NullIfZeroResolved => false;
   public ulong AddressMask { get; set; }
   public string? Resolver { get; set; }
 }
