@@ -386,4 +386,45 @@ internal class StructOfArraysTests {
     StringAssert.DoesNotContain("TryReadFast", contFile);
     StringAssert.DoesNotContain("WriteFast", contFile);
   }
+
+  [Test]
+  public void TestStructOfArraysTupleCodegen() {
+    var src = """
+              using System.Numerics;
+              using schema.binary;
+              using schema.binary.attributes;
+
+              namespace foo.bar;
+
+              [BinarySchema]
+              public sealed partial class SubBlock : IBinaryConvertible {
+                public ushort A { get; set; }
+                public byte B { get; set; }
+              }
+
+              [BinarySchema]
+              public sealed partial class TupleSoaContainer : IBinaryConvertible {
+                [StructOfArrays]
+                [ElementCount(25)]
+                public (int Count, uint Offset)[] Blocks { get; set; } = [];
+
+                [StructOfArrays]
+                [RUntilEof]
+                public (Vector2 Uv, SubBlock Meta)[] Records { get; set; } = [];
+              }
+              """;
+
+    var files = BinarySchemaTestUtil.GenerateFiles(src);
+    Assert.AreEqual(2, files.Count);
+
+    var contFile = files[1];
+    StringAssert.DoesNotContain("TryReadFast", contFile);
+    StringAssert.DoesNotContain("WriteFast", contFile);
+    StringAssert.Contains("_soaSpan[_soaOff + _j].Count = _soaBatch[_j];", contFile);
+    StringAssert.Contains("_soaSpan[_soaOff + _j].Offset = _soaBatch[_j];", contFile);
+    StringAssert.Contains("_soaSpan[_soaOff + _j].Uv.X = _soaBatch[_j];", contFile);
+    StringAssert.Contains("_soaSpan[_soaOff + _j].Uv.Y = _soaBatch[_j];", contFile);
+    StringAssert.Contains("SubBlock.ReadStructOfArrays(br, _soaSub.AsSpan());", contFile);
+    StringAssert.Contains("SubBlock.WriteStructOfArrays(bw, _soaSub.AsSpan());", contFile);
+  }
 }

@@ -646,4 +646,116 @@ internal partial class StructOfArraysBuildTests {
     var dst = br.ReadNew<ContiguousBytesSoaUntilEofContainer>();
     CollectionAssert.AreEqual(src.Blocks, dst.Blocks);
   }
+
+  [BinarySchema]
+  public partial struct SoaTupleSubStruct : IBinaryConvertible {
+    public ushort Code { get; set; }
+    public byte Flags { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial record SoaTupleSubRecord(int Id, ushort Tag) : IBinaryConvertible;
+
+  [BinarySchema]
+  public sealed partial class SoaTupleRoundTripContainer : IBinaryConvertible {
+    [StructOfArrays]
+    [ElementCount(25)]
+    public (int Count, uint Offset)[] HeaderBlocks { get; set; } = [];
+
+    [StructOfArrays]
+    [ElementCount(20)]
+    public (Vector3 Pos, SoaTupleSubStruct Sub, SoaTupleSubRecord Rec)[] ComplexTuples { get; set; } = [];
+
+    [StructOfArrays]
+    [RUntilEof]
+    public (uint Pixels, ushort PaletteIndex)[] TailBlocks { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class SoaTupleVariantsContainer : IBinaryConvertible {
+    [WElementCountOf(nameof(Items))]
+    public ushort Count { get; private set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public List<((byte A, byte B) Pair, int C)> Items { get; set; } = [];
+
+    [StructOfArrays]
+    [ElementCount(4)]
+    public ImmutableArray<(int X, ushort Y)> ImmItems { get; set; } = ImmutableArray<(int, ushort)>.Empty;
+  }
+
+  [Test]
+  public async Task TestStructOfArraysTuplesRoundTripAndWireOrder() {
+    var headerBlocks = new (int Count, uint Offset)[25];
+    for (var i = 0; i < headerBlocks.Length; ++i) {
+      headerBlocks[i] = (i * 3 - 5, (uint) (0x1000 + i * 16));
+    }
+
+    var complex = new (Vector3 Pos, SoaTupleSubStruct Sub, SoaTupleSubRecord Rec)[20];
+    for (var i = 0; i < complex.Length; ++i) {
+      complex[i] = (
+          new Vector3(i, i * 0.5f, -i),
+          new SoaTupleSubStruct { Code = (ushort) (200 + i), Flags = (byte) (i & 0x7F) },
+          new SoaTupleSubRecord(1000 + i, (ushort) (50 + i)));
+    }
+
+    var tailBlocks = new (uint Pixels, ushort PaletteIndex)[70];
+    for (var i = 0; i < tailBlocks.Length; ++i) {
+      tailBlocks[i] = ((uint) (0xA0B00000 + i), (ushort) (300 + i));
+    }
+
+    var src = new SoaTupleRoundTripContainer {
+        HeaderBlocks = headerBlocks,
+        ComplexTuples = complex,
+        TailBlocks = tailBlocks,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Verify first plane on disk is all 25 Counts followed by all 25 Offsets (SoA!).
+    using var rawBr = new SchemaBinaryReader(bytes);
+    var rawCounts = rawBr.ReadInt32s(25);
+    var rawOffsets = rawBr.ReadUInt32s(25);
+    for (var i = 0; i < 25; ++i) {
+      Assert.AreEqual(headerBlocks[i].Count, rawCounts[i]);
+      Assert.AreEqual(headerBlocks[i].Offset, rawOffsets[i]);
+    }
+
+    using var streamBr = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dstStream = streamBr.ReadNew<SoaTupleRoundTripContainer>();
+    CollectionAssert.AreEqual(src.HeaderBlocks, dstStream.HeaderBlocks);
+    CollectionAssert.AreEqual(src.ComplexTuples, dstStream.ComplexTuples);
+    CollectionAssert.AreEqual(src.TailBlocks, dstStream.TailBlocks);
+
+    using var bytesBr = new SchemaBinaryReader(bytes);
+    var dstBytes = bytesBr.ReadNew<SoaTupleRoundTripContainer>();
+    CollectionAssert.AreEqual(src.HeaderBlocks, dstBytes.HeaderBlocks);
+    CollectionAssert.AreEqual(src.ComplexTuples, dstBytes.ComplexTuples);
+    CollectionAssert.AreEqual(src.TailBlocks, dstBytes.TailBlocks);
+  }
+
+  [Test]
+  public async Task TestStructOfArraysNestedTupleListAndImmutableRoundTrip() {
+    var src = new SoaTupleVariantsContainer {
+        Items = [
+            ((1, 2), 100),
+            ((3, 4), 200),
+            ((5, 6), 300),
+        ],
+        ImmItems = ImmutableArray.Create((10, (ushort) 1), (20, (ushort) 2), (30, (ushort) 3), (40, (ushort) 4)),
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(bytes);
+    var dst = br.ReadNew<SoaTupleVariantsContainer>();
+    Assert.AreEqual(3, dst.Count);
+    CollectionAssert.AreEqual(src.Items, dst.Items);
+    CollectionAssert.AreEqual(src.ImmItems, dst.ImmItems);
+  }
 }

@@ -97,6 +97,11 @@ internal static class StructOfArraysCodegen {
       return;
     }
 
+    if (elemType is ITupleMemberType tupleType) {
+      EmitReadTupleSoa_(sw, target, tupleType, countExpr, isUntilEof);
+      return;
+    }
+
     if (elemType is not IContainerMemberType containerElem) {
       throw new NotSupportedException(
           $"Unsupported [StructOfArrays] element type on member '{target.Member.Name}'.");
@@ -211,6 +216,11 @@ internal static class StructOfArraysCodegen {
 
     if (elemType is IKnownStructMemberType ks) {
       EmitWriteKnownStructSoa_(sw, target, ks, writerName);
+      return;
+    }
+
+    if (elemType is ITupleMemberType tupleType) {
+      EmitWriteTupleSoa_(sw, target, tupleType, writerName);
       return;
     }
 
@@ -1253,6 +1263,32 @@ internal static class StructOfArraysCodegen {
       return false;
     }
 
+    if (!TryGetScalarPrimitiveBulkInfo_(
+            prim,
+            forWrite,
+            out elemCSharpType,
+            out pluralLabel,
+            out extraFormatArg)) {
+      return false;
+    }
+
+    memberName = vm.Name;
+    if (hasValidate) {
+      validateMember = vm;
+    }
+    return true;
+  }
+
+  private static bool TryGetScalarPrimitiveBulkInfo_(
+      IPrimitiveMemberType prim,
+      bool forWrite,
+      out string elemCSharpType,
+      out string pluralLabel,
+      out string? extraFormatArg) {
+    elemCSharpType = "";
+    pluralLabel = "";
+    extraFormatArg = null;
+
     if (prim.DynamicFormatNumberChain != null ||
         prim is IFloatMemberType { FixedPoint: not null } ||
         prim is IIntegerMemberType { BomBigEndian: not null } ||
@@ -1292,11 +1328,288 @@ internal static class StructOfArraysCodegen {
     }
 
     elemCSharpType = SchemaTypeSpec.Get(prim.PrimitiveType).CSharpType!;
-    memberName = vm.Name;
-    if (hasValidate) {
-      validateMember = vm;
-    }
     return true;
+  }
+
+  private readonly record struct TupleSoaPlane_(
+      string MemberPath,
+      IPrimitiveMemberType? Primitive,
+      IContainerMemberType? Container,
+      string? ContainerTypeName);
+
+  private static List<TupleSoaPlane_> CollectTupleSoaPlanes_(ITupleMemberType tupleType) {
+    var planes = new List<TupleSoaPlane_>();
+    AppendTupleSoaPlanes_(tupleType, "", planes);
+    return planes;
+  }
+
+  private static void AppendTupleSoaPlanes_(
+      ITupleMemberType tupleType,
+      string pathPrefix,
+      List<TupleSoaPlane_> planes) {
+    var singleFloat = new FloatMemberType(
+        PrimitiveType: SchemaPrimitiveType.Single,
+        IsReadOnly: false,
+        IsNullable: false,
+        UseAltFormat: false,
+        AltFormat: default,
+        EnumQualifiedName: "",
+        FixedPoint: null);
+
+    foreach (var elem in tupleType.Elements) {
+      var elemPath = $"{pathPrefix}.{elem.Name.EscapeKeyword()}";
+      switch (elem.MemberType) {
+        case ITupleMemberType nestedTuple:
+          AppendTupleSoaPlanes_(nestedTuple, elemPath, planes);
+          break;
+        case IPrimitiveMemberType prim:
+          planes.Add(new TupleSoaPlane_(elemPath, prim, null, null));
+          break;
+        case IKnownStructMemberType ks:
+          foreach (var comp in GetKnownStructComponents_(ks)) {
+            planes.Add(new TupleSoaPlane_($"{elemPath}.{comp}", singleFloat, null, null));
+          }
+          break;
+        case IContainerMemberType cm:
+          planes.Add(new TupleSoaPlane_(elemPath, null, cm, elem.NonNullableQualifiedName));
+          break;
+      }
+    }
+  }
+
+  private static void EmitReadTupleSoa_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      ITupleMemberType tupleType,
+      string countExpr,
+      bool isUntilEof) {
+    var arrayType = target.SequenceTypeInfo;
+    var seqType = target.Kind;
+    var tupleTypeName = arrayType.ElementNonNullableQualifiedName;
+    var planes = CollectTupleSoaPlanes_(tupleType);
+    var targetPrefix = CodegenFormatting.GetTargetPrefix(target.SelfAccessor);
+    var useBatch =
+        isUntilEof ||
+        arrayType.LengthSourceType != SequenceCountType.ConstLength ||
+        arrayType.ConstLength > 8;
+
+    void EmitLoopOverMutableSpan(string spanExpr) {
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaSpan = {spanExpr};");
+      foreach (var plane in planes) {
+        if (plane.Container is { } cm) {
+          var subType = plane.ContainerTypeName!;
+          sw.EnterBlock();
+          sw.WriteLine($"var _soaSub = new {subType}[_soaSpan.Length];");
+          if (!cm.ImplementsInstanceRead && cm.HasStaticReadNew) {
+            sw.WriteLine($"{subType}.ReadStructOfArraysNew({READER_}, _soaSub.AsSpan());");
+          } else {
+            if (!cm.IsStruct) {
+              sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{subType}>(_soaSub.AsSpan());");
+            }
+            EmitInvokeReadHelpers_(sw, cm, subType, "_soaSub.AsSpan()");
+          }
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"_soaSpan[_i]{plane.MemberPath} = _soaSub[_i];");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          continue;
+        }
+
+        var prim = plane.Primitive!;
+        var singleRead = PrimitiveCodegen.GetReadOneViaMethodText(prim, targetPrefix);
+        if (useBatch &&
+            TryGetScalarPrimitiveBulkInfo_(
+                prim,
+                forWrite: false,
+                out var batchElemType,
+                out var batchPluralLabel,
+                out var batchExtraArg)) {
+          var commaExtra = batchExtraArg != null ? $", {batchExtraArg}" : "";
+          sw.EnterBlock("if (_soaSpan.Length < 16)");
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"_soaSpan[_i]{plane.MemberPath} = {singleRead};");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          sw.EnterBlock("else");
+          sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
+          sw.WriteLine("var _soaOff = 0;");
+          sw.EnterBlock("while (_soaOff < _soaSpan.Length)");
+          sw.WriteLine("var _n = Math.Min(64, _soaSpan.Length - _soaOff);");
+          sw.WriteLine($"{READER_}.Read{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
+          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+          sw.WriteLine($"_soaSpan[_soaOff + _j]{plane.MemberPath} = _soaBatch[_j];");
+          sw.ExitBlock();
+          sw.WriteLine("_soaOff += _n;");
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else {
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"_soaSpan[_i]{plane.MemberPath} = {singleRead};");
+          sw.ExitBlock();
+        }
+      }
+      sw.ExitBlock();
+    }
+
+    if (!isUntilEof &&
+        tupleType.IsReadOnly &&
+        !target.HasExplicitTarget &&
+        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
+      var compareSpanExpr = seqType == SequenceType.READ_ONLY_MEMORY
+          ? $"{target.Target}.Span"
+          : target.Target;
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaExpected = new {tupleTypeName}[{countExpr}];");
+      EmitLoopOverMutableSpan("_soaExpected.AsSpan()");
+      sw.WriteLine($"var _soaActual = {compareSpanExpr};");
+      sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
+      sw.WriteLine("Asserts.Equal(_soaActual[_i], _soaExpected[_i]);");
+      sw.ExitBlock();
+      sw.ExitBlock();
+      return;
+    }
+
+    if (seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
+      if (target.HasExplicitTarget) {
+        EmitLoopOverMutableSpan($"{target.Target}.AsSpan()");
+      } else {
+        sw.EnterBlock();
+        sw.WriteLine($"var _soaArr = new {tupleTypeName}[{countExpr}];");
+        EmitLoopOverMutableSpan("_soaArr.AsSpan()");
+        target.EmitCommitFromArray(sw, "_soaArr");
+        sw.ExitBlock();
+      }
+      return;
+    }
+
+    if (seqType == SequenceType.MUTABLE_ARRAY) {
+      EmitLoopOverMutableSpan($"{target.Target}.AsSpan()");
+      return;
+    }
+
+    if (seqType == SequenceType.MEMORY) {
+      EmitLoopOverMutableSpan($"{target.Target}.Span");
+      return;
+    }
+
+    if (seqType == SequenceType.MUTABLE_LIST) {
+      sw.WriteLine("#if NET8_0_OR_GREATER");
+      sw.EnterBlock();
+      sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
+      EmitLoopOverMutableSpan($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
+      sw.ExitBlock();
+      sw.WriteLine("#else");
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaArr = new {tupleTypeName}[{countExpr}];");
+      EmitLoopOverMutableSpan("_soaArr.AsSpan()");
+      sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
+      sw.ExitBlock();
+      sw.WriteLine("#endif");
+      return;
+    }
+
+    throw new NotSupportedException(
+        $"Unsupported [StructOfArrays] tuple sequence container '{seqType}'.");
+  }
+
+  private static void EmitWriteTupleSoa_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      ITupleMemberType tupleType,
+      string writerName) {
+    var seqType = target.Kind;
+    var planes = CollectTupleSoaPlanes_(tupleType);
+    var arrayType = target.SequenceTypeInfo;
+    var useBatch =
+        arrayType.LengthSourceType != SequenceCountType.ConstLength ||
+        arrayType.ConstLength > 8;
+
+    void EmitLoopOverReadOnlySpan(string roSpanExpr) {
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaSpan = {roSpanExpr};");
+      foreach (var plane in planes) {
+        if (plane.Container is { } cm) {
+          var subType = plane.ContainerTypeName!;
+          sw.EnterBlock();
+          sw.WriteLine($"var _soaSub = new {subType}[_soaSpan.Length];");
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"_soaSub[_i] = _soaSpan[_i]{plane.MemberPath};");
+          sw.ExitBlock();
+          EmitInvokeWriteHelpers_(sw, cm, subType, writerName, "_soaSub.AsSpan()");
+          sw.ExitBlock();
+          continue;
+        }
+
+        var prim = plane.Primitive!;
+        var singleWrite = PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(
+            prim,
+            $"_soaSpan[_i]{plane.MemberPath}",
+            writerName,
+            target.SelfAccessor);
+        if (useBatch &&
+            TryGetScalarPrimitiveBulkInfo_(
+                prim,
+                forWrite: true,
+                out var batchElemType,
+                out var batchPluralLabel,
+                out var batchExtraArg)) {
+          var commaExtra = batchExtraArg != null ? $", {batchExtraArg}" : "";
+          sw.EnterBlock("if (_soaSpan.Length < 16)");
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"{singleWrite};");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          sw.EnterBlock("else");
+          sw.WriteLine($"Span<{batchElemType}> _soaBatch = stackalloc {batchElemType}[64];");
+          sw.WriteLine("var _soaOff = 0;");
+          sw.EnterBlock("while (_soaOff < _soaSpan.Length)");
+          sw.WriteLine("var _n = Math.Min(64, _soaSpan.Length - _soaOff);");
+          sw.EnterBlock("for (var _j = 0; _j < _n; ++_j)");
+          sw.WriteLine($"_soaBatch[_j] = _soaSpan[_soaOff + _j]{plane.MemberPath};");
+          sw.ExitBlock();
+          sw.WriteLine($"{writerName}.Write{batchPluralLabel}(_soaBatch.Slice(0, _n){commaExtra});");
+          sw.WriteLine("_soaOff += _n;");
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else {
+          sw.EnterBlock("for (var _i = 0; _i < _soaSpan.Length; ++_i)");
+          sw.WriteLine($"{singleWrite};");
+          sw.ExitBlock();
+        }
+      }
+      sw.ExitBlock();
+    }
+
+    switch (seqType) {
+      case SequenceType.MUTABLE_ARRAY:
+        EmitLoopOverReadOnlySpan($"{target.Target}.AsSpan()");
+        return;
+      case SequenceType.MEMORY:
+      case SequenceType.READ_ONLY_MEMORY:
+        EmitLoopOverReadOnlySpan($"{target.Target}.Span");
+        return;
+      case SequenceType.IMMUTABLE_ARRAY:
+        sw.WriteLine("#if NET8_0_OR_GREATER");
+        EmitLoopOverReadOnlySpan($"{target.Target}.AsSpan()");
+        sw.WriteLine("#else");
+        EmitLoopOverReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
+        sw.WriteLine("#endif");
+        return;
+      case SequenceType.MUTABLE_LIST:
+        sw.WriteLine("#if NET8_0_OR_GREATER");
+        EmitLoopOverReadOnlySpan($"System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target})");
+        sw.WriteLine("#else");
+        EmitLoopOverReadOnlySpan($"{target.Target}.ToArray().AsSpan()");
+        sw.WriteLine("#endif");
+        return;
+      case SequenceType.READ_ONLY_LIST:
+        EmitLoopOverReadOnlySpan($"System.Linq.Enumerable.ToArray({target.Target}).AsSpan()");
+        return;
+      default:
+        throw new NotSupportedException(
+            $"Unsupported [StructOfArrays] write tuple container '{seqType}'.");
+    }
   }
 
   private static bool TryGetReadNewBulkPlaneInfo_(
