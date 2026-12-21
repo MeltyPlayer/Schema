@@ -5,14 +5,12 @@ using System.Text;
 
 using NUnit.Framework;
 
-using schema.text.writer;
 using schema.util.asserts;
-using schema.util.streams;
 
 
 namespace schema.text.reader;
 
-internal sealed class TextReaderAndWriterSlice5Tests {
+internal sealed class TextReaderExtendedTests {
   private static MemoryStream MakeStream(string text, Encoding? encoding = null)
     => new((encoding ?? Encoding.UTF8).GetBytes(text));
 
@@ -195,10 +193,9 @@ internal sealed class TextReaderAndWriterSlice5Tests {
   }
 
   [Test]
-  public void TestStringMatchingBufferedEncodingsAndIndentedWriter() {
+  public void TestStringMatchingAndBufferedEncodings() {
     Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    // SchemaTextReader_String & Matches across multi-chunk UTF-8 stream (> 2048 chars to cross CHAR_BUFFER_SIZE_)
     var longPrefix = new string('x', 2200);
     var bigText = "A" + "bc" + "def" + "p,q;" + "r::s;;" +
                   longPrefix + "END" +
@@ -216,7 +213,7 @@ internal sealed class TextReaderAndWriterSlice5Tests {
       CollectionAssert.AreEqual(new[] { "r", "s" }, tr.ReadStrings("::", ";;"));
 
       Span<char> smallBuf = stackalloc char[16];
-      var spanEnd = tr.ReadUpToAndPastTerminatorSpan("END".Length == 3 ? 'D' : 'D', smallBuf);
+      var spanEnd = tr.ReadUpToAndPastTerminatorSpan('D', smallBuf);
       Assert.AreEqual(longPrefix + "EN", spanEnd.ToString());
 
       Span<char> bigBuf = new char[2500];
@@ -236,7 +233,6 @@ internal sealed class TextReaderAndWriterSlice5Tests {
       Assert.IsTrue(tr.Eof);
     }
 
-    // String/Span terminators, empty terminators, and multi-chunk UTF-8/UTF-16/ShiftJIS streams
     var multiStr = new string('a', 2300) + "||DONE" + new string('b', 2300) + "ZZZ" + "tailEnd";
     using (var tr = new SchemaTextReader(MakeStream(multiStr, Encoding.UTF8))) {
       Assert.AreEqual(new string('a', 2300), tr.ReadUpToAndPastTerminator((ReadOnlySpan<string>) ["||DONE"]));
@@ -252,7 +248,6 @@ internal sealed class TextReaderAndWriterSlice5Tests {
       Assert.AreEqual("rest", trSkip.ReadUpToAndPastTerminator(ReadOnlySpan<char>.Empty));
     }
 
-    // Surrogates/multi-byte UTF-8, ShiftJis (DecodeVariableEncodingIntoCharBuf_), and UTF-16
     var utf8Emoji = string.Concat(Enumerable.Repeat("hé🚀", 700)) + "!";
     using (var trU8 = new SchemaTextReader(MakeStream(utf8Emoji, Encoding.UTF8))) {
       var readU8 = trU8.ReadUpToAndPastTerminator('!');
@@ -269,21 +264,11 @@ internal sealed class TextReaderAndWriterSlice5Tests {
       Assert.AreEqual(2400, readU16.Length);
     }
 
-    // Negative counts & assertion failure
     using (var errTr = new SchemaTextReader(MakeStream("hi"))) {
       Assert.Throws<ArgumentOutOfRangeException>(() => errTr.ReadChars(-1));
       Assert.Throws<ArgumentOutOfRangeException>(() => errTr.ReadString(-1));
       Assert.Throws<Asserts.AssertionException>(() => errTr.AssertString("nope".AsSpan()));
     }
-
-    // IndentedStreamWriter large line/indent/tab/non-ascii
-    using var outMs = new MemoryStream();
-    var iw = new IndentedStreamWriter(outMs, 4);
-    for (var i = 0; i < 70; ++i) {
-      iw.EnterBlockAndIndent();
-    }
-    iw.WriteString("hello\tworld\u2603\n");
-    iw.WriteString(new string('z', 500));
-    Assert.Greater(outMs.Length, 500);
   }
 }
+

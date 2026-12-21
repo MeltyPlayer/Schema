@@ -106,5 +106,17 @@ internal sealed class IndentedStreamWriterTests {
     tr.AssertString("}");
     Assert.IsTrue(tr.Eof);
   }
+
+  [Test]
+  public void TestDeepIndentTabsControlAndNonAsciiFallback() {
+    using var outMs = new MemoryStream();
+    var iw = new IndentedStreamWriter(outMs, 4);
+    for (var i = 0; i < 70; ++i) {
+      iw.EnterBlockAndIndent();
+    }
+    iw.WriteString("hello\tworld\u2603\n");
+    iw.WriteString(new string('z', 500));
+    Assert.Greater(outMs.Length, 500);
+  }
 }
 
