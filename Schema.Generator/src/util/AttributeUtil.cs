@@ -292,25 +292,36 @@ public static class AttributeUtil {
   }
 
   /// <summary>
-  /// Extracts the first positional string argument from an attribute, resolving
+  /// Extracts a positional string argument from an attribute, resolving
   /// <c>nameof(...)</c> chains against <paramref name="parentType"/>.
   /// </summary>
   internal static string? GetFirstStringMemberPathArgument(
       AttributeData attrData,
+      ISymbol parentType)
+    => GetStringMemberPathArgument(attrData, 0, parentType);
+
+  /// <summary>
+  /// Extracts the string argument at <paramref name="argIndex"/> from an attribute,
+  /// resolving <c>nameof(...)</c> chains against <paramref name="parentType"/>.
+  /// </summary>
+  internal static string? GetStringMemberPathArgument(
+      AttributeData attrData,
+      int argIndex,
       ISymbol parentType) {
-    if (attrData.ConstructorArguments.Length == 0 ||
-        attrData.ConstructorArguments[0].Value is not string) {
+    if ((uint) argIndex >= (uint) attrData.ConstructorArguments.Length ||
+        attrData.ConstructorArguments[argIndex].Value is not string) {
       return null;
     }
 
-    var firstParamName =
-        attrData.AttributeConstructor is { Parameters.Length: > 0 } ctor
-            ? ctor.Parameters[0].Name
+    var paramName =
+        attrData.AttributeConstructor is { Parameters: var ctorParams } &&
+        (uint) argIndex < (uint) ctorParams.Length
+            ? ctorParams[argIndex].Name
             : "";
     return GetConstructorArgumentValue_(
-        attrData.ConstructorArguments[0],
-        0,
-        firstParamName,
+        attrData.ConstructorArguments[argIndex],
+        argIndex,
+        paramName,
         () => (attrData.ApplicationSyntaxReference?.GetSyntax() as AttributeSyntax)
             ?.ArgumentList?.Arguments,
         parentType) as string;

@@ -25,6 +25,7 @@ internal readonly record struct MemberDecorators(
     bool IsShared,
     EndiannessModel? Endianness,
     bool IsNotEof = false,
+    uint? MinRemainingBytes = null,
     bool IsChunkMember = false,
     SkipToPositionModel? SkipToPosition = null,
     FixedSizeModel? FixedSize = null);
@@ -84,6 +85,9 @@ internal static class MemberDecoratorParser {
             containerBetterSymbol,
             memberBetterSymbol);
     var isNotEof = memberBetterSymbol.HasAttribute<RIfNotEofAttribute>();
+    var minRemainingBytes =
+        memberBetterSymbol.GetAttribute<RIfRemainingBytesAtLeastAttribute>()
+            ?.MinBytes;
     var isChunkMember =
         memberBetterSymbol.HasAttribute<ChunkCaseAttribute>() ||
         memberBetterSymbol.HasAttribute<ChunkDefaultAttribute>();
@@ -104,6 +108,7 @@ internal static class MemberDecoratorParser {
         IsShared: isShared,
         Endianness: endianness,
         IsNotEof: isNotEof,
+        MinRemainingBytes: minRemainingBytes,
         IsChunkMember: isChunkMember,
         SkipToPosition: skipToPosition,
         FixedSize: fixedSize);

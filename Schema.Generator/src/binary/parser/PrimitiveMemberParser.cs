@@ -63,6 +63,38 @@ internal static class PrimitiveMemberParser {
     return memberType;
   }
 
+  public static IMemberType ParsePostFormatAttributes(
+      IBetterSymbol memberBetterSymbol,
+      ITypeInfo memberTypeInfo,
+      IMemberType memberType,
+      BoundMemberAttributes boundAttributes) {
+    var hasValueFlags = boundAttributes.GetHasValueFlags(
+        memberTypeInfo,
+        memberType,
+        out var flagStatus);
+    if ((hasValueFlags.Count > 0 || flagStatus != HasValueFlagValidationStatus.OK) &&
+        memberType is IntegerMemberType flagIntType) {
+      memberType = flagIntType with {
+          HasValueFlags = hasValueFlags,
+          HasInvalidHasValueFlags = flagStatus != HasValueFlagValidationStatus.OK,
+      };
+    }
+
+    var nullIf = boundAttributes.GetNullIf(
+        memberTypeInfo,
+        memberType,
+        out var nullIfStatus);
+    if (nullIf != null && nullIfStatus == NullIfValidationStatus.OK) {
+      memberType = memberType switch {
+          IntegerMemberType im => im with { NullIf = nullIf },
+          FloatMemberType fm   => fm with { NullIf = nullIf },
+          _                    => memberType,
+      };
+    }
+
+    return memberType;
+  }
+
   public static IMemberType ApplyElementFormats(
       IBetterSymbol memberBetterSymbol,
       ITypeInfo targetTypeInfo,

@@ -123,7 +123,8 @@ internal static class SpanFastPathClassifier {
 
           var name = attr.AttributeClass?.Name;
           if (!forRead) {
-            if (name == nameof(WHasValueAttribute) && ++wHasValueCount > 1) {
+            if (name is nameof(WHasValueAttribute) or nameof(WIsNullAttribute) &&
+                ++wHasValueCount > 1) {
               return false;
             }
             if (name == nameof(WElementCountOfAttribute) && ++wElemCountOfCount > 1) {
@@ -643,7 +644,7 @@ internal static class SpanFastPathClassifier {
     };
 
   private static bool IsIfStepEligible_(IfBinarySteps ifStep) {
-    if (ifStep.IsNotEof) {
+    if (ifStep.IsNotEof || ifStep.MinRemainingBytes != null) {
       return true;
     }
 
@@ -693,7 +694,9 @@ internal static class SpanFastPathClassifier {
           intType.ByteLengthOfStringMembers.Count > 0 ||
           intType.LengthOfSequenceMembers.Count > 1 ||
           intType.ByteLengthOfSequenceMembers.Count > 1 ||
-          intType.HasValueMembers.Count > 1) {
+          intType.HasValueTargets.Count > 1 ||
+          intType.HasInvalidHasValueFlags ||
+          intType.HasValueFlags.Any(f => f.Target.Name.Contains('.'))) {
         return false;
       }
 

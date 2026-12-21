@@ -81,7 +81,12 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
         memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
         memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
         memberSymbol.HasAttribute<WStringByteCountOfAttribute>();
-    var hasHasValue = memberSymbol.HasAttribute<WHasValueAttribute>();
+    var hasHasValue =
+        memberSymbol.HasAttribute<WHasValueAttribute>() ||
+        memberSymbol.HasAttribute<WIsNullAttribute>();
+    var hasHasValueFlag =
+        memberSymbol.HasAttribute<WHasValueFlagAttribute>() ||
+        memberSymbol.HasAttribute<WIsNullFlagAttribute>();
     var hasChecksum = memberSymbol.HasAttribute<WChecksumAttribute>();
     var writeKindCount =
         (hasPointerTo ? 1 : 0) +
@@ -90,6 +95,7 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
         (hasSizeOfBasePositionScope ? 1 : 0) +
         (hasLengthOf ? 1 : 0) +
         (hasHasValue ? 1 : 0) +
+        (hasHasValueFlag ? 1 : 0) +
         (hasChecksum ? 1 : 0);
     if (writeKindCount > 1) {
       memberSymbol.Report(CONFLICTING_WRITE_ATTRIBUTES_RULE);

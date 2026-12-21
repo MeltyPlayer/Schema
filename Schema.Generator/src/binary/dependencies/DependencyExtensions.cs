@@ -140,34 +140,66 @@ public static class DependencyExtensions {
            .OfType<ISchemaValueMember>()
            .Any(member => member.ValidateRange is { IsValid: true } ||
                           member.AssertMethods.Any(a => a.IsValid) ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
+                          } ||
                           member.MemberType is ISequenceMemberType {
                               IsByteLength: true,
+                          } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
                           } ||
                           member.MemberType is ISequenceMemberType {
                               IsStructOfArrays: true,
                               LengthSourceType: SequenceCountType.UntilEndOfStream,
+                          } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
                           } ||
                           member.MemberType is ISequenceMemberType {
                               ElementType: ISequenceMemberType {
                                   IsByteLength: true,
                               },
                           } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
+                          } ||
                           member.MemberType is ISequenceMemberType {
                               ScopedToNextOffset: not null,
+                          } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
                           } ||
                           member.MemberType is ISequenceMemberType {
                               NextOffset: not null,
                               LengthSourceType: SequenceCountType.OtherMember or SequenceCountType.ImmediateValue,
                           } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
+                          } ||
                           member.MemberType is ISequenceMemberType {
                               ElementType: IKnownStructMemberType { IsReadOnly: true },
                           } ||
                           member.MemberType is ITupleMemberType { IsReadOnly: true } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
+                          } ||
                           member.MemberType is ISequenceMemberType {
                               ElementType: ITupleMemberType { IsReadOnly: true },
                           } ||
                           member.Offset is { OffsetMemberIsSequence: true } ||
                           member.Offset is { ResolverChain: not null, NullValue: null } ||
+                          member.MemberType is IPrimitiveMemberType {
+                              IsReadOnly: true,
+                              NullIf: not null,
+                          } ||
                           member.MemberType is ISequenceMemberType {
                               PointersToElements: { ResolverChain: not null, NullValue: null }
                           } ||
@@ -195,7 +227,7 @@ public static class DependencyExtensions {
                               or IIntegerMemberType { ByteLengthOfStringMembers.Count: > 1 }
                               or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
                               or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
-                              or IIntegerMemberType { HasValueMembers.Count: > 1 }
+                              or IIntegerMemberType { HasValueTargets.Count: > 1 }
                               or ISequenceMemberType {
                                   ElementType: IIntegerMemberType {
                                       PointerToAttribute: not null
@@ -267,5 +299,9 @@ public static class DependencyExtensions {
                                or {
                                    MemberType: ISequenceMemberType,
                                    IsNotEof: true,
+                               }
+                               or {
+                                   MemberType: ISequenceMemberType,
+                                   MinRemainingBytes: not null,
                                });
 }

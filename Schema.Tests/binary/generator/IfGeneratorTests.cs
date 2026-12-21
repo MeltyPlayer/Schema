@@ -410,4 +410,109 @@ internal class IfGeneratorTests {
     StringAssert.Contains("if (this.Version >= ((ushort)3))", readerCode);
     StringAssert.Contains("bw.WriteByte((byte) (this.PairedValue != null ? 1 : 0))", writerCode);
   }
+
+  [Test]
+  public void TestSlice4ConditionalsFlagsAndNullIfCodegen() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [Flags]
+        public enum Slice4Mask : byte {
+          None = 0,
+          HasA = 1 << 0,
+          NoB = 1 << 1,
+        }
+
+        [BinarySchema]
+        public partial class Slice4Packet : IBinaryConvertible {
+          [WHasValue(nameof(OptC))]
+          [WIsNull(nameof(OptD))]
+          [IntegerFormat(IntegerType.Byte)]
+          public bool ControlByte { get; private set; }
+
+          [WHasValueFlag(Slice4Mask.HasA, nameof(OptA))]
+          [WIsNullFlag(Slice4Mask.NoB, nameof(OptB))]
+          public Slice4Mask Mask { get; private set; }
+
+          [RIfFlag(nameof(Mask), Slice4Mask.HasA)]
+          public int? OptA { get; set; }
+
+          [RIfNotFlag(nameof(Mask), Slice4Mask.NoB)]
+          public ushort? OptB { get; set; }
+
+          [RIf(nameof(ControlByte))]
+          public byte? OptC { get; set; }
+
+          [RIfNot(nameof(ControlByte))]
+          public byte? OptD { get; set; }
+
+          [RIfRemainingBytesAtLeast(4)]
+          public uint? TrailingVal { get; set; }
+
+          [NullIf(IfCompare.Less, 0f, Sentinel = -1f)]
+          public float? Threshold { get; set; }
+
+          [NullIf(float.NaN)]
+          public float? NaNable { get; set; }
+
+          [IntegerFormat(IntegerType.Byte)]
+          [NullIf((byte) 0xFF)]
+          public bool? TriBool { get; set; }
+
+          [NullIf(-1)]
+          public int? ReadOnlySentinel => null;
+        }
+        """);
+    Assert.IsEmpty(parsed.Diagnostics);
+    var readerCode = new BinarySchemaReaderGenerator().Generate(parsed);
+    var writerCode = new BinarySchemaWriterGenerator().Generate(parsed);
+    var remarksCode = new BinarySchemaOffsetsGenerator().Generate(parsed);
+
+    StringAssert.Contains("if ((this.Mask & ((Slice4Mask)2)) == 0)", readerCode);
+    StringAssert.Contains("if ((br.Length - br.Position) >= 4L)", readerCode);
+    StringAssert.Contains("(_nullIf_Threshold < (0f)) ? (float?) null : _nullIf_Threshold", readerCode);
+    StringAssert.Contains("(float.IsNaN(_nullIf_NaNable)) ? (float?) null : _nullIf_NaNable", readerCode);
+    StringAssert.Contains("(_nullIf_TriBool == (((byte)255))) ? (bool?) null : (_nullIf_TriBool != 0)", readerCode);
+    StringAssert.Contains("Asserts.True(_decoded_ReadOnlySentinel == this.ReadOnlySentinel);", readerCode);
+
+    StringAssert.Contains("Asserts.AllEqual(this.OptC != null, this.OptD == null);", writerCode);
+    StringAssert.Contains("var _flags_Mask = (byte) (this.Mask);", writerCode);
+    StringAssert.Contains("this.OptA != null ? (byte) (_flags_Mask | ((byte)1)) : (byte) (_flags_Mask & ~(((byte)1)));", writerCode);
+    StringAssert.Contains("this.OptB == null ? (byte) (_flags_Mask | ((byte)2)) : (byte) (_flags_Mask & ~(((byte)2)));", writerCode);
+    StringAssert.Contains("bw.WriteSingle((this.Threshold ?? -1f));", writerCode);
+    StringAssert.Contains("bw.WriteByte((this.TriBool is { } _nullIfV_TriBool ? (byte) (_nullIfV_TriBool ? 1 : 0) : ((byte)255)));", writerCode);
+
+    StringAssert.Contains("isNull -&gt; OptD", remarksCode);
+    StringAssert.Contains("flags -&gt; OptA, OptB", remarksCode);
+    StringAssert.Contains("remaining &gt;= 4 B", remarksCode);
+    StringAssert.Contains("nullIf -1f", remarksCode);
+  }
+
+  [Test]
+  public void TestRIfRemainingBytesAtLeastInFixedSizeBounds() {
+    var parsed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [FixedSize(16)]
+        public partial class FixedWithRemainingGuard : IBinaryDeserializable {
+          public uint Header { get; set; }
+
+          [RIfRemainingBytesAtLeast(4)]
+          public uint? OptionalTail { get; set; }
+        }
+        """);
+    Assert.IsEmpty(parsed.Diagnostics);
+    var readerCode = new BinarySchemaReaderGenerator().Generate(parsed);
+    StringAssert.Contains("System.Math.Min(br.Length, _containerStartPos + 16L) - br.Position) >= 4L", readerCode);
+  }
 }

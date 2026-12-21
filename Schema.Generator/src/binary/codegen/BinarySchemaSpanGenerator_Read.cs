@@ -203,6 +203,19 @@ internal static partial class BinarySchemaSpanGenerator {
           break;
         }
 
+        if (ifStep.MinRemainingBytes is { } minRemainingBytes) {
+          sw.EnterBlock($"if ((long) sr.Remaining >= {minRemainingBytes}L)");
+          EmitReadStepList_(sw, ifStep.TrueChildren, targetPrefix, staticEndian, ref runId, ref branchTrueOffset);
+          sw.ExitBlock();
+          if (ifStep.FalseChildren.Count > 0) {
+            sw.EnterBlock("else");
+            EmitReadStepList_(sw, ifStep.FalseChildren, targetPrefix, staticEndian, ref runId, ref branchFalseOffset);
+            sw.ExitBlock();
+          }
+          knownOffset = branchTrueOffset != null && branchTrueOffset == branchFalseOffset ? branchTrueOffset : null;
+          break;
+        }
+
         var attr = ifStep.Attribute!;
         if (attr.SourceType == IfSourceType.ImmediateValue) {
           var condVar = $"_if{runId++}";

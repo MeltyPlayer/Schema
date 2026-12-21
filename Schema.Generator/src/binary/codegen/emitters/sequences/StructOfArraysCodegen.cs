@@ -1206,7 +1206,8 @@ internal static class StructOfArraysCodegen {
          intMem.ByteLengthOfStringMembers.Count > 0 ||
          intMem.LengthOfSequenceMembers.Count > 0 ||
          intMem.ByteLengthOfSequenceMembers.Count > 0 ||
-         intMem.HasValueMembers.Count > 0 ||
+         intMem.HasValueTargets.Count > 0 ||
+         intMem.HasValueFlags.Count > 0 ||
          intMem.PointerToAttribute != null ||
          intMem.Checksum != null ||
          intMem.SizeOfStream ||

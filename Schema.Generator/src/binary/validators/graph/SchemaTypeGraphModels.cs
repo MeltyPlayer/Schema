@@ -129,7 +129,13 @@ public enum RwRoleKind {
   R_POINTERS_TO_ELEMENTS,
   R_POINTERS_TO_ELEMENTS_OR_NULL,
   R_IF,
+  R_IF_NOT,
+  R_IF_FLAG,
+  R_IF_NOT_FLAG,
   W_HAS_VALUE,
+  W_IS_NULL,
+  W_HAS_VALUE_FLAG,
+  W_IS_NULL_FLAG,
 }
 
 public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {

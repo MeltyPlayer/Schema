@@ -156,7 +156,11 @@ internal static class BinarySchemaRemarksFormatter {
     var parts = new string[conditions.Count];
     for (var i = 0; i < conditions.Count; ++i) {
       var cond = conditions[i];
-      parts[i] = cond.IsNotEof ? "!Eof" : FormatIfConditionLabel_(cond.Attribute!);
+      parts[i] = cond.IsNotEof
+          ? "!Eof"
+          : cond.MinRemainingBytes is { } minRem
+              ? $"remaining >= {minRem} B"
+              : FormatIfConditionLabel_(cond.Attribute!);
     }
     return string.Join(" && ", parts);
   }
@@ -271,10 +275,24 @@ internal static class BinarySchemaRemarksFormatter {
         details.Add(
             $"byte count -> {string.Join(", ", intMember.ByteLengthOfStringMembers.Select(m => m.Name))}");
       }
-      if (intMember.HasValueMembers.Count > 0) {
-        details.Add(
-            $"hasValue -> {string.Join(", ", intMember.HasValueMembers.Select(m => m.Name))}");
+      if (intMember.HasValueTargets.Count > 0) {
+        var hasVals = intMember.HasValueTargets.Where(t => !t.ExpectNull).Select(t => t.Member.Name).ToList();
+        var isNulls = intMember.HasValueTargets.Where(t => t.ExpectNull).Select(t => t.Member.Name).ToList();
+        if (hasVals.Count > 0) {
+          details.Add($"hasValue -> {string.Join(", ", hasVals)}");
+        }
+        if (isNulls.Count > 0) {
+          details.Add($"isNull -> {string.Join(", ", isNulls)}");
+        }
       }
+      if (intMember.HasValueFlags.Count > 0) {
+        details.Add(
+            $"flags -> {string.Join(", ", intMember.HasValueFlags.Select(f => f.Target.Name))}");
+      }
+    }
+
+    if (valueMember.MemberType is IPrimitiveMemberType { NullIf: { } nullIf }) {
+      details.Add($"nullIf {nullIf.WireSentinelLiteral}");
     }
 
     if (valueMember.Provides.Count > 0) {
@@ -436,6 +454,7 @@ internal static class BinarySchemaRemarksFormatter {
         IfConditionKind.BooleanTrue  => name,
         IfConditionKind.BooleanFalse => $"!{name}",
         IfConditionKind.FlagSet      => $"({name} & {ifAttribute.CompareLiteral}) != 0",
+        IfConditionKind.FlagNotSet   => $"({name} & {ifAttribute.CompareLiteral}) == 0",
         IfConditionKind.Compare =>
             $"{name} {FormatCompareOp_(ifAttribute.CompareOp)} {ifAttribute.CompareLiteral}",
         _ => name,

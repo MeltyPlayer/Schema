@@ -420,6 +420,12 @@ internal static class MemberReferenceUtil {
             m.HasAttribute<FixedSizeAttribute>() ||
             m.HasAttribute<SkipToPositionAttribute>() ||
             m.HasAttribute<RIfAttribute>() ||
+            m.HasAttribute<RIfNotAttribute>() ||
+            m.HasAttribute<RIfFlagAttribute>() ||
+            m.HasAttribute<RIfNotFlagAttribute>() ||
+            m.HasAttribute<RIfNotEofAttribute>() ||
+            m.HasAttribute<RIfRemainingBytesAtLeastAttribute>() ||
+            m.HasAttribute<NullIfAttribute>() ||
             m.HasAttribute<RAtPointerAttribute>() ||
             m.HasAttribute<RAtPointerOrNullAttribute>() ||
             m.HasAttribute<WPointerToAttribute>() ||

@@ -172,7 +172,9 @@ internal static partial class BinarySchemaSpanGenerator {
         int? branchOffset = knownOffset;
         var member = ifStep.Member;
         var memberAccess = $"this.{member.Name.EscapeKeyword()}";
-        if (!ifStep.IsNotEof && ifStep.Attribute?.SourceType == IfSourceType.ImmediateValue) {
+        if (!ifStep.IsNotEof &&
+            ifStep.MinRemainingBytes == null &&
+            ifStep.Attribute?.SourceType == IfSourceType.ImmediateValue) {
           sw.WriteLine(
               $"sw.WriteBool(IntegerType.{ifStep.Attribute.ImmediateBooleanType}, {memberAccess} != null);");
         }

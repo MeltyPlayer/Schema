@@ -12,7 +12,8 @@ public interface IIfAttribute {
 
 /// <summary>
 ///   Bound form of <see cref="IfAttribute"/>, <see cref="RIfAttribute"/>,
-///   <see cref="RIfNotAttribute"/>, and <see cref="RIfFlagAttribute"/>.
+///   <see cref="RIfNotAttribute"/>, <see cref="RIfFlagAttribute"/>,
+///   and <see cref="RIfNotFlagAttribute"/>.
 /// </summary>
 public sealed record BoundIf(
     IfSourceType SourceType,

@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 
 using schema.binary.parser;
+using schema.util.generators;
 using schema.util.symbols;
 
 
@@ -62,7 +63,13 @@ public sealed class BoundMemberAttributes {
 
   private IReadOnlyList<BoundLengthOfString>? lengthOfStrings_;
 
-  private IReadOnlyList<IMemberReference>? hasValues_;
+  private IReadOnlyList<HasValueTarget>? hasValues_;
+  private bool hasValueFlagsChecked_;
+  private EquatableArray<HasValueFlagEntry> hasValueFlags_;
+  private HasValueFlagValidationStatus hasValueFlagsStatus_;
+  private bool hasNullIfChecked_;
+  private NullIfModel? nullIf_;
+  private NullIfValidationStatus nullIfStatus_;
 
   private MemberReferenceResolver Resolver
     => this.resolver_ ??= new MemberReferenceResolver(
@@ -628,20 +635,62 @@ public sealed class BoundMemberAttributes {
     return this.lengthOfStrings_ = results;
   }
 
-  public IReadOnlyList<IMemberReference> GetHasValues() {
+  public IReadOnlyList<HasValueTarget> GetHasValues() {
     if (this.hasValues_ != null) {
       return this.hasValues_;
     }
 
-    var results = new List<IMemberReference>();
+    var results = new List<HasValueTarget>();
     foreach (var attr in this.memberSymbol_.GetAttributes<WHasValueAttribute>()) {
       if (this.Resolver.TryGetWriteTargetRelativeToContainer(
               attr.OtherMemberName,
               out var otherMember)) {
-        results.Add(otherMember);
+        results.Add(new HasValueTarget(otherMember, ExpectNull: false));
+      }
+    }
+    foreach (var attr in this.memberSymbol_.GetAttributes<WIsNullAttribute>()) {
+      if (this.Resolver.TryGetWriteTargetRelativeToContainer(
+              attr.OtherMemberName,
+              out var otherMember)) {
+        results.Add(new HasValueTarget(otherMember, ExpectNull: true));
       }
     }
 
     return this.hasValues_ = results;
+  }
+
+  internal EquatableArray<HasValueFlagEntry> GetHasValueFlags(
+      ITypeInfo? memberTypeInfo,
+      IMemberType memberType,
+      out HasValueFlagValidationStatus status) {
+    if (!this.hasValueFlagsChecked_) {
+      this.hasValueFlagsChecked_ = true;
+      this.hasValueFlagsStatus_ = HasValueFlagUtil.TryBindAll(
+          this.memberSymbol_,
+          memberTypeInfo,
+          memberType,
+          this.Resolver,
+          out this.hasValueFlags_);
+    }
+
+    status = this.hasValueFlagsStatus_;
+    return this.hasValueFlags_;
+  }
+
+  internal NullIfModel? GetNullIf(
+      ITypeInfo? memberTypeInfo,
+      IMemberType memberType,
+      out NullIfValidationStatus status) {
+    if (!this.hasNullIfChecked_) {
+      this.hasNullIfChecked_ = true;
+      this.nullIfStatus_ = NullIfUtil.TryBind(
+          this.memberSymbol_,
+          memberTypeInfo,
+          memberType,
+          out this.nullIf_);
+    }
+
+    status = this.nullIfStatus_;
+    return this.nullIf_;
   }
 }

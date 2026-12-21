@@ -15,7 +15,8 @@ internal readonly record struct RwRoleSpec(
     string DisplayName,
     bool HasTargetPath = true,
     bool TrackTargetScopes = false,
-    string? SecondaryPathProperty = null);
+    string? SecondaryPathProperty = null,
+    int TargetPathArgIndex = 0);
 
 /// <summary>
 ///   Centralized attribute metadata catalog used across validators, graph extraction,
@@ -190,7 +191,19 @@ internal static class SchemaAttributeCatalog {
           "RPointersToElementsOrNull",
           HasTargetPath: false),
       [nameof(RIfAttribute)] = new(RwRoleKind.R_IF, "RIf"),
+      [nameof(RIfNotAttribute)] = new(RwRoleKind.R_IF_NOT, "RIfNot"),
+      [nameof(RIfFlagAttribute)] = new(RwRoleKind.R_IF_FLAG, "RIfFlag"),
+      [nameof(RIfNotFlagAttribute)] = new(RwRoleKind.R_IF_NOT_FLAG, "RIfNotFlag"),
       [nameof(WHasValueAttribute)] = new(RwRoleKind.W_HAS_VALUE, "WHasValue"),
+      [nameof(WIsNullAttribute)] = new(RwRoleKind.W_IS_NULL, "WIsNull"),
+      [nameof(WHasValueFlagAttribute)] = new(
+          RwRoleKind.W_HAS_VALUE_FLAG,
+          "WHasValueFlag",
+          TargetPathArgIndex: 1),
+      [nameof(WIsNullFlagAttribute)] = new(
+          RwRoleKind.W_IS_NULL_FLAG,
+          "WIsNullFlag",
+          TargetPathArgIndex: 1),
   };
 
   public static bool IsSchemaAttribute(INamedTypeSymbol? attrClass)

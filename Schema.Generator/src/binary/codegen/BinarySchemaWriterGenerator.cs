@@ -415,7 +415,9 @@ public class BinarySchemaWriterGenerator {
         var member = ifBinarySteps.Member;
         var memberName = member.Name.EscapeKeyword();
         var shouldSkipWhenNull = member.MemberType.IsNullable;
-        if (!ifBinarySteps.IsNotEof && ifAttribute?.SourceType == IfSourceType.ImmediateValue) {
+        if (!ifBinarySteps.IsNotEof &&
+            ifBinarySteps.MinRemainingBytes == null &&
+            ifAttribute?.SourceType == IfSourceType.ImmediateValue) {
           sw.WriteLine(
               $"{PrimitiveCodegen.GetWritePrimitiveText(SchemaPrimitiveType.Boolean, ifAttribute.ImmediateBooleanType.AsNumberType(), $"{selfAccessor}.{memberName} != null", writerName)};");
         }

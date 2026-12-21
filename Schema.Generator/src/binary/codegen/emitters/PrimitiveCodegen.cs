@@ -20,6 +20,22 @@ internal static class PrimitiveCodegen {
         Asserts.CastNonnull(member.MemberType as IPrimitiveMemberType);
     var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
 
+    if (primitiveType.NullIf is { } nullIf) {
+      var cleanName = member.Name.TrimStart('@');
+      var rawVar = $"_nullIf_{cleanName}";
+      var readRawExpr = GetNullIfRawReadExpr_(primitiveType, nullIf);
+      sw.WriteLine($"var {rawVar} = {readRawExpr};");
+      var decodedExpr = FormatNullIfDecodedExpr_(primitiveType, nullIf, rawVar);
+      if (!primitiveType.IsReadOnly) {
+        sw.WriteLine($"{targetExpr} = {decodedExpr};");
+      } else {
+        var decodedVar = $"_decoded_{cleanName}";
+        sw.WriteLine($"var {decodedVar} = {decodedExpr};");
+        sw.WriteLine($"Asserts.True({decodedVar} == {targetExpr});");
+      }
+      return;
+    }
+
     if (!primitiveType.IsReadOnly) {
       sw.WriteLine(
           $"{targetExpr} = {GetReadOneViaMethodText(primitiveType, targetPrefix)};");
@@ -74,8 +90,27 @@ internal static class PrimitiveCodegen {
     if (isNotDelayed) {
       var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
       var accessText = $"{selfAccessor}.{memberName}";
+      if (primitiveMemberType.NullIf is { } nullIf) {
+        EmitNullIfWrite_(sw, primitiveMemberType, nullIf, accessText, member.Name.TrimStart('@'), writerName);
+        return;
+      }
+
       if (member.MemberType.IsNullable) {
         accessText = $"{accessText}.Value";
+      }
+
+      if (integerMemberType is { HasValueFlags.Count: > 0 }) {
+        var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
+        var flagsVar = $"_flags_{member.Name.TrimStart('@')}";
+        EmitHasValueFlagComputation(
+            sw,
+            integerMemberType,
+            accessText,
+            targetPrefix,
+            flagsVar);
+        sw.WriteLine(
+            $"{GetWritePrimitiveText(primitiveMemberType, flagsVar, writerName, selfAccessor)};");
+        return;
       }
 
       bool ResolveDerivedAccessors<TMember>(
@@ -105,8 +140,8 @@ internal static class PrimitiveCodegen {
           integerMemberType?.ByteLengthOfSequenceMembers ?? default,
           m => CodegenFormatting.GetSequenceByteLengthAccessor(m, selfPrefix));
       var isHasValue = ResolveDerivedAccessors(
-          integerMemberType?.HasValueMembers ?? default,
-          m => $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(m.Name)} != null");
+          integerMemberType?.HasValueTargets ?? default,
+          t => $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(t.Member.Name)} {(t.ExpectNull ? "== null" : "!= null")}");
 
             if (isHasValue) {
               if (primitiveType == SchemaPrimitiveType.Boolean) {
@@ -793,6 +828,134 @@ internal static class PrimitiveCodegen {
     }
 
     return $"{writeMethod}({castText}{accessText})";
+  }
+
+  private static string GetNullIfRawReadExpr_(
+      IPrimitiveMemberType primitiveType,
+      NullIfModel nullIf) {
+    var readLabel = SchemaGeneratorUtil.GetLabelForMethod(primitiveType);
+    var readCall = $"{READER_}.Read{readLabel}()";
+    return nullIf.IsBoolSentinel ? $"{readCall} != 0" : readCall;
+  }
+
+  internal static string FormatNullIfCondition(
+      IPrimitiveMemberType primitiveType,
+      NullIfModel nullIf,
+      string rawVar) {
+    if (nullIf.CompareIsNaN) {
+      var nanFn = primitiveType.PrimitiveType switch {
+          SchemaPrimitiveType.Double     => "double.IsNaN",
+          SchemaPrimitiveType.SystemHalf => "System.Half.IsNaN",
+          _                              => "float.IsNaN",
+      };
+      return nullIf.CompareOp == attributes.IfCompare.NotEqual
+          ? $"!{nanFn}({rawVar})"
+          : $"{nanFn}({rawVar})";
+    }
+
+    var opText = nullIf.CompareOp switch {
+        attributes.IfCompare.Equal          => "==",
+        attributes.IfCompare.NotEqual       => "!=",
+        attributes.IfCompare.Less           => "<",
+        attributes.IfCompare.LessOrEqual    => "<=",
+        attributes.IfCompare.Greater        => ">",
+        attributes.IfCompare.GreaterOrEqual => ">=",
+        _                                   => "==",
+    };
+    return $"{rawVar} {opText} ({nullIf.WireCompareLiteral})";
+  }
+
+  internal static string FormatNullIfDecodedExpr_(
+      IPrimitiveMemberType primitiveType,
+      NullIfModel nullIf,
+      string rawVar) {
+    var cond = FormatNullIfCondition(primitiveType, nullIf, rawVar);
+    if (primitiveType.PrimitiveType == SchemaPrimitiveType.Boolean) {
+      return nullIf.IsBoolSentinel
+          ? $"({cond}) ? (bool?) null : {rawVar}"
+          : $"({cond}) ? (bool?) null : ({rawVar} != 0)";
+    }
+
+    if (primitiveType.PrimitiveType == SchemaPrimitiveType.Enum) {
+      var enumType = primitiveType.EnumQualifiedName;
+      return $"({cond}) ? ({enumType}?) null : ({enumType}) {rawVar}";
+    }
+
+    var csharpType = SchemaGeneratorUtil.GetTypeName(primitiveType.PrimitiveType.AsNumberType());
+    if (primitiveType is IIntegerMemberType && primitiveType.UseAltFormat) {
+      return $"({cond}) ? ({csharpType}?) null : ({csharpType}) {rawVar}";
+    }
+
+    return $"({cond}) ? ({csharpType}?) null : {rawVar}";
+  }
+
+  internal static void EmitHasValueFlagComputation(
+      ISourceWriter sw,
+      IIntegerMemberType intMember,
+      string memberAccess,
+      string targetPrefix,
+      string tempVarName) {
+    var flagPrim = attributes.HasValueFlagUtil.ResolveFlagComputePrimitive_(intMember);
+    var flagCSharp = SchemaGeneratorUtil.GetTypeName(flagPrim.AsNumberType());
+    sw.WriteLine($"var {tempVarName} = ({flagCSharp}) ({memberAccess});");
+    foreach (var entry in intMember.HasValueFlags) {
+      var targetAccess = CodegenFormatting.FormatMemberAccess(entry.Target.Name, targetPrefix);
+      var cond = entry.ExpectNull
+          ? $"{targetAccess} == null"
+          : $"{targetAccess} != null";
+      sw.WriteLine(
+          $"{tempVarName} = {cond} ? ({flagCSharp}) ({tempVarName} | {entry.FlagLiteral}) : ({flagCSharp}) ({tempVarName} & ~({entry.FlagLiteral}));");
+    }
+  }
+
+  private static void EmitNullIfWrite_(
+      ISourceWriter sw,
+      IPrimitiveMemberType primitiveType,
+      NullIfModel nullIf,
+      string memberAccess,
+      string cleanName,
+      string writerName) {
+    if (primitiveType.PrimitiveType is SchemaPrimitiveType.Boolean or SchemaPrimitiveType.Enum ||
+        (primitiveType is IIntegerMemberType && primitiveType.UseAltFormat)) {
+      var writeNumType = primitiveType.UseAltFormat
+          ? primitiveType.AltFormat
+          : primitiveType.PrimitiveType == SchemaPrimitiveType.Boolean
+              ? NumberType.Byte
+              : attributes.HasValueFlagUtil.ResolveFlagComputePrimitive_((IIntegerMemberType) primitiveType).AsNumberType();
+      var writeLabel = SchemaGeneratorUtil.GetPrimitiveLabel(writeNumType.AsPrimitiveType());
+      var argExpr = FormatNullIfWireWriteArg_(primitiveType, nullIf, memberAccess, $"_nullIfV_{cleanName}");
+      sw.WriteLine($"{writerName}.Write{writeLabel}({argExpr});");
+      return;
+    }
+
+    var fallbackExpr = $"({memberAccess} ?? {nullIf.WireSentinelLiteral})";
+    sw.WriteLine($"{GetWritePrimitiveText(primitiveType, fallbackExpr, writerName)};");
+  }
+
+  internal static string FormatNullIfWireWriteArg_(
+      IPrimitiveMemberType primitiveType,
+      NullIfModel nullIf,
+      string memberAccess,
+      string localVarName) {
+    var writeNumType = primitiveType.UseAltFormat
+        ? primitiveType.AltFormat
+        : primitiveType.PrimitiveType == SchemaPrimitiveType.Boolean
+            ? NumberType.Byte
+            : primitiveType.PrimitiveType == SchemaPrimitiveType.Enum
+                ? attributes.HasValueFlagUtil.ResolveFlagComputePrimitive_((IIntegerMemberType) primitiveType).AsNumberType()
+                : primitiveType.PrimitiveType.AsNumberType();
+    var writeCast = SchemaGeneratorUtil.GetTypeName(writeNumType);
+
+    if (primitiveType.PrimitiveType == SchemaPrimitiveType.Boolean) {
+      return $"({memberAccess} is {{ }} {localVarName} ? ({writeCast}) ({localVarName} ? 1 : 0) : {nullIf.WireSentinelLiteral})";
+    }
+
+    if (primitiveType.PrimitiveType == SchemaPrimitiveType.Enum ||
+        (primitiveType is IIntegerMemberType && primitiveType.UseAltFormat)) {
+      return $"({memberAccess} is {{ }} {localVarName} ? ({writeCast}) {localVarName} : {nullIf.WireSentinelLiteral})";
+    }
+
+    return $"({memberAccess} ?? {nullIf.WireSentinelLiteral})";
   }
 }
 

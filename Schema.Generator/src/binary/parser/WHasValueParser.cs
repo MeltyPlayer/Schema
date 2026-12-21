@@ -18,7 +18,7 @@ internal sealed class WHasValueParser : IAttributeParser {
     if (memberTypeInfo is IIntegerTypeInfo or IBoolTypeInfo &&
         memberType is IntegerMemberType integerMemberType) {
       return integerMemberType with {
-          HasValueMembers = hasValues.ToEquatableArray(),
+          HasValueTargets = hasValues.ToEquatableArray(),
       };
     }
 

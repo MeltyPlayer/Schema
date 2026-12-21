@@ -897,7 +897,117 @@ internal partial class SpanAndBulkStructTests {
     Assert.That(primaryCtorPacket.Header, Is.EqualTo(1u));
     Assert.That(primaryCtorPacket.Flags, Is.EqualTo((ushort) 2));
     Assert.That(primaryCtorPacket.GetKey(), Is.EqualTo(99u));
+
+    // Slice 4: [NullIf] on static Span fast path
+    var nullIfObj = new NullIfStaticSpanPacket {
+        Threshold = null,
+        NaNVal = null,
+        TriBool = false,
+        NarrowInt = 42,
+    };
+    Assert.That(
+        ((ISchemaSpanFastWritable) nullIfObj).FastStaticByteSize,
+        Is.EqualTo(NullIfStaticSpanPacket.SCHEMA_SIZE));
+    var spanBytes = SchemaSerializer.ToArray(nullIfObj, Endianness.LittleEndian);
+    Assert.That(spanBytes.Length, Is.EqualTo(NullIfStaticSpanPacket.SCHEMA_SIZE));
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<NullIfStaticSpanPacket>(
+            spanBytes,
+            out var decodedNullIf,
+            Endianness.LittleEndian),
+        Is.True);
+    Assert.IsNull(decodedNullIf.Threshold);
+    Assert.IsNull(decodedNullIf.NaNVal);
+    Assert.IsFalse(decodedNullIf.TriBool!.Value);
+    Assert.That(decodedNullIf.NarrowInt, Is.EqualTo((sbyte) 42));
+
+    // Slice 4: [WHasValueFlag] + [WIsNullFlag] + [RIfFlag] + [RIfNotFlag] on Span fast path
+    var flagObj = new FlagsSpanPacket {
+        ItemA = 0x1122,
+        ItemB = null,
+    }.SetFlags(SpanSlice4Flags.PreserveBit | SpanSlice4Flags.OmitB);
+    var flagBytes = SchemaSerializer.ToArray(flagObj, Endianness.LittleEndian);
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<FlagsSpanPacket>(
+            flagBytes,
+            out var decodedFlags,
+            Endianness.LittleEndian),
+        Is.True);
+    Assert.That(decodedFlags.Flags, Is.EqualTo(SpanSlice4Flags.PreserveBit | SpanSlice4Flags.HasA | SpanSlice4Flags.OmitB));
+    Assert.That(decodedFlags.ItemA, Is.EqualTo(0x1122));
+    Assert.IsNull(decodedFlags.ItemB);
+
+    // Slice 4: [RIfRemainingBytesAtLeast] + [RIfNotFlag] + [WIsNull] via SchemaSerializer fast path
+    var tailPresent = new SpanRemainingBytesPacket { Prefix = 0x55, Tail = 0x12345678u };
+    var tailBytes = SchemaSerializer.ToArray(tailPresent, Endianness.LittleEndian);
+    Assert.That(tailBytes.Length, Is.EqualTo(5));
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<SpanRemainingBytesPacket>(
+            tailBytes,
+            out var decodedTailPresent,
+            Endianness.LittleEndian),
+        Is.True);
+    Assert.That(decodedTailPresent.Tail, Is.EqualTo(0x12345678u));
+
+    Assert.That(
+        SchemaSerializer.TryDeserializeFast<SpanRemainingBytesPacket>(
+            new byte[] { 0x55, 0x01, 0x02 }, // 2 remaining bytes < 4 -> skipped
+            out var decodedTailShort,
+            Endianness.LittleEndian),
+        Is.True);
+    Assert.That(decodedTailShort.Prefix, Is.EqualTo(0x55));
+    Assert.IsNull(decodedTailShort.Tail);
   }
 #endif
+
+  [Flags]
+  public enum SpanSlice4Flags : byte {
+    None = 0,
+    HasA = 1 << 0,
+    OmitB = 1 << 1,
+    PreserveBit = 1 << 6,
+  }
+
+  [BinarySchema]
+  public partial class NullIfStaticSpanPacket : IBinaryConvertible {
+    [NullIf(IfCompare.Less, 0f, Sentinel = -1f)]
+    public float? Threshold { get; set; }
+
+    [NullIf(float.NaN)]
+    public float? NaNVal { get; set; }
+
+    [IntegerFormat(IntegerType.Byte)]
+    [NullIf((byte) 0xFF)]
+    public bool? TriBool { get; set; }
+
+    [NullIf((sbyte) -1)]
+    public sbyte? NarrowInt { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class FlagsSpanPacket : IBinaryConvertible {
+    [WHasValueFlag(SpanSlice4Flags.HasA, nameof(ItemA))]
+    [WIsNullFlag(SpanSlice4Flags.OmitB, nameof(ItemB))]
+    public SpanSlice4Flags Flags { get; private set; }
+
+    public FlagsSpanPacket SetFlags(SpanSlice4Flags flags) {
+      this.Flags = flags;
+      return this;
+    }
+
+    [RIfFlag(nameof(Flags), SpanSlice4Flags.HasA)]
+    public int? ItemA { get; set; }
+
+    [RIfNotFlag(nameof(Flags), SpanSlice4Flags.OmitB)]
+    public int? ItemB { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class SpanRemainingBytesPacket : IBinaryConvertible {
+    public byte Prefix { get; set; }
+
+    [RIfRemainingBytesAtLeast(4)]
+    public uint? Tail { get; set; }
+  }
 }
 

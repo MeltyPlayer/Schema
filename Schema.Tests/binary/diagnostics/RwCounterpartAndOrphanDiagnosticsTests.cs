@@ -576,6 +576,87 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
   }
 
   [Test]
+  public void TestWIsNullAndFlagPropagationCounterpartValidation() {
+    var polarityMismatchIsNullWithRIf = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MismatchedIsNull : IBinaryConvertible {
+          [WIsNull(nameof(Extra))]
+          [IntegerFormat(IntegerType.Byte)]
+          public bool OmitExtra { get; private set; }
+
+          [RIf(nameof(OmitExtra))]
+          public int? Extra { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        polarityMismatchIsNullWithRIf.Diagnostics,
+        RwCounterpartValidator.MISSING_R_COUNTERPART_RULE.DiagnosticDescriptor);
+
+    var polarityMismatchFlagWithNotFlag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MismatchedFlagPolarity : IBinaryConvertible {
+          [WHasValueFlag((byte) 1, nameof(Extra))]
+          public byte Flags { get; private set; }
+
+          [RIfNotFlag(nameof(Flags), (byte) 1)]
+          public int? Extra { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        polarityMismatchFlagWithNotFlag.Diagnostics,
+        RwCounterpartValidator.MISSING_R_COUNTERPART_RULE.DiagnosticDescriptor);
+
+    var validAllSlice4Counterparts = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ValidSlice4Counterparts : IBinaryConvertible {
+          [WIsNull(nameof(WhenNotOmitted))]
+          [IntegerFormat(IntegerType.Byte)]
+          public bool OmitValue { get; private set; }
+
+          [WHasValueFlag((byte) 1, nameof(WhenFlagSet))]
+          [WIsNullFlag((byte) 2, nameof(WhenFlagClear))]
+          public byte Flags { get; private set; }
+
+          public byte StandaloneFlags { get; private set; }
+
+          [RIfNot(nameof(OmitValue))]
+          public int? WhenNotOmitted { get; set; }
+
+          [RIfFlag(nameof(Flags), (byte) 1)]
+          public short? WhenFlagSet { get; set; }
+
+          [RIfNotFlag(nameof(Flags), (byte) 2)]
+          public short? WhenFlagClear { get; set; }
+
+          [RIfNotFlag(nameof(StandaloneFlags), (byte) 4)]
+          public uint? WhenStandaloneClear { get; set; }
+
+          [RIfRemainingBytesAtLeast(4)]
+          public uint? OptionalTail { get; set; }
+        }
+        """);
+    Assert.IsEmpty(validAllSlice4Counterparts.Diagnostics);
+  }
+
+  [Test]
   public void TestAbstractNonSchemaBaseAndBitFieldOrphanValidation() {
     var abstractBaseDiags = BinarySchemaTestUtil.GetAllDiagnostics(
         """

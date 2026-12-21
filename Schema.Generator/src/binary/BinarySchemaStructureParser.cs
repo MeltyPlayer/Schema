@@ -782,6 +782,12 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           ? outerSequence with { ElementType = targetMemberType }
           : targetMemberType;
 
+      memberType = PrimitiveMemberParser.ParsePostFormatAttributes(
+          memberBetterSymbol,
+          memberTypeInfo!,
+          memberType,
+          boundAttributes);
+
       memberType = StringMemberParser.ParseString(
           memberBetterSymbol,
           memberType,
@@ -893,6 +899,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Expectations: memberExpectations,
         EmitDeferredBefore: memberEmitDeferred,
         IsNotEof: decorators.IsNotEof,
+        MinRemainingBytes: decorators.MinRemainingBytes,
         IsChunkMember: decorators.IsChunkMember,
         Transform: memberTransform,
         ValidateRange: validateRange,

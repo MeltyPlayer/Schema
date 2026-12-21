@@ -7,6 +7,8 @@ public enum IfConditionKind {
   BooleanTrue,
   BooleanFalse,
   FlagSet,
+  FlagNotSet,
   Compare,
+  RemainingBytesAtLeast,
 }
 

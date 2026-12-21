@@ -79,6 +79,9 @@ internal static class RwCounterpartGraphValidator {
             RwRoleKind.W_POINTER_TO_OR_NULL => (false, RwRoleKind.R_AT_POSITION_OR_NULL, "RAtPointerOrNull"),
             RwRoleKind.R_SCOPED_SIZE => (true, RwRoleKind.W_SIZE_OF_MEMBER, "WSizeOfMember"),
             RwRoleKind.W_HAS_VALUE => (false, RwRoleKind.R_IF, "RIf"),
+            RwRoleKind.W_IS_NULL => (false, RwRoleKind.R_IF_NOT, "RIfNot"),
+            RwRoleKind.W_HAS_VALUE_FLAG => (false, RwRoleKind.R_IF_FLAG, "RIfFlag"),
+            RwRoleKind.W_IS_NULL_FLAG => (false, RwRoleKind.R_IF_NOT_FLAG, "RIfNotFlag"),
             _ => default,
         };
 

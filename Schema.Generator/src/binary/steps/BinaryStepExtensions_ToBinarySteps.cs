@@ -84,12 +84,19 @@ public static partial class BinaryStepExtensions {
         var wrapInlineShared =
             valueMember.IsShared && !hasSectionWrapper && !isPointersToElements;
         var wrapSectionShared = valueMember.IsShared && hasSectionWrapper;
+        var isInBandNullIf =
+            resolvedMemberType is IPrimitiveMemberType { NullIf: not null };
+        var hasConditionalRead =
+            valueMember.If != null ||
+            valueMember.IsNotEof ||
+            valueMember.MinRemainingBytes != null;
         var shouldSkipWhenNull =
             valueMember.MemberType.IsNullable &&
+            !isInBandNullIf &&
             (resolvedMemberType is not IContainerMemberType ||
              wrapInlineShared ||
              valueMember.MarkLabels.Count > 0) &&
-            valueMember.If == null &&
+            !hasConditionalRead &&
             valueMember.DeferredKey.IsEmpty;
         var guardExpectationsForNullableContainer =
             resolvedMemberType is IContainerMemberType &&
@@ -138,8 +145,9 @@ public static partial class BinaryStepExtensions {
         var wrappedCore = new List<IBinaryStep>();
         var usesInlineNullConditionalWrite =
             valueMember.MemberType.IsNullable &&
+            !isInBandNullIf &&
             !wrapInlineShared &&
-            valueMember.If == null &&
+            !hasConditionalRead &&
             valueMember.DeferredKey.IsEmpty &&
             valueMember.MarkLabels.Count == 0;
         if (!valueMember.IsPosition &&
@@ -289,7 +297,10 @@ public static partial class BinaryStepExtensions {
 
         var skipInlineLabelInsert =
             outerValueMember.MemberType.IsNullable &&
+            outerValueMember.MemberType is not IPrimitiveMemberType { NullIf: not null } &&
             outerValueMember.If == null &&
+            !outerValueMember.IsNotEof &&
+            outerValueMember.MinRemainingBytes == null &&
             outerValueMember.DeferredKey.IsEmpty;
         if (!skipInlineLabelInsert && outerValueMember.MarkLabels.Count > 0) {
           var labelIdx =
@@ -359,8 +370,10 @@ public static partial class BinaryStepExtensions {
           }
 
           if (outerValueMember.MemberType.IsNullable &&
+              outerValueMember.MemberType is not IPrimitiveMemberType { NullIf: not null } &&
               outerValueMember.If == null &&
-              !outerValueMember.IsNotEof) {
+              !outerValueMember.IsNotEof &&
+              outerValueMember.MinRemainingBytes == null) {
             memberSteps = [
                 new NullableGuardBinaryStep {
                     MemberName = outerValueMember.Name,
@@ -382,11 +395,13 @@ public static partial class BinaryStepExtensions {
                   }.ToEquatableArray()
               }
           ];
-        } else if (outerValueMember.IsNotEof) {
+        } else if (outerValueMember.IsNotEof ||
+                   outerValueMember.MinRemainingBytes != null) {
           memberSteps = [
               new IfBinarySteps {
                   Attribute = null,
-                  IsNotEof = true,
+                  IsNotEof = outerValueMember.IsNotEof,
+                  MinRemainingBytes = outerValueMember.MinRemainingBytes,
                   Member = outerValueMember,
                   TrueChildren = memberSteps.ToEquatableArray(),
                   FalseChildren = new IBinaryStep[] {

@@ -26,7 +26,8 @@ public enum RawControlOffsetKind {
 
 public readonly record struct RawIfCondition(
     bool IsNotEof,
-    IIfAttribute? Attribute);
+    IIfAttribute? Attribute,
+    uint? MinRemainingBytes = null);
 
 public sealed record RawMemberOffset : IStepOffset {
   public required ISchemaMember Member { get; init; }
@@ -146,7 +147,9 @@ public static partial class BinaryStepExtensions {
       switch (step) {
         case IfBinarySteps ifStep: {
           var ifAttribute = ifStep.Attribute;
-          if (!ifStep.IsNotEof && ifAttribute?.SourceType is IfSourceType.ImmediateValue) {
+          if (!ifStep.IsNotEof &&
+              ifStep.MinRemainingBytes == null &&
+              ifAttribute?.SourceType is IfSourceType.ImmediateValue) {
             var hasBoolSize = SizeUtil.TryGetSize(
                 ifAttribute.ImmediateBooleanType,
                 out var boolSize);
@@ -164,8 +167,12 @@ public static partial class BinaryStepExtensions {
             }
           }
 
+          var isRemainingCheck = ifStep.IsNotEof || ifStep.MinRemainingBytes != null;
           var combinedCond = activeConditions.Add(
-              new RawIfCondition(ifStep.IsNotEof, ifStep.IsNotEof ? null : ifAttribute));
+              new RawIfCondition(
+                  ifStep.IsNotEof,
+                  isRemainingCheck ? null : ifAttribute,
+                  ifStep.MinRemainingBytes));
 
           var minBeforeIf = minSize;
           TryToGetStepOffsetsAndContainerSizeImpl_(

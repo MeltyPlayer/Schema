@@ -36,11 +36,13 @@ internal static class IfConditionUtil {
     var rIfAttr = memberSymbol.GetAttribute<RIfAttribute>();
     var rIfNotAttr = memberSymbol.GetAttribute<RIfNotAttribute>();
     var rIfFlagAttr = memberSymbol.GetAttribute<RIfFlagAttribute>();
+    var rIfNotFlagAttr = memberSymbol.GetAttribute<RIfNotFlagAttribute>();
 
     var count = (ifAttr != null ? 1 : 0) +
                 (rIfAttr != null ? 1 : 0) +
                 (rIfNotAttr != null ? 1 : 0) +
-                (rIfFlagAttr != null ? 1 : 0);
+                (rIfFlagAttr != null ? 1 : 0) +
+                (rIfNotFlagAttr != null ? 1 : 0);
     if (count == 0) {
       return IfValidationStatus.OK;
     }
@@ -82,48 +84,24 @@ internal static class IfConditionUtil {
       return IfValidationStatus.OK;
     }
 
-    if (rIfFlagAttr != null) {
-      offendingAttrName = nameof(RIfFlagAttribute);
-      if (!resolver.TryGetReadTimeOnlySourceRelativeToContainer(
-              rIfFlagAttr.OtherMemberName,
-              out var targetRef,
-              out var targetSymbol,
-              out var targetTypeInfo)) {
-        return IfValidationStatus.TARGET_UNRESOLVED;
-      }
-
-      if ((!targetRef.IsInteger &&
-           targetRef.PrimitiveType != SchemaPrimitiveType.Enum) ||
-          targetRef.IsNullable ||
-          targetRef.PrimitiveType is SchemaPrimitiveType.Int128
-                                  or SchemaPrimitiveType.UInt128) {
-        return IfValidationStatus.TARGET_NOT_FLAGGABLE;
-      }
-
-      if (!HasCompatibleEnumConstant_(memberSymbol, nameof(RIfFlagAttribute), 1, targetTypeInfo)) {
-        return IfValidationStatus.INCOMPATIBLE_ENUM_TYPE;
-      }
-
-      var targetMemberType = WrapTargetMemberType_(
-          targetSymbol,
-          targetTypeInfo,
+    if (rIfFlagAttr != null || rIfNotFlagAttr != null) {
+      var isNotSet = rIfNotFlagAttr != null;
+      var attrName = isNotSet ? nameof(RIfNotFlagAttribute) : nameof(RIfFlagAttribute);
+      var otherMemberName = isNotSet
+          ? rIfNotFlagAttr!.OtherMemberName
+          : rIfFlagAttr!.OtherMemberName;
+      var flagValue = isNotSet ? rIfNotFlagAttr!.Flag : rIfFlagAttr!.Flag;
+      offendingAttrName = attrName;
+      return TryBindFlag_(
+          memberSymbol,
           containerTypeSymbol,
-          symbolCache);
-      if (!UntilHelper.TryFormatSentinelLiteral(
-              rIfFlagAttr.Flag,
-              targetMemberType,
-              out var literal,
-              out var sentinelStatus)) {
-        return MapSentinelStatus_(sentinelStatus, forFlags: true);
-      }
-
-      boundIf = new BoundIf(
-          IfSourceType.OtherMember,
-          default,
-          targetRef,
-          IfConditionKind.FlagSet,
-          CompareLiteral: literal);
-      return IfValidationStatus.OK;
+          symbolCache,
+          resolver,
+          attrName,
+          otherMemberName,
+          flagValue,
+          isNotSet ? IfConditionKind.FlagNotSet : IfConditionKind.FlagSet,
+          out boundIf);
     }
 
     // rIfAttr != null
@@ -160,7 +138,7 @@ internal static class IfConditionUtil {
       return IfValidationStatus.ORDERED_COMPARE_ON_BOOL;
     }
 
-    if (!HasCompatibleEnumConstant_(memberSymbol, nameof(RIfAttribute), 2, rIfTypeInfo)) {
+    if (!HasCompatibleEnumConstant(memberSymbol, nameof(RIfAttribute), 2, rIfTypeInfo)) {
       return IfValidationStatus.INCOMPATIBLE_ENUM_TYPE;
     }
 
@@ -193,6 +171,59 @@ internal static class IfConditionUtil {
     return IfValidationStatus.OK;
   }
 
+  private static IfValidationStatus TryBindFlag_(
+      IBetterSymbol memberSymbol,
+      INamedTypeSymbol containerTypeSymbol,
+      BetterSymbolCache symbolCache,
+      MemberReferenceResolver resolver,
+      string attrMetadataName,
+      string otherMemberName,
+      object? flagValue,
+      IfConditionKind conditionKind,
+      out BoundIf? boundIf) {
+    boundIf = null;
+    if (!resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+            otherMemberName,
+            out var targetRef,
+            out var targetSymbol,
+            out var targetTypeInfo)) {
+      return IfValidationStatus.TARGET_UNRESOLVED;
+    }
+
+    if ((!targetRef.IsInteger &&
+         targetRef.PrimitiveType != SchemaPrimitiveType.Enum) ||
+        targetRef.IsNullable ||
+        targetRef.PrimitiveType is SchemaPrimitiveType.Int128
+                                or SchemaPrimitiveType.UInt128) {
+      return IfValidationStatus.TARGET_NOT_FLAGGABLE;
+    }
+
+    if (!HasCompatibleEnumConstant(memberSymbol, attrMetadataName, 1, targetTypeInfo)) {
+      return IfValidationStatus.INCOMPATIBLE_ENUM_TYPE;
+    }
+
+    var targetMemberType = WrapTargetMemberType_(
+        targetSymbol,
+        targetTypeInfo,
+        containerTypeSymbol,
+        symbolCache);
+    if (!UntilHelper.TryFormatSentinelLiteral(
+            flagValue,
+            targetMemberType,
+            out var literal,
+            out var sentinelStatus)) {
+      return MapSentinelStatus_(sentinelStatus, forFlags: true);
+    }
+
+    boundIf = new BoundIf(
+        IfSourceType.OtherMember,
+        default,
+        targetRef,
+        conditionKind,
+        CompareLiteral: literal);
+    return IfValidationStatus.OK;
+  }
+
   private static IMemberType WrapTargetMemberType_(
       IBetterSymbol targetSymbol,
       ITypeInfo targetTypeInfo,
@@ -208,17 +239,18 @@ internal static class IfConditionUtil {
         baseType);
   }
 
-  private static bool HasCompatibleEnumConstant_(
+  internal static bool HasCompatibleEnumConstant(
       IBetterSymbol memberSymbol,
       string attrMetadataName,
       int argIndex,
-      ITypeInfo targetTypeInfo) {
+      ITypeInfo targetTypeInfo,
+      AttributeData? specificAttrData = null) {
     var targetNonNull = targetTypeInfo.TypeSymbol.AsNonNullable();
     if (targetNonNull.TypeKind != TypeKind.Enum) {
       return true;
     }
 
-    var attrData = memberSymbol.Symbol.GetAttributes().FirstOrDefault(
+    var attrData = specificAttrData ?? memberSymbol.Symbol.GetAttributes().FirstOrDefault(
         a => a.AttributeClass?.Name == attrMetadataName);
     if (attrData == null || attrData.ConstructorArguments.Length <= argIndex) {
       return true;

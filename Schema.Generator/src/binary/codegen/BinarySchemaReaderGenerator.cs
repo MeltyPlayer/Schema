@@ -74,7 +74,7 @@ public class BinarySchemaReaderGenerator {
     ProvideCodegen.WriteInjectAssignments(sw, container, READER);
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
     EmitCapturedPositionDeclarations_(sw, steps);
-    HandleSteps_(sw, steps, false);
+    HandleSteps_(sw, steps, false, containerFixedSize: container.FixedSize);
     ValidationCodegen.EmitContainerValidations(sw, container);
     ProvideCodegen.WriteProvideContainerEnd(sw, container, READER);
     sw.ExitBlock();
@@ -171,7 +171,8 @@ public class BinarySchemaReaderGenerator {
                 EmitCreateResult(writer, forceVar: true);
                 constructedBeforeChunks = true;
               }
-            : null);
+            : null,
+        containerFixedSize: container.FixedSize);
 
     if (!constructedBeforeChunks) {
       EmitCreateResult(sw, forceVar: needsResultVar);
@@ -240,9 +241,10 @@ public class BinarySchemaReaderGenerator {
       IEnumerable<IBinaryStep> steps,
       bool inBlock,
       string targetPrefix = "this.",
-      Action<ISourceWriter>? onBeforeOrderedChunks = null) {
+      Action<ISourceWriter>? onBeforeOrderedChunks = null,
+      FixedSizeModel? containerFixedSize = null) {
     foreach (var step in steps) {
-      HandleStep_(sw, step, inBlock, targetPrefix, onBeforeOrderedChunks);
+      HandleStep_(sw, step, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize);
     }
   }
 
@@ -251,7 +253,8 @@ public class BinarySchemaReaderGenerator {
       IBinaryStep step,
       bool inBlock,
       string targetPrefix = "this.",
-      Action<ISourceWriter>? onBeforeOrderedChunks = null) {
+      Action<ISourceWriter>? onBeforeOrderedChunks = null,
+      FixedSizeModel? containerFixedSize = null) {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
@@ -481,10 +484,26 @@ public class BinarySchemaReaderGenerator {
               sw,
               [$"!{READER}.Eof"],
               enteredBlock => {
-                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix, containerFixedSize: containerFixedSize);
               },
               () => {
-                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix, containerFixedSize: containerFixedSize);
+              });
+          break;
+        }
+
+        if (ifBinarySteps.MinRemainingBytes is { } minRemainingBytes) {
+          var remCond = containerFixedSize != null
+              ? $"(System.Math.Min({READER}.Length, _containerStartPos + {CodegenFormatting.FormatDynamicFrameOffsetExpr(containerFixedSize.DynamicSizeChain, containerFixedSize.ConstSizeBytes, containerFixedSize.DynamicSizeIsUInt64, targetPrefix)}) - {READER}.Position) >= {minRemainingBytes}L"
+              : $"({READER}.Length - {READER}.Position) >= {minRemainingBytes}L";
+          HandleMaybeIfBlock_(
+              sw,
+              [remCond],
+              enteredBlock => {
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix, containerFixedSize: containerFixedSize);
+              },
+              () => {
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix, containerFixedSize: containerFixedSize);
               });
           break;
         }
@@ -502,10 +521,10 @@ public class BinarySchemaReaderGenerator {
               sw,
               ["b"],
               enteredBlock => {
-                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix, containerFixedSize: containerFixedSize);
               },
               () => {
-                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix, containerFixedSize: containerFixedSize);
               });
           sw.ExitBlock();
         } else {
@@ -513,17 +532,17 @@ public class BinarySchemaReaderGenerator {
               sw,
               [CodegenFormatting.FormatIfCondition(ifAttribute, targetPrefix)],
               enteredBlock => {
-                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix);
+                HandleSteps_(sw, ifBinarySteps.TrueChildren, inBlock || enteredBlock, targetPrefix, containerFixedSize: containerFixedSize);
               },
               () => {
-                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix);
+                HandleSteps_(sw, ifBinarySteps.FalseChildren, true, targetPrefix, containerFixedSize: containerFixedSize);
               });
         }
         break;
       }
       case PositionScopeBinaryStep positionScopeBinaryStep: {
         sw.WriteLine($"{READER}.PushBasePositionScope();");
-        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks);
+        HandleSteps_(sw, positionScopeBinaryStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize);
         sw.WriteLine($"{READER}.PopBasePositionScope();");
         break;
       }
@@ -550,7 +569,7 @@ public class BinarySchemaReaderGenerator {
           sw.WriteLine(
               $"{READER}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
         }
-        HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks);
+        HandleSteps_(sw, containerEndiannessBinaryStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }

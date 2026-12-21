@@ -180,4 +180,262 @@ internal partial class IfBuildTests {
             V2Payload = null,
         }.SetHeaders(true, PacketMask.None, SchemaVer.V1));
   }
+
+  [System.Flags]
+  public enum Slice4Flags : byte {
+    None = 0,
+    HasA = 1 << 0,
+    OmitB = 1 << 1,
+    OpaqueUnknown = 1 << 7,
+  }
+
+  public enum Slice4Enum : short {
+    Zero = 0,
+    Active = 5,
+    Invalid = -1,
+  }
+
+  [BinarySchema]
+  public partial class FlagPropagationAndIsNullPacket : IBinaryConvertible {
+    [WIsNull(nameof(NotOmitted))]
+    [IntegerFormat(IntegerType.Byte)]
+    public bool OmitField { get; private set; }
+
+    [WHasValueFlag(Slice4Flags.HasA, nameof(ValA))]
+    [WIsNullFlag(Slice4Flags.OmitB, nameof(ValB))]
+    public Slice4Flags Flags { get; private set; }
+
+    public FlagPropagationAndIsNullPacket SetFlags(Slice4Flags flags) {
+      this.Flags = flags;
+      return this;
+    }
+
+    [RIfNot(nameof(OmitField))]
+    public uint? NotOmitted { get; set; }
+
+    [RIfFlag(nameof(Flags), Slice4Flags.HasA)]
+    public short? ValA { get; set; }
+
+    [RIfNotFlag(nameof(Flags), Slice4Flags.OmitB)]
+    public ushort? ValB { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ScopedRemainingBytesPacket : IBinaryConvertible {
+    [WSizeOfMember(nameof(Body))]
+    public uint BodySize { get; private set; }
+
+    [RScopedSize(nameof(BodySize))]
+    public ScopedRemainingBody Body { get; set; } = new();
+
+    public uint TrailingOuterSentinel { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ScopedRemainingBody : IBinaryConvertible {
+    public uint RequiredHeader { get; set; }
+
+    [RIfRemainingBytesAtLeast(4)]
+    public uint? OptionalExtension { get; set; }
+  }
+
+  [BinarySchema]
+  [FixedSize(0x10)]
+  public partial class FixedSizeWithTrailingOption : IBinaryConvertible {
+    public uint First { get; set; }
+    public uint Second { get; set; }
+    public uint Third { get; set; }
+
+    [RIfRemainingBytesAtLeast(8)]
+    public ulong? OptionalEightByteTail { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class OuterAfterFixedPacket : IBinaryConvertible {
+    public FixedSizeWithTrailingOption Fixed { get; set; } = new();
+    public ulong AfterFixed { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class NullIfSamplesPacket : IBinaryConvertible {
+    [NullIf(-1f)]
+    public float? ExactFloat { get; set; }
+
+    [NullIf(IfCompare.Less, 0f, Sentinel = -1f)]
+    public float? NonNegativeFloat { get; set; }
+
+    [NullIf(float.NaN)]
+    public float? NaNFloat { get; set; }
+
+    [NullIf(double.NaN)]
+    public double? NaNDouble { get; set; }
+
+    [NullIf(Slice4Enum.Invalid)]
+    public Slice4Enum? EnumDefaultWire { get; set; }
+
+    [IntegerFormat(IntegerType.UInt16)]
+    [NullIf((ushort) 0xFFFF)]
+    public Slice4Enum? EnumNarrowWire { get; set; }
+
+    [IntegerFormat(IntegerType.Byte)]
+    [NullIf((byte) 0xFF)]
+    public bool? TriStateBool { get; set; }
+
+    [IntegerFormat(IntegerType.Byte)]
+    [NullIf(false)]
+    public bool? FalseSentinelBool { get; set; }
+
+    [NullIf(IfCompare.Less, 0, Sentinel = -1)]
+    [IntegerFormat(IntegerType.SByte)]
+    public int? NarrowInt { get; set; }
+
+    [NullIf(-99)]
+    public int? ReadOnlySentinel { get; } = null;
+  }
+
+  [BinarySchema]
+  public partial class ReadNewNullIfPacket : IBinaryConvertible<ReadNewNullIfPacket> {
+    public ReadNewNullIfPacket(float? value, bool? flag) {
+      this.Value = value;
+      this.Flag = flag;
+    }
+
+    [NullIf(IfCompare.Less, 0f, Sentinel = -1f)]
+    public float? Value { get; }
+
+    [IntegerFormat(IntegerType.Byte)]
+    [NullIf((byte) 0xFF)]
+    public bool? Flag { get; }
+  }
+
+  [Test]
+  public async Task TestWIsNullAndFlagPropagationPreservesUnknownBits() {
+    var packet = new FlagPropagationAndIsNullPacket {
+        NotOmitted = null,
+        ValA = 123,
+        ValB = 456,
+    }.SetFlags(Slice4Flags.OpaqueUnknown | Slice4Flags.OmitB); // stale OmitB bit gets cleared, OpaqueUnknown kept!
+
+    var bw = new SchemaBinaryWriter();
+    packet.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var read = br.ReadNew<FlagPropagationAndIsNullPacket>();
+    Assert.IsTrue(read.OmitField);
+    Assert.AreEqual(Slice4Flags.OpaqueUnknown | Slice4Flags.HasA, read.Flags);
+    Assert.IsNull(read.NotOmitted);
+    Assert.AreEqual((short) 123, read.ValA);
+    Assert.AreEqual((ushort) 456, read.ValB);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(new FlagPropagationAndIsNullPacket {
+        NotOmitted = 0xAABBCCDDu,
+        ValA = null,
+        ValB = null,
+    }.SetFlags(Slice4Flags.OpaqueUnknown));
+  }
+
+  [Test]
+  public async Task TestRIfRemainingBytesAtLeastScopedAndFixedBounds() {
+    var shortScoped = new ScopedRemainingBytesPacket {
+        Body = new ScopedRemainingBody { RequiredHeader = 0x11223344u, OptionalExtension = null },
+        TrailingOuterSentinel = 0xDEADBEEFu,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(shortScoped);
+
+    // Manually add 2 padding bytes inside BodySize (= 6 bytes total for Body), still < 4 remaining after header!
+    var paddedShortBytes = new byte[] {
+        6, 0, 0, 0,
+        0x44, 0x33, 0x22, 0x11,
+        0xCC, 0xCC, // 2 trailing bytes inside scope (< 4)
+        0xEF, 0xBE, 0xAD, 0xDE,
+    };
+    using (var br = new SchemaBinaryReader(new MemoryStream(paddedShortBytes))) {
+      var decoded = br.ReadNew<ScopedRemainingBytesPacket>();
+      Assert.AreEqual(0x11223344u, decoded.Body.RequiredHeader);
+      Assert.IsNull(decoded.Body.OptionalExtension);
+      Assert.AreEqual(0xDEADBEEFu, decoded.TrailingOuterSentinel);
+    }
+
+    var withExtension = new ScopedRemainingBytesPacket {
+        Body = new ScopedRemainingBody { RequiredHeader = 1, OptionalExtension = 2 },
+        TrailingOuterSentinel = 3,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(withExtension);
+
+    // FixedSize(0x10): after three uints (12 bytes), only 4 bytes remain inside FixedSize even though AfterFixed follows!
+    var outerFixed = new OuterAfterFixedPacket {
+        Fixed = new FixedSizeWithTrailingOption {
+            First = 1,
+            Second = 2,
+            Third = 3,
+            OptionalEightByteTail = null,
+        },
+        AfterFixed = 0x1122334455667788UL,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(outerFixed);
+  }
+
+  [Test]
+  public async Task TestNullIfRoundTripAllSupportedTypes() {
+    var allNull = new NullIfSamplesPacket {
+        ExactFloat = null,
+        NonNegativeFloat = null,
+        NaNFloat = null,
+        NaNDouble = null,
+        EnumDefaultWire = null,
+        EnumNarrowWire = null,
+        TriStateBool = null,
+        FalseSentinelBool = null,
+        NarrowInt = null,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(allNull);
+
+    var allPresent = new NullIfSamplesPacket {
+        ExactFloat = 0f,
+        NonNegativeFloat = 2.5f,
+        NaNFloat = 3.25f,
+        NaNDouble = -4.5,
+        EnumDefaultWire = Slice4Enum.Active,
+        EnumNarrowWire = Slice4Enum.Active,
+        TriStateBool = false,
+        FalseSentinelBool = true,
+        NarrowInt = 42,
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(allPresent);
+
+    var triTrue = new NullIfSamplesPacket { TriStateBool = true };
+    await BinarySchemaAssert.WritesAndReadsIdentically(triTrue);
+
+    // Non-canonical negative float (-0.25f) matches IfCompare.Less(0f) -> null, then writes Sentinel (-1f).
+    var ms = new MemoryStream();
+    var bw = new SchemaBinaryWriter();
+    bw.WriteSingle(1.5f);      // ExactFloat
+    bw.WriteSingle(-0.25f);    // NonNegativeFloat -> < 0 -> null
+    bw.WriteSingle(float.NaN); // NaNFloat -> null
+    bw.WriteDouble(double.NaN);// NaNDouble -> null
+    bw.WriteInt16(-1);         // EnumDefaultWire -> Invalid -> null
+    bw.WriteUInt16(0xFFFF);    // EnumNarrowWire -> null
+    bw.WriteByte(0xFF);        // TriStateBool -> null
+    bw.WriteByte(0);           // FalseSentinelBool -> null
+    bw.WriteSByte(-5);         // NarrowInt -> < 0 -> null
+    bw.WriteInt32(-99);        // ReadOnlySentinel == null
+    await bw.CompleteAndCopyToAsync(ms);
+    ms.Position = 0;
+    using (var br = new SchemaBinaryReader(ms)) {
+      var read = br.ReadNew<NullIfSamplesPacket>();
+      Assert.AreEqual(1.5f, read.ExactFloat);
+      Assert.IsNull(read.NonNegativeFloat);
+      Assert.IsNull(read.NaNFloat);
+      Assert.IsNull(read.NaNDouble);
+      Assert.IsNull(read.EnumDefaultWire);
+      Assert.IsNull(read.EnumNarrowWire);
+      Assert.IsNull(read.TriStateBool);
+      Assert.IsNull(read.FalseSentinelBool);
+      Assert.IsNull(read.NarrowInt);
+    }
+
+    await BinarySchemaAssert.WritesAndReadsIdenticallyNew(new ReadNewNullIfPacket(null, false));
+    await BinarySchemaAssert.WritesAndReadsIdenticallyNew(new ReadNewNullIfPacket(7.5f, null));
+  }
 }

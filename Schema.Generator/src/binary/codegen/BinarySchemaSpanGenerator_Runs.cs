@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using schema.binary.codegen.emitters;
 using schema.binary.parser;
 using schema.binary.steps;
 using schema.util.generators;
@@ -73,7 +74,18 @@ internal static partial class BinarySchemaSpanGenerator {
       var revArg = item.ByteSize > 1 ? $", {revVar}" : "";
       var rawReadExpr = $"SchemaSpanReader.{readMethod}({sliceVar}, {item.OffsetInRun}{revArg})";
 
-      var finalExpr = FormatScalarReadValueExpr_(rawReadExpr, item.MemberType);
+      string finalExpr;
+      if (item.MemberType.NullIf is { } nullIf) {
+        var rawVar = $"_raw_{runId++}";
+        if (nullIf.IsBoolSentinel) {
+          sw.WriteLine($"var {rawVar} = ({rawReadExpr}) != 0;");
+        } else {
+          sw.WriteLine($"var {rawVar} = {rawReadExpr};");
+        }
+        finalExpr = PrimitiveCodegen.FormatNullIfDecodedExpr_(item.MemberType, nullIf, rawVar);
+      } else {
+        finalExpr = FormatScalarReadValueExpr_(rawReadExpr, item.MemberType);
+      }
 
       var targetExpr = CodegenFormatting.FormatMemberAccess(item.Member.Name, targetPrefix);
       if (item.MemberType.IsReadOnly) {
@@ -149,6 +161,23 @@ internal static partial class BinarySchemaSpanGenerator {
       string valueExpr;
       if (item.ConstantFixupValue is { } cf) {
         valueExpr = FormatConstantScalarArg_(item.WirePrimitiveType, cf);
+      } else if (item.MemberType.NullIf is { } nullIf) {
+        var memberAccess = $"this.{item.Member.Name.EscapeKeyword()}";
+        valueExpr = PrimitiveCodegen.FormatNullIfWireWriteArg_(
+            item.MemberType,
+            nullIf,
+            memberAccess,
+            $"_nullIfV_{runId++}");
+      } else if (item.MemberType is IIntegerMemberType { HasValueFlags.Count: > 0 } flagIntMt) {
+        var flagsVar = $"_flags_{runId++}";
+        PrimitiveCodegen.EmitHasValueFlagComputation(
+            sw,
+            flagIntMt,
+            $"this.{item.Member.Name.EscapeKeyword()}",
+            "this.",
+            flagsVar);
+        var csharpInt = SchemaGeneratorUtil.GetTypeName(item.WirePrimitiveType.AsNumberType());
+        valueExpr = $"({csharpInt}) ({flagsVar})";
       } else {
         string memberAccess;
         if (item.MemberType is IIntegerMemberType intMt) {
@@ -158,8 +187,9 @@ internal static partial class BinarySchemaSpanGenerator {
             memberAccess = CodegenFormatting.GetSequenceLengthAccessor(intMt.LengthOfSequenceMembers[0], "");
           } else if (intMt.ByteLengthOfSequenceMembers.Count == 1) {
             memberAccess = CodegenFormatting.GetSequenceByteLengthAccessor(intMt.ByteLengthOfSequenceMembers[0], "");
-          } else if (intMt.HasValueMembers.Count == 1) {
-            memberAccess = $"this.{CodegenFormatting.FormatEscapedMemberPath(intMt.HasValueMembers[0].Name)} != null";
+          } else if (intMt.HasValueTargets.Count == 1) {
+            var t = intMt.HasValueTargets[0];
+            memberAccess = $"this.{CodegenFormatting.FormatEscapedMemberPath(t.Member.Name)} {(t.ExpectNull ? "== null" : "!= null")}";
           } else {
             memberAccess = item.MemberType.IsNullable
                 ? $"this.{item.Member.Name.EscapeKeyword()}.Value"
@@ -172,7 +202,7 @@ internal static partial class BinarySchemaSpanGenerator {
         }
 
         if (item.MemberType.PrimitiveType == SchemaPrimitiveType.Boolean ||
-            item.MemberType is IIntegerMemberType { HasValueMembers.Count: > 0 }) {
+            item.MemberType is IIntegerMemberType { HasValueTargets.Count: > 0 }) {
           var csharpInt = SchemaGeneratorUtil.GetTypeName(item.WirePrimitiveType.AsNumberType());
           valueExpr = $"({csharpInt}) (({memberAccess}) ? 1 : 0)";
         } else if (item.MemberType.PrimitiveType == SchemaPrimitiveType.Enum) {

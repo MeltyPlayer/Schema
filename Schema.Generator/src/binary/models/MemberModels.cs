@@ -43,6 +43,7 @@ public interface ISchemaValueMember : ISchemaMember {
   bool ProvideRequiresNullCheck { get; }
   EquatableArray<FixedExpectationModel> Expectations { get; }
   bool IsNotEof { get; }
+  uint? MinRemainingBytes { get; }
   bool IsChunkMember { get; }
   TransformModel? Transform { get; }
   ValidateRangeModel? ValidateRange { get; }
@@ -111,6 +112,7 @@ public sealed record SchemaValueMember(
     EquatableArray<EmitDeferredModel> EmitDeferredBefore = default,
     EquatableArray<SchemaKeyModel> MarkLabels = default,
     bool IsNotEof = false,
+    uint? MinRemainingBytes = null,
     bool IsChunkMember = false,
     TransformModel? Transform = null,
     ValidateRangeModel? ValidateRange = null,

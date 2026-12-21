@@ -55,6 +55,8 @@ internal static class CodegenFormatting {
         IfConditionKind.BooleanFalse => $"!{target}",
         IfConditionKind.FlagSet =>
             $"({target} & {ifAttribute.CompareLiteral}) != 0",
+        IfConditionKind.FlagNotSet =>
+            $"({target} & {ifAttribute.CompareLiteral}) == 0",
         IfConditionKind.Compare => FormatCompareCondition_(
             target,
             ifAttribute),

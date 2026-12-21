@@ -104,7 +104,10 @@ public sealed class EndiannessValidator
           memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
           memberSymbol.HasAttribute<WCharCountOfAttribute>() ||
           memberSymbol.HasAttribute<WStringByteCountOfAttribute>() ||
-          memberSymbol.HasAttribute<WHasValueAttribute>()) {
+          memberSymbol.HasAttribute<WHasValueAttribute>() ||
+          memberSymbol.HasAttribute<WIsNullAttribute>() ||
+          memberSymbol.HasAttribute<WHasValueFlagAttribute>() ||
+          memberSymbol.HasAttribute<WIsNullFlagAttribute>()) {
         memberSymbol.Report(BOM_CANNOT_COMBINE_WITH_FORMAT_OR_WRITE_RULE);
       }
     }

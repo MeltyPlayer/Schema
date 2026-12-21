@@ -302,7 +302,9 @@ internal static class SchemaTypeGraphExtractor {
           member.HasAttribute(typeof(RIfAttribute)) ||
           member.HasAttribute(typeof(RIfNotAttribute)) ||
           member.HasAttribute(typeof(RIfFlagAttribute)) ||
+          member.HasAttribute(typeof(RIfNotFlagAttribute)) ||
           member.HasAttribute(typeof(RIfNotEofAttribute)) ||
+          member.HasAttribute(typeof(RIfRemainingBytesAtLeastAttribute)) ||
           (memberType != null && IsInjectOptionalNullable_(memberType, out _));
       foreach (var attrData in member.GetAttributes()) {
         var attrCls = attrData.AttributeClass;
@@ -747,7 +749,10 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
-    var targetPath = AttributeUtil.GetFirstStringMemberPathArgument(attrData, containerSymbol);
+    var targetPath = AttributeUtil.GetStringMemberPathArgument(
+        attrData,
+        spec.TargetPathArgIndex,
+        containerSymbol);
     if (string.IsNullOrWhiteSpace(targetPath)) {
       return;
     }

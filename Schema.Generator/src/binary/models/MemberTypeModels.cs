@@ -18,7 +18,25 @@ public interface IPrimitiveMemberType : IMemberType {
   bool EnumIsSigned { get; }
   IChain<IAccessChainNode>? DynamicFormatNumberChain { get; }
   bool HasInvalidDynamicFormatNumber { get; }
+  NullIfModel? NullIf { get; }
 }
+
+public readonly record struct HasValueTarget(
+    IMemberReference Member,
+    bool ExpectNull);
+
+public readonly record struct HasValueFlagEntry(
+    IMemberReference Target,
+    bool ExpectNull,
+    string FlagLiteral,
+    ulong FlagMask);
+
+public sealed record NullIfModel(
+    IfCompare CompareOp,
+    string WireCompareLiteral,
+    string WireSentinelLiteral,
+    bool CompareIsNaN = false,
+    bool IsBoolSentinel = false);
 
 public interface IIntegerMemberType : IPrimitiveMemberType {
   bool SizeOfStream { get; }
@@ -32,7 +50,9 @@ public interface IIntegerMemberType : IPrimitiveMemberType {
   EquatableArray<IMemberReference> ByteLengthOfStringMembers { get; }
   EquatableArray<IMemberReference> LengthOfSequenceMembers { get; }
   EquatableArray<IMemberReference> ByteLengthOfSequenceMembers { get; }
-  EquatableArray<IMemberReference> HasValueMembers { get; }
+  EquatableArray<HasValueTarget> HasValueTargets { get; }
+  EquatableArray<HasValueFlagEntry> HasValueFlags { get; }
+  bool HasInvalidHasValueFlags { get; }
   IChain<IAccessChainNode>? AccessChainToSizeOf { get; }
   uint SizeOfMemberBytesPerUnit { get; }
   int SizeOfMemberIncludedHeaderBytes { get; }
@@ -291,7 +311,7 @@ public sealed record IntegerMemberType(
     IPointerToAttribute? PointerToAttribute,
     BoundKeyedPointer? KeyedPointer = null,
     EquatableArray<IMemberReference> ByteLengthOfSequenceMembers = default,
-    EquatableArray<IMemberReference> HasValueMembers = default,
+    EquatableArray<HasValueTarget> HasValueTargets = default,
     uint SizeOfStreamBytesPerUnit = 1,
     int SizeOfStreamIncludedHeaderBytes = 0,
     uint SizeOfMemberBytesPerUnit = 1,
@@ -307,7 +327,10 @@ public sealed record IntegerMemberType(
     bool HasInvalidDynamicFormatNumber = false,
     ChecksumModel? Checksum = null,
     byte EnumUnderlyingByteSize = 0,
-    bool EnumIsSigned = false) : IIntegerMemberType;
+    bool EnumIsSigned = false,
+    EquatableArray<HasValueFlagEntry> HasValueFlags = default,
+    bool HasInvalidHasValueFlags = false,
+    NullIfModel? NullIf = null) : IIntegerMemberType;
 
 public sealed record FloatMemberType(
     SchemaPrimitiveType PrimitiveType,
@@ -320,7 +343,8 @@ public sealed record FloatMemberType(
     IChain<IAccessChainNode>? DynamicFormatNumberChain = null,
     bool HasInvalidDynamicFormatNumber = false,
     byte EnumUnderlyingByteSize = 0,
-    bool EnumIsSigned = false) : IFloatMemberType;
+    bool EnumIsSigned = false,
+    NullIfModel? NullIf = null) : IFloatMemberType;
 
 public sealed record ContainerMemberType(
     bool IsReadOnly,

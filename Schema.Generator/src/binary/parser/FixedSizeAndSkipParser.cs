@@ -172,5 +172,8 @@ internal static class FixedSizeAndSkipParser {
        symbol.HasAttribute<WSequenceByteCountOfAttribute>() ||
        symbol.HasAttribute<WStringByteCountOfAttribute>() ||
        symbol.HasAttribute<WHasValueAttribute>() ||
+       symbol.HasAttribute<WIsNullAttribute>() ||
+       symbol.HasAttribute<WHasValueFlagAttribute>() ||
+       symbol.HasAttribute<WIsNullFlagAttribute>() ||
        symbol.HasAttribute<RPositionAttribute>();
 }
