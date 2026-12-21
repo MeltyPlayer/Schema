@@ -308,7 +308,6 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
         using schema.autoInterface;
         using schema.binary;
         using schema.binary.attributes;
-        using schema.text;
 
         namespace foo.bar;
 
@@ -317,9 +316,8 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           public int Compute() => 42;
         }
 
-        [TextSchema]
-        public sealed partial class TextModel {
-          [ReadUpTo(',')]
+        [System.Serializable]
+        public sealed partial class PlainNonSchemaModel {
           public string Name { get; set; } = "";
         }
         """);

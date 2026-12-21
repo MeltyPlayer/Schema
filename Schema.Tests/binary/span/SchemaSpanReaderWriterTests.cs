@@ -337,5 +337,148 @@ internal class SchemaSpanReaderWriterTests {
     Assert.AreEqual("Z", fx32);
     Assert.IsTrue(sr.Eof);
   }
+
+  private sealed class SmallChunkBufferWriter(int maxChunkSize) : IBufferWriter<byte> {
+    private readonly MemoryStream stream_ = new();
+    private byte[] current_ = [];
+
+    public byte[] WrittenBytes => this.stream_.ToArray();
+
+    public void Advance(int count) {
+      if (count > 0) {
+        this.stream_.Write(this.current_, 0, count);
+      }
+    }
+
+    public Memory<byte> GetMemory(int sizeHint = 0) {
+      var len = Math.Min(Math.Max(sizeHint, 1), maxChunkSize);
+      this.current_ = new byte[len];
+      return this.current_;
+    }
+
+    public Span<byte> GetSpan(int sizeHint = 0) => this.GetMemory(sizeHint).Span;
+  }
+
+  [Test]
+  public void TestRemainingSpanReaderWriterPathsAndGuards() {
+    System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
+    Span<ushort> prims = stackalloc ushort[2];
+    foreach (var endianness in new[] { Endianness.LittleEndian, Endianness.BigEndian }) {
+      var abw = new ArrayBufferWriter<byte>();
+      var sw = new SchemaSpanWriter(abw, endianness, basePosition: -2);
+      sw.Align(1);
+      sw.Align(3, 0xCC); // negative basePosition -> rem < 0, odd align
+      sw.Align(3);      // already aligned (delta == 0)
+      sw.WriteBools(ReadOnlySpan<bool>.Empty);
+      sw.WriteSByte(-42);
+      sw.WriteUInt24(0x123456u);
+      sw.WriteSingle(3.25f);
+      sw.WriteDouble(-6.5);
+      sw.WriteBytes(ReadOnlySpan<byte>.Empty);
+      sw.WriteRepeated(0x55, 0);
+      sw.WritePrimitives<ushort>([0x1122, 0x3344]);
+      sw.WriteUnmanagedStructs<ushort>(ReadOnlySpan<ushort>.Empty, 2);
+      sw.WriteFixedEndianUnmanagedStructs<ushort>(ReadOnlySpan<ushort>.Empty, 2, endianness);
+      sw.WriteStringWithExactByteCount("ignored", 0, TextEncoding.Ascii, '\0');
+      sw.WriteStringWithExactByteCount("abcdef", 3, TextEncoding.Utf8, '\0');
+      sw.WriteStringWithExactByteCount("abcdef", 3, TextEncoding.Ascii, '\0');
+      sw.WriteStringWithExactByteCount("abcdef", 4, TextEncoding.Utf16, '\0');
+      sw.WriteStringWithExactByteCount("h", 5, TextEncoding.Utf16, '_'); // odd trailing byte cleared
+      sw.WriteStringWithExactByteCount("a\0b", 6, TextEncoding.Utf16, '\0');
+      sw.WriteStringWithExactByteCount("a\0b", 12, TextEncoding.Utf32, '\0');
+      sw.WriteNullTerminatedString("test", TextEncoding.Windows1252);
+      sw.WriteNullTerminatedString("test", TextEncoding.ShiftJis);
+      sw.Flush();
+
+      var sr = new SchemaSpanReader(abw.WrittenSpan, endianness, basePosition: -2);
+      Assert.AreEqual(abw.WrittenCount, sr.Length);
+      Assert.IsTrue(sr.TryAlign(1));
+      Assert.IsTrue(sr.TryAlign(3));
+      Assert.IsTrue(sr.TryAlign(3));
+      Assert.IsTrue(sr.TryReadBools(Span<bool>.Empty));
+      Assert.IsTrue(sr.TryReadSByte(out var sb));
+      Assert.AreEqual((sbyte) -42, sb);
+      Assert.IsTrue(sr.TryReadUInt24(out var u24));
+      Assert.AreEqual(0x123456u, u24);
+      Assert.IsTrue(sr.TryReadSingle(out var flt));
+      Assert.AreEqual(3.25f, flt);
+      Assert.IsTrue(sr.TryReadDouble(out var dbl));
+      Assert.AreEqual(-6.5, dbl);
+      Assert.IsTrue(sr.TryReadPrimitives(prims));
+      CollectionAssert.AreEqual(new ushort[] { 0x1122, 0x3344 }, prims.ToArray());
+      Assert.IsTrue(sr.TryReadUnmanagedStructs<ushort>(Span<ushort>.Empty, 2));
+      Assert.IsTrue(sr.TryReadFixedEndianUnmanagedStructs<ushort>(Span<ushort>.Empty, 2, endianness));
+      Assert.IsTrue(sr.TryReadStringWithExactByteCount(0, TextEncoding.Ascii, '\0', true, out var zeroStr));
+      Assert.AreEqual(string.Empty, zeroStr);
+      Assert.IsTrue(sr.TryReadStringWithExactByteCount(3, TextEncoding.Utf8, '\0', true, out var u8t));
+      Assert.AreEqual("abc", u8t);
+      Assert.IsTrue(sr.TryReadStringWithExactByteCount(3, TextEncoding.Ascii, '\0', true, out var ast));
+      Assert.AreEqual("abc", ast);
+      Assert.IsTrue(sr.TryReadStringWithExactByteCount(4, TextEncoding.Utf16, '\0', true, out var u16t));
+      Assert.AreEqual("ab", u16t);
+      Assert.IsTrue(sr.TrySkip(5));
+      Assert.IsTrue(sr.TryReadStringWithExactByteCount(6, TextEncoding.Utf16, '\0', true, out var u16TrimNull));
+      Assert.AreEqual("a", u16TrimNull);
+      Assert.IsTrue(sr.TryReadStringWithExactByteCount(12, TextEncoding.Utf32, '\0', true, out var u32TrimNull));
+      Assert.AreEqual("a", u32TrimNull);
+      Assert.IsTrue(sr.TryReadNullTerminatedString(TextEncoding.Windows1252, out var w1252));
+      Assert.AreEqual("test", w1252);
+      Assert.IsTrue(sr.TryReadNullTerminatedString(TextEncoding.ShiftJis, out var sjis));
+      Assert.AreEqual("test", sjis);
+      Assert.IsTrue(sr.Eof);
+    }
+
+    // Large writes chunked across a growing IBufferWriter
+    var chunkedBw = new SmallChunkBufferWriter(8);
+    var bigSw = new SchemaSpanWriter(chunkedBw, Endianness.BigEndian, initialSizeHint: 4);
+    bigSw.WriteBytes(new byte[300]);
+    bigSw.WriteRepeated(0xAB, 300);
+    bigSw.WriteUnmanagedStructs<ulong>([1UL, 2UL, 3UL], componentStride: 8, reverse: true);
+    bigSw.Flush();
+    Assert.AreEqual(624, chunkedBw.WrittenBytes.Length);
+
+    // Exhaustion & guard errors
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var w = new SchemaSpanWriter(new byte[8]);
+      w.Align(0);
+    });
+    Assert.Throws<SpanDestinationTooSmallException>(() => {
+      var w = new SchemaSpanWriter(new byte[2]);
+      w.WriteBytes([1, 2, 3, 4]);
+    });
+    Assert.Throws<SpanDestinationTooSmallException>(() => {
+      var w = new SchemaSpanWriter(new byte[2]);
+      w.WriteRepeated(1, 4);
+    });
+    Assert.Throws<SpanDestinationTooSmallException>(() => {
+      var w = new SchemaSpanWriter(new byte[2]);
+      w.WriteUnmanagedStructs<ushort>([1, 2], 2, reverse: true);
+    });
+
+    // Short span read failures for remaining primitives/structs & invalid encoding
+    var tinySr = new SchemaSpanReader([1]);
+    Assert.IsFalse(tinySr.TryReadUInt24(out _));
+    Assert.IsFalse(tinySr.TryReadSingle(out _));
+    Assert.IsFalse(tinySr.TryReadDouble(out _));
+    Span<byte> twoBytes = stackalloc byte[2];
+    Span<ushort> oneUShort = stackalloc ushort[1];
+    Span<ulong> oneULong = stackalloc ulong[1];
+    Assert.IsFalse(tinySr.TryReadBools(stackalloc bool[2]));
+    Assert.IsFalse(tinySr.TryReadPrimitives(oneUShort));
+    Assert.IsFalse(tinySr.TryReadUnmanagedStructs(oneUShort, 2));
+    var singleSr = new SchemaSpanReader([1, 2]);
+    Assert.IsTrue(singleSr.TryReadUnmanagedStructs(twoBytes, 1, reverse: true));
+    var eightDst = new ulong[1];
+    var longPair = new long[] { 0x0102030405060708L };
+    var srEight = new SchemaSpanReader([1, 2, 3, 4, 5, 6, 7, 8], Endianness.BigEndian);
+    Assert.IsTrue(srEight.TryReadPrimitives<long>(longPair, reverse: true));
+    var srEightUlong = new SchemaSpanReader([1, 2, 3, 4, 5, 6, 7, 8], Endianness.BigEndian);
+    Assert.IsTrue(srEightUlong.TryReadUnmanagedStructs<ulong>(eightDst, 8, reverse: true));
+    Assert.Throws<ArgumentOutOfRangeException>(() => {
+      var s = new SchemaSpanReader([0]);
+      s.TryReadNullTerminatedString((TextEncoding) 999, out _);
+    });
+  }
 }
 #endif
