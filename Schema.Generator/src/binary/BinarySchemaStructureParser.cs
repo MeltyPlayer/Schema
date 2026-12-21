@@ -137,9 +137,13 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var padEndAttr = containerBetterSymbol.GetAttribute<PadEndAttribute>();
     var padEnd = padEndAttr?.Count;
     var padEndFillByte = padEndAttr?.FillByte ?? 0;
-    var fixedSizeAttr = containerBetterSymbol.GetAttribute<FixedSizeAttribute>();
-    uint? fixedSize = fixedSizeAttr?.SizeBytes;
-    var fixedSizeFillByte = fixedSizeAttr?.FillByte ?? 0;
+    var fixedSize = FixedSizeAndSkipParser.ParseFixedSize(
+        containerBetterSymbol,
+        containerBetterSymbol,
+        "",
+        isContainer: true,
+        needsWrite,
+        preReadNew.UsesReadNewConstruction);
     var hasGenerateStructOfArraysAttr =
         containerSymbol.HasAttribute<GenerateStructOfArraysAttribute>();
     var emitQueues = ParseEmitAtEndQueueKeys_(containerSymbol);
@@ -244,7 +248,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               parsedMember,
               memberProvides,
               provideRequiresNullCheck,
-              staticContainerEndianness)
+              staticContainerEndianness,
+              needsWrite,
+              preReadNew.UsesReadNewConstruction)
           : ParseSkippedField_(
               containerSymbol,
               memberBetterSymbol,
@@ -342,7 +348,6 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         AssertMethods: containerAssertMethods,
         ReadNewModel: readNewModel,
         FixedSize: fixedSize,
-        FixedSizeFillByte: fixedSizeFillByte,
         SwitchTagMember: switchTagMember,
         HasGenerateStructOfArraysAttribute: hasGenerateStructOfArraysAttr,
         IsStructOfArraysTarget: hasGenerateStructOfArraysAttr);
@@ -668,7 +673,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           parsedMember,
       EquatableArray<ProvideModel> memberProvides,
       bool provideRequiresNullCheck,
-      Endianness? staticContainerEndianness) {
+      Endianness? staticContainerEndianness,
+      bool containerNeedsWrite,
+      bool usesReadNewConstruction) {
     var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
 
     if (parseStatus == TypeInfoParser.ParseStatus.NOT_IMPLEMENTED) {
@@ -732,7 +739,9 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerBetterSymbol,
         memberBetterSymbol,
         memberTypeInfo!,
-        boundAttributes);
+        boundAttributes,
+        containerNeedsWrite,
+        usesReadNewConstruction);
 
     if (converterMember == null) {
       var (targetMemberType, targetTypeInfo) =
@@ -831,7 +840,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(
                 parsedMember.Item3),
         SkipToPosition: decorators.SkipToPosition,
-        SkipToPositionFillByte: decorators.SkipToPositionFillByte);
+        FixedSize: decorators.FixedSize);
   }
 
   private static ISchemaMember? ParseSkippedField_(

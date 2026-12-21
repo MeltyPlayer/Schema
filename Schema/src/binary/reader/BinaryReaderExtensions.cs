@@ -23,6 +23,9 @@ public static partial class BinaryReaderExtensions {
       long containerStartPos,
       long targetContainerOffset,
       byte fillByte = 0) {
+    schema.util.asserts.Asserts.True(
+        targetContainerOffset >= 0,
+        "[SkipToPosition] or [FixedSize] target offset must be non-negative.");
     var targetPos = containerStartPos + targetContainerOffset;
     var delta = targetPos - br.Position;
     schema.util.asserts.Asserts.True(

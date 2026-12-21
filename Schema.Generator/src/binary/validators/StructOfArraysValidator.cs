@@ -258,6 +258,7 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
           vm.AlignEnd is { Method: AlignSourceType.OtherMember } ||
           vm.Provides.Count > 0 ||
           vm.SkipToPosition != null ||
+          vm.FixedSize != null ||
           vm.ScopedSize != null ||
           vm.Transform != null ||
           !vm.QueueKey.IsEmpty ||

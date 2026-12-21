@@ -230,8 +230,11 @@ public static partial class BinaryStepExtensions {
           memberSteps.Insert(
               outerValueMember.AlignStart != null ? 1 : 0,
               new SkipToPositionBinaryStep {
-                  BytePosition = skipToPosition,
-                  FillByte = outerValueMember.SkipToPositionFillByte,
+                  ConstBytePosition = skipToPosition.ConstBytePosition,
+                  DynamicBytePositionChain = skipToPosition.DynamicBytePositionChain,
+                  DynamicBytePositionRawName = skipToPosition.DynamicBytePositionRawName,
+                  DynamicBytePositionIsUInt64 = skipToPosition.DynamicBytePositionIsUInt64,
+                  FillByte = skipToPosition.FillByte,
                   MemberName = outerValueMember.Name,
               });
         } else if (outerValueMember.PadStart is > 0 and var padStart) {
@@ -240,6 +243,24 @@ public static partial class BinaryStepExtensions {
               FillByte = outerValueMember.PadStartFillByte,
           };
           memberSteps.Insert(outerValueMember.AlignStart != null ? 1 : 0, padStartStep);
+        }
+
+        if (outerValueMember.FixedSize is { } memberFixedSize) {
+          var captureIdx =
+              (outerValueMember.AlignStart != null ? 1 : 0) +
+              (outerValueMember.SkipToPosition != null || outerValueMember.PadStart is > 0 ? 1 : 0);
+          memberSteps.Insert(
+              captureIdx,
+              new CaptureMemberStartBinaryStep { MemberName = outerValueMember.Name });
+          memberSteps.Add(new FixedSizeBinaryStep {
+              ConstSizeBytes = memberFixedSize.ConstSizeBytes,
+              DynamicSizeChain = memberFixedSize.DynamicSizeChain,
+              DynamicSizeRawName = memberFixedSize.DynamicSizeRawName,
+              DynamicSizeIsUInt64 = memberFixedSize.DynamicSizeIsUInt64,
+              FillByte = memberFixedSize.FillByte,
+              AlignEnd = memberFixedSize.AlignEnd,
+              MemberName = outerValueMember.Name,
+          });
         }
 
         if (outerValueMember.PadEnd is > 0 and var padEnd) {
@@ -373,8 +394,12 @@ public static partial class BinaryStepExtensions {
 
     if (container.FixedSize is { } fixedSize) {
       steps.Add(new FixedSizeBinaryStep {
-          SizeBytes = fixedSize,
-          FillByte = container.FixedSizeFillByte,
+          ConstSizeBytes = fixedSize.ConstSizeBytes,
+          DynamicSizeChain = fixedSize.DynamicSizeChain,
+          DynamicSizeRawName = fixedSize.DynamicSizeRawName,
+          DynamicSizeIsUInt64 = fixedSize.DynamicSizeIsUInt64,
+          FillByte = fixedSize.FillByte,
+          AlignEnd = fixedSize.AlignEnd,
       });
     }
 

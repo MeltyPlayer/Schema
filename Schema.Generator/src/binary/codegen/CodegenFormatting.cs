@@ -416,6 +416,19 @@ internal static class CodegenFormatting {
   }
 
   /// <summary>Formats a <c>WritePointerTo*</c> call statement for member, element, or label targets.</summary>
+  public static string FormatDynamicFrameOffsetExpr(
+      IChain<IAccessChainNode>? chain,
+      long? constValue,
+      bool isUInt64,
+      string targetPrefix) {
+    if (chain == null) {
+      return $"{constValue ?? 0L}L";
+    }
+
+    var rawExpr = FormatMemberAccess(chain.RawPath, targetPrefix);
+    return isUInt64 ? $"checked((long)({rawExpr}))" : $"(long)({rawExpr})";
+  }
+
   public static string FormatSchemaKeyArgument(SchemaKeyModel key)
     => key.Kind switch {
         SchemaKeyKind.STRING => FormatStringLiteral(key.StringValue!),

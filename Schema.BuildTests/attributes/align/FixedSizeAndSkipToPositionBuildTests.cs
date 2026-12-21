@@ -130,5 +130,163 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
     using var br = new SchemaBinaryReader(new MemoryStream(raw));
     Assert.Catch<Exception>(() => br.ReadNew<DynamicHeaderFixedSize>());
   }
+
+  [BinarySchema]
+  [FixedSize(nameof(TotalSize), FillByte = 0xAA)]
+  public partial class DynamicSizeContainer : IBinaryConvertible {
+    public uint TotalSize { get; set; }
+    public ushort Value { get; set; }
+  }
+
+  [BinarySchema]
+  public partial record ReadNewDynamicFixedRecord(
+      uint FrameSize,
+      [property: FixedSize("FrameSize", FillByte = 0xEE, AlignEnd = 0x20)]
+      ushort Value) : IBinaryDeserializable;
+
+  [Test]
+  public void TestReadNewDynamicMemberFixedSizeWithAlignEnd() {
+    // FrameSize(4) + Value(2) + 8 pad bytes (FrameSize=10 starting at offset 4 -> 14) + 18 align bytes (-> 32)
+    var raw = new byte[32];
+    BitConverter.TryWriteBytes(raw.AsSpan(0, 4), 10u);
+    BitConverter.TryWriteBytes(raw.AsSpan(4, 2), (ushort) 0xCAFE);
+    raw[31] = 0x99;
+
+    using var br = new SchemaBinaryReader(new MemoryStream(raw));
+    var dst = ReadNewDynamicFixedRecord.ReadNew(br);
+    Assert.AreEqual(10u, dst.FrameSize);
+    Assert.AreEqual(0xCAFE, dst.Value);
+    Assert.AreEqual(32, br.Position);
+  }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd("Deferred")]
+  public partial class MemberFixedAndDynamicSkipArchive : IBinaryConvertible {
+    [WPointerTo(nameof(DeferredBlock))]
+    public uint DeferredPtr { get; private set; }
+
+    public ulong JumpOffset { get; set; }
+
+    public uint PayloadLen { get; set; }
+
+    [SkipToPosition(nameof(JumpOffset), FillByte = 0x55)]
+    [FixedSize(nameof(PayloadLen), FillByte = 0x77, AlignEnd = 0x20)]
+    public ModChunkPayload? Chunk { get; set; }
+
+    [RAtPointer(nameof(DeferredPtr))]
+    [WDeferTo("Deferred")]
+    [FixedSize(8, FillByte = 0xBB)]
+    public ushort DeferredBlock { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ModChunkPayload : IBinaryConvertible {
+    public uint Tag { get; set; }
+    public ushort Sub { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ParentSizedRoot : IBinaryConvertible {
+    public uint CertSize { get; set; }
+    public ParentSizedChild Child { get; } = new();
+  }
+
+  [BinarySchema]
+  [FixedSize("Parent.CertSize", FillByte = 0xCC)]
+  public partial class ParentSizedChild
+      : IBinaryConvertible, IChildOf<ParentSizedRoot> {
+    [schema.binary.attributes.Ignore]
+    public ParentSizedRoot Parent { get; set; } = null!;
+
+    public ushort Kind { get; set; }
+  }
+
+  [Test]
+  public async Task TestDynamicFixedSizeAndParentFrameRoundTrip() {
+    static bool HasSpanRead(Type t)
+      => t.GetInterfaces().Any(
+          i => i.IsGenericType &&
+               i.GetGenericTypeDefinition() == typeof(ISchemaSpanFastReadable<>));
+    Assert.IsFalse(HasSpanRead(typeof(DynamicSizeContainer)));
+    Assert.IsFalse(typeof(ISchemaSpanFastWritable).IsAssignableFrom(typeof(DynamicSizeContainer)));
+    Assert.IsFalse(HasSpanRead(typeof(SignedDynamicSkipModel)));
+    Assert.IsFalse(typeof(ISchemaSpanFastWritable).IsAssignableFrom(typeof(SignedDynamicSkipModel)));
+    Assert.IsFalse(HasSpanRead(typeof(MemberFixedAndDynamicSkipArchive)));
+    Assert.IsFalse(typeof(ISchemaSpanFastWritable).IsAssignableFrom(typeof(MemberFixedAndDynamicSkipArchive)));
+
+    var dyn = new DynamicSizeContainer { TotalSize = 12, Value = 0x1234 };
+    var bw = new SchemaBinaryWriter();
+    dyn.Write(bw);
+    var dynBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    Assert.AreEqual(12, dynBytes.Length);
+    CollectionAssert.AreEqual(Enumerable.Repeat((byte) 0xAA, 6), dynBytes[6..12]);
+    await BinarySchemaAssert.WritesAndReadsIdentically(dyn);
+
+    var parentRoot = new ParentSizedRoot {
+        CertSize = 6,
+        Child = { Kind = 0x4567 },
+    };
+    await BinarySchemaAssert.WritesAndReadsIdentically(parentRoot);
+  }
+
+  [Test]
+  public async Task TestMemberFixedSizeAlignEndDynamicSkipAndDeferredFrameRoundTrip() {
+    var archive = new MemberFixedAndDynamicSkipArchive {
+        JumpOffset = 20, // header = 4 + 8 + 4 = 16 -> skips 4 bytes [16..20] with 0x55
+        PayloadLen = 10, // starts at 20, ends at 30 -> aligned end to next 0x20 multiple = 32
+        Chunk = new ModChunkPayload { Tag = 0x11223344, Sub = 0x5566 },
+        DeferredBlock = 0x7788,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    archive.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Inline: 16 header + 4 skip(0x55) + 6 chunk + 4 pad(0x77) + 2 align(0xEE/0x77) = 32,
+    // plus DeferredBlock (FixedSize 8 filled with 0xBB) = 40 total.
+    Assert.AreEqual(40, bytes.Length);
+    CollectionAssert.AreEqual(Enumerable.Repeat((byte) 0x55, 4), bytes[16..20]);
+    CollectionAssert.AreEqual(Enumerable.Repeat((byte) 0x77, 4), bytes[26..30]);
+    CollectionAssert.AreEqual(Enumerable.Repeat((byte) 0xBB, 6), bytes[34..40]);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<MemberFixedAndDynamicSkipArchive>();
+    Assert.AreEqual(20UL, dst.JumpOffset);
+    Assert.AreEqual(10u, dst.PayloadLen);
+    Assert.IsNotNull(dst.Chunk);
+    Assert.AreEqual(0x11223344u, dst.Chunk!.Tag);
+    Assert.AreEqual(0x5566, dst.Chunk.Sub);
+    Assert.AreEqual(0x7788, dst.DeferredBlock);
+  }
+
+  [BinarySchema]
+  public partial class SignedDynamicSkipModel : IBinaryConvertible {
+    public int Offset { get; set; }
+
+    [SkipToPosition(nameof(Offset))]
+    public byte Value { get; set; }
+  }
+
+  [Test]
+  public void TestNegativeDynamicSkipAndBackwardSeekThrow() {
+    var neg = new SignedDynamicSkipModel { Offset = -1, Value = 5 };
+    var bw = new SchemaBinaryWriter();
+    Assert.Catch<Exception>(() => neg.Write(bw));
+
+    using var br = new SchemaBinaryReader(new MemoryStream([0xFF, 0xFF, 0xFF, 0xFF, 0x05]));
+    Assert.Catch<Exception>(() => br.ReadNew<SignedDynamicSkipModel>());
+
+    var backwards = new MemberFixedAndDynamicSkipArchive {
+        JumpOffset = 10, // less than header size 16
+        PayloadLen = 6,
+    };
+    Assert.Catch<Exception>(() => backwards.Write(new SchemaBinaryWriter()));
+
+    var u64Overflow = new MemberFixedAndDynamicSkipArchive {
+        JumpOffset = ulong.MaxValue,
+        PayloadLen = 6,
+    };
+    Assert.Catch<Exception>(() => u64Overflow.Write(new SchemaBinaryWriter()));
+  }
 }
 

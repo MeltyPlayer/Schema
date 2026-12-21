@@ -32,7 +32,32 @@ public sealed class FixedSizeAndSkipToPositionValidator
   public static readonly Rule FIXED_SIZE_SMALLER_THAN_MEMBERS_RULE
       = new(
           $"[{nameof(FixedSizeAttribute)}] is smaller than container layout",
-          $"Container '{{0}}' declares [{nameof(FixedSizeAttribute)}]({{1}}), but its members already require at least {{2}} bytes.");
+          $"Container or member '{{0}}' declares [{nameof(FixedSizeAttribute)}]({{1}}), but its content already requires at least {{2}} bytes.");
+
+  public static readonly Rule FIXED_SIZE_INVALID_ALIGN_END_RULE
+      = new(
+          $"[{nameof(FixedSizeAttribute)}] AlignEnd must be a power of 2",
+          $"'{{0}}' uses [{nameof(FixedSizeAttribute)}] with an AlignEnd that is not a power of 2.");
+
+  public static readonly Rule FIXED_SIZE_CANNOT_COMBINE_WITH_RPOSITION_RULE
+      = new(
+          $"[{nameof(FixedSizeAttribute)}] cannot combine with [{nameof(RPositionAttribute)}]",
+          $"Member '{{0}}' cannot combine [{nameof(FixedSizeAttribute)}] with [{nameof(RPositionAttribute)}].");
+
+  public static readonly Rule DYNAMIC_FRAME_TARGET_MUST_BE_INTEGER_RULE
+      = new(
+          $"Dynamic [{nameof(FixedSizeAttribute)}]/[{nameof(SkipToPositionAttribute)}] target must be a non-nullable integer",
+          $"'{{0}}' uses a dynamic frame size or skip offset that must resolve to a non-empty, non-nullable integer member.");
+
+  public static readonly Rule DYNAMIC_FRAME_CANNOT_REFERENCE_WRITE_COMPUTED_RULE
+      = new(
+          $"Dynamic [{nameof(FixedSizeAttribute)}]/[{nameof(SkipToPositionAttribute)}] cannot reference write-computed member",
+          $"'{{0}}' on an {nameof(IBinarySerializable)}/{nameof(IBinaryConvertible)} container cannot reference a write-computed or deferred member.");
+
+  public static readonly Rule DYNAMIC_FRAME_CANNOT_USE_PARENT_IN_READ_NEW_RULE
+      = new(
+          $"Dynamic [{nameof(FixedSizeAttribute)}]/[{nameof(SkipToPositionAttribute)}] cannot reference Parent in ReadNew type",
+          $"'{{0}}' uses ReadNew construction and cannot reference Parent.* from [{nameof(FixedSizeAttribute)}] or [{nameof(SkipToPositionAttribute)}].");
 
   public static readonly Rule SKIP_TO_POSITION_MUST_BE_NON_NEGATIVE_RULE
       = new(
@@ -84,12 +109,42 @@ public sealed class FixedSizeAndSkipToPositionValidator
       ITypeInfo? typeInfo,
       ISchemaValueMember valueMember,
       BoundMemberAttributes boundAttributes) {
+    if (valueMember.FixedSize is { } memberFixedSize) {
+      if (valueMember.PadEnd != null || valueMember.AlignEnd != null) {
+        memberSymbol.Report(FIXED_SIZE_CANNOT_COMBINE_WITH_END_MODIFIERS_RULE);
+      }
+      if (valueMember.IsPosition) {
+        memberSymbol.Report(FIXED_SIZE_CANNOT_COMBINE_WITH_RPOSITION_RULE);
+      }
+      if (memberFixedSize.IsInvalidAlignEnd) {
+        memberSymbol.Report(FIXED_SIZE_INVALID_ALIGN_END_RULE);
+      }
+      if (memberFixedSize.IsInvalidDynamicTarget) {
+        memberSymbol.Report(DYNAMIC_FRAME_TARGET_MUST_BE_INTEGER_RULE);
+      }
+      if (memberFixedSize.IsWriteComputedTarget) {
+        memberSymbol.Report(DYNAMIC_FRAME_CANNOT_REFERENCE_WRITE_COMPUTED_RULE);
+      }
+      if (memberFixedSize.IsReadNewParentError) {
+        memberSymbol.Report(DYNAMIC_FRAME_CANNOT_USE_PARENT_IN_READ_NEW_RULE);
+      }
+    }
+
     if (valueMember.SkipToPosition is not { } skipPos) {
       return;
     }
 
-    if (skipPos < 0) {
+    if (!skipPos.IsDynamic && skipPos.ConstBytePosition < 0) {
       memberSymbol.Report(SKIP_TO_POSITION_MUST_BE_NON_NEGATIVE_RULE);
+    }
+    if (skipPos.IsInvalidDynamicTarget) {
+      memberSymbol.Report(DYNAMIC_FRAME_TARGET_MUST_BE_INTEGER_RULE);
+    }
+    if (skipPos.IsWriteComputedTarget) {
+      memberSymbol.Report(DYNAMIC_FRAME_CANNOT_REFERENCE_WRITE_COMPUTED_RULE);
+    }
+    if (skipPos.IsReadNewParentError) {
+      memberSymbol.Report(DYNAMIC_FRAME_CANNOT_USE_PARENT_IN_READ_NEW_RULE);
     }
 
     if (valueMember.PadStart != null) {
@@ -105,9 +160,27 @@ public sealed class FixedSizeAndSkipToPositionValidator
   internal static void ValidateContainer(
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       IBinarySchemaContainer container) {
-    var hasAnySkip = container.Members.Any(
-        m => m is ISchemaValueMember { SkipToPosition: not null });
-    if (!hasAnySkip && container.FixedSize == null) {
+    if (container.FixedSize is { } containerFixedSize) {
+      if (containerFixedSize.IsInvalidAlignEnd) {
+        containerSymbol.Report(FIXED_SIZE_INVALID_ALIGN_END_RULE);
+      }
+      if (containerFixedSize.IsInvalidDynamicTarget) {
+        containerSymbol.Report(DYNAMIC_FRAME_TARGET_MUST_BE_INTEGER_RULE);
+      }
+      if (containerFixedSize.IsWriteComputedTarget) {
+        containerSymbol.Report(DYNAMIC_FRAME_CANNOT_REFERENCE_WRITE_COMPUTED_RULE);
+      }
+      if (containerFixedSize.IsReadNewParentError) {
+        containerSymbol.Report(DYNAMIC_FRAME_CANNOT_USE_PARENT_IN_READ_NEW_RULE);
+      }
+    }
+
+    var hasAnyFrameAttr =
+        container.FixedSize != null ||
+        container.Members.Any(
+            m => m is ISchemaValueMember { SkipToPosition: not null } or
+                      ISchemaValueMember { FixedSize: not null });
+    if (!hasAnyFrameAttr) {
       return;
     }
 
@@ -139,11 +212,16 @@ public sealed class FixedSizeAndSkipToPositionValidator
                   issue.RequiredMinBytes.ToString()));
         }
       } else if (issue.Kind == LayoutIssueKind.FIXED_SIZE_OVERFLOW) {
-        containerSymbol.ReportDiagnosticModel(
+        var targetReporter =
+            issue.MemberName != null &&
+            containerSymbol.TryGetMember(issue.MemberName, out var memberSym)
+                ? (IBetterSymbol) memberSym
+                : containerSymbol;
+        targetReporter.ReportDiagnosticModel(
             DiagnosticModel.Create(
                 FIXED_SIZE_SMALLER_THAN_MEMBERS_RULE.DiagnosticDescriptor,
-                containerSymbol.Symbol.Locations.FirstOrDefault(),
-                containerSymbol.Name,
+                targetReporter.Symbol.Locations.FirstOrDefault(),
+                targetReporter.Name,
                 issue.TargetBytes.ToString(),
                 issue.RequiredMinBytes.ToString()));
       }

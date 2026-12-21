@@ -139,6 +139,8 @@ public static partial class BinaryStepExtensions {
       activeConditions = ImmutableArray<RawIfCondition>.Empty;
     }
 
+    int? savedMemberStartSize = null;
+    var savedMemberStartMin = 0;
     for (var stepIdx = 0; stepIdx < steps.Count; ++stepIdx) {
       var step = steps[stepIdx];
       switch (step) {
@@ -277,9 +279,17 @@ public static partial class BinaryStepExtensions {
           containerSize = null;
           break;
         }
+        case CaptureMemberStartBinaryStep: {
+          savedMemberStartSize = containerSize;
+          savedMemberStartMin = minSize;
+          break;
+        }
         case SkipToPositionBinaryStep skipStep: {
-          if (skipStep.BytePosition >= 0) {
-            var target = checked((int) skipStep.BytePosition);
+          if (!skipStep.IsDynamic &&
+              skipStep.ConstBytePosition is { } constPos &&
+              constPos >= 0 &&
+              constPos <= int.MaxValue) {
+            var target = checked((int) constPos);
             if (minSize > target) {
               layoutIssues?.Add(new LayoutIssue(
                   LayoutIssueKind.SKIP_TO_POSITION_OVERLAP,
@@ -293,7 +303,7 @@ public static partial class BinaryStepExtensions {
                 ByteCount = containerSize is { } curSize && curSize <= target
                     ? target - curSize
                     : null,
-                Value = skipStep.BytePosition,
+                Value = constPos,
                 FillByte = skipStep.FillByte,
             });
             containerSize = target;
@@ -301,31 +311,68 @@ public static partial class BinaryStepExtensions {
               minSize = target;
             }
           } else {
+            stepOffsets.Add(new RawControlOffset {
+                Kind = RawControlOffsetKind.SKIP_TO_POSITION,
+                Offset = containerSize,
+                ByteCount = null,
+                Value = skipStep.ConstBytePosition,
+                Name = skipStep.DynamicBytePositionChain?.RawPath ?? skipStep.DynamicBytePositionRawName,
+                FillByte = skipStep.FillByte,
+            });
             containerSize = null;
           }
           break;
         }
         case FixedSizeBinaryStep fixedStep: {
-          var target = checked((int) fixedStep.SizeBytes);
-          if (minSize > target) {
-            layoutIssues?.Add(new LayoutIssue(
-                LayoutIssueKind.FIXED_SIZE_OVERFLOW,
-                null,
-                target,
-                minSize));
-          }
-          stepOffsets.Add(new RawControlOffset {
-              Kind = RawControlOffsetKind.FIXED_SIZE,
-              Offset = containerSize,
-              ByteCount = containerSize is { } curSize && curSize <= target
-                  ? target - curSize
-                  : null,
-              Value = fixedStep.SizeBytes,
-              FillByte = fixedStep.FillByte,
-          });
-          containerSize = target;
-          if (minSize < target) {
-            minSize = target;
+          var isMemberFrame = fixedStep.MemberName != null;
+          var frameStartSize = isMemberFrame ? savedMemberStartSize : 0;
+          var frameStartMin = isMemberFrame ? savedMemberStartMin : 0;
+          if (!fixedStep.IsDynamic &&
+              fixedStep.AlignEnd == 0 &&
+              fixedStep.ConstSizeBytes is { } constSize &&
+              constSize <= int.MaxValue) {
+            var constInt = checked((int) constSize);
+            var innerMinConsumed = minSize - frameStartMin;
+            if (innerMinConsumed > constInt) {
+              layoutIssues?.Add(new LayoutIssue(
+                  LayoutIssueKind.FIXED_SIZE_OVERFLOW,
+                  fixedStep.MemberName,
+                  constInt,
+                  innerMinConsumed));
+            }
+            var targetEnd = frameStartSize is { } startOff
+                ? checked(startOff + constInt)
+                : (int?) null;
+            stepOffsets.Add(new RawControlOffset {
+                Kind = RawControlOffsetKind.FIXED_SIZE,
+                Offset = containerSize,
+                ByteCount = containerSize is { } curSize &&
+                            targetEnd is { } te &&
+                            curSize <= te
+                    ? te - curSize
+                    : null,
+                Value = constSize,
+                FillByte = fixedStep.FillByte,
+            });
+            containerSize = targetEnd;
+            if (minSize < frameStartMin + constInt) {
+              minSize = frameStartMin + constInt;
+            }
+          } else {
+            var rawExpr = fixedStep.DynamicSizeChain?.RawPath ?? fixedStep.DynamicSizeRawName;
+            var displayName = rawExpr ?? (fixedStep.ConstSizeBytes?.ToString() ?? "?");
+            if (fixedStep.AlignEnd > 0) {
+              displayName = $"{displayName}, AlignEnd = 0x{fixedStep.AlignEnd:X}";
+            }
+            stepOffsets.Add(new RawControlOffset {
+                Kind = RawControlOffsetKind.FIXED_SIZE,
+                Offset = containerSize,
+                ByteCount = null,
+                Value = fixedStep.ConstSizeBytes,
+                Name = displayName,
+                FillByte = fixedStep.FillByte,
+            });
+            containerSize = null;
           }
           break;
         }
@@ -608,6 +655,8 @@ public static partial class BinaryStepExtensions {
       string? queueName,
       Endianness? overriddenEndianness,
       ImmutableArray<RawIfCondition> activeConditions) {
+    int? savedMemberStartSize = null;
+    var savedMemberStartMin = 0;
     for (var stepIdx = 0; stepIdx < steps.Count; ++stepIdx) {
       var step = steps[stepIdx];
       switch (step) {

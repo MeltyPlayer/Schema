@@ -276,7 +276,8 @@ internal static class SpanFastPathClassifier {
       foreach (var member in cur.GetMembers()) {
         if (member is (IPropertySymbol or IFieldSymbol) &&
             !member.IsStatic &&
-            member.HasAttribute<SkipToPositionAttribute>()) {
+            (member.HasAttribute<SkipToPositionAttribute>() ||
+             member.HasAttribute<FixedSizeAttribute>())) {
           return true;
         }
       }
@@ -429,6 +430,8 @@ internal static class SpanFastPathClassifier {
             return false;
           case CaptureContainerStartBinaryStep:
             break;
+          case CaptureMemberStartBinaryStep:
+            return false;
           case SkipToPositionBinaryStep skipStep:
             if (!TryAdvanceStaticSkipStep(skipStep, ref knownOffset, out _)) {
               return false;
@@ -524,14 +527,16 @@ internal static class SpanFastPathClassifier {
       SkipToPositionBinaryStep step,
       ref int? knownOffset,
       out uint gapBytes) {
-    if (knownOffset is not { } curOffset ||
-        step.BytePosition < curOffset ||
-        step.BytePosition > int.MaxValue) {
+    if (step.IsDynamic ||
+        step.ConstBytePosition is not { } constBytePos ||
+        knownOffset is not { } curOffset ||
+        constBytePos < curOffset ||
+        constBytePos > int.MaxValue) {
       gapBytes = 0;
       return false;
     }
 
-    var target = checked((int) step.BytePosition);
+    var target = checked((int) constBytePos);
     gapBytes = checked((uint) (target - curOffset));
     knownOffset = target;
     return true;
@@ -541,14 +546,18 @@ internal static class SpanFastPathClassifier {
       FixedSizeBinaryStep step,
       ref int? knownOffset,
       out uint tailBytes) {
-    if (knownOffset is not { } curOffset ||
-        step.SizeBytes < curOffset ||
-        step.SizeBytes > int.MaxValue) {
+    if (step.IsDynamic ||
+        step.AlignEnd > 0 ||
+        step.MemberName != null ||
+        step.ConstSizeBytes is not { } constSizeBytes ||
+        knownOffset is not { } curOffset ||
+        constSizeBytes < curOffset ||
+        constSizeBytes > int.MaxValue) {
       tailBytes = 0;
       return false;
     }
 
-    var target = checked((int) step.SizeBytes);
+    var target = checked((int) constSizeBytes);
     tailBytes = checked((uint) (target - curOffset));
     knownOffset = target;
     return true;

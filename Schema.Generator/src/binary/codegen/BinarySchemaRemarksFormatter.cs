@@ -95,18 +95,20 @@ internal static class BinarySchemaRemarksFormatter {
       case RawControlOffsetKind.CHUNKS:
         return FormatEntry_($"{offsetPrefix}: Chunks", ("variable", "chunk loop"));
       case RawControlOffsetKind.SKIP_TO_POSITION: {
+        var arg = ctrl.Name ?? (ctrl.Value is { } v ? v.ToString() : "?");
         var sizeText = ctrl.ByteCount is { } b
             ? SchemaRemarksFormatting.FormatByteCount(b)
             : "dynamic";
         var detailsText = ctrl.FillByte != 0 ? $"fill 0x{ctrl.FillByte:X2}" : null;
-        return FormatEntry_($"{offsetPrefix}: [SkipToPosition({ctrl.Value})]", (sizeText, detailsText));
+        return FormatEntry_($"{offsetPrefix}: [SkipToPosition({arg})]", (sizeText, detailsText));
       }
       case RawControlOffsetKind.FIXED_SIZE: {
+        var arg = ctrl.Name ?? (ctrl.Value is { } v ? v.ToString() : "?");
         var sizeText = ctrl.ByteCount is { } b
             ? SchemaRemarksFormatting.FormatByteCount(b)
             : "dynamic";
         var detailsText = ctrl.FillByte != 0 ? $"fill 0x{ctrl.FillByte:X2}" : null;
-        return FormatEntry_($"{offsetPrefix}: [FixedSize({ctrl.Value})]", (sizeText, detailsText));
+        return FormatEntry_($"{offsetPrefix}: [FixedSize({arg})]", (sizeText, detailsText));
       }
       case RawControlOffsetKind.EMIT_QUEUE:
         return $"{offsetPrefix}: [EmitQueue({ctrl.Name})]";

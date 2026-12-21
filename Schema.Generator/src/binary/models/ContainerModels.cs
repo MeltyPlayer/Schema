@@ -42,8 +42,7 @@ public interface IBinarySchemaContainer {
   AlignEndModel? AlignEnd { get; }
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
-  uint? FixedSize { get; }
-  byte FixedSizeFillByte { get; }
+  FixedSizeModel? FixedSize { get; }
   EquatableArray<SchemaKeyModel> EmitQueues { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
@@ -86,6 +85,35 @@ public sealed record ReadNewModel(
     bool HasNonStaticMethodError = false,
     bool HasReadLogicError = false,
     bool NeedsInstanceRead = true);
+
+public sealed record FixedSizeModel(
+    uint? ConstSizeBytes,
+    IChain<IAccessChainNode>? DynamicSizeChain,
+    string? DynamicSizeRawName,
+    byte FillByte = 0,
+    uint AlignEnd = 0,
+    bool DynamicSizeIsUInt64 = false,
+    bool IsInvalidDynamicTarget = false,
+    bool IsWriteComputedTarget = false,
+    bool IsReadNewParentError = false,
+    bool IsInvalidAlignEnd = false) {
+  public bool IsDynamic
+    => this.DynamicSizeChain != null || this.DynamicSizeRawName != null;
+}
+
+public sealed record SkipToPositionModel(
+    long? ConstBytePosition,
+    IChain<IAccessChainNode>? DynamicBytePositionChain,
+    string? DynamicBytePositionRawName,
+    byte FillByte = 0,
+    bool DynamicBytePositionIsUInt64 = false,
+    bool IsInvalidDynamicTarget = false,
+    bool IsWriteComputedTarget = false,
+    bool IsReadNewParentError = false) {
+  public bool IsDynamic
+    => this.DynamicBytePositionChain != null ||
+       this.DynamicBytePositionRawName != null;
+}
 
 public readonly record struct SectionModel(
     string Name,
@@ -225,8 +253,7 @@ public sealed record BinarySchemaContainer(
     TransformModel? Transform = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
     ReadNewModel? ReadNewModel = null,
-    uint? FixedSize = null,
-    byte FixedSizeFillByte = 0,
+    FixedSizeModel? FixedSize = null,
     SwitchTagMemberModel? SwitchTagMember = null,
     bool HasGenerateStructOfArraysAttribute = false,
     bool IsStructOfArraysTarget = false) : IBinarySchemaContainer {

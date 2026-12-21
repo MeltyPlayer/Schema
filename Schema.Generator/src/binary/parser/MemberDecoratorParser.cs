@@ -22,15 +22,17 @@ internal readonly record struct MemberDecorators(
     EndiannessModel? Endianness,
     bool IsNotEof = false,
     bool IsChunkMember = false,
-    long? SkipToPosition = null,
-    byte SkipToPositionFillByte = 0);
+    SkipToPositionModel? SkipToPosition = null,
+    FixedSizeModel? FixedSize = null);
 
 internal static class MemberDecoratorParser {
   public static MemberDecorators Parse(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       IBetterSymbol memberBetterSymbol,
       ITypeInfo memberTypeInfo,
-      BoundMemberAttributes boundAttributes) {
+      BoundMemberAttributes boundAttributes,
+      bool containerNeedsWrite = false,
+      bool usesReadNewConstruction = false) {
     var alignStart = boundAttributes.GetAlignStart();
     var alignEnd = boundAttributes.GetAlignEnd();
     var padStartAttr = memberBetterSymbol.GetAttribute<PadStartAttribute>();
@@ -39,10 +41,18 @@ internal static class MemberDecoratorParser {
     var padEndAttr = memberBetterSymbol.GetAttribute<PadEndAttribute>();
     var padEnd = padEndAttr?.Count;
     var padEndFillByte = padEndAttr?.FillByte ?? 0;
-    var skipToPositionAttr =
-        memberBetterSymbol.GetAttribute<SkipToPositionAttribute>();
-    long? skipToPosition = skipToPositionAttr?.BytePosition;
-    var skipToPositionFillByte = skipToPositionAttr?.FillByte ?? 0;
+    var skipToPosition = FixedSizeAndSkipParser.ParseSkipToPosition(
+        memberBetterSymbol,
+        containerBetterSymbol,
+        containerNeedsWrite,
+        usesReadNewConstruction);
+    var fixedSize = FixedSizeAndSkipParser.ParseFixedSize(
+        memberBetterSymbol,
+        containerBetterSymbol,
+        memberBetterSymbol.Name,
+        isContainer: false,
+        containerNeedsWrite,
+        usesReadNewConstruction);
 
     var isPosition = false;
     if (memberBetterSymbol.GetAttribute<RPositionAttribute>() != null) {
@@ -88,7 +98,7 @@ internal static class MemberDecoratorParser {
         IsNotEof: isNotEof,
         IsChunkMember: isChunkMember,
         SkipToPosition: skipToPosition,
-        SkipToPositionFillByte: skipToPositionFillByte);
+        FixedSize: fixedSize);
   }
 
   private static IOffset? ParseOffset_(

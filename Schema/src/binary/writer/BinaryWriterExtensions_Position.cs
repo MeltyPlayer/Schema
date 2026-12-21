@@ -13,6 +13,9 @@ public static partial class BinaryWriterExtensions {
       long containerStartPos,
       long targetContainerOffset,
       byte fillByte = 0) {
+    Asserts.True(
+        targetContainerOffset >= 0,
+        "[SkipToPosition] or [FixedSize] target offset must be non-negative.");
     var targetPos = containerStartPos + targetContainerOffset;
     var delta = targetPos - bw.GetLocalPosition();
     Asserts.True(

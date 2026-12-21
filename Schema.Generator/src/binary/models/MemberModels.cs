@@ -28,8 +28,8 @@ public interface ISchemaValueMember : ISchemaMember {
   byte PadStartFillByte { get; }
   uint? PadEnd { get; }
   byte PadEndFillByte { get; }
-  long? SkipToPosition { get; }
-  byte SkipToPositionFillByte { get; }
+  SkipToPositionModel? SkipToPosition { get; }
+  FixedSizeModel? FixedSize { get; }
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
@@ -112,8 +112,8 @@ public sealed record SchemaValueMember(
     ValidateRangeModel? ValidateRange = null,
     EquatableArray<AssertMethodModel> AssertMethods = default,
     string MemberTypeQualifiedName = "",
-    long? SkipToPosition = null,
-    byte SkipToPositionFillByte = 0) : ISchemaValueMember {
+    SkipToPositionModel? SkipToPosition = null,
+    FixedSizeModel? FixedSize = null) : ISchemaValueMember {
   /// <summary>Creates a synthetic un-decorated member wrapper for an inner sequence target.</summary>
   public static SchemaValueMember CreateSyntheticSequence(
       string name,

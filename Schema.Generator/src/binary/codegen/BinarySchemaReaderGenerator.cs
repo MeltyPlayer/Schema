@@ -289,16 +289,37 @@ public class BinarySchemaReaderGenerator {
         sw.WriteLine($"var _containerStartPos = {READER}.Position;");
         break;
       }
+      case CaptureMemberStartBinaryStep captureMemberStep: {
+        var cleanName = captureMemberStep.MemberName.TrimStart('@');
+        sw.WriteLine($"var _memberStartPos_{cleanName} = {READER}.Position;");
+        break;
+      }
       case SkipToPositionBinaryStep skipStep: {
         var fillArg = skipStep.FillByte != 0 ? $", 0x{skipStep.FillByte:X2}" : "";
+        var targetExpr = CodegenFormatting.FormatDynamicFrameOffsetExpr(
+            skipStep.DynamicBytePositionChain,
+            skipStep.ConstBytePosition,
+            skipStep.DynamicBytePositionIsUInt64,
+            targetPrefix);
         sw.WriteLine(
-            $"{READER}.SkipToContainerOffset(_containerStartPos, {skipStep.BytePosition}L{fillArg});");
+            $"{READER}.SkipToContainerOffset(_containerStartPos, {targetExpr}{fillArg});");
         break;
       }
       case FixedSizeBinaryStep fixedStep: {
+        var startVar = fixedStep.MemberName != null
+            ? $"_memberStartPos_{fixedStep.MemberName.TrimStart('@')}"
+            : "_containerStartPos";
         var fillArg = fixedStep.FillByte != 0 ? $", 0x{fixedStep.FillByte:X2}" : "";
+        var sizeExpr = CodegenFormatting.FormatDynamicFrameOffsetExpr(
+            fixedStep.DynamicSizeChain,
+            fixedStep.ConstSizeBytes,
+            fixedStep.DynamicSizeIsUInt64,
+            targetPrefix);
         sw.WriteLine(
-            $"{READER}.SkipToContainerOffset(_containerStartPos, {fixedStep.SizeBytes}L{fillArg});");
+            $"{READER}.SkipToContainerOffset({startVar}, {sizeExpr}{fillArg});");
+        if (fixedStep.AlignEnd > 0) {
+          sw.WriteLine($"{READER}.Align({fixedStep.AlignEnd}{fillArg});");
+        }
         break;
       }
       case FixedExpectationBinaryStep expStep: {

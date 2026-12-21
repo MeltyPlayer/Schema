@@ -417,6 +417,7 @@ internal static class MemberReferenceUtil {
             m.HasAttribute<AlignEndAttribute>() ||
             m.HasAttribute<PadStartAttribute>() ||
             m.HasAttribute<PadEndAttribute>() ||
+            m.HasAttribute<FixedSizeAttribute>() ||
             m.HasAttribute<SkipToPositionAttribute>() ||
             m.HasAttribute<RIfAttribute>() ||
             m.HasAttribute<RAtPointerAttribute>() ||

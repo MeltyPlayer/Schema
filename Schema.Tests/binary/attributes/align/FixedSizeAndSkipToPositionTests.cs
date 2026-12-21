@@ -326,5 +326,155 @@ internal class FixedSizeAndSkipToPositionTests {
             .SKIP_TO_POSITION_CANNOT_COMBINE_WITH_OFFSET_OR_QUEUE_RULE
             .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestDynamicAndMemberFixedSizeAndSkipValidation() {
+    var invalidCases = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [FixedSize(16, AlignEnd = 3)]
+        public partial class BadAlignEnd : IBinaryConvertible {
+          public int Value { get; set; }
+        }
+        """).Diagnostics;
+    BinarySchemaTestUtil.AssertDiagnostics(
+        invalidCases,
+        FixedSizeAndSkipToPositionValidator
+            .FIXED_SIZE_INVALID_ALIGN_END_RULE
+            .DiagnosticDescriptor);
+
+    var memberOverflow = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadMemberOverflow : IBinaryConvertible {
+          [FixedSize(4)]
+          public ulong TooBig { get; set; }
+        }
+        """).Diagnostics;
+    BinarySchemaTestUtil.AssertDiagnostics(
+        memberOverflow,
+        FixedSizeAndSkipToPositionValidator
+            .FIXED_SIZE_SMALLER_THAN_MEMBERS_RULE
+            .DiagnosticDescriptor);
+
+    var memberEndConflict = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadMemberEnd : IBinaryConvertible {
+          [FixedSize(8)]
+          [PadEnd(2)]
+          public uint Val { get; set; }
+        }
+        """).Diagnostics;
+    BinarySchemaTestUtil.AssertDiagnostics(
+        memberEndConflict,
+        FixedSizeAndSkipToPositionValidator
+            .FIXED_SIZE_CANNOT_COMBINE_WITH_END_MODIFIERS_RULE
+            .DiagnosticDescriptor);
+
+    var writeComputed = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [FixedSize(nameof(ComputedSize))]
+        public partial class BadWriteComputed : IBinaryConvertible {
+          [WSizeOfMember(nameof(Payload))]
+          public uint ComputedSize { get; private set; }
+
+          public int Payload { get; set; }
+        }
+        """).Diagnostics;
+    BinarySchemaTestUtil.AssertDiagnostics(
+        writeComputed,
+        FixedSizeAndSkipToPositionValidator
+            .DYNAMIC_FRAME_CANNOT_REFERENCE_WRITE_COMPUTED_RULE
+            .DiagnosticDescriptor);
+
+    var readNewParent = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class ParentFrame : IBinaryDeserializable {
+          public uint ChildSize { get; set; }
+          public ReadNewChild Child { get; } = new(0);
+        }
+
+        [BinarySchema]
+        [FixedSize("Parent.ChildSize")]
+        public sealed partial record ReadNewChild(uint Header)
+            : IBinaryDeserializable, IChildOf<ParentFrame> {
+          [Ignore]
+          public ParentFrame Parent { get; set; } = null!;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        readNewParent[1].Diagnostics,
+        FixedSizeAndSkipToPositionValidator
+            .DYNAMIC_FRAME_CANNOT_USE_PARENT_IN_READ_NEW_RULE
+            .DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestLargeSkipOffsetAndDynamicFrameOmitsSchemaSizeAndSpan() {
+    var largeSkip = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class HugeSkip : IBinaryConvertible {
+          public byte Head { get; set; }
+
+          [SkipToPosition(0x1_0000_0000L)]
+          public byte Tail { get; set; }
+        }
+        """);
+    Assert.IsEmpty(largeSkip.Diagnostics);
+
+    var dynMember = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class DynMemberFrame : IBinaryConvertible {
+          public ushort ChunkSize { get; set; }
+
+          [FixedSize(nameof(ChunkSize), AlignEnd = 0x20)]
+          [ElementCount(IntegerType.Byte)]
+          public byte[] Payload { get; set; } = [];
+        }
+        """);
+    Assert.IsEmpty(dynMember.Diagnostics);
+    var offsetsText = new BinarySchemaOffsetsGenerator().Generate(dynMember);
+    StringAssert.DoesNotContain("SCHEMA_SIZE", offsetsText);
+  }
 }
 
