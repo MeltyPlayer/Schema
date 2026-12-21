@@ -50,10 +50,7 @@ internal partial class AlignAndPadTests {
     // OptionalValue: flag (1) + value (1) + pad2 (2) = 12
     // container PadEnd(2) -> 14, container AlignEnd(4) -> 16
     Assert.AreEqual(16, bytes.Length);
-    await BinarySchemaAssert.WritesAndReadsIdentically(model);
-
-    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
-    var read = br.ReadNew<AlignEndAndPadEndModel>();
+    var read = await BinarySchemaAssert.WritesAndReadsIdentically(model);
     Assert.AreEqual(model.Alignment, read.Alignment);
     Assert.AreEqual(model.First, read.First);
     Assert.AreEqual(model.Second, read.Second);

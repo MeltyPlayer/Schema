@@ -138,22 +138,7 @@ internal sealed class SpanFastPathCodegenTests {
             [property: RIfNotEof] byte? OptionalTail) : IBinaryDeserializable<ReadNewSpanRecord>;
         """;
 
-    var syntaxTree = CSharpSyntaxTree.ParseText(src);
-    var compilation = BinarySchemaTestUtil.Compilation
-                                          .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
-                                          .AddSyntaxTrees(syntaxTree);
-    var driver = CSharpGeneratorDriver.Create(
-        new BinarySchemaGenerator().AsSourceGenerator(),
-        new schema.binary.bitfield.BitFieldGenerator().AsSourceGenerator());
-    driver = (CSharpGeneratorDriver) driver.RunGeneratorsAndUpdateCompilation(
-        compilation,
-        out var outputCompilation,
-        out var genDiagnostics);
-    var compileErrors = outputCompilation.GetDiagnostics()
-        .Where(d => d.Severity == DiagnosticSeverity.Error);
-    Assert.IsEmpty(genDiagnostics.Concat(compileErrors).ToList());
-
-    var trees = driver.GetRunResult().GeneratedTrees.Select(t => t.ToString()).ToList();
+    var trees = BinarySchemaTestUtil.CompileAndGenerateSources(src);
     var scalarGen = trees.Single(t => t.Contains("partial class ScalarAndKnownSpanDoc"));
     var bulkGen = trees.Single(t => t.Contains("partial class FixedEndianAndBulkSeqDoc"));
     var collGen = trees.Single(t => t.Contains("partial class CollectionsSpanDoc"));

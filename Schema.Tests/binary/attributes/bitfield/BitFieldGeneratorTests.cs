@@ -778,23 +778,7 @@ internal class BitFieldGeneratorTests {
         }
         """;
 
-    var syntaxTree = CSharpSyntaxTree.ParseText(src);
-    var compilation = BinarySchemaTestUtil.Compilation
-                                          .WithOptions(new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
-                                          .AddSyntaxTrees(syntaxTree);
-    var driver = CSharpGeneratorDriver.Create(
-        new BinarySchemaGenerator().AsSourceGenerator(),
-        new schema.binary.bitfield.BitFieldGenerator().AsSourceGenerator());
-    driver.RunGeneratorsAndUpdateCompilation(
-        compilation,
-        out var outputCompilation,
-        out var genDiagnostics);
-
-    Assert.IsEmpty(genDiagnostics);
-    var compileErrors = outputCompilation.GetDiagnostics()
-        .Where(d => d.Severity == DiagnosticSeverity.Error)
-        .ToArray();
-    Assert.IsEmpty(compileErrors);
+    BinarySchemaTestUtil.CompileWithGenerators(src);
   }
 
   [Test]

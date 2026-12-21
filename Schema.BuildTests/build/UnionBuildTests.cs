@@ -90,14 +90,7 @@ internal partial class UnionBuildTests {
         Section = new SoundSection { SampleRate = 48000 },
     };
 
-    var bw = new SchemaBinaryWriter();
-    src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-
-    Assert.AreEqual(8, bytes.Length);
-    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
-    var dst = br.ReadNew<SectionPacket>();
-
+    var dst = await BinarySchemaAssert.WritesAndReadsIdentically(src);
     Assert.AreEqual("SOND", dst.Magic);
     Assert.IsInstanceOf<SoundSection>(dst.Section);
     Assert.AreEqual(48000u, ((SoundSection) dst.Section).SampleRate);
@@ -108,42 +101,24 @@ internal partial class UnionBuildTests {
     var childEnvelope = new TaggedEnvelope {
         Payload = new ChildSection { LocalFlag = 0x5A },
     };
-    var bw1 = new SchemaBinaryWriter();
-    childEnvelope.Write(bw1);
-    using (var br1 = new SchemaBinaryReader(
-               new MemoryStream(
-                   await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw1)))) {
-      var read1 = br1.ReadNew<TaggedEnvelope>();
-      Assert.AreEqual(1, read1.Tag);
-      var child = (ChildSection) read1.Payload!;
-      Assert.AreSame(read1, child.Parent);
-      Assert.AreEqual(0x5A, child.LocalFlag);
-    }
+    var read1 = await BinarySchemaAssert.WritesAndReadsIdentically(childEnvelope);
+    Assert.AreEqual(1, read1.Tag);
+    var child = (ChildSection) read1.Payload!;
+    Assert.AreSame(read1, child.Parent);
+    Assert.AreEqual(0x5A, child.LocalFlag);
 
     var nullEnvelope = new TaggedEnvelope { Tag = 99, Payload = null };
-    var bw2 = new SchemaBinaryWriter();
-    nullEnvelope.Write(bw2);
-    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
-    Assert.AreEqual(1, bytes2.Length);
-    using (var br2 = new SchemaBinaryReader(new MemoryStream(bytes2))) {
-      var read2 = br2.ReadNew<TaggedEnvelope>();
-      Assert.AreEqual(0, read2.Tag);
-      Assert.IsNull(read2.Payload);
-    }
+    var read2 = await BinarySchemaAssert.WritesAndReadsIdentically(nullEnvelope);
+    Assert.AreEqual(0, read2.Tag);
+    Assert.IsNull(read2.Payload);
 
     var multiTagEnvelope = new TaggedEnvelope {
         Tag = 0x3e,
         Payload = new FallbackSection { Stub = 0x12 },
     };
-    var bw3 = new SchemaBinaryWriter();
-    multiTagEnvelope.Write(bw3);
-    using (var br3 = new SchemaBinaryReader(
-               new MemoryStream(
-                   await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw3)))) {
-      var read3 = br3.ReadNew<TaggedEnvelope>();
-      Assert.AreEqual(0x3e, read3.Tag);
-      Assert.AreEqual(0x12, ((FallbackSection) read3.Payload!).Stub);
-    }
+    var read3 = await BinarySchemaAssert.WritesAndReadsIdentically(multiTagEnvelope);
+    Assert.AreEqual(0x3e, read3.Tag);
+    Assert.AreEqual(0x12, ((FallbackSection) read3.Payload!).Stub);
   }
 
   [Test]
@@ -152,12 +127,7 @@ internal partial class UnionBuildTests {
         Body = new ImageSection { Width = 640, Height = 480 },
     };
 
-    var bw = new SchemaBinaryWriter();
-    src.Write(bw);
-    using var br = new SchemaBinaryReader(
-        new MemoryStream(
-            await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw)));
-    var dst = br.ReadNew<NestedTagEnvelope>();
+    var dst = await BinarySchemaAssert.WritesAndReadsIdentically(src);
 
     Assert.AreEqual(PayloadFormat.IMAGE, dst.Header.Format);
     var image = (ImageSection) dst.Body;

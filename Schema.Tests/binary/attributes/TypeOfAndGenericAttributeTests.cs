@@ -412,13 +412,11 @@ internal class TypeOfAndGenericAttributeTests {
         }
         """;
 
-    var compilation = BinarySchemaTestUtil.Compilation.Clone()
-        .AddSyntaxTrees(CSharpSyntaxTree.ParseText(src));
-    var driver = CSharpGeneratorDriver.Create(new BitFieldGenerator());
-    driver.RunGeneratorsAndUpdateCompilation(
-        compilation,
-        out _,
-        out ImmutableArray<Diagnostic> genDiagnostics);
+    var (result, _) = BinarySchemaTestUtil.CompileWithGenerators(
+        src,
+        assertNoErrors: false,
+        new BitFieldGenerator());
+    var genDiagnostics = result.Diagnostics;
 
     BinarySchemaTestUtil.AssertDiagnostics(
         genDiagnostics,

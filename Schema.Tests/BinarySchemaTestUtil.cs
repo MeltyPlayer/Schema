@@ -298,21 +298,77 @@ internal static class BinarySchemaTestUtil {
                         actualWriter.ReplaceLineEndings());
   }
 
+  public static (GeneratorDriverRunResult Result, Compilation OutputCompilation)
+      CompileWithGenerators(
+          string source,
+          bool assertNoErrors = true,
+          params IIncrementalGenerator[] generators) {
+    var syntaxTree = CSharpSyntaxTree.ParseText(source);
+    var compilation = BinarySchemaTestUtil.Compilation
+                                          .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+                                          .AddSyntaxTrees(syntaxTree);
+    var activeGenerators = generators.Length > 0
+        ? generators
+        : [new BinarySchemaGenerator(), new BitFieldGenerator()];
+    var driver = CSharpGeneratorDriver.Create(
+        activeGenerators.Select(g => g.AsSourceGenerator()).ToArray());
+    driver = (CSharpGeneratorDriver) driver.RunGeneratorsAndUpdateCompilation(
+        compilation,
+        out var outputCompilation,
+        out var genDiagnostics);
+    var result = driver.GetRunResult();
+    if (assertNoErrors) {
+      Assert.IsEmpty(genDiagnostics);
+      Assert.IsEmpty(result.Diagnostics);
+      var compileErrors = outputCompilation.GetDiagnostics()
+          .Where(d => d.Severity == DiagnosticSeverity.Error)
+          .ToArray();
+      Assert.IsEmpty(compileErrors);
+    }
+    return (result, outputCompilation);
+  }
+
+  public static IReadOnlyList<string> CompileAndGenerateSources(
+      string source,
+      params IIncrementalGenerator[] generators) {
+    var (result, _) = CompileWithGenerators(source, assertNoErrors: true, generators);
+    return result.GeneratedTrees.Select(t => t.ToString()).ToArray();
+  }
+
+  public static string CompileAndGenerate(
+      string source,
+      params IIncrementalGenerator[] generators)
+    => string.Join("\n", CompileAndGenerateSources(source, generators));
+
   public static void AssertReaderGenerated(string src,
                                            string expectedOffsets,
-                                           string expectedReader) {
+                                           string expectedReader)
+    => AssertSingleGeneratorOutput_(src, expectedOffsets, expectedReader, isReader: true);
+
+  public static void AssertWriterGenerated(string src,
+                                           string expectedOffsets,
+                                           string expectedWriter)
+    => AssertSingleGeneratorOutput_(src, expectedOffsets, expectedWriter, isReader: false);
+
+  private static void AssertSingleGeneratorOutput_(
+      string src,
+      string expectedOffsets,
+      string expectedCode,
+      bool isReader) {
     ValidatorManager.EnsureInitialized();
 
     var structure = BinarySchemaTestUtil.ParseFirst(src);
     Assert.IsEmpty(structure.Diagnostics);
 
     var actualOffsets = new BinarySchemaOffsetsGenerator().Generate(structure);
-    var actualReader = new BinarySchemaReaderGenerator().Generate(structure);
+    var actualCode = isReader
+        ? new BinarySchemaReaderGenerator().Generate(structure)
+        : new BinarySchemaWriterGenerator().Generate(structure);
 
     AssertStringsEqual_(expectedOffsets.ReplaceLineEndings(),
                         actualOffsets.ReplaceLineEndings());
-    AssertStringsEqual_(expectedReader.ReplaceLineEndings(),
-                        actualReader.ReplaceLineEndings());
+    AssertStringsEqual_(expectedCode.ReplaceLineEndings(),
+                        actualCode.ReplaceLineEndings());
   }
 
   private static void AssertStringsEqual_(string expected, string actual) {

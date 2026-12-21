@@ -3,39 +3,12 @@ using System.IO;
 
 using NUnit.Framework;
 
+using schema.testing;
+
 
 namespace schema.binary;
 
 internal sealed class FormattedAndNumberCoverageTests {
-  private sealed class NonSeekableTinyReadStream(byte[] data, int maxChunk = 2) : Stream {
-    private int offset_;
-
-    public override bool CanRead => true;
-    public override bool CanSeek => false;
-    public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException();
-    public override long Position {
-      get => throw new NotSupportedException();
-      set => throw new NotSupportedException();
-    }
-
-    public override void Flush() { }
-
-    public override int Read(byte[] buffer, int offset, int count) {
-      var n = Math.Min(Math.Min(count, maxChunk), data.Length - this.offset_);
-      if (n <= 0) {
-        return 0;
-      }
-      Buffer.BlockCopy(data, this.offset_, buffer, offset, n);
-      this.offset_ += n;
-      return n;
-    }
-
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-  }
-
   private static byte[] WriteBytes(Action<SchemaBinaryWriter> write, Endianness endianness = Endianness.LittleEndian) {
     using var bw = new SchemaBinaryWriter(endianness);
     write(bw);
@@ -247,7 +220,7 @@ internal sealed class FormattedAndNumberCoverageTests {
       // Test both DirectMemory (ReadOnlyMemory<byte>) and NonSeekableTinyReadStream (slow path)
       Func<SchemaBinaryReader>[] factories = [
           () => new SchemaBinaryReader((ReadOnlyMemory<byte>) data, endianness),
-          () => new SchemaBinaryReader(new NonSeekableTinyReadStream(data, maxChunk: 3), endianness),
+          () => new SchemaBinaryReader(new ChunkedMemoryStream(data, maxRead: 3), endianness),
       ];
 
       foreach (var makeBr in factories) {
@@ -281,7 +254,7 @@ internal sealed class FormattedAndNumberCoverageTests {
     foreach (var brFactory in new Func<SchemaBinaryReader>[] {
         () => new SchemaBinaryReader(badVarInt),
         () => new SchemaBinaryReader((ReadOnlyMemory<byte>) badVarInt),
-        () => new SchemaBinaryReader(new NonSeekableTinyReadStream(badVarInt, 1)),
+        () => new SchemaBinaryReader(new ChunkedMemoryStream(badVarInt, 1)),
     }) {
       using var brU = brFactory();
       Assert.Throws<OverflowException>(() => brU.ReadULeb128());
@@ -315,7 +288,7 @@ internal sealed class FormattedAndNumberCoverageTests {
     // Test direct-memory and tiny-stream non-seekable peeks/trys
     foreach (var br in new[] {
         new SchemaBinaryReader((ReadOnlyMemory<byte>) data),
-        new SchemaBinaryReader(new NonSeekableTinyReadStream(data, 2)),
+        new SchemaBinaryReader(new ChunkedMemoryStream(data, 2)),
     }) {
       using (br) {
         Assert.AreEqual(-12345, br.PeekInt24());

@@ -169,20 +169,9 @@ internal class TupleGeneratorTests {
         }
         """;
 
-    var syntaxTree = CSharpSyntaxTree.ParseText(src);
-    var compilation = BinarySchemaTestUtil.Compilation
-                                          .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
-                                          .AddSyntaxTrees(syntaxTree);
-    var driver = CSharpGeneratorDriver.Create(new BinarySchemaGenerator().AsSourceGenerator());
-    driver = (CSharpGeneratorDriver) driver.RunGeneratorsAndUpdateCompilation(
-        compilation,
-        out var outputCompilation,
-        out var genDiagnostics);
-    var compileErrors = outputCompilation.GetDiagnostics()
-        .Where(d => d.Severity == DiagnosticSeverity.Error);
-    Assert.IsEmpty(genDiagnostics.Concat(compileErrors).ToList());
-
-    var trees = driver.GetRunResult().GeneratedTrees.Select(t => t.ToString()).ToList();
+    var trees = BinarySchemaTestUtil.CompileAndGenerateSources(
+        src,
+        new BinarySchemaGenerator());
     var docGen = trees.Single(t => t.Contains("partial class SpanTupleDoc"));
     var childGen = trees.Single(t => t.Contains("partial struct ChildWithTuple"));
     var parentGen = trees.Single(t => t.Contains("partial class ParentWithTupleChild"));

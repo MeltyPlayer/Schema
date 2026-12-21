@@ -14,16 +14,26 @@ using schema.util.symbols;
 namespace schema.binary.text;
 
 internal class BinarySchemaGeneratorPipelineTests {
+  private static GeneratorDriver CreateIncrementalDriver_()
+    => CSharpGeneratorDriver.Create(
+        [new BinarySchemaGenerator().AsSourceGenerator()],
+        driverOptions: new GeneratorDriverOptions(
+            IncrementalGeneratorOutputKind.None,
+            trackIncrementalGeneratorSteps: true));
+
+  private static GeneratorDriverRunResult RunBinarySchemaGenerator_(
+      Compilation compilation)
+    => CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
+                            .RunGenerators(compilation)
+                            .GetRunResult();
+
   private static GeneratorDriverRunResult RunGenerators_(
       string source,
-      params IIncrementalGenerator[] generators) {
-    var syntaxTree = CSharpSyntaxTree.ParseText(source);
-    var compilation = BinarySchemaTestUtil.Compilation.Clone()
-                                          .AddSyntaxTrees(syntaxTree);
-    var driver = CSharpGeneratorDriver.Create(
-        generators.Select(g => g.AsSourceGenerator()).ToArray());
-    return driver.RunGenerators(compilation).GetRunResult();
-  }
+      params IIncrementalGenerator[] generators)
+    => BinarySchemaTestUtil.CompileWithGenerators(
+        source,
+        assertNoErrors: false,
+        generators).Result;
 
   [Test]
   public void TestQualifiedAttributeAndIgnoresUnrelatedAttribute() {
@@ -768,11 +778,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var treeB1 = CSharpSyntaxTree.ParseText(sourceB1, path: "FileB.cs");
     var comp1 = BinarySchemaTestUtil.Compilation.Clone()
                                     .AddSyntaxTrees(treeA1, treeB1);
-    GeneratorDriver driver = CSharpGeneratorDriver.Create(
-        [new BinarySchemaGenerator().AsSourceGenerator()],
-        driverOptions: new GeneratorDriverOptions(
-            IncrementalGeneratorOutputKind.None,
-            trackIncrementalGeneratorSteps: true));
+    var driver = CreateIncrementalDriver_();
     driver = driver.RunGenerators(comp1);
     var res1 = driver.GetRunResult();
     Assert.IsEmpty(res1.Diagnostics);
@@ -874,8 +880,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var tree2 = CSharpSyntaxTree.ParseText(sourcePart2, path: "Part2.cs");
     var compilation = BinarySchemaTestUtil.Compilation.Clone()
                                           .AddSyntaxTrees(tree1, tree2);
-    GeneratorDriver driver = CSharpGeneratorDriver.Create(new BinarySchemaGenerator());
-    var result = driver.RunGenerators(compilation).GetRunResult();
+    var result = RunBinarySchemaGenerator_(compilation);
     Assert.IsEmpty(result.Diagnostics);
 
     // Non-injectable Memory<MemoryItem> child missing provider should still report diagnostic.
@@ -884,9 +889,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var badComp = compilation.ReplaceSyntaxTree(
         tree2,
         CSharpSyntaxTree.ParseText(badPart2, path: "Part2.cs"));
-    var badResult = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
-                                         .RunGenerators(badComp)
-                                         .GetRunResult();
+    var badResult = RunBinarySchemaGenerator_(badComp);
     BinarySchemaTestUtil.AssertDiagnostics(
         badResult.Diagnostics,
         ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
@@ -921,9 +924,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     Assert.IsNotEmpty(nodes);
     Assert.IsEmpty(validators.GraphValidator.Validate(nodes));
 
-    var result = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
-                                      .RunGenerators(comp1)
-                                      .GetRunResult();
+    var result = RunBinarySchemaGenerator_(comp1);
     Assert.IsEmpty(result.Diagnostics);
     Assert.IsTrue(result.GeneratedTrees.Any(t => t.FilePath.EndsWith("Leaf_0.g.cs")));
   }
@@ -1003,9 +1004,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var goodComp = BinarySchemaTestUtil.Compilation.Clone()
                                          .AddReferences(externalRef)
                                          .AddSyntaxTrees(CSharpSyntaxTree.ParseText(goodConsumer, path: "GoodConsumer.cs"));
-    var goodResult = CSharpGeneratorDriver.Create(new BinarySchemaGenerator())
-                                          .RunGenerators(goodComp)
-                                          .GetRunResult();
+    var goodResult = RunBinarySchemaGenerator_(goodComp);
     Assert.IsEmpty(goodResult.Diagnostics);
   }
 
@@ -1049,11 +1048,7 @@ internal class BinarySchemaGeneratorPipelineTests {
     var treeUnrelated = CSharpSyntaxTree.ParseText(srcUnrelated, path: "Unrelated.cs");
     var comp1 = BinarySchemaTestUtil.Compilation.Clone()
                                       .AddSyntaxTrees(treeLeaf, treeUnrelated);
-    GeneratorDriver driver = CSharpGeneratorDriver.Create(
-        [new BinarySchemaGenerator().AsSourceGenerator()],
-        driverOptions: new GeneratorDriverOptions(
-            IncrementalGeneratorOutputKind.None,
-            trackIncrementalGeneratorSteps: true));
+    var driver = CreateIncrementalDriver_();
     driver = driver.RunGenerators(comp1);
     Assert.IsEmpty(driver.GetRunResult().Diagnostics);
 

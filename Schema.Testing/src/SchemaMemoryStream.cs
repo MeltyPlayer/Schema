@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -38,7 +39,10 @@ public class SchemaMemoryStream(MemoryStream impl)
   public IBinaryReader GetBinaryReader()
     => new SchemaBinaryReader(this, this.Endianness);
 
-  public void Dispose() => impl.Dispose();
+  public void Dispose() {
+    impl.Dispose();
+    GC.SuppressFinalize(this);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public byte ReadByte() {
@@ -54,7 +58,7 @@ public class SchemaMemoryStream(MemoryStream impl)
 #else
     var totalRead = 0;
     while (totalRead < dst.Length) {
-      var bytesRead = impl.Read(dst.Slice(totalRead));
+      var bytesRead = this.TryToReadIntoBuffer(dst.Slice(totalRead));
       if (bytesRead == 0) {
         throw new EndOfStreamException();
       }
@@ -64,7 +68,22 @@ public class SchemaMemoryStream(MemoryStream impl)
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public int TryToReadIntoBuffer(Span<byte> dst) => impl.Read(dst);
+  public int TryToReadIntoBuffer(Span<byte> dst) {
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP2_1_OR_GREATER
+    return impl.Read(dst);
+#else
+    var rented = ArrayPool<byte>.Shared.Rent(dst.Length);
+    try {
+      var read = impl.Read(rented, 0, dst.Length);
+      if (read > 0) {
+        rented.AsSpan(0, read).CopyTo(dst);
+      }
+      return read;
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
+    }
+#endif
+  }
 
   public long Position {
     get => impl.Position;
@@ -74,7 +93,20 @@ public class SchemaMemoryStream(MemoryStream impl)
   public long Length => impl.Length;
 
   public void WriteByte(byte b) => impl.WriteByte(b);
-  public void Write(ReadOnlySpan<byte> src) => impl.Write(src);
+
+  public void Write(ReadOnlySpan<byte> src) {
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP2_1_OR_GREATER
+    impl.Write(src);
+#else
+    var rented = ArrayPool<byte>.Shared.Rent(src.Length);
+    try {
+      src.CopyTo(rented);
+      impl.Write(rented, 0, src.Length);
+    } finally {
+      ArrayPool<byte>.Shared.Return(rented);
+    }
+#endif
+  }
 
   public void Write(IReadableStream readableStream)
     => readableStream.CopyTo(impl);

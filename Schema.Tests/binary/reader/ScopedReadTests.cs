@@ -5,6 +5,7 @@ using System.Text;
 
 using NUnit.Framework;
 
+using schema.testing;
 using schema.util.asserts;
 
 namespace schema.binary;
@@ -379,39 +380,10 @@ internal class ScopedReadTests {
     }
   }
 
-  private sealed class NonSeekableMemoryStream(byte[] data) : Stream {
-    private int offset_;
-
-    public override bool CanRead => true;
-    public override bool CanSeek => false;
-    public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException();
-    public override long Position {
-      get => throw new NotSupportedException();
-      set => throw new NotSupportedException();
-    }
-    public override void Flush() { }
-    public override long Seek(long offset, SeekOrigin origin)
-      => throw new NotSupportedException();
-    public override void SetLength(long value)
-      => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count)
-      => throw new NotSupportedException();
-    public override int Read(byte[] buffer, int offset, int count) {
-      var toCopy = Math.Min(count, data.Length - this.offset_);
-      if (toCopy <= 0) {
-        return 0;
-      }
-      Buffer.BlockCopy(data, this.offset_, buffer, offset, toCopy);
-      this.offset_ += toCopy;
-      return toCopy;
-    }
-  }
-
   [Test]
   public void TestUnboundedNonSeekableEdgeCases() {
     // 1. AssertNotEof throws EndOfStreamException (not NotSupportedException).
-    using (var eofBr = new SchemaBinaryReader(new NonSeekableMemoryStream([0x01]))) {
+    using (var eofBr = new SchemaBinaryReader(new ChunkedMemoryStream([0x01]))) {
       Assert.AreEqual(0x01, eofBr.ReadByte());
       Assert.Throws<EndOfStreamException>(() => eofBr.AssertNotEof());
       Assert.IsEmpty(eofBr.ReadToEnd());
@@ -421,7 +393,7 @@ internal class ScopedReadTests {
     var boundaryData = new byte[9000];
     boundaryData[8192] = 0xFF;
     boundaryData[8193] = 0x7F;
-    using (var peekBr = new SchemaBinaryReader(new NonSeekableMemoryStream(boundaryData))) {
+    using (var peekBr = new SchemaBinaryReader(new ChunkedMemoryStream(boundaryData))) {
       peekBr.ReadBytes(8192);
       Assert.AreEqual(1.0f, peekBr.PeekUNorm8(), 0.0001f);
       Assert.AreEqual(0xFF, peekBr.ReadByte());
@@ -438,7 +410,7 @@ internal class ScopedReadTests {
     scopedData[10_002] = (byte) ';';
     scopedData[10_003] = 0x77;
     scopedData[10_004] = 0x88;
-    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(scopedData))) {
+    using (var br = new SchemaBinaryReader(new ChunkedMemoryStream(scopedData))) {
       br.ScopedRead(10_000, () => {
         Assert.AreEqual(0x42, br.ReadByte());
         var innerRest = br.ReadBytes(9998);
@@ -497,7 +469,7 @@ internal class ScopedReadTests {
     }
 
     // 4. Non-seekable forward skip hitting EOF records actual bytes skipped, not targetAbsolute
-    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream([1, 2, 3]))) {
+    using (var br = new SchemaBinaryReader(new ChunkedMemoryStream([1, 2, 3]))) {
       Assert.Throws<EndOfStreamException>(() => br.Position = 10);
       Assert.AreEqual(3, br.Position);
     }
@@ -507,7 +479,7 @@ internal class ScopedReadTests {
     for (var i = 0; i < largeNonSeek.Length; ++i) {
       largeNonSeek[i] = (byte) (i & 0xFF);
     }
-    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(largeNonSeek))) {
+    using (var br = new SchemaBinaryReader(new ChunkedMemoryStream(largeNonSeek))) {
       var peek5000 = new byte[5000];
       Assert.IsTrue(br.TryPeekBytes(peek5000));
       CollectionAssert.AreEqual(largeNonSeek, peek5000);
@@ -523,7 +495,7 @@ internal class ScopedReadTests {
     textBuf[4098] = (byte) 'N';
     textBuf[4099] = (byte) 'D';
     textBuf[4100] = (byte) 'z';
-    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(textBuf))) {
+    using (var br = new SchemaBinaryReader(new ChunkedMemoryStream(textBuf))) {
       br.ReadBytes(4090);
       var line = br.ReadUpTo(["\r\n", "END"]);
       Assert.AreEqual("aaaaa\rx", line);
@@ -532,13 +504,13 @@ internal class ScopedReadTests {
 
     // Non-seekable ReadChars(UTF8) near boundary & ReadUnmanagedStructsUntilEof with trailing partial bytes
     var utf8NonSeek = Encoding.UTF8.GetBytes("héllo_utf8");
-    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(utf8NonSeek))) {
+    using (var br = new SchemaBinaryReader(new ChunkedMemoryStream(utf8NonSeek))) {
       var chars = br.ReadChars(Encoding.UTF8, 5);
       Assert.AreEqual("héllo", new string(chars));
     }
 
     byte[] structWithTail = [1, 0, 0, 0, 2, 0, 0, 0, 0xAA, 0xBB, 0xCC];
-    using (var br = new SchemaBinaryReader(new NonSeekableMemoryStream(structWithTail), Endianness.LittleEndian)) {
+    using (var br = new SchemaBinaryReader(new ChunkedMemoryStream(structWithTail), Endianness.LittleEndian)) {
       var ints = br.ReadUnmanagedStructsUntilEof<int>(0);
       CollectionAssert.AreEqual(new[] { 1, 2 }, ints);
     }

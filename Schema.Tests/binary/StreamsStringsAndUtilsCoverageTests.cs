@@ -10,6 +10,7 @@ using System.Text;
 
 using NUnit.Framework;
 
+using schema.testing;
 using schema.util;
 using schema.util.sequences;
 using schema.util.streams;
@@ -23,41 +24,6 @@ internal sealed class StreamsStringsAndUtilsCoverageTests {
     public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
     public override void Unpin() { }
     protected override void Dispose(bool disposing) { }
-  }
-
-  private sealed class SlowChunkStream(byte[] data, int maxRead = 2, bool seekable = false) : Stream {
-    private long pos_;
-    public bool Disposed { get; private set; }
-
-    public override bool CanRead => true;
-    public override bool CanSeek => seekable;
-    public override bool CanWrite => false;
-    public override long Length => seekable ? data.Length : throw new NotSupportedException();
-    public override long Position {
-      get => seekable ? this.pos_ : throw new NotSupportedException();
-      set {
-        if (!seekable) throw new NotSupportedException();
-        this.pos_ = value;
-      }
-    }
-
-    public override void Flush() { }
-
-    public override int Read(byte[] buffer, int offset, int count) {
-      var avail = (int) Math.Min(Math.Min(count, maxRead), data.Length - this.pos_);
-      if (avail <= 0) return 0;
-      Buffer.BlockCopy(data, (int) this.pos_, buffer, offset, avail);
-      this.pos_ += avail;
-      return avail;
-    }
-
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    protected override void Dispose(bool disposing) {
-      this.Disposed = true;
-      base.Dispose(disposing);
-    }
   }
 
   private sealed class CustomIList<T> : IList<T> {
@@ -175,7 +141,7 @@ internal sealed class StreamsStringsAndUtilsCoverageTests {
     foreach (var br in new[] {
         new SchemaBinaryReader(raw),
         new SchemaBinaryReader(mgr.Memory),
-        new SchemaBinaryReader(new SlowChunkStream(raw, maxRead: 3)),
+        new SchemaBinaryReader(new ChunkedMemoryStream(raw, maxRead: 3)),
     }) {
       using (br) {
         Assert.AreEqual("hi16", br.ReadNullTerminatedString(TextEncoding.Utf16));
@@ -322,8 +288,8 @@ internal sealed class StreamsStringsAndUtilsCoverageTests {
     });
 
     using var mgr = new NonArrayMemoryManager(bigPayload);
-    var slow1 = new SlowChunkStream(bigPayload, 64, seekable: true);
-    var slow2 = new SlowChunkStream(bigPayload, 64, seekable: true);
+    var slow1 = new ChunkedMemoryStream(bigPayload, 64, seekable: true);
+    var slow2 = new ChunkedMemoryStream(bigPayload, 64, seekable: true);
     using (var br = new SchemaBinaryReader(slow1, leaveOpen: true)) {
       Assert.AreEqual(42, br.ReadInt32());
       br.Reset(slow2, Endianness.LittleEndian, leaveOpen: false);
@@ -359,7 +325,7 @@ internal sealed class StreamsStringsAndUtilsCoverageTests {
       brDirect.EndTransformRead();
     }
 
-    using (var brUnbounded = new SchemaBinaryReader(new SlowChunkStream([1, 2, 3, 4], maxRead: 2, seekable: false))) {
+    using (var brUnbounded = new SchemaBinaryReader(new ChunkedMemoryStream([1, 2, 3, 4], maxRead: 2, seekable: false))) {
       brUnbounded.BeginTransformRead((src, dst) => {
         var span = dst.GetSpan(src.Length);
         src.CopyTo(span);
@@ -459,7 +425,7 @@ internal sealed class StreamsStringsAndUtilsCoverageTests {
       Assert.IsFalse(tinyBr.TryPeekUInt128(out _));
       Assert.IsFalse(tinyBr.TryPeekInt128(out _));
     }
-    using (var nonSeekableUShortBr = new SchemaBinaryReader(new SlowChunkStream([1, 0, 2, 0], maxRead: 2, seekable: false))) {
+    using (var nonSeekableUShortBr = new SchemaBinaryReader(new ChunkedMemoryStream([1, 0, 2, 0], maxRead: 2, seekable: false))) {
       CollectionAssert.AreEqual(new ushort[] { 1, 2 }, nonSeekableUShortBr.ReadUnmanagedStructsUntilEof<ushort>(2));
     }
 

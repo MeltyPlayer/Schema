@@ -1,34 +1,10 @@
-using System.Linq;
-
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-
 using NUnit.Framework;
 
 namespace schema.binary.generator;
 
 internal sealed class UnionPrimitiveAndFixupCodegenTests {
-  private static string CompileWithGenerators_(string source) {
-    var syntaxTree = CSharpSyntaxTree.ParseText(source);
-    var compilation = BinarySchemaTestUtil.Compilation
-                                          .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
-                                          .AddSyntaxTrees(syntaxTree);
-    var driver = CSharpGeneratorDriver.Create(
-        new BinarySchemaGenerator().AsSourceGenerator(),
-        new schema.binary.bitfield.BitFieldGenerator().AsSourceGenerator());
-    driver.RunGeneratorsAndUpdateCompilation(
-        compilation,
-        out var outputCompilation,
-        out var genDiagnostics);
-    Assert.IsEmpty(genDiagnostics);
-    var compileErrors = outputCompilation.GetDiagnostics()
-        .Where(d => d.Severity == DiagnosticSeverity.Error)
-        .ToArray();
-    Assert.IsEmpty(compileErrors);
-    return string.Join(
-        "\n",
-        outputCompilation.SyntaxTrees.Skip(1).Select(t => t.ToString()));
-  }
+  private static string CompileWithGenerators_(string source)
+    => BinarySchemaTestUtil.CompileAndGenerate(source);
 
   [Test]
   public void TestSwitchOnSwitchOnElementsAndConstUnionCodegen() {

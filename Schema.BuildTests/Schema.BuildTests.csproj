@@ -29,12 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../Schema.Tests/testing/SchemaMemoryStream.cs"
-             Link="testing/SchemaMemoryStream.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="../Schema/Schema.csproj" />
+    <ProjectReference Include="../Schema.Testing/Schema.Testing.csproj" />
     <ProjectReference Include="../Schema.Abstractions/Schema.Abstractions.csproj" />
     <ProjectReference Include="../Schema.Generator/Schema.Generator.csproj"
                       OutputItemType="Analyzer"

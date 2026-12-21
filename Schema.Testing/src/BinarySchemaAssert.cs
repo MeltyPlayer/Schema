@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -15,7 +15,7 @@ public static class BinarySchemaAssert {
     return outputStream.ToArray();
   }
 
-  public static Task WritesAndReadsIdentically<T>(
+  public static Task<T> WritesAndReadsIdentically<T>(
       T value,
       Endianness endianess = Endianness.LittleEndian,
       bool assertExactLength = true)
@@ -65,13 +65,13 @@ public static class BinarySchemaAssert {
     }
   }
 
-  public static Task ReadsAndWritesIdentically<T>(
+  public static Task<T> ReadsAndWritesIdentically<T>(
       IBinaryReader br,
       bool assertExactLength = true)
       where T : IBinaryConvertible, new()
     => ReadsAndWritesIdentically(br, new T(), assertExactLength);
 
-  public static Task ReadsAndWritesIdentically<T>(
+  public static Task<T> ReadsAndWritesIdentically<T>(
       IBinaryReader br,
       T instance,
       bool assertExactLength = true)
@@ -145,3 +145,4 @@ public static class BinarySchemaAssert {
     return instance;
   }
 }
+

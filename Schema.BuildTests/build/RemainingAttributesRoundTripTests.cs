@@ -123,20 +123,12 @@ internal partial class RemainingAttributesRoundTripTests {
         PayloadB = 0x55667788,
     };
 
-    using var bw = new SchemaBinaryWriter(endianness);
-    src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
-    Assert.AreEqual(16, bytes.Length);
-
-    using var br = new SchemaBinaryReader(bytes, endianness);
-    var decoded = br.ReadNew<StreamSizeHeaderPacket>();
+    var decoded = await BinarySchemaAssert.WritesAndReadsIdentically(src, endianness);
     Assert.AreEqual(16u, decoded.TotalBytes);
     Assert.AreEqual((ushort) 3, decoded.BodyWords); // (16 - 4) / 4 = 3
     Assert.AreEqual(src.Flags, decoded.Flags);
     Assert.AreEqual(src.PayloadA, decoded.PayloadA);
     Assert.AreEqual(src.PayloadB, decoded.PayloadB);
-
-    await BinarySchemaAssert.WritesAndReadsIdentically(decoded, endianness);
   }
 }
 

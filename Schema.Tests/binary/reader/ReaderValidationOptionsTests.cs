@@ -3,40 +3,12 @@ using System.IO;
 
 using NUnit.Framework;
 
+using schema.testing;
+
 
 namespace schema.binary.reader;
 
 internal class ReaderValidationOptionsTests {
-  private sealed class NonSeekableMemoryStream(byte[] data) : Stream {
-    private int pos_;
-
-    public override bool CanRead => true;
-    public override bool CanSeek => false;
-    public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException();
-    public override long Position {
-      get => throw new NotSupportedException();
-      set => throw new NotSupportedException();
-    }
-
-    public override int Read(byte[] buffer, int offset, int count) {
-      var remaining = data.Length - this.pos_;
-      var toCopy = Math.Min(count, remaining);
-      if (toCopy <= 0) {
-        return 0;
-      }
-
-      Array.Copy(data, this.pos_, buffer, offset, toCopy);
-      this.pos_ += toCopy;
-      return toCopy;
-    }
-
-    public override void Flush() { }
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-  }
-
   [Test]
   public void TestDefaultOptionsAllowArbitraryPaddingBytes() {
     byte[] bytes = [0x11, 0xDE, 0xAD, 0xBE, 0x22, 0xAA, 0x55, 0x33];
@@ -90,7 +62,7 @@ internal class ReaderValidationOptionsTests {
   public void TestStrictOptionsWorkOnNonSeekableStream() {
     byte[] valid = [0x11, 0xBB, 0xBB, 0x22];
     using (var br = new SchemaBinaryReader(
-        new NonSeekableMemoryStream(valid),
+        new ChunkedMemoryStream(valid),
         SchemaValidationOptions.Strict)) {
       Assert.AreEqual(0x11, br.ReadByte());
       br.SkipPadding(2, 0xBB);
@@ -99,7 +71,7 @@ internal class ReaderValidationOptionsTests {
 
     byte[] invalid = [0x11, 0xBB, 0xBC, 0x22];
     using (var br = new SchemaBinaryReader(
-        new NonSeekableMemoryStream(invalid),
+        new ChunkedMemoryStream(invalid),
         SchemaValidationOptions.Strict)) {
       Assert.AreEqual(0x11, br.ReadByte());
       Assert.Throws(Is.InstanceOf<Exception>(), () => br.SkipPadding(2, 0xBB));

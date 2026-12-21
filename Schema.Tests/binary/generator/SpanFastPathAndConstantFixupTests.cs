@@ -1,24 +1,10 @@
-using System.Linq;
-
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-
 using NUnit.Framework;
 
 namespace schema.binary.generator;
 
 internal class SpanFastPathAndConstantFixupTests {
-  private static string GenerateAllSources_(string source) {
-    var syntaxTree = CSharpSyntaxTree.ParseText(source);
-    var compilation = BinarySchemaTestUtil.Compilation.Clone()
-                                          .AddSyntaxTrees(syntaxTree);
-    var driver = CSharpGeneratorDriver.Create(
-        new BinarySchemaGenerator().AsSourceGenerator(),
-        new schema.binary.bitfield.BitFieldGenerator().AsSourceGenerator());
-    var result = driver.RunGenerators(compilation).GetRunResult();
-    Assert.IsEmpty(result.Diagnostics);
-    return string.Join("\n", result.GeneratedTrees.Select(t => t.ToString()));
-  }
+  private static string GenerateAllSources_(string source)
+    => BinarySchemaTestUtil.CompileAndGenerate(source);
 
   [Test]
   public void TestSpanFastPathGeneratedForContiguousScalarAndMagicContainer() {
