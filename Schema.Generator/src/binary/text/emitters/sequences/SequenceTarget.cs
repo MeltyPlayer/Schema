@@ -19,8 +19,8 @@ internal sealed class SequenceTarget {
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
     this.EscapedMemberName = member.Name.EscapeKeyword();
     this.SelfAccessor = selfAccessor;
-    this.MemberAccessor = selfAccessor == "_m_"
-        ? CodegenFormatting.FormatMemberAccess(member.Name, "_m_")
+    this.MemberAccessor = selfAccessor is "_m_" or "_soa_"
+        ? CodegenFormatting.FormatMemberAccess(member.Name, selfAccessor)
         : $"{selfAccessor}.{this.EscapedMemberName}";
     this.Target = targetAccessor ?? this.MemberAccessor;
     this.HasExplicitTarget = targetAccessor != null;
@@ -51,8 +51,8 @@ internal sealed class SequenceTarget {
   public IMemberType? ElementType { get; }
 
   public string FormatSelfPath(string rawPath)
-    => this.SelfAccessor == "_m_"
-        ? CodegenFormatting.FormatMemberAccess(rawPath, "_m_")
+    => this.SelfAccessor is "_m_" or "_soa_"
+        ? CodegenFormatting.FormatMemberAccess(rawPath, this.SelfAccessor)
         : $"{this.SelfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(rawPath)}";
 
   public bool IsSpanMemory

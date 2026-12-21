@@ -38,13 +38,19 @@ internal static class StructOfArraysCodegen {
       wroteAny = true;
     }
 
-    if (container.NeedsRead &&
-        container.ReadNewModel is not { UsesReadNewConstruction: true }) {
+    if (container.NeedsRead) {
       EnsureGap();
-      sw.EnterBlock(
-          $"{vis} static void ReadStructOfArrays(IBinaryReader {READER_}, Span<{elemType}> items)");
-      EmitMutableReadBody_(sw, container, steps, "items");
-      sw.ExitBlock();
+      if (container.ReadNewModel is { UsesReadNewConstruction: true } readNew) {
+        sw.EnterBlock(
+            $"{vis} static void ReadStructOfArraysNew(IBinaryReader {READER_}, Span<{elemType}> items)");
+        EmitReadNewSoaBody_(sw, container, steps, readNew, "items");
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock(
+            $"{vis} static void ReadStructOfArrays(IBinaryReader {READER_}, Span<{elemType}> items)");
+        EmitMutableReadBody_(sw, container, steps, "items");
+        sw.ExitBlock();
+      }
     }
 
     if (container.NeedsWrite) {
@@ -100,14 +106,13 @@ internal static class StructOfArraysCodegen {
     var isStruct = containerElem.IsStruct;
     var useStaticReadNew = !containerElem.ImplementsInstanceRead &&
                            containerElem.HasStaticReadNew;
+    var seqType = target.Kind;
 
     if (useStaticReadNew) {
-      // Handled fully in Slice 3 (`ReadStructOfArraysNew`); placeholder unreachable unless Slice 3 test.
-      throw new NotSupportedException(
-          $"[StructOfArrays] ReadNew construction for '{elemTypeName}' is not yet supported.");
+      EmitReadNewSoaCall_(sw, target, elemTypeName, countExpr, isUntilEof);
+      return;
     }
 
-    var seqType = target.Kind;
     var needsPostCommitArray =
         !target.HasExplicitTarget &&
         seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY;
@@ -288,6 +293,70 @@ internal static class StructOfArraysCodegen {
         throw new NotSupportedException(
             $"Unsupported [StructOfArrays] write container '{seqType}'.");
     }
+  }
+
+  private static void EmitReadNewSoaCall_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      string elemTypeName,
+      string countExpr,
+      bool isUntilEof) {
+    var seqType = target.Kind;
+    if (!isUntilEof &&
+        !target.HasExplicitTarget &&
+        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
+      var compareSpanExpr = seqType == SequenceType.READ_ONLY_MEMORY
+          ? $"{target.Target}.Span"
+          : target.Target;
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaExpected = new {elemTypeName}[{countExpr}];");
+      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, _soaExpected.AsSpan());");
+      sw.WriteLine($"var _soaActual = {compareSpanExpr};");
+      sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
+      sw.WriteLine("Asserts.Equal(_soaActual[_i], _soaExpected[_i]);");
+      sw.ExitBlock();
+      sw.ExitBlock();
+      return;
+    }
+
+    if (isUntilEof &&
+        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY) {
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaArr = new {elemTypeName}[{countExpr}];");
+      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, _soaArr.AsSpan());");
+      target.EmitCommitFromArray(sw, "_soaArr");
+      sw.ExitBlock();
+      return;
+    }
+
+    if (target.HasExplicitTarget ||
+        seqType is SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY) {
+      var directSpanExpr = target.HasExplicitTarget || seqType == SequenceType.MUTABLE_ARRAY
+          ? $"{target.Target}.AsSpan()"
+          : $"{target.Target}.Span";
+      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, {directSpanExpr});");
+      return;
+    }
+
+    if (seqType == SequenceType.MUTABLE_LIST) {
+      sw.WriteLine("#if NET8_0_OR_GREATER");
+      sw.EnterBlock();
+      sw.WriteLine($"SequencesUtil.PrepareListForOverwrite({target.Target}, {countExpr});");
+      sw.WriteLine(
+          $"{elemTypeName}.ReadStructOfArraysNew({READER_}, System.Runtime.InteropServices.CollectionsMarshal.AsSpan({target.Target}));");
+      sw.ExitBlock();
+      sw.WriteLine("#else");
+      sw.EnterBlock();
+      sw.WriteLine($"var _soaArr = new {elemTypeName}[{countExpr}];");
+      sw.WriteLine($"{elemTypeName}.ReadStructOfArraysNew({READER_}, _soaArr.AsSpan());");
+      sw.WriteLine($"SequencesUtil.SetListFromArray({target.Target}, _soaArr);");
+      sw.ExitBlock();
+      sw.WriteLine("#endif");
+      return;
+    }
+
+    throw new NotSupportedException(
+        $"Unsupported [StructOfArrays] ReadNew sequence container '{seqType}'.");
   }
 
   private static void EmitInvokeReadHelpers_(
@@ -593,6 +662,165 @@ internal static class StructOfArraysCodegen {
       ValidationCodegen.EmitContainerValidations(sw, container, "_e");
       sw.ExitBlock();
     }
+  }
+
+  private static void EmitReadNewSoaBody_(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      EquatableArray<IBinaryStep> steps,
+      ReadNewModel readNew,
+      string spanVar) {
+    sw.EnterBlock($"if ({spanVar}.IsEmpty)");
+    sw.WriteLine("return;");
+    sw.ExitBlock();
+
+    var hasListInit = false;
+    foreach (var member in container.Members) {
+      if (member is not ISchemaValueMember { IsSkipped: false } vm ||
+          string.IsNullOrEmpty(vm.MemberTypeQualifiedName)) {
+        continue;
+      }
+
+      var cleanName = vm.Name.TrimStart('@');
+      if (vm.IsPosition && vm.MemberType.IsReadOnly) {
+        sw.WriteLine($"var _posAssert_{cleanName} = new long?[{spanVar}.Length];");
+        continue;
+      }
+
+      sw.WriteLine($"var _soa_{cleanName} = {FormatSoaPlaneArrayAllocation_(vm.MemberTypeQualifiedName, $"{spanVar}.Length")};");
+      if (vm.MemberType is ISequenceMemberType {
+              SequenceType: SequenceType.MUTABLE_LIST,
+              IsNullable: false
+          }) {
+        hasListInit = true;
+      }
+    }
+
+    if (hasListInit) {
+      sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+      foreach (var member in container.Members) {
+        if (member is ISchemaValueMember {
+                IsSkipped: false,
+                MemberType: ISequenceMemberType {
+                    SequenceType: SequenceType.MUTABLE_LIST,
+                    IsNullable: false
+                } listSeq
+            } vm) {
+          var cleanName = vm.Name.TrimStart('@');
+          sw.WriteLine($"_soa_{cleanName}[_i] = new {listSeq.NonNullableQualifiedName}();");
+        }
+      }
+      sw.ExitBlock();
+    }
+
+    DecomposeContainerSteps_(
+        container,
+        steps,
+        out var containerEndianness,
+        out _,
+        out var planes,
+        out var containerTailSteps);
+
+    if (containerEndianness != null) {
+      sw.WriteLine(
+          $"{READER_}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(containerEndianness, "this")});");
+    }
+
+    foreach (var plane in planes) {
+      foreach (var preStep in plane.PreSteps) {
+        BinarySchemaReaderGenerator.EmitSteps(sw, [preStep], false, "_soa_");
+      }
+
+      if (plane.MemberEndianness != null) {
+        sw.WriteLine(
+            $"{READER_}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(plane.MemberEndianness, "this")});");
+      }
+
+      sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+      BinarySchemaReaderGenerator.EmitSteps(sw, plane.CoreSteps, true, "_soa_");
+      sw.ExitBlock();
+
+      if (plane.MemberEndianness != null) {
+        sw.WriteLine($"{READER_}.PopEndianness();");
+      }
+
+      foreach (var postStep in plane.PostSteps) {
+        BinarySchemaReaderGenerator.EmitSteps(sw, [postStep], false, "_soa_");
+      }
+    }
+
+    if (containerTailSteps.Count > 0) {
+      BinarySchemaReaderGenerator.EmitSteps(sw, containerTailSteps, false, "_soa_");
+    }
+
+    if (containerEndianness != null) {
+      sw.WriteLine($"{READER_}.PopEndianness();");
+    }
+
+    var hasContainerAsserts = container.AssertMethods.Any(a => a.IsValid);
+    var hasReadOnlyPositions = container.Members.OfType<ISchemaValueMember>().Any(
+        vm => !vm.IsSkipped && vm.IsPosition && vm.MemberType.IsReadOnly);
+    var needsItemVar = hasContainerAsserts || hasReadOnlyPositions;
+
+    sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
+    if (needsItemVar) {
+      SharedCodegenHelpers.EmitReadNewObjectCreation(
+          sw,
+          container,
+          readNew,
+          "var _item = ",
+          isIndexedSoa: true);
+      foreach (var roPos in container.Members.OfType<ISchemaValueMember>()) {
+        if (!roPos.IsSkipped && roPos.IsPosition && roPos.MemberType.IsReadOnly) {
+          var cleanName = roPos.Name.TrimStart('@');
+          sw.EnterBlock($"if (_posAssert_{cleanName}[_i] is {{ }} _expectedPos_{cleanName})");
+          sw.WriteLine($"Asserts.Equal(_item.{roPos.Name.EscapeKeyword()}, _expectedPos_{cleanName});");
+          sw.ExitBlock();
+        }
+      }
+      ValidationCodegen.EmitContainerValidations(sw, container, "_item");
+      sw.WriteLine($"{spanVar}[_i] = _item;");
+    } else {
+      SharedCodegenHelpers.EmitReadNewObjectCreation(
+          sw,
+          container,
+          readNew,
+          $"{spanVar}[_i] = ",
+          isIndexedSoa: true);
+    }
+    sw.ExitBlock();
+  }
+
+  private static string FormatSoaPlaneArrayAllocation_(
+      string elementTypeQualifiedName,
+      string countExpr) {
+    var trimmed = elementTypeQualifiedName.TrimEnd();
+    if (trimmed.EndsWith("]?", StringComparison.Ordinal)) {
+      trimmed = trimmed.Substring(0, trimmed.Length - 1).TrimEnd();
+    }
+
+    var rankStart = trimmed.Length;
+    while (rankStart > 0 && trimmed[rankStart - 1] == ']') {
+      var openIdx = trimmed.LastIndexOf('[', rankStart - 2);
+      if (openIdx < 0) {
+        break;
+      }
+      var validRank = true;
+      for (var k = openIdx + 1; k < rankStart - 1; ++k) {
+        if (trimmed[k] != ',' && !char.IsWhiteSpace(trimmed[k])) {
+          validRank = false;
+          break;
+        }
+      }
+      if (!validRank) {
+        break;
+      }
+      rankStart = openIdx;
+    }
+
+    var baseType = trimmed.Substring(0, rankStart);
+    var trailingRanks = trimmed.Substring(rankStart);
+    return $"new {baseType}[{countExpr}]{trailingRanks}";
   }
 
   private static void EmitWriteBody_(

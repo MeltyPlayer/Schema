@@ -406,4 +406,119 @@ internal partial class StructOfArraysBuildTests {
     var vecDst = br4.ReadNew<KnownStructUntilEofSoa>();
     CollectionAssert.AreEqual(vecSrc.Positions, vecDst.Positions);
   }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  public sealed partial record ReadOnlyRecordEntry(
+      ushort A,
+      [property: IntegerFormat(IntegerType.Byte)] bool HasExtra,
+      [property: RIf("HasExtra")] uint? Extra) : IBinaryConvertible;
+
+  [BinarySchema]
+  public readonly partial record struct ReadOnlyRecordStructEntry(ushort Id, byte Flags)
+      : IBinaryConvertible;
+
+  [BinarySchema]
+  public sealed partial class InitVertexEntry : IBinaryConvertible {
+    [WElementCountOf(nameof(Values))]
+    public byte ValueCount { get; init; }
+
+    [RElementCount(nameof(ValueCount))]
+    public ushort[] Values { get; init; } = [];
+
+    [StringEncoding(TextEncoding.Ascii)]
+    [NullTerminated]
+    public string Label { get; init; } = "";
+  }
+
+  [BinarySchema]
+  public sealed partial class MixedAoSAndSoaRecordContainer : IBinaryConvertible {
+    [WElementCountOf(nameof(SoaRecords))]
+    public byte RecordCount { get; init; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(RecordCount))]
+    public ReadOnlyRecordEntry[] SoaRecords { get; init; } = [];
+
+    [ElementCount(1)]
+    public ReadOnlyRecordEntry[] AosRecords { get; init; } = [];
+
+    [StructOfArrays]
+    [ElementCount(2)]
+    public List<ReadOnlyRecordStructEntry> SoaStructList { get; init; } = [];
+
+    [StructOfArrays]
+    [ElementCount(2)]
+    public ImmutableArray<ReadOnlyRecordStructEntry> SoaStructImmutable { get; init; }
+
+    [StructOfArrays]
+    [ElementCount(2)]
+    public InitVertexEntry[] InitVertices { get; init; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ReadNewUntilEofRecordContainer : IBinaryConvertible {
+    [StructOfArrays]
+    [RUntilEof]
+    public ReadOnlyRecordStructEntry[] Entries { get; init; } = [];
+  }
+
+  [Test]
+  public async Task TestReadNewRecordAndInitSoaRoundTripAndMixedReuse() {
+    var src = new MixedAoSAndSoaRecordContainer {
+        SoaRecords = [
+            new ReadOnlyRecordEntry(0x1122, true, 0xAABBCCDD),
+            new ReadOnlyRecordEntry(0x3344, false, null),
+        ],
+        AosRecords = [
+            new ReadOnlyRecordEntry(0x5566, true, 0x12345678),
+        ],
+        SoaStructList = {
+            new ReadOnlyRecordStructEntry(10, 1),
+            new ReadOnlyRecordStructEntry(20, 2),
+        },
+        SoaStructImmutable = [
+            new ReadOnlyRecordStructEntry(30, 3),
+            new ReadOnlyRecordStructEntry(40, 4),
+        ],
+        InitVertices = [
+            new InitVertexEntry { ValueCount = 2, Values = [100, 200], Label = "v0" },
+            new InitVertexEntry { ValueCount = 1, Values = [300], Label = "v1" },
+        ],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = MixedAoSAndSoaRecordContainer.ReadNew(br);
+
+    Assert.AreEqual(2, dst.RecordCount);
+    CollectionAssert.AreEqual(src.SoaRecords, dst.SoaRecords);
+    CollectionAssert.AreEqual(src.AosRecords, dst.AosRecords);
+    CollectionAssert.AreEqual(src.SoaStructList, dst.SoaStructList);
+    CollectionAssert.AreEqual(src.SoaStructImmutable, dst.SoaStructImmutable);
+    CollectionAssert.AreEqual(new ushort[] { 100, 200 }, dst.InitVertices[0].Values);
+    Assert.AreEqual("v0", dst.InitVertices[0].Label);
+    CollectionAssert.AreEqual(new ushort[] { 300 }, dst.InitVertices[1].Values);
+    Assert.AreEqual("v1", dst.InitVertices[1].Label);
+
+    // Fixed-stride [RUntilEof] on ReadNew readonly record struct:
+    var eofSrc = new ReadNewUntilEofRecordContainer {
+        Entries = [
+            new ReadOnlyRecordStructEntry(0x1020, 0xAA),
+            new ReadOnlyRecordStructEntry(0x3040, 0xBB),
+        ],
+    };
+    var bw2 = new SchemaBinaryWriter();
+    eofSrc.Write(bw2);
+    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+    CollectionAssert.AreEqual(
+        new byte[] { 0x20, 0x10, 0x40, 0x30, 0xAA, 0xBB },
+        bytes2);
+    using var br2 = new SchemaBinaryReader(new MemoryStream(bytes2));
+    var eofDst = ReadNewUntilEofRecordContainer.ReadNew(br2);
+    CollectionAssert.AreEqual(eofSrc.Entries, eofDst.Entries);
+  }
 }

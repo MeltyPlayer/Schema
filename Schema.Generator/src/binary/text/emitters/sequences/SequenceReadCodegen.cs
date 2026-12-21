@@ -829,7 +829,7 @@ internal static class SequenceReadCodegen {
       } else {
         return false;
       }
-    } else if (target.SelfAccessor == "_m_") {
+    } else if (target.SelfAccessor is "_m_" or "_soa_") {
       if (target.Kind is not (SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY)) {
         return false;
       }

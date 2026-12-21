@@ -132,10 +132,16 @@ internal static class SharedCodegenHelpers {
       IBinarySchemaContainer container,
       ReadNewModel readNew,
       string prefix,
-      string? blockSuffix = null) {
+      string? blockSuffix = null,
+      bool isIndexedSoa = false) {
+    string FormatVar(string memberName) {
+      var clean = memberName.TrimStart('@');
+      return isIndexedSoa ? $"_soa_{clean}[_i]" : $"_m_{clean}";
+    }
+
     var ctorArgs = string.Join(
         ", ",
-        readNew.ConstructorParams.Select(p => $"_m_{p.MemberName.TrimStart('@')}"));
+        readNew.ConstructorParams.Select(p => FormatVar(p.MemberName)));
     var createExpr = $"new {container.Type.FullTypeKey}({ctorArgs})";
     if (readNew.InitializerMemberNames.Count == 0) {
       sw.WriteLine($"{prefix}{createExpr}{blockSuffix ?? ";"}");
@@ -144,7 +150,7 @@ internal static class SharedCodegenHelpers {
 
     sw.EnterBlock($"{prefix}{createExpr}");
     foreach (var initName in readNew.InitializerMemberNames) {
-      sw.WriteLine($"{initName.EscapeKeyword()} = _m_{initName.TrimStart('@')},");
+      sw.WriteLine($"{initName.EscapeKeyword()} = {FormatVar(initName)},");
     }
     sw.ExitBlock(blockSuffix ?? ";");
   }

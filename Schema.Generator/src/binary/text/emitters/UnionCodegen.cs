@@ -21,7 +21,7 @@ internal static class UnionCodegen {
         unionMemberType.AccessChainToTag.RawPath,
         targetPrefix);
 
-    var selfAccessor = targetPrefix == "_m_" ? "_m_" : "this";
+    var selfAccessor = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
     sw.EnterBlock($"switch ({tagAccessor})");
     foreach (var unionCase in unionMemberType.Cases) {
       if (EmitUnionCaseLabels_(
@@ -134,7 +134,7 @@ internal static class UnionCodegen {
           $"{assignTargetExpr} = ",
           ";",
           isShared: false,
-          targetPrefix: selfAccessor == "_m_" ? "_m_" : "this.");
+          targetPrefix: CodegenFormatting.GetTargetPrefix(selfAccessor));
       return;
     }
 

@@ -343,4 +343,45 @@ internal class StructOfArraysTests {
     Assert.Greater(m21Idx, m11Idx);
     Assert.Greater(m12Idx, m21Idx);
   }
+
+  [Test]
+  public void TestStructOfArraysReadNewRecordAndInitCodegen() {
+    var src = """
+              using schema.binary;
+              using schema.binary.attributes;
+
+              namespace foo.bar;
+
+              [BinarySchema]
+              public sealed partial record ReadOnlyEntry(
+                  ushort Tag,
+                  [property: IntegerFormat(IntegerType.Byte)] bool HasExtra,
+                  [property: RIf(nameof(HasExtra))] uint? Extra) : IBinaryConvertible;
+
+              [BinarySchema]
+              public sealed partial class InitContainer : IBinaryConvertible {
+                [WElementCountOf(nameof(Entries))]
+                public byte EntryCount { get; private set; }
+
+                [StructOfArrays]
+                [RElementCount(nameof(EntryCount))]
+                public ReadOnlyEntry[] Entries { get; init; } = [];
+              }
+              """;
+
+    var files = BinarySchemaTestUtil.GenerateFiles(src);
+    Assert.AreEqual(2, files.Count);
+
+    var recFile = files[0];
+    StringAssert.Contains("internal static void ReadStructOfArraysNew(IBinaryReader br, Span<global::foo.bar.ReadOnlyEntry> items)", recFile);
+    StringAssert.Contains("internal static void WriteStructOfArrays(IBinaryWriter bw, ReadOnlySpan<global::foo.bar.ReadOnlyEntry> items)", recFile);
+    StringAssert.Contains("var _soa_Tag = new ushort[items.Length];", recFile);
+    StringAssert.Contains("_soa_Tag[_i] = br.ReadUInt16();", recFile);
+    StringAssert.Contains("if (_soa_HasExtra[_i])", recFile);
+    StringAssert.Contains("items[_i] = new global::foo.bar.ReadOnlyEntry(_soa_Tag[_i], _soa_HasExtra[_i], _soa_Extra[_i]);", recFile);
+
+    var contFile = files[1];
+    StringAssert.Contains("ReadOnlyEntry.ReadStructOfArraysNew(br, _m_Entries.AsSpan());", contFile);
+    StringAssert.Contains("ReadOnlyEntry.WriteStructOfArrays(bw, this.Entries.AsSpan());", contFile);
+  }
 }

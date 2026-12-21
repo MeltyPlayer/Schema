@@ -31,6 +31,9 @@ public sealed class BinarySchemaFileGenerator {
     if (StructOfArraysCodegen.ShouldEmitHelpers(container)) {
       dependencies.Add("System");
       dependencies.Add("schema.binary");
+      if (container.ReadNewModel is { UsesReadNewConstruction: true }) {
+        dependencies.Add("schema.util.sequences");
+      }
       if (container.AssertMethods.Any(a => a.IsValid)) {
         if (container.NeedsRead) {
           dependencies.Add("schema.util.asserts");

@@ -9,11 +9,11 @@ namespace schema.binary.text;
 
 internal static class CodegenFormatting {
   public static string GetTargetPrefix(string selfAccessor)
-    => selfAccessor == "_m_" ? "_m_" : $"{selfAccessor}.";
+    => selfAccessor is "_m_" or "_soa_" ? selfAccessor : $"{selfAccessor}.";
 
   public static string GetSelfAccessorFromTargetPrefix(string targetPrefix)
-    => targetPrefix == "_m_"
-        ? "_m_"
+    => targetPrefix is "_m_" or "_soa_"
+        ? targetPrefix
         : targetPrefix.EndsWith(".", StringComparison.Ordinal)
             ? targetPrefix.Substring(0, targetPrefix.Length - 1)
             : targetPrefix;
@@ -26,6 +26,16 @@ internal static class CodegenFormatting {
     }
 
     var dotIndex = rawMemberPath.IndexOf('.');
+    if (targetPrefix == "_soa_") {
+      if (dotIndex < 0) {
+        return $"_soa_{rawMemberPath.TrimStart('@')}[_i]";
+      }
+
+      var soaFirst = $"_soa_{rawMemberPath.Substring(0, dotIndex).TrimStart('@')}[_i]";
+      var soaRest = FormatEscapedMemberPath(rawMemberPath.Substring(dotIndex + 1));
+      return $"{soaFirst}.{soaRest}";
+    }
+
     if (dotIndex < 0) {
       return $"{targetPrefix}{rawMemberPath.TrimStart('@')}";
     }

@@ -724,6 +724,8 @@ public class BinarySchemaReaderGenerator {
       if (member.MemberType.IsReadOnly) {
         if (targetPrefix == "_m_") {
           sw.WriteLine($"_posAssert_{member.Name.TrimStart('@')} = {READER}.Position;");
+        } else if (targetPrefix == "_soa_") {
+          sw.WriteLine($"_posAssert_{member.Name.TrimStart('@')}[_i] = {READER}.Position;");
         } else {
           sw.WriteLine($"{READER}.AssertPosition({targetExpr});");
         }
@@ -822,8 +824,8 @@ public class BinarySchemaReaderGenerator {
   internal static string FormatAlignMember_(
       IMemberReference otherMember,
       string selfAccessor = "this") {
-    var access = selfAccessor == "_m_"
-        ? CodegenFormatting.FormatMemberAccess(otherMember.Name, "_m_")
+    var access = selfAccessor is "_m_" or "_soa_"
+        ? CodegenFormatting.FormatMemberAccess(otherMember.Name, selfAccessor)
         : $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(otherMember.Name)}";
     return otherMember.PrimitiveType is SchemaPrimitiveType.Byte
                                      or SchemaPrimitiveType.UInt16
