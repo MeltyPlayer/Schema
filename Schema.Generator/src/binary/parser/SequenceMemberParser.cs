@@ -68,9 +68,9 @@ internal static class SequenceMemberParser {
             out baseChain);
       }
 
-      var baseQueue = string.IsNullOrWhiteSpace(pointersToElementsAttr.BaseQueue)
-          ? null
-          : pointersToElementsAttr.BaseQueue;
+      var baseQueue =
+          SchemaKeyParser.GetFirstMemberBaseQueue(memberBetterSymbol.Symbol) ??
+          SchemaKeyModel.None;
 
       PointerResolverParser.TryParse(
           containerBetterSymbol,

@@ -264,7 +264,7 @@ public static partial class BinaryStepExtensions {
               queueStep.Children,
               outOfLineEntries,
               offset: null,
-              queueName: queueStep.QueueName,
+              queueName: queueStep.QueueKey.FormatForDisplay(),
               overriddenEndianness: overriddenEndianness,
               activeConditions: activeConditions);
           break;
@@ -386,7 +386,7 @@ public static partial class BinaryStepExtensions {
             stepOffsets.Add(new RawControlOffset {
                 Kind = RawControlOffsetKind.EMIT_QUEUE,
                 Offset = containerSize,
-                Name = emitQueueStep.QueueName,
+                Name = emitQueueStep.QueueKey.FormatForDisplay(),
             });
           }
           containerSize = null;
@@ -635,7 +635,7 @@ public static partial class BinaryStepExtensions {
               innerQueue.Children,
               outOfLineEntries,
               offset,
-              innerQueue.QueueName,
+              innerQueue.QueueKey.FormatForDisplay(),
               overriddenEndianness,
               activeConditions);
           break;
@@ -695,7 +695,7 @@ public static partial class BinaryStepExtensions {
         } ptrSequenceType &&
         SizeUtil.TryGetSize(pointersToElements.PointerType, out var ptrSize)) {
       var ptrTableBytes = checked((int) ptrSequenceType.ConstLength) * ptrSize;
-      if (valueMember.QueueName != null) {
+      if (!valueMember.QueueKey.IsEmpty) {
         containerSize += ptrTableBytes;
         minSize += ptrTableBytes;
       } else if (pointersToElements.NullValue == null &&

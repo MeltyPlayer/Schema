@@ -32,15 +32,18 @@ public static partial class BinaryStepExtensions {
       steps.Add(new FixedExpectationBinaryStep { Expectation = exp });
     }
 
+    var allowSkippedProvideSteps =
+        container.ReadNewModel is not { UsesReadNewConstruction: true };
+
     foreach (var member in container.Members) {
-      foreach (var queueName in member.EmitQueuesBefore) {
-        if (!string.IsNullOrWhiteSpace(queueName)) {
-          steps.Add(new EmitQueueBinaryStep { QueueName = queueName });
+      foreach (var queueKey in member.EmitQueuesBefore) {
+        if (!queueKey.IsEmpty) {
+          steps.Add(new EmitQueueBinaryStep { QueueKey = queueKey });
         }
       }
 
       if (member is ISchemaProvideMember provideOnlyMember) {
-        if (provideOnlyMember.Provides.Count > 0) {
+        if (allowSkippedProvideSteps && provideOnlyMember.Provides.Count > 0) {
           steps.Add(new ProvideBinaryStep {
               MemberName = provideOnlyMember.Name,
               Provides = provideOnlyMember.Provides,
@@ -55,7 +58,7 @@ public static partial class BinaryStepExtensions {
       }
 
       if (member is ISchemaValueMember { IsSkipped: true } skippedMember) {
-        if (skippedMember.Provides.Count > 0) {
+        if (allowSkippedProvideSteps && skippedMember.Provides.Count > 0) {
           steps.Add(new ProvideBinaryStep {
               MemberName = skippedMember.Name,
               Provides = skippedMember.Provides,
@@ -74,7 +77,7 @@ public static partial class BinaryStepExtensions {
         var isPointersToElements =
             resolvedMemberType is ISequenceMemberType { PointersToElements: not null };
         var hasSectionWrapper =
-            valueMember.QueueName != null && !isPointersToElements;
+            !valueMember.QueueKey.IsEmpty && !isPointersToElements;
         var wrapInlineShared =
             valueMember.IsShared && !hasSectionWrapper && !isPointersToElements;
         var wrapSectionShared = valueMember.IsShared && hasSectionWrapper;
@@ -82,7 +85,7 @@ public static partial class BinaryStepExtensions {
             valueMember.MemberType.IsNullable &&
             (resolvedMemberType is not IContainerMemberType || wrapInlineShared) &&
             valueMember.If == null &&
-            valueMember.QueueName == null;
+            valueMember.QueueKey.IsEmpty;
         var guardExpectationsForNullableContainer =
             resolvedMemberType is IContainerMemberType &&
             valueMember.MemberType.IsNullable &&
@@ -132,7 +135,7 @@ public static partial class BinaryStepExtensions {
             valueMember.MemberType.IsNullable &&
             !wrapInlineShared &&
             valueMember.If == null &&
-            valueMember.QueueName == null;
+            valueMember.QueueKey.IsEmpty;
         if (!valueMember.IsPosition &&
             resolvedMemberType is IContainerMemberType {
                 IsChild: true,
@@ -271,14 +274,14 @@ public static partial class BinaryStepExtensions {
           ];
         }
 
-        if (outerValueMember.QueueName is { } queueName &&
+        if (!outerValueMember.QueueKey.IsEmpty &&
             outerValueMember.MemberType is not ISequenceMemberType {
                 PointersToElements: not null
             }) {
           memberSteps = [
               new QueueBinaryStep {
                   Member = outerValueMember,
-                  QueueName = queueName,
+                  QueueKey = outerValueMember.QueueKey,
                   Children = memberSteps.ToEquatableArray()
               }
           ];
@@ -420,15 +423,15 @@ public static partial class BinaryStepExtensions {
   private static void AddPushQueueScopeSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
-    var pushedNames = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var queueName in container.EmitQueues.Concat(
+    var pushedKeys = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var queueKey in container.EmitQueues.Concat(
                  container.Members.SelectMany(m => m.EmitQueuesBefore))) {
-      if (string.IsNullOrWhiteSpace(queueName)) {
+      if (queueKey.IsEmpty) {
         continue;
       }
 
-      if (pushedNames.Add(queueName)) {
-        steps.Add(new PushQueueScopeBinaryStep { QueueName = queueName });
+      if (pushedKeys.Add(queueKey.CanonicalKey)) {
+        steps.Add(new PushQueueScopeBinaryStep { QueueKey = queueKey });
       }
     }
   }
@@ -436,14 +439,14 @@ public static partial class BinaryStepExtensions {
   private static void AddEmitQueueSteps_(
       IBinarySchemaContainer container,
       List<IBinaryStep> steps) {
-    var emittedNames = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var queueName in container.EmitQueues) {
-      if (string.IsNullOrWhiteSpace(queueName)) {
+    var emittedKeys = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var queueKey in container.EmitQueues) {
+      if (queueKey.IsEmpty) {
         continue;
       }
 
-      if (emittedNames.Add(queueName)) {
-        steps.Add(new EmitQueueBinaryStep { QueueName = queueName });
+      if (emittedKeys.Add(queueKey.CanonicalKey)) {
+        steps.Add(new EmitQueueBinaryStep { QueueKey = queueKey });
       }
     }
   }

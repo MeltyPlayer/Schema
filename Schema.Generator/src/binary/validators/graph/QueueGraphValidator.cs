@@ -32,22 +32,23 @@ internal static class QueueGraphValidator {
         continue;
       }
 
-      foreach (var queueName in node.UsedQueues) {
-        var maxUsedOrdinal = node.GetMaxUsedOrdinal(queueName);
+      foreach (var queueKey in node.UsedQueues) {
+        var canonicalQueueKey = queueKey.CanonicalKey;
+        var maxUsedOrdinal = node.GetMaxUsedOrdinal(queueKey);
         var failingTargets = SchemaGraphContext.FindFailingRootsUpward(
             node.TypeKey,
             nodesByKey,
             serializableParentEdges,
             stopAtPositionOriginBoundary: true,
             isSelfSatisfied: current => ReferenceEquals(current, node) &&
-                                        current.TryGetEmitOrdinal(queueName, out var selfEmitOrd) &&
+                                        current.TryGetEmitOrdinal(queueKey, out var selfEmitOrd) &&
                                         selfEmitOrd > maxUsedOrdinal,
             isEdgeSatisfied: edge => nodesByKey.TryGetValue(edge.ParentKey, out var parentNode) &&
-                                     parentNode.TryGetEmitOrdinal(queueName, out var parentEmitOrd) &&
+                                     parentNode.TryGetEmitOrdinal(queueKey, out var parentEmitOrd) &&
                                      parentEmitOrd > edge.MemberOrdinal);
 
         foreach (var failingKey in failingTargets.OrderBy(k => k, StringComparer.Ordinal)) {
-          if (!reportedMissingQueues.Add((failingKey, queueName))) {
+          if (!reportedMissingQueues.Add((failingKey, canonicalQueueKey))) {
             continue;
           }
 
@@ -59,7 +60,7 @@ internal static class QueueGraphValidator {
                   QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor,
                   failingNode.Location.ToLocation(),
                   failingNode.DisplayName,
-                  queueName,
+                  queueKey.FormatForValidatorArg(),
                   node.DisplayName)));
         }
       }
@@ -70,13 +71,13 @@ internal static class QueueGraphValidator {
         continue;
       }
 
-      foreach (var queueName in node.EmitQueues) {
-        if (!node.TryGetEmitOrdinal(queueName, out var emitOrdinal)) {
+      foreach (var queueKey in node.EmitQueues) {
+        if (!node.TryGetEmitOrdinal(queueKey, out var emitOrdinal)) {
           emitOrdinal = int.MaxValue;
         }
 
-        if (node.UsedQueues.Contains(queueName) &&
-            node.GetMinUsedOrdinal(queueName) < emitOrdinal) {
+        if (node.ContainsUsedQueue(queueKey) &&
+            node.GetMinUsedOrdinal(queueKey) < emitOrdinal) {
           continue;
         }
 
@@ -112,12 +113,12 @@ internal static class QueueGraphValidator {
             continue;
           }
 
-          if (childNode.UsedQueues.Contains(queueName)) {
+          if (childNode.ContainsUsedQueue(queueKey)) {
             used = true;
             break;
           }
 
-          if (childNode.EmitQueues.Contains(queueName)) {
+          if (childNode.ContainsEmitQueue(queueKey)) {
             continue;
           }
 
@@ -140,7 +141,7 @@ internal static class QueueGraphValidator {
                   QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor,
                   node.Location.ToLocation(),
                   node.DisplayName,
-                  queueName)));
+                  queueKey.FormatForValidatorArg())));
         }
       }
     }

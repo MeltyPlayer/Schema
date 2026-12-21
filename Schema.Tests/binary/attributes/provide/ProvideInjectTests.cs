@@ -538,5 +538,152 @@ internal class ProvideInjectTests {
       Assert.IsEmpty(c.Diagnostics);
     }
   }
+
+  [Test]
+  public void TestKeyedProvideAndInjectValidationAndIsolation() {
+    var mismatched = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum CtxKey { Primary, Secondary }
+
+        [BinarySchema]
+        [ProvideToContext("Alpha")]
+        public sealed partial class Root : IBinaryConvertible {
+          public Child Child { get; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class Child : IBinaryConvertible {
+          [InjectFromContext]
+          public Root Unkeyed { get; set; } = null!;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        mismatched[0].Diagnostics,
+        ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
+
+    var enumTypeMismatch = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum EnumOne { Slot = 1 }
+        public enum EnumTwo { Slot = 1 }
+
+        [BinarySchema]
+        [ProvideToContext(EnumOne.Slot)]
+        public sealed partial class Root : IBinaryConvertible {
+          public Child Child { get; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class Child : IBinaryConvertible {
+          [InjectFromContext(EnumTwo.Slot)]
+          public Root WrongEnum { get; set; } = null!;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        enumTypeMismatch[0].Diagnostics,
+        ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
+
+    var invalidAndDuplicateKeys = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [ProvideToContext("   ")]
+        [ProvideToContext("Ok", Key = "Other")]
+        [ProvideToContext(Key = typeof(int))]
+        public sealed partial class BadProvider : IBinaryConvertible {
+          public BadConsumer Child { get; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class BadConsumer : IBinaryConvertible {
+          [InjectFromContext("")]
+          public BadProvider? EmptyKey { get; set; }
+
+          [InjectFromContext("A", Key = "B")]
+          public BadProvider? DupKey { get; set; }
+
+          [InjectFromContext(123)]
+          public BadProvider? IntKey { get; set; }
+
+          [InjectFromContext(Key = typeof(int))]
+          public BadProvider? TypeKey { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        invalidAndDuplicateKeys[0].Diagnostics,
+        ProvideValidator.PROVIDE_INVALID_KEY_RULE.DiagnosticDescriptor,
+        ProvideValidator.PROVIDE_DUPLICATE_KEY_RULE.DiagnosticDescriptor,
+        ProvideValidator.PROVIDE_INVALID_KEY_RULE.DiagnosticDescriptor);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        invalidAndDuplicateKeys[1].Diagnostics,
+        InjectValidator.INJECT_INVALID_KEY_RULE.DiagnosticDescriptor,
+        InjectValidator.INJECT_DUPLICATE_KEY_RULE.DiagnosticDescriptor,
+        InjectValidator.INJECT_INVALID_KEY_RULE.DiagnosticDescriptor,
+        InjectValidator.INJECT_INVALID_KEY_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestIgnoreWithProvideOnReadNewProducesDiagnostic() {
+    var parsed = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class Helper { }
+
+        [BinarySchema]
+        public sealed partial record ReadNewWithIgnoredProvide(byte Value) : IBinaryDeserializable {
+          [Ignore]
+          [ProvideToContext]
+          public Helper IgnoredHelper { get; } = new();
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        parsed[0].Diagnostics,
+        ProvideValidator.PROVIDE_CANNOT_BE_ON_SKIPPED_MEMBER_IN_READ_NEW_RULE.DiagnosticDescriptor);
+
+    var validMutableIgnoredProvide = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class Helper { }
+
+        [BinarySchema]
+        public sealed partial class MutableWithIgnoredProvide : IBinaryDeserializable {
+          [Ignore]
+          [ProvideToContext]
+          public Helper IgnoredHelper { get; } = new();
+
+          public HelperConsumer Child { get; } = new();
+        }
+
+        [BinarySchema]
+        public sealed partial class HelperConsumer : IBinaryDeserializable {
+          [InjectFromContext]
+          public Helper Helper { get; set; } = null!;
+        }
+        """);
+    foreach (var c in validMutableIgnoredProvide) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+  }
 }
 

@@ -309,7 +309,7 @@ internal static class ConstantFixupResolver {
         } else if (container.HasBasePositionScope &&
                    !hasQueues &&
                    ptrAttr.AccessChainToBaseMember == null &&
-                   ptrAttr.BaseQueue == null &&
+                   ptrAttr.BaseQueue.IsEmpty &&
                    targetPos.SegmentId == 0) {
           relBaseDiff = targetPos.StartOffset;
         }

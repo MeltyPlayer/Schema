@@ -251,12 +251,45 @@ public sealed partial class SchemaBinaryWriter {
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
+      long pointerOrigin = 0)
+    => this.WritePointerToLabelRelativeToQueue(
+        integerType,
+        label,
+        SchemaKey.From(queueName),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToQueue<TKey>(
+      IntegerType integerType,
+      WriterLabel label,
+      TKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToLabelRelativeToQueue(
+        integerType,
+        label,
+        SchemaKey.From(queueKey),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToLabelRelativeToQueue(
+      IntegerType integerType,
+      WriterLabel label,
+      SchemaKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
       long pointerOrigin = 0) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddLabelPointerRelativeToQueueFixup(
         patch,
         label,
-        queueName,
+        queueKey,
         bytesPerUnit,
         offsetBias,
         pointerOrigin);

@@ -17,8 +17,8 @@ internal static class MethodInvocationScanner {
       int methodOrdinal,
       Compilation compilation,
       ref bool hasPositionOriginBoundary,
-      List<string> usedQueues,
-      List<string> emitQueues,
+      List<SchemaKeyModel> usedQueues,
+      List<SchemaKeyModel> emitQueues,
       List<QueueSectionEntry> usedQueueEntries,
       List<QueueSectionEntry> emitQueueEntries,
       HashSet<string> containerProvidedKeys,
@@ -48,25 +48,23 @@ internal static class MethodInvocationScanner {
           }
           case nameof(IBinaryWriter.DeferToQueue): {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
-                semanticModel.GetConstantValue(
-                    invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
-                !string.IsNullOrWhiteSpace(secName)) {
-              if (!usedQueues.Contains(secName)) {
-                usedQueues.Add(secName);
-              }
-              usedQueueEntries.Add(new QueueSectionEntry(secName, methodOrdinal));
+                SchemaKeyParser.TryParseInvocationArgument(
+                    invocation.ArgumentList.Arguments[0].Expression,
+                    semanticModel,
+                    out var secKey)) {
+              AddUniqueKey_(usedQueues, secKey);
+              usedQueueEntries.Add(new QueueSectionEntry(secKey, methodOrdinal));
             }
             break;
           }
           case nameof(IBinaryWriter.PopAndEmitQueueScope): {
             if (invocation.ArgumentList.Arguments.Count >= 1 &&
-                semanticModel.GetConstantValue(
-                    invocation.ArgumentList.Arguments[0].Expression).Value is string secName &&
-                !string.IsNullOrWhiteSpace(secName)) {
-              if (!emitQueues.Contains(secName)) {
-                emitQueues.Add(secName);
-              }
-              emitQueueEntries.Add(new QueueSectionEntry(secName, int.MaxValue));
+                SchemaKeyParser.TryParseInvocationArgument(
+                    invocation.ArgumentList.Arguments[0].Expression,
+                    semanticModel,
+                    out var secKey)) {
+              AddUniqueKey_(emitQueues, secKey);
+              emitQueueEntries.Add(new QueueSectionEntry(secKey, int.MaxValue));
             }
             break;
           }
@@ -87,22 +85,71 @@ internal static class MethodInvocationScanner {
             }
             break;
           }
+          case nameof(IProvidedStack.PushProvidedKeyed): {
+            var args = invocation.ArgumentList.Arguments;
+            if (args.Count >= 3 &&
+                SchemaKeyParser.TryParseInvocationArgument(
+                    args[2].Expression,
+                    semanticModel,
+                    out var key)) {
+              ITypeSymbol? provideType = null;
+              if (args[1].Expression is TypeOfExpressionSyntax typeOfExpr) {
+                provideType = semanticModel.GetTypeInfo(typeOfExpr.Type).Type;
+              }
+              provideType ??= semanticModel.GetTypeInfo(args[0].Expression).Type;
+              if (provideType != null) {
+                SchemaTypeGraphExtractor.CollectExportedKeys(
+                    provideType,
+                    containerProvidedKeys,
+                    key: key);
+              }
+            }
+            break;
+          }
           case nameof(IProvidedStack.GetProvided): {
-            if (invokedMethod.TypeArguments.Length == 1) {
+            var args = invocation.ArgumentList.Arguments;
+            if (invokedMethod.TypeArguments.Length >= 1) {
               var reqType = invokedMethod.TypeArguments[0].WithNullableAnnotation(
                   NullableAnnotation.None);
-              requiredInjects.Add(new RequiredInjectEntry(
-                  reqType.GetFullyQualifiedKey(),
-                  methodSymbol.Name,
-                  reqType.Name,
-                  AllowSelfProvide: true,
-                  MemberOrdinal: methodOrdinal));
+              if (args.Count == 0 && invokedMethod.TypeArguments.Length == 1) {
+                requiredInjects.Add(new RequiredInjectEntry(
+                    reqType.GetFullyQualifiedKey(),
+                    methodSymbol.Name,
+                    reqType.Name,
+                    AllowSelfProvide: true,
+                    MemberOrdinal: methodOrdinal));
+              } else if (args.Count == 1 &&
+                         SchemaKeyParser.TryParseInvocationArgument(
+                             args[0].Expression,
+                             semanticModel,
+                             out var injectKey)) {
+                requiredInjects.Add(new RequiredInjectEntry(
+                    SchemaKeyParser.FormatPartitionedProvideKey(
+                        reqType.GetFullyQualifiedKey(),
+                        injectKey),
+                    methodSymbol.Name,
+                    $"{reqType.Name} [Key={injectKey.FormatForDisplay()}]",
+                    AllowSelfProvide: true,
+                    MemberOrdinal: methodOrdinal));
+              }
             }
             break;
           }
         }
       }
     }
+  }
+
+  private static void AddUniqueKey_(
+      List<SchemaKeyModel> list,
+      SchemaKeyModel key) {
+    var canonical = key.CanonicalKey;
+    foreach (var existing in list) {
+      if (existing.CanonicalKey == canonical) {
+        return;
+      }
+    }
+    list.Add(key);
   }
 
   private static bool CouldBeTrackedInvocation_(InvocationExpressionSyntax invocation) {
@@ -118,6 +165,7 @@ internal static class MethodInvocationScanner {
                       or nameof(IBinaryWriter.DeferToQueue)
                       or nameof(IBinaryWriter.PopAndEmitQueueScope)
                       or nameof(IProvidedStack.PushProvided)
+                      or nameof(IProvidedStack.PushProvidedKeyed)
                       or nameof(IProvidedStack.GetProvided);
   }
 

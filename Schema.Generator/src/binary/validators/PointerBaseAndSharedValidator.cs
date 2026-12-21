@@ -144,9 +144,29 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       return;
     }
 
+    var hasBaseQueue = false;
+    var hasInvalidBaseQueue = false;
+    foreach (var attrData in memberSymbol.Symbol.GetAttributes()) {
+      var cls = attrData.AttributeClass;
+      if (cls != null &&
+          (cls.IsAttribute<WPointerToAttribute>() ||
+           cls.IsAttribute<WPointerToOrNullAttribute>())) {
+        SchemaKeyParser.TryParseBaseQueueNamedArg(
+            attrData,
+            out hasBaseQueue,
+            out _,
+            out hasInvalidBaseQueue);
+        break;
+      }
+    }
+
+    if (hasInvalidBaseQueue) {
+      memberSymbol.Report(QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
+    }
+
     var modeCount =
         (!string.IsNullOrWhiteSpace(ptrAttr.Base) ? 1 : 0) +
-        (!string.IsNullOrWhiteSpace(ptrAttr.BaseQueue) ? 1 : 0) +
+        (hasBaseQueue ? 1 : 0) +
         (ptrAttr.SelfRelative ? 1 : 0);
     if (modeCount > 1) {
       memberSymbol.Report(CANNOT_COMBINE_POINTER_BASE_MODES_RULE);
@@ -162,9 +182,26 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       return;
     }
 
+    foreach (var attrData in memberSymbol.Symbol.GetAttributes()) {
+      var cls = attrData.AttributeClass;
+      if (cls != null &&
+          (cls.IsAttribute<PointersToElementsAttribute>() ||
+           cls.IsAttribute<PointersToElementsOrNullAttribute>())) {
+        SchemaKeyParser.TryParseBaseQueueNamedArg(
+            attrData,
+            out _,
+            out _,
+            out var hasInvalidBaseQueue);
+        if (hasInvalidBaseQueue) {
+          memberSymbol.Report(QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
+        }
+        break;
+      }
+    }
+
     var modeCount =
         (ptrsModel.BaseChain != null ? 1 : 0) +
-        (ptrsModel.BaseQueue != null ? 1 : 0) +
+        (!ptrsModel.BaseQueue.IsEmpty ? 1 : 0) +
         (ptrsModel.ResolverChain != null ? 1 : 0) +
         (ptrsModel.SelfRelative ? 1 : 0) +
         (ptrsModel.FromEnd ? 1 : 0);
@@ -198,7 +235,7 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
         memberSymbol.HasAttribute<PointersToElementsOrNullAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>() ||
-        memberSymbol.HasAttribute<WDeferToAttribute>();
+        memberSymbol.Symbol.HasAttribute<WDeferToAttribute>();
     if (!hasSupportedAttr) {
       memberSymbol.Report(SHARED_REQUIRES_POINTER_OR_POSITION_RULE);
       return;

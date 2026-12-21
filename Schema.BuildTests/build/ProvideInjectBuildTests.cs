@@ -277,5 +277,96 @@ internal partial class ProvideInjectBuildTests {
     Assert.That(read.MissingContext.HasValue, Is.False);
     Assert.That(read.Value, Is.EqualTo(42));
   }
+
+  public enum StreamSlot : sbyte {
+    Vertex = -1,
+    Index = 0,
+  }
+
+  public interface ICountSource {
+    byte Count { get; }
+  }
+
+  [BinarySchema]
+  public sealed partial class KeyedCountProvider(byte count) : IBinaryConvertible, ICountSource {
+    public byte Count { get; } = count;
+  }
+
+  [BinarySchema]
+  public sealed partial class KeyedRoot : IBinaryConvertible {
+    [ProvideToContext(typeof(ICountSource), StreamSlot.Vertex)]
+    [ProvideToContext(typeof(ICountSource), "SharedStr")]
+    public KeyedCountProvider VertexCfg { get; private set; } = new(0);
+
+    [ProvideToContext(typeof(ICountSource), Key = StreamSlot.Index)]
+    public KeyedCountProvider IndexCfg { get; private set; } = new(0);
+
+    [ProvideToContext]
+    public KeyedCountProvider DefaultCfg { get; private set; } = new(0);
+
+    public KeyedChild Child { get; } = new();
+
+    public void Configure(byte vCount, byte iCount, byte dCount) {
+      this.VertexCfg = new KeyedCountProvider(vCount);
+      this.IndexCfg = new KeyedCountProvider(iCount);
+      this.DefaultCfg = new KeyedCountProvider(dCount);
+    }
+  }
+
+  [BinarySchema]
+  public sealed partial class KeyedChild : IBinaryConvertible {
+    [InjectFromContext(StreamSlot.Vertex)]
+    private ICountSource vertexSource_ = null!;
+
+    [InjectFromContext(Key = StreamSlot.Index)]
+    private ICountSource indexSource_ = null!;
+
+    [InjectFromContext("SharedStr")]
+    private ICountSource stringSource_ = null!;
+
+    [InjectFromContext]
+    private ICountSource defaultSource_ = null!;
+
+    [InjectFromContext("OptionalMissing")]
+    public ICountSource? OptionalMissing { get; set; }
+
+    [RElementCount(nameof(vertexSource_) + "." + nameof(ICountSource.Count))]
+    public byte[] Vertices { get; set; } = [];
+
+    [RElementCount(nameof(indexSource_) + "." + nameof(ICountSource.Count))]
+    public byte[] Indices { get; set; } = [];
+
+    [RElementCount(nameof(stringSource_) + "." + nameof(ICountSource.Count))]
+    public byte[] ShadowedViaStr { get; set; } = [];
+
+    [RElementCount(nameof(defaultSource_) + "." + nameof(ICountSource.Count))]
+    public byte[] Unkeyed { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestKeyedProvideAndInjectRoundTrip() {
+    var root = new KeyedRoot();
+    root.Configure(vCount: 2, iCount: 3, dCount: 1);
+    root.Child.Vertices = [10, 11];
+    root.Child.Indices = [20, 21, 22];
+    root.Child.ShadowedViaStr = [30, 31];
+    root.Child.Unkeyed = [40];
+
+    var bw = new SchemaBinaryWriter();
+    root.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    CollectionAssert.AreEqual(
+        new byte[] { 2, 3, 1, 10, 11, 20, 21, 22, 30, 31, 40 },
+        bytes);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<KeyedRoot>();
+    CollectionAssert.AreEqual(new byte[] { 10, 11 }, dst.Child.Vertices);
+    CollectionAssert.AreEqual(new byte[] { 20, 21, 22 }, dst.Child.Indices);
+    CollectionAssert.AreEqual(new byte[] { 30, 31 }, dst.Child.ShadowedViaStr);
+    CollectionAssert.AreEqual(new byte[] { 40 }, dst.Child.Unkeyed);
+    Assert.IsNull(dst.Child.OptionalMissing);
+  }
 }
 

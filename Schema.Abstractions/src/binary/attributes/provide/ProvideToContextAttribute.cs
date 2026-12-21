@@ -11,7 +11,21 @@ namespace schema.binary.attributes;
     AttributeTargets.Field |
     AttributeTargets.Property,
     AllowMultiple = true)]
-public sealed class ProvideToContextAttribute(Type? exportedType = null) : Attribute {
-  public Type? ExportedType { get; } = exportedType;
+public sealed class ProvideToContextAttribute : Attribute {
+  public ProvideToContextAttribute(Type? exportedType = null) {
+    this.ExportedType = exportedType;
+  }
+
+  public ProvideToContextAttribute(object key) {
+    this.Key = key;
+  }
+
+  public ProvideToContextAttribute(Type? exportedType, object? key) {
+    this.ExportedType = exportedType;
+    this.Key = key;
+  }
+
+  public Type? ExportedType { get; }
+  public object? Key { get; set; }
 }
 

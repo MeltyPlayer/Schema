@@ -106,5 +106,84 @@ internal class ProvidedStackTests {
     var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 20 }, bytes);
   }
+
+  private enum EnumA : sbyte {
+    Zero = 0,
+    NegOne = -1,
+    AliasNegOne = -1,
+  }
+
+  private enum EnumB : ulong {
+    Zero = 0,
+    Large = 0xCAFEBABE12345678UL,
+  }
+
+  [Test]
+  public void TestSchemaKeyIsolationAndZeroValueSafety() {
+    Assert.AreEqual(default(SchemaKey), default(SchemaKey));
+    Assert.AreNotEqual(default(SchemaKey), SchemaKey.From(EnumA.Zero));
+    Assert.AreNotEqual(default(SchemaKey), SchemaKey.From(EnumB.Zero));
+    Assert.AreNotEqual(SchemaKey.From(EnumA.Zero), SchemaKey.From(EnumB.Zero));
+    Assert.AreNotEqual(SchemaKey.From(EnumA.Zero), SchemaKey.From("Zero"));
+    Assert.AreNotEqual(SchemaKey.From(EnumA.Zero), SchemaKey.From("0"));
+    Assert.AreEqual(SchemaKey.From(EnumA.NegOne), SchemaKey.From(EnumA.AliasNegOne));
+    Assert.AreEqual(
+        SchemaKey.From(EnumA.NegOne).GetHashCode(),
+        SchemaKey.From(EnumA.AliasNegOne).GetHashCode());
+
+    using var br = new SchemaBinaryReader(new MemoryStream([0]));
+    var pDefault = new SampleProvider(1, "default");
+    var pString = new SampleProvider(2, "str");
+    var pEnumA = new SampleProvider(3, "enumA");
+    var pEnumB = new SampleProvider(4, "enumB");
+    var pNeg = new SampleProvider(5, "neg");
+    var pLarge = new SampleProvider(6, "large");
+
+    br.PushProvided(pDefault);
+    br.PushProvidedKeyed(pString, typeof(IVersion), "Zero");
+    br.PushProvidedKeyed(pEnumA, typeof(IVersion), EnumA.Zero);
+    br.PushProvidedKeyed(pEnumB, typeof(IVersion), EnumB.Zero);
+    br.PushProvidedKeyed(pNeg, typeof(IVersion), EnumA.NegOne);
+    br.PushProvidedKeyed(pLarge, typeof(IVersion), EnumB.Large);
+
+    Assert.AreSame(pDefault, br.GetProvided<IVersion>());
+    Assert.AreSame(pString, br.GetProvided<IVersion>("Zero"));
+    Assert.AreSame(pEnumA, br.GetProvided<IVersion, EnumA>(EnumA.Zero));
+    Assert.AreSame(pEnumB, br.GetProvided<IVersion, EnumB>(EnumB.Zero));
+    Assert.AreSame(pNeg, br.GetProvided<IVersion, EnumA>(EnumA.AliasNegOne));
+    Assert.AreSame(pLarge, br.GetProvided<IVersion, EnumB>(EnumB.Large));
+    Assert.IsFalse(br.TryGetProvided<ISecretTag, EnumA>(EnumA.Zero, out _));
+
+    var ex = Assert.Throws<InvalidOperationException>(
+        () => br.GetProvided<IVersion, EnumA>((EnumA) 9));
+    StringAssert.Contains("EnumA", ex!.Message);
+  }
+
+  [Test]
+  public void TestKeyedProvidedAndQueueOverloadsZeroAllocation() {
+    using var br = new SchemaBinaryReader(new MemoryStream([0]));
+    var p1 = new SampleProvider(1, "one");
+    var p2 = new SampleProvider(2, "two");
+    br.PushProvidedKeyed(p1, typeof(IVersion), EnumA.Zero);
+    br.PushProvidedKeyed(p2, typeof(IVersion), "str");
+
+    // Warmup JIT
+    _ = br.TryGetProvided<IVersion, EnumA>(EnumA.Zero, out _);
+    _ = br.TryGetProvided<IVersion>("str", out _);
+
+    var before = GC.GetAllocatedBytesForCurrentThread();
+    var ok = true;
+    for (var i = 0; i < 1000; ++i) {
+      ok &= br.TryGetProvided<IVersion, EnumA>(EnumA.Zero, out var v1) &&
+            v1 != null &&
+            v1.Version == 1;
+      ok &= br.TryGetProvided<IVersion>("str", out var v2) &&
+            v2 != null &&
+            v2.Version == 2;
+    }
+    var after = GC.GetAllocatedBytesForCurrentThread();
+    Assert.IsTrue(ok);
+    Assert.AreEqual(before, after);
+  }
 }
 

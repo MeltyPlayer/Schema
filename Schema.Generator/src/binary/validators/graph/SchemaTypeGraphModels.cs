@@ -26,7 +26,7 @@ public readonly record struct RequiredInjectEntry(
     int MemberOrdinal = 0);
 
 public readonly record struct QueueSectionEntry(
-    string QueueName,
+    SchemaKeyModel QueueKey,
     int MemberOrdinal);
 
 public readonly record struct ScopeTrackingNodeSummary(
@@ -139,8 +139,8 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public bool NeedsWrite { get; init; }
   public bool HasPositionOriginBoundary { get; init; }
   public bool HasOpenBinarySerializableMember { get; init; }
-  public EquatableArray<string> EmitQueues { get; init; }
-  public EquatableArray<string> UsedQueues { get; init; }
+  public EquatableArray<SchemaKeyModel> EmitQueues { get; init; }
+  public EquatableArray<SchemaKeyModel> UsedQueues { get; init; }
   public EquatableArray<QueueSectionEntry> EmitQueueEntries { get; init; }
   public EquatableArray<QueueSectionEntry> UsedQueueEntries { get; init; }
   public EquatableArray<string> ContainerProvidedKeys { get; init; }
@@ -153,27 +153,52 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
   public EquatableArray<string> ScopeTrackedTypeKeys { get; init; }
   public EquatableArray<SizeOfBasePositionScopeEntry> SizeOfBasePositionScopeEntries { get; init; }
 
-  public bool TryGetEmitOrdinal(string queueName, out int emitOrdinal) {
+  public bool TryGetEmitOrdinal(SchemaKeyModel queueKey, out int emitOrdinal) {
+    var canonicalKey = queueKey.CanonicalKey;
     foreach (var entry in this.EmitQueueEntries) {
-      if (entry.QueueName == queueName) {
+      if (entry.QueueKey.CanonicalKey == canonicalKey) {
         emitOrdinal = entry.MemberOrdinal;
         return true;
       }
     }
 
-    if (this.EmitQueues.Contains(queueName)) {
-      emitOrdinal = int.MaxValue;
-      return true;
+    foreach (var emitQueue in this.EmitQueues) {
+      if (emitQueue.CanonicalKey == canonicalKey) {
+        emitOrdinal = int.MaxValue;
+        return true;
+      }
     }
 
     emitOrdinal = -1;
     return false;
   }
 
-  public int GetMaxUsedOrdinal(string queueName) {
+  public bool ContainsUsedQueue(SchemaKeyModel queueKey) {
+    var canonicalKey = queueKey.CanonicalKey;
+    foreach (var usedQueue in this.UsedQueues) {
+      if (usedQueue.CanonicalKey == canonicalKey) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public bool ContainsEmitQueue(SchemaKeyModel queueKey) {
+    var canonicalKey = queueKey.CanonicalKey;
+    foreach (var emitQueue in this.EmitQueues) {
+      if (emitQueue.CanonicalKey == canonicalKey) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public int GetMaxUsedOrdinal(SchemaKeyModel queueKey) {
+    var canonicalKey = queueKey.CanonicalKey;
     var maxOrd = -1;
     foreach (var entry in this.UsedQueueEntries) {
-      if (entry.QueueName == queueName && entry.MemberOrdinal > maxOrd) {
+      if (entry.QueueKey.CanonicalKey == canonicalKey &&
+          entry.MemberOrdinal > maxOrd) {
         maxOrd = entry.MemberOrdinal;
       }
     }
@@ -181,10 +206,12 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
     return maxOrd;
   }
 
-  public int GetMinUsedOrdinal(string queueName) {
+  public int GetMinUsedOrdinal(SchemaKeyModel queueKey) {
+    var canonicalKey = queueKey.CanonicalKey;
     var minOrd = int.MaxValue;
     foreach (var entry in this.UsedQueueEntries) {
-      if (entry.QueueName == queueName && entry.MemberOrdinal < minOrd) {
+      if (entry.QueueKey.CanonicalKey == canonicalKey &&
+          entry.MemberOrdinal < minOrd) {
         minOrd = entry.MemberOrdinal;
       }
     }

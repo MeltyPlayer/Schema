@@ -87,7 +87,7 @@ internal class EndiannessParser {
         !chain.Path.Contains('.')) {
       isSelfSerializedMember =
           !targetBetterSymbol.HasAttribute<IgnoreAttribute>() &&
-          !targetBetterSymbol.HasAttribute<InjectFromContextAttribute>();
+          !targetBetterSymbol.Symbol.HasAttribute<InjectFromContextAttribute>();
     }
 
     return true;

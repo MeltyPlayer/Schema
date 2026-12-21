@@ -44,7 +44,7 @@ public interface IBinarySchemaContainer {
   byte PadEndFillByte { get; }
   uint? FixedSize { get; }
   byte FixedSizeFillByte { get; }
-  EquatableArray<string> EmitQueues { get; }
+  EquatableArray<SchemaKeyModel> EmitQueues { get; }
   EquatableArray<ProvideModel> ContainerProvides { get; }
   EquatableArray<InjectMemberModel> InjectedMembers { get; }
   EquatableArray<FixedExpectationModel> ContainerExpectations { get; }
@@ -97,7 +97,9 @@ public readonly record struct AlignEndModel(
     IMemberReference? OtherMember = null,
     byte FillByte = 0);
 
-public readonly record struct ProvideModel(string? ExportedTypeQualifiedName);
+public readonly record struct ProvideModel(
+    string? ExportedTypeQualifiedName,
+    SchemaKeyModel Key = default);
 
 public readonly record struct InjectMemberModel(
     string Name,
@@ -105,7 +107,8 @@ public readonly record struct InjectMemberModel(
     bool IsNullable,
     bool IsReadOnly,
     bool IsValueType = false,
-    bool CanAssignInReadNew = false);
+    bool CanAssignInReadNew = false,
+    SchemaKeyModel Key = default);
 
 public readonly record struct SwitchTagMemberModel(
     string Name,
@@ -201,7 +204,7 @@ public sealed record BinarySchemaContainer(
     EndiannessModel? Endianness,
     AlignEndModel? AlignEnd,
     uint? PadEnd,
-    EquatableArray<string> EmitQueues,
+    EquatableArray<SchemaKeyModel> EmitQueues,
     EquatableArray<ProvideModel> ContainerProvides,
     EquatableArray<InjectMemberModel> InjectedMembers,
     byte PadEndFillByte = 0,

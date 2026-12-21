@@ -6,7 +6,7 @@ namespace schema.binary;
 
 public interface ISchemaMember {
   string Name { get; }
-  EquatableArray<string> EmitQueuesBefore { get; }
+  EquatableArray<SchemaKeyModel> EmitQueuesBefore { get; }
 }
 
 public interface ISchemaMethodMember : ISchemaMember {
@@ -33,7 +33,7 @@ public interface ISchemaValueMember : ISchemaMember {
   IIfAttribute? If { get; }
   IOffset? Offset { get; }
   IScopedSizeAttribute? ScopedSize { get; }
-  string? QueueName { get; }
+  SchemaKeyModel QueueKey { get; }
   bool IsPosition { get; }
   bool CaptureReadPosition { get; }
   bool IsShared { get; }
@@ -76,13 +76,13 @@ public sealed record SchemaMethodMember(
     string Name,
     bool IsReadLogic = true,
     bool IsWriteLogic = false,
-    EquatableArray<string> EmitQueuesBefore = default) : ISchemaMethodMember;
+    EquatableArray<SchemaKeyModel> EmitQueuesBefore = default) : ISchemaMethodMember;
 
 public sealed record SchemaProvideMember(
     string Name,
     EquatableArray<ProvideModel> Provides,
     bool ProvideRequiresNullCheck,
-    EquatableArray<string> EmitQueuesBefore = default) : ISchemaProvideMember;
+    EquatableArray<SchemaKeyModel> EmitQueuesBefore = default) : ISchemaProvideMember;
 
 public sealed record SchemaValueMember(
     string Name,
@@ -95,7 +95,7 @@ public sealed record SchemaValueMember(
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
-    string? QueueName,
+    SchemaKeyModel QueueKey,
     bool IsPosition,
     bool CaptureReadPosition,
     bool IsShared,
@@ -105,7 +105,7 @@ public sealed record SchemaValueMember(
     byte PadStartFillByte = 0,
     byte PadEndFillByte = 0,
     EquatableArray<FixedExpectationModel> Expectations = default,
-    EquatableArray<string> EmitQueuesBefore = default,
+    EquatableArray<SchemaKeyModel> EmitQueuesBefore = default,
     bool IsNotEof = false,
     bool IsChunkMember = false,
     TransformModel? Transform = null,
@@ -129,7 +129,7 @@ public sealed record SchemaValueMember(
         If: null,
         Offset: null,
         ScopedSize: null,
-        QueueName: null,
+        QueueKey: default,
         IsPosition: false,
         CaptureReadPosition: false,
         IsShared: false,

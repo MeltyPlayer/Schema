@@ -657,7 +657,7 @@ internal static class SpanFastPathClassifier {
       return true;
     }
 
-    if (vm.QueueName != null ||
+    if (!vm.QueueKey.IsEmpty ||
         vm.IsShared ||
         vm.Offset != null ||
         vm.Transform != null ||

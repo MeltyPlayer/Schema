@@ -260,7 +260,7 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
           vm.SkipToPosition != null ||
           vm.ScopedSize != null ||
           vm.Transform != null ||
-          vm.QueueName != null ||
+          !vm.QueueKey.IsEmpty ||
           vm.EmitQueuesBefore.Count > 0 ||
           vm.Offset != null ||
           vm.IsShared ||

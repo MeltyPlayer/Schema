@@ -104,6 +104,10 @@ internal static class SchemaAttributeTypes {
         attributeClass.IsType<SwitchCaseRangeAttribute>() ||
         attributeClass.IsType<SwitchDefaultAttribute>() ||
         attributeClass.IsType<ProvideToContextAttribute>() ||
+        attributeClass.IsType<InjectFromContextAttribute>() ||
+        attributeClass.IsType<WDeferToAttribute>() ||
+        attributeClass.IsType<WEmitDeferredAtAttribute>() ||
+        attributeClass.IsType<WEmitDeferredAtEndAttribute>() ||
         attributeClass.IsAttribute<TransformAttribute>() ||
         attributeClass.IsAttribute<BinaryConverterAttribute>()) {
       return false;

@@ -18,16 +18,34 @@ internal static class ProvideCodegen {
       }
 
       var targetExpr = CodegenFormatting.FormatMemberAccess(inject.Name, targetPrefix);
-      if (inject.IsNullable) {
-        var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
-        var defaultExpr = inject.IsValueType
-            ? $"default({inject.QualifiedTypeName}?)"
-            : "default";
-        sw.WriteLine(
-            $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
+      if (inject.Key.IsEmpty) {
+        if (inject.IsNullable) {
+          var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
+          var defaultExpr = inject.IsValueType
+              ? $"default({inject.QualifiedTypeName}?)"
+              : "default";
+          sw.WriteLine(
+              $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
+        } else {
+          sw.WriteLine(
+              $"{targetExpr} = {readerOrWriterName}.GetProvided<{inject.QualifiedTypeName}>();");
+        }
       } else {
-        sw.WriteLine(
-            $"{targetExpr} = {readerOrWriterName}.GetProvided<{inject.QualifiedTypeName}>();");
+        var keyArg = CodegenFormatting.FormatSchemaKeyArgument(inject.Key);
+        var typeArgs = inject.Key.IsEnum
+            ? $"{inject.QualifiedTypeName}, {inject.Key.EnumQualifiedTypeName}"
+            : inject.QualifiedTypeName;
+        if (inject.IsNullable) {
+          var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
+          var defaultExpr = inject.IsValueType
+              ? $"default({inject.QualifiedTypeName}?)"
+              : "default";
+          sw.WriteLine(
+              $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{typeArgs}>({keyArg}, out var {tempVar}) ? {tempVar} : {defaultExpr};");
+        } else {
+          sw.WriteLine(
+              $"{targetExpr} = {readerOrWriterName}.GetProvided<{typeArgs}>({keyArg});");
+        }
       }
     }
   }
@@ -43,7 +61,12 @@ internal static class ProvideCodegen {
 
     sw.WriteLine("var _providedCount = 0;");
     foreach (var provide in container.ContainerProvides) {
-      WritePushCall_(sw, "this", provide.ExportedTypeQualifiedName, readerOrWriterName);
+      WritePushCall_(
+          sw,
+          "this",
+          provide.ExportedTypeQualifiedName,
+          provide.Key,
+          readerOrWriterName);
     }
 
     if (!alreadyInTry) {
@@ -89,6 +112,7 @@ internal static class ProvideCodegen {
           sw,
           memberAccess,
           provide.ExportedTypeQualifiedName,
+          provide.Key,
           readerOrWriterName);
     }
 
@@ -101,8 +125,16 @@ internal static class ProvideCodegen {
       ISourceWriter sw,
       string targetExpr,
       string? exportedTypeQualifiedName,
+      SchemaKeyModel key,
       string readerOrWriterName) {
-    if (exportedTypeQualifiedName != null) {
+    if (!key.IsEmpty) {
+      var exportedArg = exportedTypeQualifiedName != null
+          ? $"typeof({exportedTypeQualifiedName})"
+          : "null";
+      var keyArg = CodegenFormatting.FormatSchemaKeyArgument(key);
+      sw.WriteLine(
+          $"{readerOrWriterName}.PushProvidedKeyed({targetExpr}, {exportedArg}, {keyArg});");
+    } else if (exportedTypeQualifiedName != null) {
       sw.WriteLine(
           $"{readerOrWriterName}.PushProvided({targetExpr}, typeof({exportedTypeQualifiedName}));");
     } else {

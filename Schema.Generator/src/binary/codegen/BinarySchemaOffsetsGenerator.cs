@@ -117,11 +117,12 @@ public class BinarySchemaOffsetsGenerator {
 
     var emitQueues = container.EmitQueues
                               .Concat(container.Members.SelectMany(m => m.EmitQueuesBefore))
-                              .Where(q => !string.IsNullOrWhiteSpace(q))
+                              .Where(q => !q.IsEmpty)
+                              .Select(q => q.FormatForDisplay())
                               .Distinct()
                               .ToArray();
     if (emitQueues.Length > 0) {
-      var formattedQueues = string.Join(", ", emitQueues.Select(q => $"\"{q}\""));
+      var formattedQueues = string.Join(", ", emitQueues);
       sw.WriteLine(
           $"///   Emits queues: {SchemaRemarksFormatting.Escape(formattedQueues)}<br/>");
     }

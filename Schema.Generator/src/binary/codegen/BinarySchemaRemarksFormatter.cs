@@ -109,7 +109,7 @@ internal static class BinarySchemaRemarksFormatter {
         return FormatEntry_($"{offsetPrefix}: [FixedSize({ctrl.Value})]", (sizeText, detailsText));
       }
       case RawControlOffsetKind.EMIT_QUEUE:
-        return $"{offsetPrefix}: [EmitQueue(\"{ctrl.Name}\")]";
+        return $"{offsetPrefix}: [EmitQueue({ctrl.Name})]";
       case RawControlOffsetKind.BOM:
         return FormatEntry_(
             $"{offsetPrefix}: [BOM]",
@@ -168,7 +168,7 @@ internal static class BinarySchemaRemarksFormatter {
     }
 
     if (queueName != null) {
-      return $"deferred -> \"{queueName}\"";
+      return $"deferred -> {queueName}";
     }
 
     return "@(out-of-line)";
@@ -191,7 +191,7 @@ internal static class BinarySchemaRemarksFormatter {
                    LengthSourceType: SequenceCountType.ConstLength,
                } ptrSeq &&
                SizeUtil.TryGetSize(pointersToElements.PointerType, out var ptrSize)) {
-      if (valueMember.QueueName != null) {
+      if (!valueMember.QueueKey.IsEmpty) {
         sizeText = SchemaRemarksFormatting.FormatByteCount(
             checked((int) ptrSeq.ConstLength) * ptrSize);
       } else if (pointersToElements.NullValue == null &&
@@ -227,14 +227,17 @@ internal static class BinarySchemaRemarksFormatter {
       }
     }
 
-    var effectiveQueue = deferredQueueName ?? valueMember.QueueName;
+    var memberQueueDisplay = !valueMember.QueueKey.IsEmpty
+        ? valueMember.QueueKey.FormatForDisplay()
+        : null;
+    var effectiveQueue = deferredQueueName ?? memberQueueDisplay;
     if (!string.IsNullOrWhiteSpace(effectiveQueue) &&
         !(valueMember.Offset == null && deferredQueueName != null &&
           valueMember.MemberType is not ISequenceMemberType { PointersToElements: not null })) {
-      details.Add($"deferred -> \"{effectiveQueue}\"");
+      details.Add($"deferred -> {effectiveQueue}");
     } else if (valueMember.MemberType is ISequenceMemberType { PointersToElements: not null } &&
-               !string.IsNullOrWhiteSpace(valueMember.QueueName)) {
-      details.Add($"deferred -> \"{valueMember.QueueName}\"");
+               !string.IsNullOrWhiteSpace(memberQueueDisplay)) {
+      details.Add($"deferred -> {memberQueueDisplay}");
     }
 
     if (valueMember.MemberType is IIntegerMemberType intMember) {

@@ -19,7 +19,7 @@ public class PointersToElementsAttribute
   public IntegerType PointerType { get; }
   public long? NullValue => null;
   public string? Base { get; set; }
-  public string? BaseQueue { get; set; }
+  public object? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
   bool IPointersToElementsAttribute.FromEnd => false;
   public uint BytesPerUnit { get; set; } = 1;

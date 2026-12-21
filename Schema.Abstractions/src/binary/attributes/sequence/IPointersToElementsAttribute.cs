@@ -4,7 +4,7 @@ public interface IPointersToElementsAttribute {
   IntegerType PointerType { get; }
   long? NullValue { get; }
   string? Base { get; }
-  string? BaseQueue { get; }
+  object? BaseQueue { get; }
   bool SelfRelative { get; }
   bool FromEnd { get; }
   uint BytesPerUnit { get; }

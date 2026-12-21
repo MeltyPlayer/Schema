@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -55,7 +56,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         Endianness: null,
         AlignEnd: null,
         PadEnd: null,
-        EmitQueues: EquatableArray<string>.Empty,
+        EmitQueues: EquatableArray<SchemaKeyModel>.Empty,
         ContainerProvides: EquatableArray<ProvideModel>.Empty,
         InjectedMembers: EquatableArray<InjectMemberModel>.Empty,
         IsPubliclyAccessible: IsPubliclyAccessible_(containerSymbol),
@@ -141,10 +142,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var fixedSizeFillByte = fixedSizeAttr?.FillByte ?? 0;
     var hasGenerateStructOfArraysAttr =
         containerSymbol.HasAttribute<GenerateStructOfArraysAttribute>();
-    var emitQueues = containerBetterSymbol
-                     .GetAttributes<WEmitDeferredAtEndAttribute>()
-                     .Select(a => a.Name)
-                     .ToEquatableArray();
+    var emitQueues = ParseEmitAtEndQueueKeys_(containerSymbol);
 
     var staticContainerEndianness =
         containerEndianness is { Kind: EndiannessBindingKind.STATIC }
@@ -191,12 +189,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             memberBetterSymbol.HasAttribute<WLogicAttribute>();
         if (hasRunAtReadTimeAttribute || hasRunAtWriteTimeAttribute) {
           var methodEmitQueues = hasRunAtWriteTimeAttribute
-              ? memberBetterSymbol.GetAttributes<WEmitDeferredAtAttribute>()
-                                  .Select(a => a.Name)
-                                  .Where(n => !string.IsNullOrWhiteSpace(n))
-                                  .Distinct()
-                                  .ToEquatableArray()
-              : EquatableArray<string>.Empty;
+              ? ParseEmitAtQueueKeys_(methodSymbol)
+              : EquatableArray<SchemaKeyModel>.Empty;
           membersWithSymbols.Add((
               new SchemaMethodMember(
                   methodSymbol.Name,
@@ -215,7 +209,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         continue;
       }
 
-      if (memberBetterSymbol.HasAttribute<InjectFromContextAttribute>()) {
+      if (memberSymbol.HasAttribute<InjectFromContextAttribute>()) {
         injectedMembers.Add(
             ParseInjectMember_(
                 containerSymbol,
@@ -566,12 +560,41 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     return list.ToEquatableArray();
   }
 
+  private static EquatableArray<SchemaKeyModel> ParseEmitAtEndQueueKeys_(
+      ISymbol containerSymbol) {
+    var list = new List<SchemaKeyModel>();
+    foreach (var attrData in containerSymbol.GetAttributeData<WEmitDeferredAtEndAttribute>()) {
+      if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var key)) {
+        list.Add(key);
+      }
+    }
+    return list.ToEquatableArray();
+  }
+
+  private static EquatableArray<SchemaKeyModel> ParseEmitAtQueueKeys_(
+      ISymbol memberSymbol) {
+    var list = new List<SchemaKeyModel>();
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var attrData in memberSymbol.GetAttributeData<WEmitDeferredAtAttribute>()) {
+      if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var key) &&
+          seen.Add(key.CanonicalKey)) {
+        list.Add(key);
+      }
+    }
+    return list.ToEquatableArray();
+  }
+
   private static EquatableArray<ProvideModel> ParseProvideModels_(ISymbol symbol) {
     var list = new List<ProvideModel>();
-    foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(symbol)) {
+    foreach (var (exportedType, key, error) in ProvideValidator.GetProvideEntries_(symbol)) {
+      if (error != KeyParseError.NONE) {
+        continue;
+      }
+
       list.Add(new ProvideModel(
           exportedType?.WithNullableAnnotation(NullableAnnotation.None)
-                      .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
+                      .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+          key));
     }
     return list.ToEquatableArray();
   }
@@ -617,13 +640,23 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             ? containerSymbol.GetQualifiedNameFromCurrentSymbol(namedTarget)
             : unwrapped.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
+    var injectKey = SchemaKeyModel.None;
+    foreach (var attrData in memberSymbol.GetAttributeData<InjectFromContextAttribute>()) {
+      SchemaKeyParser.TryParseInjectAttribute(attrData, out var parsedKey, out var parseError);
+      if (parseError == KeyParseError.NONE) {
+        injectKey = parsedKey;
+      }
+      break;
+    }
+
     return new InjectMemberModel(
         Name: memberSymbol.Name,
         QualifiedTypeName: qualifiedTypeName,
         IsNullable: isNullable,
         IsReadOnly: isReadOnly,
         IsValueType: memberTypeSymbol.IsValueType,
-        CanAssignInReadNew: canAssignInReadNew);
+        CanAssignInReadNew: canAssignInReadNew,
+        Key: injectKey);
   }
 
   private static ISchemaValueMember? ParseNonSkippedField_(
@@ -765,12 +798,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var memberExpectations = ParseExpectations_(
         memberBetterSymbol,
         staticMemberEndianness);
-    var memberEmitQueues = memberBetterSymbol
-                           .GetAttributes<WEmitDeferredAtAttribute>()
-                           .Select(a => a.Name)
-                           .Where(n => !string.IsNullOrWhiteSpace(n))
-                           .Distinct()
-                           .ToEquatableArray();
+    var memberEmitQueues = ParseEmitAtQueueKeys_(memberSymbol);
 
     return new SchemaValueMember(
         Name: memberSymbol.Name,
@@ -783,7 +811,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         If: decorators.If,
         Offset: decorators.Offset,
         ScopedSize: decorators.ScopedSize,
-        QueueName: decorators.QueueName,
+        QueueKey: decorators.QueueKey,
         IsPosition: decorators.IsPosition,
         CaptureReadPosition: false,
         IsShared: decorators.IsShared,
@@ -840,7 +868,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         If: null,
         Offset: null,
         ScopedSize: null,
-        QueueName: null,
+        QueueKey: default,
         IsPosition: false,
         CaptureReadPosition: false,
         IsShared: false,

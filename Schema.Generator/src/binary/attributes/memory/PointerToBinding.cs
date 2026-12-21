@@ -4,7 +4,7 @@ public interface IPointerToAttribute {
   IChain<IAccessChainNode> AccessChainToOtherMember { get; }
   long? NullValue { get; }
   IChain<IAccessChainNode>? AccessChainToBaseMember { get; }
-  string? BaseQueue { get; }
+  SchemaKeyModel BaseQueue { get; }
   bool SelfRelative { get; }
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
@@ -23,7 +23,7 @@ public sealed record BoundPointerTo(
     IChain<IAccessChainNode> AccessChainToOtherMember,
     long? NullValue,
     IChain<IAccessChainNode>? AccessChainToBaseMember,
-    string? BaseQueue,
+    SchemaKeyModel BaseQueue,
     bool SelfRelative,
     uint BytesPerUnit = 1,
     long OffsetBias = 0,

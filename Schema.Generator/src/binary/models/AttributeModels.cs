@@ -42,7 +42,7 @@ public sealed record PointersToElementsModel(
     long? NullValue,
     bool IsReadOnly,
     IChain<IAccessChainNode>? BaseChain,
-    string? BaseQueue,
+    SchemaKeyModel BaseQueue,
     bool SelfRelative,
     uint BytesPerUnit = 1,
     bool FromEnd = false,

@@ -16,7 +16,7 @@ internal readonly record struct MemberDecorators(
     IIfAttribute? If,
     IOffset? Offset,
     IScopedSizeAttribute? ScopedSize,
-    string? QueueName,
+    SchemaKeyModel QueueKey,
     bool IsPosition,
     bool IsShared,
     EndiannessModel? Endianness,
@@ -59,8 +59,8 @@ internal static class MemberDecoratorParser {
         containerBetterSymbol,
         memberBetterSymbol);
     var scopedSizeAttribute = boundAttributes.GetScopedSize();
-    var queueName =
-        memberBetterSymbol.GetAttribute<WDeferToAttribute>()?.Name;
+    var queueKey =
+        SchemaKeyParser.GetMemberDeferQueueKey(memberBetterSymbol.Symbol);
     var isShared = memberBetterSymbol.HasAttribute<SharedReferenceAttribute>();
     var endianness =
         new EndiannessParser().ParseMemberEndianness(
@@ -81,7 +81,7 @@ internal static class MemberDecoratorParser {
         If: ifAttribute,
         Offset: offset,
         ScopedSize: scopedSizeAttribute,
-        QueueName: queueName,
+        QueueKey: queueKey,
         IsPosition: isPosition,
         IsShared: isShared,
         Endianness: endianness,

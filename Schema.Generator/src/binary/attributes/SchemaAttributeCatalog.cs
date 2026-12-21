@@ -192,8 +192,8 @@ internal static class SchemaAttributeCatalog {
 
   public static bool TryGetQueueReference(
       AttributeData attrData,
-      out string? queueName) {
-    queueName = null;
+      out SchemaKeyModel queueKey) {
+    queueKey = SchemaKeyModel.None;
     var attrClass = attrData.AttributeClass;
     if (attrClass == null ||
         !IsSchemaAttribute(attrClass) ||
@@ -202,20 +202,11 @@ internal static class SchemaAttributeCatalog {
     }
 
     if (attrClass.Name == nameof(WDeferToAttribute)) {
-      if (attrData.ConstructorArguments.Length > 0 &&
-          attrData.ConstructorArguments[0].Value is string ctorQueueName) {
-        queueName = ctorQueueName;
-      }
+      SchemaKeyParser.TryParseQueueAttribute(attrData, out queueKey);
       return true;
     }
 
-    foreach (var named in attrData.NamedArguments) {
-      if (named.Key == nameof(IWPointerToAttribute.BaseQueue) &&
-          named.Value.Value is string baseQueue) {
-        queueName = baseQueue;
-        break;
-      }
-    }
+    SchemaKeyParser.TryParseBaseQueueNamedArg(attrData, out _, out queueKey, out _);
     return true;
   }
 

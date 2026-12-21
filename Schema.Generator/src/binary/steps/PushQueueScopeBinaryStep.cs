@@ -1,6 +1,6 @@
 namespace schema.binary.steps;
 
 public sealed record PushQueueScopeBinaryStep : IBinaryStep {
-  public required string QueueName { get; init; }
+  public required SchemaKeyModel QueueKey { get; init; }
 }
 

@@ -401,5 +401,80 @@ internal partial class SectionBuildTests {
     Assert.AreEqual("ABCD", dst.BodyText);
     Assert.AreEqual(0xDEADBEEFu, dst.TrailingFooter);
   }
+
+  public enum ArchiveSection : ushort {
+    Body = 0x100,
+    Strings = 0x200,
+  }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd(ArchiveSection.Strings)]
+  public sealed partial class EnumQueuedArchive : IBinaryConvertible {
+    [ProvideToContext(ArchiveSection.Body)]
+    public byte ProvidedVersion { get; set; }
+
+    [WPointerTo(nameof(FirstName))]
+    public uint FirstNameAbsOffset { get; private set; }
+
+    [WPointerTo(nameof(FirstBody))]
+    public uint FirstBodyAbsOffset { get; private set; }
+
+    [WPointerTo(nameof(SecondBody), BaseQueue = ArchiveSection.Body)]
+    public uint SecondBodyRelOffset { get; private set; }
+
+    [WPointerTo(nameof(TrailingTag))]
+    public uint TrailingOffset { get; private set; }
+
+    [RAtPointer(nameof(FirstNameAbsOffset))]
+    [NullTerminated]
+    [WDeferTo(ArchiveSection.Strings)]
+    public string FirstName { get; set; } = "";
+
+    [RAtPointer(nameof(FirstBodyAbsOffset))]
+    [WDeferTo(ArchiveSection.Body)]
+    public DeferredItem FirstBody { get; set; } = new();
+
+    [RAtPointer(nameof(SecondBodyRelOffset), Base = nameof(FirstBodyAbsOffset))]
+    [WDeferTo(ArchiveSection.Body)]
+    public DeferredItem SecondBody { get; set; } = new();
+
+    [WEmitDeferredAt(ArchiveSection.Body)]
+    [RAtPointer(nameof(TrailingOffset))]
+    public byte TrailingTag { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class DeferredItem : IBinaryConvertible {
+    [InjectFromContext(ArchiveSection.Body)]
+    public byte Version { get; set; }
+
+    public ushort Magic { get; set; }
+  }
+
+  [Test]
+  public async Task TestEnumKeyedQueueAndBaseQueueAndDeferredProvidedRoundTrip() {
+    var src = new EnumQueuedArchive {
+        ProvidedVersion = 42,
+        FirstName = "HI",
+        FirstBody = { Version = 42, Magic = 0x1122 },
+        SecondBody = { Version = 42, Magic = 0x3344 },
+        TrailingTag = 0x99,
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<EnumQueuedArchive>();
+    Assert.AreEqual(42, dst.ProvidedVersion);
+    Assert.AreEqual("HI", dst.FirstName);
+    Assert.AreEqual(42, dst.FirstBody.Version);
+    Assert.AreEqual(0x1122, dst.FirstBody.Magic);
+    Assert.AreEqual(42, dst.SecondBody.Version);
+    Assert.AreEqual(0x3344, dst.SecondBody.Magic);
+    Assert.AreEqual(2u, dst.SecondBodyRelOffset);
+    Assert.AreEqual(0x99, dst.TrailingTag);
+  }
 }
 

@@ -19,7 +19,7 @@ public class WPointerToOrNullAttribute : Attribute, IWPointerToAttribute {
   public long NullValue { get; }
   long? IWPointerToAttribute.NullValue => this.NullValue;
   public string? Base { get; set; }
-  public string? BaseQueue { get; set; }
+  public object? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }

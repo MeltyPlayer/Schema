@@ -452,14 +452,14 @@ internal sealed class WriteContext {
   public void AddLabelPointerRelativeToQueueFixup(
       WriterPatch patch,
       WriterLabel label,
-      string queueName,
+      SchemaKey queueKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0)
     => this.GetOrCreateFixups_().AddLabelPointerRelativeToQueue(
         patch,
         label,
-        this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
+        this.GetOrCreateQueues_().GetQueueStartLabel(queueKey),
         bytesPerUnit,
         offsetBias,
         pointerOrigin);
@@ -574,7 +574,7 @@ internal sealed class WriteContext {
       WriterPatch patch,
       string targetMemberPath,
       int targetParentScopeHops,
-      string queueName,
+      SchemaKey queueKey,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
@@ -584,7 +584,7 @@ internal sealed class WriteContext {
         this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
         targetMemberPath,
         targetParentScopeHops,
-        this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
+        this.GetOrCreateQueues_().GetQueueStartLabel(queueKey),
         bytesPerUnit,
         offsetBias,
         pointerOrigin,
@@ -607,15 +607,15 @@ internal sealed class WriteContext {
         label,
         this.GetOrCreateSharedObjects_().GetEntry(handle).StartLabel);
 
-  public void PushQueueScope(string queueName)
-    => this.GetOrCreateQueues_().PushQueueScope(queueName);
+  public void PushQueueScope(SchemaKey queueKey)
+    => this.GetOrCreateQueues_().PushQueueScope(queueKey);
 
   public void DeferToQueue(
-      string queueName,
+      SchemaKey queueKey,
       Action<IBinaryWriter> write,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame)
     => this.GetOrCreateQueues_().DeferToQueue(
-        queueName,
+        queueKey,
         write,
         this.IsCurrentScopeTracked ? (this.scopes_?.CurrentContainerNodeId ?? 0) : 0,
         this.IsCurrentScopeTracked ? (this.scopes_?.CurrentNodeId ?? 0) : 0,
@@ -624,12 +624,12 @@ internal sealed class WriteContext {
         this.provided_?.Head);
 
   public void DeferToQueue<TState>(
-      string queueName,
+      SchemaKey queueKey,
       TState state,
       Action<IBinaryWriter, TState> write,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame)
     => this.GetOrCreateQueues_().DeferToQueue(
-        queueName,
+        queueKey,
         state,
         write,
         this.IsCurrentScopeTracked ? (this.scopes_?.CurrentContainerNodeId ?? 0) : 0,
@@ -639,12 +639,12 @@ internal sealed class WriteContext {
         this.provided_?.Head);
 
   public void PopAndEmitQueueScope(
-      string queueName,
+      SchemaKey queueKey,
       IBinaryWriter writer,
       long absolutePosition,
       DelayedContentOutputStream outputStream)
     => this.GetOrCreateQueues_().PopAndEmitQueueScope(
-        queueName,
+        queueKey,
         writer,
         absolutePosition,
         this.scopes_,

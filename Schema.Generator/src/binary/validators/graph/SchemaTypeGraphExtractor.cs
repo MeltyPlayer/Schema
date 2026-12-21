@@ -132,8 +132,8 @@ internal static class SchemaTypeGraphExtractor {
         symbol.IsBinarySerializable() &&
         symbol.MemberNames.All(m => m != "Write");
 
-    var emitQueues = new List<string>();
-    var usedQueues = new List<string>();
+    var emitQueues = new List<SchemaKeyModel>();
+    var usedQueues = new List<SchemaKeyModel>();
     var emitQueueEntries = new List<QueueSectionEntry>();
     var usedQueueEntries = new List<QueueSectionEntry>();
     var containerProvidedKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -145,20 +145,28 @@ internal static class SchemaTypeGraphExtractor {
     var hasPositionOriginBoundary =
         symbol.HasAttribute(typeof(BasePositionScopeAttribute));
 
+    static void AddUniqueQueueKey_(List<SchemaKeyModel> list, SchemaKeyModel key) {
+      var canonical = key.CanonicalKey;
+      foreach (var existing in list) {
+        if (existing.CanonicalKey == canonical) {
+          return;
+        }
+      }
+      list.Add(key);
+    }
+
     foreach (var attrData in symbol.GetAttributes()) {
       if (attrData.AttributeClass?.IsType<WEmitDeferredAtEndAttribute>() == true &&
-          attrData.ConstructorArguments.Length >= 1 &&
-          attrData.ConstructorArguments[0].Value is string name &&
-          !string.IsNullOrWhiteSpace(name)) {
-        if (!emitQueues.Contains(name)) {
-          emitQueues.Add(name);
-        }
-        emitQueueEntries.Add(new QueueSectionEntry(name, int.MaxValue));
+          SchemaKeyParser.TryParseQueueAttribute(attrData, out var key)) {
+        AddUniqueQueueKey_(emitQueues, key);
+        emitQueueEntries.Add(new QueueSectionEntry(key, int.MaxValue));
       }
     }
 
-    foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(symbol)) {
-      CollectExportedKeys(exportedType ?? symbol, containerProvidedKeys);
+    foreach (var (exportedType, provideKey, error) in ProvideValidator.GetProvideEntries_(symbol)) {
+      if (error == KeyParseError.NONE) {
+        CollectExportedKeys(exportedType ?? symbol, containerProvidedKeys, key: provideKey);
+      }
     }
 
     var children = new List<SchemaChildRef>();
@@ -178,13 +186,9 @@ internal static class SchemaTypeGraphExtractor {
         if (methodSymbol.HasAttribute(typeof(WLogicAttribute))) {
           foreach (var attrData in methodSymbol.GetAttributes()) {
             if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true &&
-                attrData.ConstructorArguments.Length >= 1 &&
-                attrData.ConstructorArguments[0].Value is string qName &&
-                !string.IsNullOrWhiteSpace(qName)) {
-              if (!emitQueues.Contains(qName)) {
-                emitQueues.Add(qName);
-              }
-              emitQueueEntries.Add(new QueueSectionEntry(qName, methodOrdinal));
+                SchemaKeyParser.TryParseQueueAttribute(attrData, out var qKey)) {
+              AddUniqueQueueKey_(emitQueues, qKey);
+              emitQueueEntries.Add(new QueueSectionEntry(qKey, methodOrdinal));
             }
           }
         }
@@ -219,10 +223,13 @@ internal static class SchemaTypeGraphExtractor {
       };
 
       var memberProvideKeys = new HashSet<string>(StringComparer.Ordinal);
-      foreach (var exportedType in ProvideValidator.GetProvideExportedTypes_(member)) {
+      foreach (var (exportedType, provideKey, error) in ProvideValidator.GetProvideEntries_(member)) {
+        if (error != KeyParseError.NONE) {
+          continue;
+        }
         var targetProvideType = exportedType ?? memberType;
         if (targetProvideType != null) {
-          CollectExportedKeys(targetProvideType, memberProvideKeys);
+          CollectExportedKeys(targetProvideType, memberProvideKeys, key: provideKey);
         }
       }
 
@@ -232,13 +239,35 @@ internal static class SchemaTypeGraphExtractor {
             memberProvideKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray()));
       }
 
-      if (member.HasAttribute(typeof(InjectFromContextAttribute))) {
-        if (memberType != null &&
+      if (member.HasAttribute<InjectFromContextAttribute>()) {
+        var injectKey = SchemaKeyModel.None;
+        var hasValidInjectKey = true;
+        foreach (var injectAttrData in member.GetAttributeData<InjectFromContextAttribute>()) {
+          SchemaKeyParser.TryParseInjectAttribute(
+              injectAttrData,
+              out var parsedInjectKey,
+              out var injectErr);
+          if (injectErr == KeyParseError.NONE) {
+            injectKey = parsedInjectKey;
+          } else {
+            hasValidInjectKey = false;
+          }
+          break;
+        }
+
+        if (hasValidInjectKey &&
+            memberType != null &&
             !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
-          requiredInjects.Add(new RequiredInjectEntry(
+          var reqTypeKey = SchemaKeyParser.FormatPartitionedProvideKey(
               unwrappedInjectType.GetFullyQualifiedKey(),
+              injectKey);
+          var displayType = injectKey.IsEmpty
+              ? unwrappedInjectType.Name
+              : $"{unwrappedInjectType.Name} [Key={injectKey.FormatForDisplay()}]";
+          requiredInjects.Add(new RequiredInjectEntry(
+              reqTypeKey,
               member.Name,
-              unwrappedInjectType.Name));
+              displayType));
         }
         continue;
       }
@@ -256,36 +285,27 @@ internal static class SchemaTypeGraphExtractor {
       foreach (var attrData in member.GetAttributes()) {
         if (attrData.AttributeClass?.IsType<WDeferToAttribute>() == true) {
           deferredMembers.Add(member.Name);
-          if (attrData.ConstructorArguments.Length >= 1 &&
-              attrData.ConstructorArguments[0].Value is string secName &&
-              !string.IsNullOrWhiteSpace(secName)) {
-            if (!usedQueues.Contains(secName)) {
-              usedQueues.Add(secName);
-            }
-            usedQueueEntries.Add(new QueueSectionEntry(secName, currentOrdinal));
+          if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var secKey)) {
+            AddUniqueQueueKey_(usedQueues, secKey);
+            usedQueueEntries.Add(new QueueSectionEntry(secKey, currentOrdinal));
           }
         } else if (attrData.AttributeClass?.IsType<WEmitDeferredAtAttribute>() == true) {
-          if (attrData.ConstructorArguments.Length >= 1 &&
-              attrData.ConstructorArguments[0].Value is string emitName &&
-              !string.IsNullOrWhiteSpace(emitName)) {
-            if (!emitQueues.Contains(emitName)) {
-              emitQueues.Add(emitName);
-            }
-            emitQueueEntries.Add(new QueueSectionEntry(emitName, currentOrdinal));
+          if (SchemaKeyParser.TryParseQueueAttribute(attrData, out var emitKey)) {
+            AddUniqueQueueKey_(emitQueues, emitKey);
+            emitQueueEntries.Add(new QueueSectionEntry(emitKey, currentOrdinal));
           }
         } else if (attrData.AttributeClass?.IsAttribute<WPointerToAttribute>() == true ||
                    attrData.AttributeClass?.IsAttribute<WPointerToOrNullAttribute>() == true ||
                    attrData.AttributeClass?.IsAttribute<PointersToElementsAttribute>() == true ||
                    attrData.AttributeClass?.IsAttribute<PointersToElementsOrNullAttribute>() == true) {
-          foreach (var namedArg in attrData.NamedArguments) {
-            if (namedArg.Key == nameof(IWPointerToAttribute.BaseQueue) &&
-                namedArg.Value.Value is string baseSecName &&
-                !string.IsNullOrWhiteSpace(baseSecName)) {
-              if (!usedQueues.Contains(baseSecName)) {
-                usedQueues.Add(baseSecName);
-              }
-              usedQueueEntries.Add(new QueueSectionEntry(baseSecName, currentOrdinal));
-            }
+          SchemaKeyParser.TryParseBaseQueueNamedArg(
+              attrData,
+              out var hasBaseQueue,
+              out var baseQueueKey,
+              out var isInvalidBaseQueue);
+          if (hasBaseQueue && !isInvalidBaseQueue) {
+            AddUniqueQueueKey_(usedQueues, baseQueueKey);
+            usedQueueEntries.Add(new QueueSectionEntry(baseQueueKey, currentOrdinal));
           }
         } else if (attrData.AttributeClass?.IsType<WSizeOfBasePositionScopeAttribute>() == true) {
           var attrLoc = LocationModel.FromLocation(
@@ -414,16 +434,21 @@ internal static class SchemaTypeGraphExtractor {
   public static void CollectExportedKeys(
       ITypeSymbol typeSymbol,
       ICollection<string> target,
-      bool includeSelf = true) {
+      bool includeSelf = true,
+      SchemaKeyModel key = default) {
     var unwrapped = typeSymbol.UnwrapNullable();
 
     if (includeSelf && !IsMarkerInterfaceOrObjectSymbol_(unwrapped)) {
-      target.Add(unwrapped.GetFullyQualifiedKey());
+      target.Add(SchemaKeyParser.FormatPartitionedProvideKey(
+          unwrapped.GetFullyQualifiedKey(),
+          key));
     }
 
     foreach (var iface in unwrapped.AllInterfaces) {
       if (!IsMarkerInterfaceOrObject_(iface)) {
-        target.Add(iface.GetFullyQualifiedKey());
+        target.Add(SchemaKeyParser.FormatPartitionedProvideKey(
+            iface.GetFullyQualifiedKey(),
+            key));
       }
     }
 
@@ -431,7 +456,9 @@ internal static class SchemaTypeGraphExtractor {
       if (IsMarkerInterfaceOrObject_(baseType)) {
         break;
       }
-      target.Add(baseType.GetFullyQualifiedKey());
+      target.Add(SchemaKeyParser.FormatPartitionedProvideKey(
+          baseType.GetFullyQualifiedKey(),
+          key));
     }
   }
 

@@ -416,6 +416,13 @@ internal static class CodegenFormatting {
   }
 
   /// <summary>Formats a <c>WritePointerTo*</c> call statement for member, element, or label targets.</summary>
+  public static string FormatSchemaKeyArgument(SchemaKeyModel key)
+    => key.Kind switch {
+        SchemaKeyKind.STRING => FormatStringLiteral(key.StringValue!),
+        SchemaKeyKind.ENUM => key.FormatEnumExpression(),
+        _ => throw new System.InvalidOperationException("SchemaKeyModel cannot be formatted when empty."),
+    };
+
   public static string FormatWritePointerToCall(
       string writerName,
       IntegerType writeIntType,
@@ -424,7 +431,7 @@ internal static class CodegenFormatting {
       int targetHops,
       bool selfRelative,
       IChain<IAccessChainNode>? baseChain,
-      string? baseQueue,
+      SchemaKeyModel baseQueue,
       uint bytesPerUnit,
       long offsetBias,
       long pointerOrigin,
@@ -451,8 +458,8 @@ internal static class CodegenFormatting {
       if (baseChain != null) {
         return $"{writerName}.WritePointerToLabelRelativeToMember(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
       }
-      if (baseQueue != null) {
-        return $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatStringLiteral(baseQueue)}{extraArgs});";
+      if (!baseQueue.IsEmpty) {
+        return $"{writerName}.WritePointerToLabelRelativeToQueue(IntegerType.{writeIntType}, {targetOrLabelExpr}, {FormatSchemaKeyArgument(baseQueue)}{extraArgs});";
       }
       return $"{writerName}.WritePointerToLabel(IntegerType.{writeIntType}, {targetOrLabelExpr}{extraArgs});";
     }
@@ -465,8 +472,8 @@ internal static class CodegenFormatting {
     if (baseChain != null) {
       return $"{writerName}.WritePointerTo{kind}RelativeToMember(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraArgs});";
     }
-    if (baseQueue != null) {
-      return $"{writerName}.WritePointerTo{kind}RelativeToQueue(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatStringLiteral(baseQueue)}{extraArgs});";
+    if (!baseQueue.IsEmpty) {
+      return $"{writerName}.WritePointerTo{kind}RelativeToQueue(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {FormatSchemaKeyArgument(baseQueue)}{extraArgs});";
     }
     return $"{writerName}.WritePointerTo{kind}RelativeToScope(IntegerType.{writeIntType}, {pathLiteral}{hopsArg}{extraArgs});";
   }

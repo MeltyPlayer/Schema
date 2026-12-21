@@ -37,15 +37,31 @@ public sealed class ProvideValidator : IContainerValidator {
           $"Missing [{nameof(ProvideToContextAttribute)}] for [InjectFromContext] descendant",
           $"Container '{{0}}' does not provide '{{1}}' required by [{nameof(InjectFromContextAttribute)}] member '{{2}}' on '{{3}}'.");
 
+  public static readonly Rule
+      PROVIDE_INVALID_KEY_RULE = new(
+          $"Invalid [{nameof(ProvideToContextAttribute)}] key",
+          $"'{{0}}' specifies an invalid [{nameof(ProvideToContextAttribute)}] key. Keys must be non-empty strings or enum values.");
+
+  public static readonly Rule
+      PROVIDE_DUPLICATE_KEY_RULE = new(
+          $"Duplicate [{nameof(ProvideToContextAttribute)}] key",
+          $"'{{0}}' cannot specify both a positional key and the named Key property on [{nameof(ProvideToContextAttribute)}].");
+
+  public static readonly Rule
+      PROVIDE_CANNOT_BE_ON_SKIPPED_MEMBER_IN_READ_NEW_RULE = new(
+          $"[{nameof(ProvideToContextAttribute)}] cannot be on ignored or skipped member in ReadNew type",
+          $"Member '{{0}}' on ReadNew type '{{1}}' cannot combine [{nameof(ProvideToContextAttribute)}] with [{nameof(IgnoreAttribute)}] or skipped member modifiers.");
+
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     var symbol = containerSymbol.TypedSymbol;
-    var containerProvides = GetProvideExportedTypes_(symbol).ToArray();
+    var preReadNew = ReadNewParser.AnalyzePreMemberParse(symbol);
+    var containerProvides = GetProvideEntries_(symbol).ToArray();
     if (containerProvides.Length > 0) {
       if (symbol.IsStruct() && symbol.IsBinaryDeserializable()) {
         containerSymbol.Report(PROVIDE_CANNOT_BE_ON_READABLE_STRUCT_RULE);
       }
 
-      ValidateExportedTypes_(containerSymbol, symbol, symbol.Name, containerProvides);
+      ValidateProvideEntries_(containerSymbol, symbol, symbol.Name, containerProvides);
     }
 
     foreach (var member in symbol.GetInstanceMembers()) {
@@ -53,7 +69,7 @@ public sealed class ProvideValidator : IContainerValidator {
         continue;
       }
 
-      var memberProvides = GetProvideExportedTypes_(member).ToArray();
+      var memberProvides = GetProvideEntries_(member).ToArray();
       if (memberProvides.Length == 0) {
         continue;
       }
@@ -65,28 +81,44 @@ public sealed class ProvideValidator : IContainerValidator {
           _ => null,
       };
       if (memberType != null) {
-        ValidateExportedTypes_(memberBetter, memberType, member.Name, memberProvides);
+        ValidateProvideEntries_(memberBetter, memberType, member.Name, memberProvides);
       }
 
-      if (memberBetter.HasAttribute<WDeferToAttribute>()) {
+      if (member.HasAttribute<WDeferToAttribute>()) {
         memberBetter.Report(
             PROVIDE_CANNOT_BE_COMBINED_WITH_ADD_TO_SECTION_RULE);
+      }
+
+      if (preReadNew.UsesReadNewConstruction &&
+          member.IsSkippedSchemaMember(symbol)) {
+        memberBetter.ReportDiagnosticModel(DiagnosticModel.Create(
+            PROVIDE_CANNOT_BE_ON_SKIPPED_MEMBER_IN_READ_NEW_RULE.DiagnosticDescriptor,
+            member.Locations.FirstOrDefault(),
+            member.Name,
+            symbol.Name));
       }
     }
   }
 
-  internal static IEnumerable<ITypeSymbol?> GetProvideExportedTypes_(
+  internal static IEnumerable<(ITypeSymbol? ExportedType, SchemaKeyModel Key, KeyParseError Error)> GetProvideEntries_(
       ISymbol symbol) {
     var fullName = typeof(ProvideToContextAttribute).FullName;
     foreach (var attr in symbol.GetAttributes()) {
       if (attr.AttributeClass?.ToDisplayString() == fullName ||
           attr.AttributeClass?.IsType<ProvideToContextAttribute>() == true) {
-        yield return attr.ConstructorArguments.Length > 0
-            ? attr.ConstructorArguments[0].Value as ITypeSymbol
-            : null;
+        SchemaKeyParser.TryParseProvideAttribute(
+            attr,
+            out var exportedType,
+            out var key,
+            out var error);
+        yield return (exportedType, key, error);
       }
     }
   }
+
+  internal static IEnumerable<ITypeSymbol?> GetProvideExportedTypes_(
+      ISymbol symbol)
+    => GetProvideEntries_(symbol).Select(e => e.ExportedType);
 
   internal static bool IsMarkerType(ITypeSymbol type)
     => type.SpecialType == SpecialType.System_Object ||
@@ -96,11 +128,11 @@ public sealed class ProvideValidator : IContainerValidator {
        type.IsType<IBinaryDeserializable>() ||
        type.IsType<IBinaryConvertible>();
 
-  private static void ValidateExportedTypes_(
+  private static void ValidateProvideEntries_(
       IBetterSymbol targetReporter,
       ITypeSymbol sourceType,
       string targetDisplayName,
-      IEnumerable<ITypeSymbol?> exportedTypes) {
+      IEnumerable<(ITypeSymbol? ExportedType, SchemaKeyModel Key, KeyParseError Error)> entries) {
     var nonNullableSource = sourceType.WithNullableAnnotation(
         NullableAnnotation.None);
     if (nonNullableSource is INamedTypeSymbol {
@@ -110,8 +142,20 @@ public sealed class ProvideValidator : IContainerValidator {
       nonNullableSource = nullableValueType.TypeArguments[0];
     }
 
-    foreach (var exportedType in exportedTypes) {
-      var location = targetReporter.Symbol.Locations.FirstOrDefault();
+    var location = targetReporter.Symbol.Locations.FirstOrDefault();
+    foreach (var (exportedType, _, error) in entries) {
+      if (error == KeyParseError.DUPLICATE_KEY) {
+        targetReporter.ReportDiagnosticModel(DiagnosticModel.Create(
+            PROVIDE_DUPLICATE_KEY_RULE.DiagnosticDescriptor,
+            location,
+            targetDisplayName));
+      } else if (error == KeyParseError.INVALID_KEY) {
+        targetReporter.ReportDiagnosticModel(DiagnosticModel.Create(
+            PROVIDE_INVALID_KEY_RULE.DiagnosticDescriptor,
+            location,
+            targetDisplayName));
+      }
+
       if (exportedType == null) {
         if (IsMarkerType(nonNullableSource)) {
           targetReporter.ReportDiagnosticModel(DiagnosticModel.Create(

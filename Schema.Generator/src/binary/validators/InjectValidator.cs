@@ -24,6 +24,16 @@ public sealed class InjectValidator : IContainerValidator {
           $"[{nameof(InjectFromContextAttribute)}] cannot target marker type",
           $"Member '{{0}}' cannot inject marker type '{{1}}' via [{nameof(InjectFromContextAttribute)}].");
 
+  public static readonly Rule
+      INJECT_INVALID_KEY_RULE = new(
+          $"Invalid [{nameof(InjectFromContextAttribute)}] key",
+          $"Member '{{0}}' specifies an invalid [{nameof(InjectFromContextAttribute)}] key. Keys must be non-empty strings or enum values.");
+
+  public static readonly Rule
+      INJECT_DUPLICATE_KEY_RULE = new(
+          $"Duplicate [{nameof(InjectFromContextAttribute)}] key",
+          $"Member '{{0}}' cannot specify both a positional key and the named Key property on [{nameof(InjectFromContextAttribute)}].");
+
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     var preReadNew = parser.ReadNewParser.AnalyzePreMemberParse(containerSymbol.TypedSymbol);
     foreach (var member in containerSymbol.TypedSymbol.GetInstanceMembers()) {
@@ -32,8 +42,17 @@ public sealed class InjectValidator : IContainerValidator {
       }
 
       var memberBetter = containerSymbol.GetMember(member);
-      if (!memberBetter.HasAttribute<InjectFromContextAttribute>()) {
+      if (!member.HasAttribute<InjectFromContextAttribute>()) {
         continue;
+      }
+
+      foreach (var attrData in member.GetAttributeData<InjectFromContextAttribute>()) {
+        SchemaKeyParser.TryParseInjectAttribute(attrData, out _, out var keyError);
+        if (keyError == KeyParseError.DUPLICATE_KEY) {
+          memberBetter.Report(INJECT_DUPLICATE_KEY_RULE);
+        } else if (keyError == KeyParseError.INVALID_KEY) {
+          memberBetter.Report(INJECT_INVALID_KEY_RULE);
+        }
       }
 
       var isReadOnly = member switch {

@@ -7,7 +7,7 @@ public interface IWPointerToAttribute {
   string OtherMemberName { get; }
   long? NullValue { get; }
   string? Base { get; }
-  string? BaseQueue { get; }
+  object? BaseQueue { get; }
   bool SelfRelative { get; }
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
@@ -27,7 +27,7 @@ public class WPointerToAttribute : Attribute, IWPointerToAttribute {
   public string OtherMemberName { get; }
   long? IWPointerToAttribute.NullValue => null;
   public string? Base { get; set; }
-  public string? BaseQueue { get; set; }
+  public object? BaseQueue { get; set; }
   public bool SelfRelative { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
   public long OffsetBias { get; set; }

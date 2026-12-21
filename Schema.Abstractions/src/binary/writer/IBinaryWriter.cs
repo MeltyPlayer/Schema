@@ -236,6 +236,21 @@ public interface IBinaryWriter
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0);
+  void WritePointerToLabelRelativeToQueue<TKey>(
+      IntegerType integerType,
+      WriterLabel label,
+      TKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0)
+      where TKey : unmanaged, Enum;
+  void WritePointerToLabelRelativeToQueue(
+      IntegerType integerType,
+      WriterLabel label,
+      SchemaKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0);
 
   void WriteComputedFixup(
       IntegerType integerType,
@@ -320,6 +335,25 @@ public interface IBinaryWriter
       long offsetBias = 0,
       long pointerOrigin = 0,
       int targetElementIndex = -1);
+  void WritePointerToMemberRelativeToQueue<TKey>(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      TKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1)
+      where TKey : unmanaged, Enum;
+  void WritePointerToMemberRelativeToQueue(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      SchemaKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1);
 
 
   // Shared Writes
@@ -334,9 +368,22 @@ public interface IBinaryWriter
   // Queues
 
   void PushQueueScope(string queueName);
+  void PushQueueScope<TKey>(TKey queueKey) where TKey : unmanaged, Enum;
+  void PushQueueScope(SchemaKey queueKey);
   void DeferToQueue(string queueName, Action<IBinaryWriter> write);
+  void DeferToQueue<TKey>(TKey queueKey, Action<IBinaryWriter> write)
+      where TKey : unmanaged, Enum;
+  void DeferToQueue(SchemaKey queueKey, Action<IBinaryWriter> write);
   void DeferToQueue<TState>(string queueName, TState state, Action<IBinaryWriter, TState> write);
+  void DeferToQueue<TKey, TState>(TKey queueKey, TState state, Action<IBinaryWriter, TState> write)
+      where TKey : unmanaged, Enum;
+  void DeferToQueue<TState>(SchemaKey queueKey, TState state, Action<IBinaryWriter, TState> write);
   void DeferToQueue(string queueName, Action write);
+  void DeferToQueue<TKey>(TKey queueKey, Action write)
+      where TKey : unmanaged, Enum;
+  void DeferToQueue(SchemaKey queueKey, Action write);
   void PopAndEmitQueueScope(string queueName);
+  void PopAndEmitQueueScope<TKey>(TKey queueKey) where TKey : unmanaged, Enum;
+  void PopAndEmitQueueScope(SchemaKey queueKey);
 }
 

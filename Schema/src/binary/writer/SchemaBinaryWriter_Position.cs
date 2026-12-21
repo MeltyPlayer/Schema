@@ -1,4 +1,5 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System;
+using System.Runtime.CompilerServices;
 
 
 namespace schema.binary;
@@ -113,13 +114,54 @@ public sealed partial class SchemaBinaryWriter {
       uint bytesPerUnit = 1,
       long offsetBias = 0,
       long pointerOrigin = 0,
+      int targetElementIndex = -1)
+    => this.WritePointerToMemberRelativeToQueue(
+        integerType,
+        targetMemberPath,
+        targetParentScopeHops,
+        SchemaKey.From(queueName),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin,
+        targetElementIndex);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToQueue<TKey>(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      TKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
+      int targetElementIndex = -1)
+      where TKey : unmanaged, Enum
+    => this.WritePointerToMemberRelativeToQueue(
+        integerType,
+        targetMemberPath,
+        targetParentScopeHops,
+        SchemaKey.From(queueKey),
+        bytesPerUnit,
+        offsetBias,
+        pointerOrigin,
+        targetElementIndex);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void WritePointerToMemberRelativeToQueue(
+      IntegerType integerType,
+      string targetMemberPath,
+      int targetParentScopeHops,
+      SchemaKey queueKey,
+      uint bytesPerUnit = 1,
+      long offsetBias = 0,
+      long pointerOrigin = 0,
       int targetElementIndex = -1) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddMemberPointerRelativeToQueueFixup(
         patch,
         targetMemberPath,
         targetParentScopeHops,
-        queueName,
+        queueKey,
         bytesPerUnit,
         offsetBias,
         pointerOrigin,

@@ -393,8 +393,8 @@ internal static class PointersToElementsCodegen {
     sw.WriteLine($"var _label = {ptrsVar}[i];");
     var isChild = elementType is IContainerMemberType { IsChild: true };
     var isIndexed = elementType is IContainerMemberType { IsIndexed: true };
-    var queueName = member.QueueName;
-    var hasQueue = queueName != null;
+    var queueKey = member.QueueKey;
+    var hasQueue = !queueKey.IsEmpty;
 
     if (member.IsShared) {
       sw.EnterBlock(
@@ -440,7 +440,7 @@ internal static class PointersToElementsCodegen {
 
       var stateExpr = string.Join(", ", stateArgs);
       sw.EnterBlock(
-          $"{writerName}.DeferToQueue({CodegenFormatting.FormatStringLiteral(queueName!)}, ({stateExpr}), static ({elemWriterName}, _s) =>");
+          $"{writerName}.DeferToQueue({CodegenFormatting.FormatSchemaKeyArgument(queueKey)}, ({stateExpr}), static ({elemWriterName}, _s) =>");
       if (member.Endianness != null) {
         sw.WriteLine(
             $"{elemWriterName}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(member.Endianness, deferredSelfExpr)});");

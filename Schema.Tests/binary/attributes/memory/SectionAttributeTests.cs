@@ -675,5 +675,93 @@ internal class SectionAttributeTests {
         """);
     Assert.IsEmpty(validEmitAt.Diagnostics);
   }
+
+  [Test]
+  public void TestEnumQueueKeysIsolationAliasAndValidation() {
+    var validEnumQueues = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum QueueKind : byte {
+          Data = 1,
+          Strings = 2,
+          DataAlias = 1,
+        }
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd(QueueKind.Data)]
+        [WEmitDeferredAtEnd(QueueKind.Strings)]
+        public sealed partial class Root : IBinarySerializable {
+          [WPointerTo(nameof(DataPtr), BaseQueue = QueueKind.DataAlias)]
+          public uint BaseRelativePtr { get; private set; }
+
+          [WDeferTo(QueueKind.DataAlias)]
+          public uint DataPtr { get; set; }
+
+          [WPointerTo(nameof(Text))]
+          public uint TextOffset { get; private set; }
+
+          [NullTerminated]
+          [WDeferTo(QueueKind.Strings)]
+          public string Text { get; set; } = "";
+        }
+        """);
+    foreach (var c in validEnumQueues) {
+      Assert.IsEmpty(c.Diagnostics);
+    }
+
+    var isolatedEnums = BinarySchemaTestUtil.ParseAll(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public enum EnumA { Pool = 1 }
+        public enum EnumB { Pool = 1 }
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd(EnumA.Pool)]
+        public sealed partial class Root : IBinaryConvertible {
+          [WPointerTo(nameof(Payload))]
+          public uint Offset { get; private set; }
+
+          [RAtPointer(nameof(Offset))]
+          [WDeferTo(EnumB.Pool)]
+          public uint Payload { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        isolatedEnums[0].Diagnostics,
+        QueueValidator.MISSING_EMIT_QUEUE_RULE.DiagnosticDescriptor,
+        QueueValidator.EMIT_QUEUE_NOT_USED_RULE.DiagnosticDescriptor);
+
+    var invalidKeys = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [WEmitDeferredAtEnd(typeof(int))]
+        public sealed partial class InvalidKeys : IBinaryConvertible {
+          [WPointerTo(nameof(Payload), BaseQueue = 123)]
+          public uint Ptr { get; private set; }
+
+          [RAtPointer(nameof(Ptr))]
+          [WDeferTo(456)]
+          public uint Payload { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        invalidKeys.Diagnostics,
+        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
+        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor,
+        QueueValidator.QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE.DiagnosticDescriptor);
+  }
 }
 

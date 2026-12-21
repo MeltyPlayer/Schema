@@ -56,14 +56,14 @@ public sealed class QueueValidator
 
       var currentOrdinal = memberOrdinal++;
       var memberBetter = containerSymbol.GetMember(member);
-      var emitAtAttrs = memberBetter.GetAttributes<WEmitDeferredAtAttribute>().ToArray();
+      var emitAtAttrs = member.GetAttributeData<WEmitDeferredAtAttribute>().ToArray();
       if (emitAtAttrs.Length == 0) {
         continue;
       }
 
       var isIgnoredOrInjected =
           memberBetter.HasAttribute<IgnoreAttribute>() ||
-          memberBetter.HasAttribute<InjectFromContextAttribute>();
+          member.HasAttribute<InjectFromContextAttribute>();
       var isNonWriteMethod =
           member is IMethodSymbol && !memberBetter.HasAttribute<WLogicAttribute>();
       if (isIgnoredOrInjected || isNonWriteMethod) {
@@ -71,31 +71,31 @@ public sealed class QueueValidator
       }
 
       foreach (var emitAtAttr in emitAtAttrs) {
-        if (string.IsNullOrWhiteSpace(emitAtAttr.Name)) {
+        if (!SchemaKeyParser.TryParseQueueAttribute(emitAtAttr, out var queueKey)) {
           memberBetter.Report(QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
           continue;
         }
 
-        if (seenEmitQueues.ContainsKey(emitAtAttr.Name)) {
+        if (seenEmitQueues.ContainsKey(queueKey.CanonicalKey)) {
           memberBetter.Report(DUPLICATE_EMIT_QUEUE_RULE);
         } else {
-          seenEmitQueues[emitAtAttr.Name] = currentOrdinal;
+          seenEmitQueues[queueKey.CanonicalKey] = currentOrdinal;
         }
       }
     }
 
-    var emitAttrs = containerSymbol.GetAttributes<WEmitDeferredAtEndAttribute>()
+    var emitAttrs = containerSymbol.TypedSymbol.GetAttributeData<WEmitDeferredAtEndAttribute>()
                                    .ToArray();
     foreach (var emitAttr in emitAttrs) {
-      if (string.IsNullOrWhiteSpace(emitAttr.Name)) {
+      if (!SchemaKeyParser.TryParseQueueAttribute(emitAttr, out var queueKey)) {
         containerSymbol.Report(QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
         continue;
       }
 
-      if (seenEmitQueues.ContainsKey(emitAttr.Name)) {
+      if (seenEmitQueues.ContainsKey(queueKey.CanonicalKey)) {
         containerSymbol.Report(DUPLICATE_EMIT_QUEUE_RULE);
       } else {
-        seenEmitQueues[emitAttr.Name] = int.MaxValue;
+        seenEmitQueues[queueKey.CanonicalKey] = int.MaxValue;
       }
     }
 
@@ -114,26 +114,26 @@ public sealed class QueueValidator
 
       var memberBetter = containerSymbol.GetMember(member);
       if (memberBetter.HasAttribute<IgnoreAttribute>() ||
-          memberBetter.HasAttribute<InjectFromContextAttribute>()) {
+          member.HasAttribute<InjectFromContextAttribute>()) {
         continue;
       }
 
-      void CheckUsedQueue(string? qName) {
-        if (!string.IsNullOrWhiteSpace(qName) &&
-            seenEmitQueues.TryGetValue(qName!, out var emitOrd) &&
+      void CheckUsedQueue(SchemaKeyModel qKey) {
+        if (!qKey.IsEmpty &&
+            seenEmitQueues.TryGetValue(qKey.CanonicalKey, out var emitOrd) &&
             currentOrdinal >= emitOrd) {
           memberBetter.ReportDiagnosticModel(DiagnosticModel.Create(
               DEFERRED_AFTER_EMIT_RULE.DiagnosticDescriptor,
               member.Locations.FirstOrDefault(),
               member.Name,
-              qName!,
+              qKey.FormatForValidatorArg(),
               containerSymbol.Name));
         }
       }
 
       foreach (var attrData in member.GetAttributes()) {
-        if (SchemaAttributeCatalog.TryGetQueueReference(attrData, out var qName)) {
-          CheckUsedQueue(qName);
+        if (SchemaAttributeCatalog.TryGetQueueReference(attrData, out var qKey)) {
+          CheckUsedQueue(qKey);
         }
       }
     }
@@ -143,12 +143,11 @@ public sealed class QueueValidator
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (!memberSymbol.TryGetAttribute<WDeferToAttribute>(out var queueAttr)) {
-      return;
-    }
-
-    if (string.IsNullOrWhiteSpace(queueAttr.Name)) {
-      memberSymbol.Report(QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
+    foreach (var attrData in memberSymbol.Symbol.GetAttributeData<WDeferToAttribute>()) {
+      if (!SchemaKeyParser.TryParseQueueAttribute(attrData, out _)) {
+        memberSymbol.Report(QUEUE_NAME_MUST_NOT_BE_EMPTY_RULE);
+        return;
+      }
     }
   }
 }

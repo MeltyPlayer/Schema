@@ -52,9 +52,9 @@ internal sealed class DeferredQueueTracker {
     public long LocalBase { get; set; }
     public WriterLabel EndLabel { get; set; }
 
-    public Dictionary<string, Stack<QueueScope>>? QueueScopes { get; set; }
+    public Dictionary<SchemaKey, Stack<QueueScope>>? QueueScopes { get; set; }
 
-    public Dictionary<string, List<QueueEntry>>? UnemittedQueues { get; set; }
+    public Dictionary<SchemaKey, List<QueueEntry>>? UnemittedQueues { get; set; }
   }
 
   private static class QueueInvoker<TState> {
@@ -81,7 +81,7 @@ internal sealed class DeferredQueueTracker {
   private Stack<QueueScope>? queueScopePool_;
   private Stack<List<QueueEntry>>? entryListPool_;
   private Stack<PositionScopeFrame>? framePool_;
-  private HashSet<string>? unemittedPositionScopeQueueNames_;
+  private HashSet<SchemaKey>? unemittedPositionScopeQueueKeys_;
 
   public DeferredQueueTracker(WriterLabelTable labels) {
     this.labels_ = labels;
@@ -146,7 +146,7 @@ internal sealed class DeferredQueueTracker {
       this.ReturnFrame_(this.frames_.Pop());
     }
     this.frames_.Push(this.RentFrame_(0L, default));
-    this.unemittedPositionScopeQueueNames_?.Clear();
+    this.unemittedPositionScopeQueueKeys_?.Clear();
   }
 
   public long CurrentLocalBase => this.frames_.Peek().LocalBase;
@@ -175,7 +175,7 @@ internal sealed class DeferredQueueTracker {
     if (closing.UnemittedQueues != null) {
       foreach (var pair in closing.UnemittedQueues) {
         if (pair.Value.Count > 0) {
-          (this.unemittedPositionScopeQueueNames_ ??= new(StringComparer.Ordinal)).Add(pair.Key);
+          (this.unemittedPositionScopeQueueKeys_ ??= new()).Add(pair.Key);
         }
       }
     }
@@ -184,7 +184,7 @@ internal sealed class DeferredQueueTracker {
       foreach (var pair in closing.QueueScopes) {
         foreach (var scope in pair.Value) {
           if (!scope.IsEmitting && scope.Entries.Count > 0) {
-            (this.unemittedPositionScopeQueueNames_ ??= new(StringComparer.Ordinal)).Add(pair.Key);
+            (this.unemittedPositionScopeQueueKeys_ ??= new()).Add(pair.Key);
           }
         }
       }
@@ -193,12 +193,12 @@ internal sealed class DeferredQueueTracker {
     this.ReturnFrame_(closing);
   }
 
-  public void PushQueueScope(string queueName) {
+  public void PushQueueScope(SchemaKey queueKey) {
     var frame = this.frames_.Peek();
-    var queueScopes = frame.QueueScopes ??= new(StringComparer.Ordinal);
-    if (!queueScopes.TryGetValue(queueName, out var stack)) {
+    var queueScopes = frame.QueueScopes ??= new();
+    if (!queueScopes.TryGetValue(queueKey, out var stack)) {
       stack = new Stack<QueueScope>();
-      queueScopes[queueName] = stack;
+      queueScopes[queueKey] = stack;
     }
 
     var scope = this.queueScopePool_ is { Count: > 0 } pool
@@ -210,14 +210,14 @@ internal sealed class DeferredQueueTracker {
   }
 
   public void DeferToQueue(
-      string queueName,
+      SchemaKey queueKey,
       Action<IBinaryWriter> write,
       int containerNodeId,
       int memberNodeId,
       bool isTracked,
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
       ProvidedNode? providedHead)
-    => this.GetOrCreateQueueEntryList_(queueName).Add(
+    => this.GetOrCreateQueueEntryList_(queueKey).Add(
         new QueueEntry(
             write,
             null,
@@ -231,7 +231,7 @@ internal sealed class DeferredQueueTracker {
             providedHead));
 
   public void DeferToQueue<TState>(
-      string queueName,
+      SchemaKey queueKey,
       TState state,
       Action<IBinaryWriter, TState> write,
       int containerNodeId,
@@ -240,7 +240,7 @@ internal sealed class DeferredQueueTracker {
       (EndiannessSource Source, Endianness Endianness)? endiannessFrame,
       ProvidedNode? providedHead) {
     if (typeof(TState).IsValueType) {
-      this.GetOrCreateQueueEntryList_(queueName).Add(
+      this.GetOrCreateQueueEntryList_(queueKey).Add(
           new QueueEntry(
               null,
               null,
@@ -255,7 +255,7 @@ internal sealed class DeferredQueueTracker {
       return;
     }
 
-    this.GetOrCreateQueueEntryList_(queueName).Add(
+    this.GetOrCreateQueueEntryList_(queueKey).Add(
         new QueueEntry(
             null,
             write,
@@ -269,11 +269,11 @@ internal sealed class DeferredQueueTracker {
             providedHead));
   }
 
-  private List<QueueEntry> GetOrCreateQueueEntryList_(string queueName) {
+  private List<QueueEntry> GetOrCreateQueueEntryList_(SchemaKey queueKey) {
     var frame = this.frames_.Peek();
     List<QueueEntry>? targetQueue = null;
     if (frame.QueueScopes != null &&
-        frame.QueueScopes.TryGetValue(queueName, out var stack) &&
+        frame.QueueScopes.TryGetValue(queueKey, out var stack) &&
         stack.Count > 0) {
       foreach (var scope in stack) {
         if (!scope.IsEmitting) {
@@ -288,12 +288,12 @@ internal sealed class DeferredQueueTracker {
     }
 
     if (targetQueue == null) {
-      var unemittedQueues = frame.UnemittedQueues ??= new(StringComparer.Ordinal);
-      if (!unemittedQueues.TryGetValue(queueName, out targetQueue!)) {
+      var unemittedQueues = frame.UnemittedQueues ??= new();
+      if (!unemittedQueues.TryGetValue(queueKey, out targetQueue!)) {
         targetQueue = this.entryListPool_ is { Count: > 0 } pool
             ? pool.Pop()
             : [];
-        unemittedQueues[queueName] = targetQueue;
+        unemittedQueues[queueKey] = targetQueue;
       }
     }
 
@@ -301,7 +301,7 @@ internal sealed class DeferredQueueTracker {
   }
 
   public void PopAndEmitQueueScope(
-      string queueName,
+      SchemaKey queueKey,
       IBinaryWriter writer,
       long absolutePosition,
       MemberScopeTree? scopes,
@@ -311,9 +311,9 @@ internal sealed class DeferredQueueTracker {
     var frame = this.frames_.Peek();
     Stack<QueueScope>? stack = null;
     if (frame.QueueScopes == null ||
-        !frame.QueueScopes.TryGetValue(queueName, out stack) ||
+        !frame.QueueScopes.TryGetValue(queueKey, out stack) ||
         stack.Count == 0) {
-      Asserts.Fail($"Expected an active queue scope for '{queueName}'.");
+      Asserts.Fail($"Expected an active queue scope for {queueKey.FormatForMessage()}.");
     }
 
     var scope = stack!.Peek();
@@ -359,31 +359,33 @@ internal sealed class DeferredQueueTracker {
     }
   }
 
-  public WriterLabel GetQueueStartLabel(string queueName) {
+  public WriterLabel GetQueueStartLabel(SchemaKey queueKey) {
     var frame = this.frames_.Peek();
     if (frame.QueueScopes != null &&
-        frame.QueueScopes.TryGetValue(queueName, out var stack) &&
+        frame.QueueScopes.TryGetValue(queueKey, out var stack) &&
         stack.Count > 0) {
       return stack.Peek().StartLabel;
     }
 
     throw new InvalidOperationException(
-        $"Queue '{queueName}' has no active scope in the current position scope.");
+        $"Queue {queueKey.FormatForMessage()} has no active scope in the current position scope.");
   }
 
   public void AssertAllQueuesEmitted() {
     SortedSet<string>? unemitted = null;
-    if (this.unemittedPositionScopeQueueNames_ is { Count: > 0 }) {
-      unemitted = new SortedSet<string>(
-          this.unemittedPositionScopeQueueNames_,
-          StringComparer.Ordinal);
+    if (this.unemittedPositionScopeQueueKeys_ is { Count: > 0 }) {
+      unemitted = new SortedSet<string>(StringComparer.Ordinal);
+      foreach (var key in this.unemittedPositionScopeQueueKeys_) {
+        unemitted.Add(key.FormatForMessage());
+      }
     }
 
     foreach (var frame in this.frames_) {
       if (frame.UnemittedQueues != null) {
         foreach (var pair in frame.UnemittedQueues) {
           if (pair.Value.Count > 0) {
-            (unemitted ??= new SortedSet<string>(StringComparer.Ordinal)).Add(pair.Key);
+            (unemitted ??= new SortedSet<string>(StringComparer.Ordinal)).Add(
+                pair.Key.FormatForMessage());
           }
         }
       }
@@ -392,7 +394,8 @@ internal sealed class DeferredQueueTracker {
         foreach (var pair in frame.QueueScopes) {
           foreach (var scope in pair.Value) {
             if (!scope.IsEmitting && scope.Entries.Count > 0) {
-              (unemitted ??= new SortedSet<string>(StringComparer.Ordinal)).Add(pair.Key);
+              (unemitted ??= new SortedSet<string>(StringComparer.Ordinal)).Add(
+                  pair.Key.FormatForMessage());
             }
           }
         }
@@ -400,7 +403,7 @@ internal sealed class DeferredQueueTracker {
     }
 
     if (unemitted != null && unemitted.Count > 0) {
-      var list = string.Join(", ", unemitted.Select(n => $"'{n}'"));
+      var list = string.Join(", ", unemitted);
       throw new InvalidOperationException(
           $"Queue(s) {list} had items deferred via WDeferTo/DeferToQueue but were never emitted.");
     }

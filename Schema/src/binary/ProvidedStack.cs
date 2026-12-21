@@ -8,9 +8,11 @@ namespace schema.binary;
 internal sealed class ProvidedNode(
     object value,
     Type? exportedType,
+    SchemaKey key,
     ProvidedNode? next) {
   public object Value { get; } = value;
   public Type? ExportedType { get; } = exportedType;
+  public SchemaKey Key { get; } = key;
   public ProvidedNode? Next { get; } = next;
 }
 
@@ -19,7 +21,10 @@ internal sealed class ProvidedStack {
 
   public ProvidedNode? Head => this.head_;
 
-  public void Push(object value, Type? exportedType = null) {
+  public void Push(
+      object value,
+      Type? exportedType = null,
+      SchemaKey key = default) {
     Asserts.Nonnull(value);
     if (exportedType != null && !exportedType.IsInstanceOfType(value)) {
       throw new ArgumentException(
@@ -27,7 +32,7 @@ internal sealed class ProvidedStack {
           nameof(exportedType));
     }
 
-    this.head_ = new ProvidedNode(value, exportedType, this.head_);
+    this.head_ = new ProvidedNode(value, exportedType, key, this.head_);
   }
 
   public ProvidedNode? SwapHead(ProvidedNode? newHead) {
@@ -43,8 +48,12 @@ internal sealed class ProvidedStack {
 
   public void Clear() => this.head_ = null;
 
-  public bool TryGet<T>(out T? value) {
+  public bool TryGet<T>(out T? value, SchemaKey key = default) {
     for (var node = this.head_; node != null; node = node.Next) {
+      if (!node.Key.Equals(key)) {
+        continue;
+      }
+
       if (node.ExportedType != null &&
           !typeof(T).IsAssignableFrom(node.ExportedType)) {
         continue;
@@ -60,24 +69,28 @@ internal sealed class ProvidedStack {
     return false;
   }
 
-  public T Get<T>() {
-    if (this.TryGet<T>(out var value)) {
+  public T Get<T>(SchemaKey key = default) {
+    if (this.TryGet<T>(out var value, key)) {
       return value!;
     }
 
     var activeTypes = new List<string>();
     for (var node = this.head_; node != null; node = node.Next) {
-      activeTypes.Add(
-          node.ExportedType != null
-              ? $"{node.Value.GetType().FullName} (as {node.ExportedType.FullName})"
-              : node.Value.GetType().FullName!);
+      var typeText = node.ExportedType != null
+          ? $"{node.Value.GetType().FullName} (as {node.ExportedType.FullName})"
+          : node.Value.GetType().FullName!;
+      if (!node.Key.IsEmpty) {
+        typeText = $"{typeText} [Key={node.Key.FormatForMessage()}]";
+      }
+      activeTypes.Add(typeText);
     }
 
     var available = activeTypes.Count > 0
         ? string.Join(", ", activeTypes)
         : "(none)";
+    var keyDesc = !key.IsEmpty ? $" with key {key.FormatForMessage()}" : string.Empty;
     throw new InvalidOperationException(
-        $"No provided value of type '{typeof(T).FullName}' is active in the current scope. Active provided values: {available}.");
+        $"No provided value of type '{typeof(T).FullName}'{keyDesc} is active in the current scope. Active provided values: {available}.");
   }
 }
 

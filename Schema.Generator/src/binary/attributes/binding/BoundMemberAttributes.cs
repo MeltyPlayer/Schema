@@ -222,9 +222,9 @@ public sealed class BoundMemberAttributes {
       return null;
     }
 
-    var baseQueue = string.IsNullOrWhiteSpace(attr.BaseQueue)
-        ? null
-        : attr.BaseQueue;
+    var baseQueue =
+        SchemaKeyParser.GetFirstMemberBaseQueue(this.memberSymbol_.Symbol) ??
+        SchemaKeyModel.None;
 
     var seqTarget = targetTypeInfo as ISequenceTypeInfo;
     return this.pointerTo_ = new BoundPointerTo(
