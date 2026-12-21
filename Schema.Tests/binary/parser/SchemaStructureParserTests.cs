@@ -1,29 +1,38 @@
-﻿using NUnit.Framework;
+﻿using Microsoft.CodeAnalysis;
+
+using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.binary.validators;
 
 
-namespace schema.binary;
+namespace schema.binary.parser;
 
 public partial class SchemaStructureParserTests {
   [Test]
-  public void TestByte() {
-    var structure = BinarySchemaTestUtil.ParseFirst("""
+  [TestCase("byte", "ByteWrapper", SchemaPrimitiveType.Byte)]
+  [TestCase("sbyte", "SByteWrapper", SchemaPrimitiveType.SByte)]
+  [TestCase("short", "Int16Wrapper", SchemaPrimitiveType.Int16)]
+  public void TestPrimitiveField(
+      string csType,
+      string wrapperName,
+      SchemaPrimitiveType expectedPrimitive) {
+    var structure = BinarySchemaTestUtil.ParseFirst(
+        $$"""
+        using schema.binary;
 
-                                                    using schema.binary;
-
-                                                    namespace foo.bar {
-                                                      [BinarySchema]
-                                                      public partial class ByteWrapper {
-                                                        public byte field;
-                                                      }
-                                                    }
-                                                    """);
+        namespace foo.bar {
+          [BinarySchema]
+          public partial class {{wrapperName}} {
+            public {{csType}} field;
+          }
+        }
+        """);
 
     Assert.IsEmpty(structure.Diagnostics);
 
     Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
-    Assert.AreEqual("ByteWrapper", structure.Type.Name);
+    Assert.AreEqual(wrapperName, structure.Type.Name);
 
     Assert.AreEqual(1, structure.Members.Count);
 
@@ -32,71 +41,7 @@ public partial class SchemaStructureParserTests {
 
     var memberType = field.MemberType;
     var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.Byte, primitiveType.PrimitiveType);
-    Assert.AreEqual(false, primitiveType.IsReadOnly);
-    Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
-  }
-
-  [Test]
-  public void TestSByte() {
-    var structure = BinarySchemaTestUtil.ParseFirst("""
-
-                                                    using schema.binary;
-
-                                                    namespace foo.bar {
-                                                      [BinarySchema]
-                                                      public partial class SByteWrapper {
-                                                        public sbyte field;
-                                                      }
-                                                    }
-                                                    """);
-
-    Assert.IsEmpty(structure.Diagnostics);
-
-    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
-    Assert.AreEqual("SByteWrapper", structure.Type.Name);
-
-    Assert.AreEqual(1, structure.Members.Count);
-
-    var field = structure.Members[0] as ISchemaValueMember;
-    Assert.AreEqual("field", field.Name);
-
-    var memberType = field.MemberType;
-    var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.SByte, primitiveType.PrimitiveType);
-    Assert.AreEqual(false, primitiveType.IsReadOnly);
-    Assert.AreEqual(false, primitiveType.UseAltFormat);
-    Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
-  }
-
-  [Test]
-  public void TestInt16() {
-    var structure = BinarySchemaTestUtil.ParseFirst("""
-
-                                                    using schema.binary;
-
-                                                    namespace foo.bar {
-                                                      [BinarySchema]
-                                                      public partial class Int16Wrapper {
-                                                        public short field;
-                                                      }
-                                                    }
-                                                    """);
-
-    Assert.IsEmpty(structure.Diagnostics);
-
-    Assert.AreEqual("foo.bar", structure.Type.NamespaceBlockLabel);
-    Assert.AreEqual("Int16Wrapper", structure.Type.Name);
-
-    Assert.AreEqual(1, structure.Members.Count);
-
-    var field = structure.Members[0] as ISchemaValueMember;
-    Assert.AreEqual("field", field.Name);
-
-    var memberType = field.MemberType;
-    var primitiveType = (memberType as IPrimitiveMemberType)!;
-    Assert.AreEqual(SchemaPrimitiveType.Int16, primitiveType.PrimitiveType);
+    Assert.AreEqual(expectedPrimitive, primitiveType.PrimitiveType);
     Assert.AreEqual(false, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
     Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
@@ -330,5 +275,87 @@ public partial class SchemaStructureParserTests {
     Assert.AreEqual(true, primitiveType.IsReadOnly);
     Assert.AreEqual(false, primitiveType.UseAltFormat);
     Assert.AreEqual(NumberType.Undefined, primitiveType.AltFormat);
+  }
+
+  public class Array {
+    [Test]
+    public void TestMutableArrayWithoutLength() {
+      var structure = BinarySchemaTestUtil.ParseFirst(
+          """
+          namespace foo.bar {
+            [BinarySchema]
+            public partial class ArrayWrapper {
+              public int[] field;
+            }
+          }
+          """);
+      BinarySchemaTestUtil.AssertDiagnostics(
+          structure.Diagnostics,
+          RequiredSequenceAttributeValidator.SEQUENCE_REQUIRES_ATTRIBUTE_RULE.DiagnosticDescriptor);
+    }
+  }
+
+  public class Enum {
+    [Test]
+    public void TestEnumWithFormat() {
+      var structure = BinarySchemaTestUtil.ParseFirst(
+          """
+          namespace foo.bar {
+            public enum ValueType : byte {
+              A,
+              B,
+              C
+            }
+
+            [BinarySchema]
+            public partial class EnumWrapper {
+              public ValueType field;
+            }
+          }
+          """);
+      BinarySchemaTestUtil.AssertDiagnostics(structure.Diagnostics, []);
+    }
+
+    [Test]
+    public void TestEnumWithoutFormat() {
+      var structure = BinarySchemaTestUtil.ParseFirst(
+          """
+          namespace foo.bar {
+            public enum ValueType {
+              A,
+              B,
+              C
+            }
+
+            [BinarySchema]
+            public partial class EnumWrapper {
+              public ValueType field;
+            }
+          }
+          """);
+      BinarySchemaTestUtil.AssertDiagnostics(structure.Diagnostics, []);
+    }
+
+    [Test]
+    public void TestEnumArrayWithoutFormat() {
+      var structure = BinarySchemaTestUtil.ParseFirst(
+          """
+          namespace foo.bar {
+            public enum ValueType {
+              A,
+              B,
+              C
+            }
+
+            [BinarySchema]
+            public partial class EnumWrapper {
+              public readonly ValueType[] field = new ValueType[1];
+            }
+          }
+          """);
+      BinarySchemaTestUtil.AssertDiagnostics(
+          structure.Diagnostics,
+          System.Array.Empty<DiagnosticDescriptor>());
+    }
   }
 }

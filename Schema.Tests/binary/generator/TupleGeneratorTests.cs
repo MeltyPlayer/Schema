@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 using NUnit.Framework;
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class TupleGeneratorTests {
   [Test]

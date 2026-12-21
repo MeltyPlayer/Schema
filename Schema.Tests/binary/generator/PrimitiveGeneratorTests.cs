@@ -2,7 +2,7 @@ using NUnit.Framework;
 
 using schema.binary.codegen;
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class PrimitiveGeneratorTests {
   [Test]

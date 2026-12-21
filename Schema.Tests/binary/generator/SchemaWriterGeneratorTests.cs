@@ -3,92 +3,40 @@ using NUnit.Framework;
 
 using schema.binary.codegen;
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 public class SchemaWriterGeneratorTests {
   [SetUp]
   public void Setup() { }
 
   [Test]
-  public void TestByte() {
+  [TestCase("byte", "ByteWrapper", "WriteByte")]
+  [TestCase("sbyte", "SByteWrapper", "WriteSByte")]
+  [TestCase("short", "ShortWrapper", "WriteInt16")]
+  public void TestPrimitiveWrite(
+      string csType,
+      string wrapperName,
+      string writeMethod) {
     this.AssertGenerated_(
-        """
+        $$"""
         using schema.binary;
 
         namespace foo.bar;
 
         [BinarySchema]
-        public partial class ByteWrapper {
-          public byte Field { get; }
+        public partial class {{wrapperName}} {
+          public {{csType}} Field { get; }
         }
         """,
-        """
+        $$"""
         using System;
         using schema.binary;
 
         namespace foo.bar;
 
-        public partial class ByteWrapper {
+        public partial class {{wrapperName}} {
           public void Write(IBinaryWriter bw) {
-            bw.WriteByte(this.Field);
-          }
-        }
-
-        """);
-  }
-
-  [Test]
-  public void TestSByte() {
-    this.AssertGenerated_(
-        """
-
-        using schema.binary;
-
-        namespace foo.bar;
-
-        [BinarySchema]
-        public partial class SByteWrapper {
-          public sbyte Field { get; }
-        }
-        """,
-        """
-        using System;
-        using schema.binary;
-
-        namespace foo.bar;
-
-        public partial class SByteWrapper {
-          public void Write(IBinaryWriter bw) {
-            bw.WriteSByte(this.Field);
-          }
-        }
-
-        """);
-  }
-
-  [Test]
-  public void TestInt16() {
-    this.AssertGenerated_(
-        """
-
-        using schema.binary;
-
-        namespace foo.bar;
-
-        [BinarySchema]
-        public partial class ShortWrapper {
-          public short Field { get; }
-        }
-        """,
-        """
-        using System;
-        using schema.binary;
-
-        namespace foo.bar;
-
-        public partial class ShortWrapper {
-          public void Write(IBinaryWriter bw) {
-            bw.WriteInt16(this.Field);
+            bw.{{writeMethod}}(this.Field);
           }
         }
 

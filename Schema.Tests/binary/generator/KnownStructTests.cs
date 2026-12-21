@@ -4,7 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class KnownStructTests {
   private static readonly (string, int)[] KNOWN_STRUCT_AND_LENGTH_TEST_CASES = [

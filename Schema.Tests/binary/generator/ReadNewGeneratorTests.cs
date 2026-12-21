@@ -2,7 +2,7 @@ using NUnit.Framework;
 
 using schema.binary.validators;
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class ReadNewGeneratorTests {
   [Test]

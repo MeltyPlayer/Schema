@@ -6,16 +6,19 @@ using NUnit.Framework;
 namespace schema.binary;
 
 public class StringAsciiTests {
-  [Test]
-  [TestCase("foobar")]
-  public void TestReadChars(string str) {
-    using var ms = new MemoryStream();
-    using var sw = new StreamWriter(ms);
+  private static MemoryStream ToStream_(string str) {
+    var ms = new MemoryStream();
+    using var sw = new StreamWriter(ms, leaveOpen: true);
     sw.Write(str);
     sw.Flush();
     ms.Position = 0;
+    return ms;
+  }
 
-
+  [Test]
+  [TestCase("foobar")]
+  public void TestReadChars(string str) {
+    using var ms = ToStream_(str);
     using var br = new SchemaBinaryReader(ms);
     CollectionAssert.AreEqual(str, br.ReadChars(str.Length));
     Assert.AreEqual(str.Length, br.Position);
@@ -24,12 +27,7 @@ public class StringAsciiTests {
   [Test]
   [TestCase("foobar")]
   public void TestString(string str) {
-    using var ms = new MemoryStream();
-    using var sw = new StreamWriter(ms);
-    sw.Write(str);
-    sw.Flush();
-    ms.Position = 0;
-
+    using var ms = ToStream_(str);
     using var br = new SchemaBinaryReader(ms);
     Assert.AreEqual(str, br.ReadString(str.Length));
     Assert.AreEqual(str.Length, br.Position);
@@ -38,12 +36,7 @@ public class StringAsciiTests {
   [Test]
   [TestCase("foobar\0e", ExpectedResult = "foobar")]
   public string TestStringWithNullTerminator(string str) {
-    using var ms = new MemoryStream();
-    using var sw = new StreamWriter(ms);
-    sw.Write(str);
-    sw.Flush();
-    ms.Position = 0;
-
+    using var ms = ToStream_(str);
     using var br = new SchemaBinaryReader(ms);
     return br.ReadString(str.Length);
   }
@@ -51,13 +44,7 @@ public class StringAsciiTests {
   [Test]
   public void TestReadNT() {
     var str = "string 1\0string 2\0string 3";
-
-    using var ms = new MemoryStream();
-    using var sw = new StreamWriter(ms);
-    sw.Write(str);
-    sw.Flush();
-    ms.Position = 0;
-
+    using var ms = ToStream_(str);
     using var br = new SchemaBinaryReader(ms);
     Assert.AreEqual("string 1", br.ReadNullTerminatedString());
     Assert.AreEqual("string 2", br.ReadNullTerminatedString());
@@ -74,12 +61,7 @@ public class StringAsciiTests {
     Assert.AreEqual("line 2", sr.ReadLine());
     Assert.AreEqual("line 3", sr.ReadLine());
 
-    using var ms = new MemoryStream();
-    using var sw = new StreamWriter(ms);
-    sw.Write(str);
-    sw.Flush();
-    ms.Position = 0;
-
+    using var ms = ToStream_(str);
     using var br = new SchemaBinaryReader(ms);
     Assert.AreEqual("line 1", br.ReadLine());
     Assert.AreEqual("line 2", br.ReadLine());

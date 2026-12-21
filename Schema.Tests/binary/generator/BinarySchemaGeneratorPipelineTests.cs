@@ -11,7 +11,7 @@ using schema.binary.validators;
 using schema.util.symbols;
 
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class BinarySchemaGeneratorPipelineTests {
   private static GeneratorDriver CreateIncrementalDriver_()

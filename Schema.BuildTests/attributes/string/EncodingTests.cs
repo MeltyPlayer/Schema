@@ -131,4 +131,18 @@ internal partial class EncodingTests {
     Assert.AreEqual(input.Utf16Fixed, output.Utf16Fixed);
     Assert.AreEqual(input.DynamicUtf8, output.DynamicUtf8);
   }
+
+  [BinarySchema]
+  public partial class ShiftJisFixedCharWrapper : IBinaryConvertible {
+    [CharCount(10)]
+    [StringEncoding(TextEncoding.ShiftJis)]
+    public string Field { get; set; } = "";
+  }
+
+  [Test]
+  [TestCase("テスト123")]
+  [TestCase("ASCII")]
+  public async Task TestShiftJisFixedCharCountRoundTrip(string value)
+    => await BinarySchemaAssert.WritesAndReadsIdentically(
+        new ShiftJisFixedCharWrapper { Field = value });
 }

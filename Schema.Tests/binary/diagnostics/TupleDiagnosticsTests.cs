@@ -7,7 +7,7 @@ using schema.binary.validators;
 
 using schema.binary.codegen;
 
-namespace schema.binary.text;
+namespace schema.binary.diagnostics;
 
 internal class TupleDiagnosticsTests {
   [Test]

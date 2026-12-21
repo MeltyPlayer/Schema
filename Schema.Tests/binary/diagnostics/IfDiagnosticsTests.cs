@@ -3,7 +3,7 @@ using NUnit.Framework;
 using schema.binary.validators;
 
 
-namespace schema.binary.text;
+namespace schema.binary.diagnostics;
 
 internal class IfDiagnosticsTests {
   [Test]

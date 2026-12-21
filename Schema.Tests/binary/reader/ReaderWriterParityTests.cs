@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.testing;
 using schema.util.asserts;
 using schema.util.streams;
 
@@ -779,6 +780,16 @@ internal class ReaderWriterParityTests {
     Assert.False(spanBr.TryReadFixedSpan(5, out _));
     Assert.AreEqual(2, spanBr.Position);
 #endif
+  }
+
+  [Test]
+  public void TestReadBytesUsesReadExactlyOnChunkedStream() {
+    var expected = new byte[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 };
+    using var chunked = new ChunkedMemoryStream(expected, maxRead: 2, seekable: true);
+    using var br = new SchemaBinaryReader(chunked);
+
+    var actual = br.ReadBytes(expected.Length);
+    CollectionAssert.AreEqual(expected, actual);
   }
 }
 

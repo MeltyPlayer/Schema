@@ -5,7 +5,7 @@ using schema.binary.attributes;
 
 using schema.binary.codegen;
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class StringGeneratorTests {
   [Test]

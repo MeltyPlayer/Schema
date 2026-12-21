@@ -5,51 +5,60 @@ namespace schema.binary.attributes;
 
 internal partial class StringLengthAttributeTests {
   [Test]
-  public void TestImmediateLengthUInt32() {
+  [TestCase("UInt32", 4, "U32", "ReadUInt32", "WriteUInt32", "(uint) ")]
+  [TestCase("Byte", 1, "U8", "ReadByte", "WriteByte", "(byte) ")]
+  public void TestImmediateLength(
+      string integerTypeName,
+      int sizeBytes,
+      string typeLabel,
+      string readMethod,
+      string writeMethod,
+      string writeCast) {
+    var byteWord = sizeBytes == 1 ? "byte" : "bytes";
     BinarySchemaTestUtil.AssertGenerated(
-        """
+        $$"""
 
         using schema.binary;
         using schema.binary.attributes;
 
         namespace foo.bar;
-        
+
         [BinarySchema]
         public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [CharCount(IntegerType.UInt32)]
+          [CharCount(IntegerType.{{integerTypeName}})]
           public string Field { get; set; }
         }
         """,
-        """
+        $$"""
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: variable (min 0x4 / 4 bytes)<br/>
+        ///   Size: variable (min 0x{{sizeBytes:X}} / {{sizeBytes}} {{byteWord}})<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - 0x00: Field.Length (4 B, U32)<br/>
-        ///     - 0x04: Field (variable, ASCII)<br/>
+        ///     - 0x00: Field.Length ({{sizeBytes}} B, {{typeLabel}})<br/>
+        ///     - 0x{{sizeBytes:X2}}: Field (variable, ASCII)<br/>
         /// </remarks>
         public partial class ImmediateLengthWrapper;
 
         """,
-        """
+        $$"""
         using System;
         using schema.binary;
 
         namespace foo.bar;
-        
+
         public partial class ImmediateLengthWrapper {
           public void Read(IBinaryReader br) {
             {
-              var l = br.ReadUInt32();
+              var l = br.{{readMethod}}();
               this.Field = br.ReadString(l);
             }
           }
         }
 
         """,
-        """
+        $$"""
         using System;
         using schema.binary;
 
@@ -57,68 +66,7 @@ internal partial class StringLengthAttributeTests {
 
         public partial class ImmediateLengthWrapper {
           public void Write(IBinaryWriter bw) {
-            bw.WriteUInt32((uint) this.Field.Length);
-            bw.WriteString(this.Field);
-          }
-        }
-
-        """);
-  }
-
-  [Test]
-  public void TestImmediateLengthByte() {
-    BinarySchemaTestUtil.AssertGenerated(
-        """
-
-        using schema.binary;
-        using schema.binary.attributes;
-
-        namespace foo.bar;
-        
-        [BinarySchema]
-        public partial class ImmediateLengthWrapper : IBinaryConvertible {
-          [CharCount(IntegerType.Byte)]
-          public string Field { get; set; }
-        }
-        """,
-        """
-        namespace foo.bar;
-
-        /// <remarks>
-        ///   Size: variable (min 0x1 / 1 byte)<br/>
-        ///<br/>
-        ///   Offsets:<br/>
-        ///     - 0x00: Field.Length (1 B, U8)<br/>
-        ///     - 0x01: Field (variable, ASCII)<br/>
-        /// </remarks>
-        public partial class ImmediateLengthWrapper;
-
-        """,
-        """
-        using System;
-        using schema.binary;
-
-        namespace foo.bar;
-        
-        public partial class ImmediateLengthWrapper {
-          public void Read(IBinaryReader br) {
-            {
-              var l = br.ReadByte();
-              this.Field = br.ReadString(l);
-            }
-          }
-        }
-
-        """,
-        """
-        using System;
-        using schema.binary;
-
-        namespace foo.bar;
-
-        public partial class ImmediateLengthWrapper {
-          public void Write(IBinaryWriter bw) {
-            bw.WriteByte((byte) this.Field.Length);
+            bw.{{writeMethod}}({{writeCast}}this.Field.Length);
             bw.WriteString(this.Field);
           }
         }

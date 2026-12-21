@@ -1,7 +1,7 @@
 using NUnit.Framework;
 
 
-namespace schema.binary.text;
+namespace schema.binary.generator;
 
 internal class GenericGeneratorTests {
   [Test]

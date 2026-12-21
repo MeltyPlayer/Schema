@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace schema.binary.attributes;
 
-internal class WPointerToGeneratorOrNullTests {
+internal class WPointerToOrNullGeneratorTests {
   [Test]
   public void TestPointerToInStructure() {
     BinarySchemaTestUtil.AssertGenerated(
