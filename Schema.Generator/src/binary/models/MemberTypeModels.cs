@@ -70,6 +70,8 @@ public interface IContainerMemberType : IMemberType {
   bool IsSpanFastPathReadEligible { get; }
   bool IsSpanFastPathWriteEligible { get; }
   bool HasUniformSoaStride { get; }
+  bool HasSoaHelpers { get; }
+  IBinarySchemaContainer? ExternalSoaContainer { get; }
 }
 
 public enum KnownStruct {
@@ -333,7 +335,9 @@ public sealed record ContainerMemberType(
     IntegerType? BitFieldBackingType = null,
     bool IsSpanFastPathReadEligible = false,
     bool IsSpanFastPathWriteEligible = false,
-    bool HasUniformSoaStride = false) : IContainerMemberType;
+    bool HasUniformSoaStride = false,
+    bool HasSoaHelpers = true,
+    IBinarySchemaContainer? ExternalSoaContainer = null) : IContainerMemberType;
 
 public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }

@@ -12,7 +12,7 @@ using schema.util.text;
 
 namespace schema.binary.text;
 
-internal sealed class BinarySchemaFileGenerator {
+public sealed class BinarySchemaFileGenerator {
   private readonly BinarySchemaOffsetsGenerator offsetsImpl_ = new();
   private readonly BinarySchemaReaderGenerator readerImpl_ = new();
   private readonly BinarySchemaWriterGenerator writerImpl_ = new();
@@ -26,6 +26,16 @@ internal sealed class BinarySchemaFileGenerator {
 
     if (container.NeedsWrite) {
       this.writerImpl_.CollectUsings(container, dependencies);
+    }
+
+    if (StructOfArraysCodegen.ShouldEmitHelpers(container)) {
+      dependencies.Add("System");
+      dependencies.Add("schema.binary");
+      if (container.AssertMethods.Any(a => a.IsValid)) {
+        if (container.NeedsRead) {
+          dependencies.Add("schema.util.asserts");
+        }
+      }
     }
 
     var emitChunks =
@@ -130,6 +140,10 @@ internal sealed class BinarySchemaFileGenerator {
             }
 
             this.writerImpl_.WriteBody(sw, container, steps, constantFixups);
+            wroteBody = true;
+          }
+
+          if (StructOfArraysCodegen.EmitHelpers(sw, container, steps, wroteBody)) {
             wroteBody = true;
           }
 

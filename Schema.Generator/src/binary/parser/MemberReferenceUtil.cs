@@ -141,6 +141,10 @@ internal static class MemberReferenceUtil {
             namedContainer != null &&
             !namedContainer.HasAttribute<BitFieldSchemaAttribute>() &&
             HasUniformSoaStride_(namedContainer);
+        var hasSoaHelpers =
+            namedContainer == null ||
+            namedContainer.Locations.Any(l => l.IsInSource) ||
+            namedContainer.HasAttribute<GenerateStructOfArraysAttribute>();
 
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,
@@ -158,7 +162,8 @@ internal static class MemberReferenceUtil {
             BitFieldBackingType: bulk.BitFieldBackingType,
             IsSpanFastPathReadEligible: isSpanFastPathReadEligible,
             IsSpanFastPathWriteEligible: isSpanFastPathWriteEligible,
-            HasUniformSoaStride: hasUniformSoaStride);
+            HasUniformSoaStride: hasUniformSoaStride,
+            HasSoaHelpers: hasSoaHelpers);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;

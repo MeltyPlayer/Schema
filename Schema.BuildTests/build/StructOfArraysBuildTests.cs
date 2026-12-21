@@ -1,0 +1,409 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Numerics;
+using System.Threading.Tasks;
+
+using NUnit.Framework;
+
+using schema.binary;
+using schema.binary.attributes;
+using schema.binary.testing;
+using schema.util.asserts;
+
+using IgnoreAttribute = schema.binary.attributes.IgnoreAttribute;
+
+namespace build;
+
+internal partial class StructOfArraysBuildTests {
+  public enum ShapeKind : byte {
+    POINT = 1,
+    BOX = 2,
+  }
+
+  public interface IShapePayload : IBinaryConvertible { }
+
+  [BinarySchema]
+  public sealed partial class PointPayload : IShapePayload {
+    public short Radius { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class BoxPayload : IShapePayload {
+    public int Width { get; set; }
+    public int Height { get; set; }
+  }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  [AlignEnd(4)]
+  public sealed partial class VertexClass : IBinaryConvertible {
+    public ushort X { get; set; }
+
+    [AlignStart(4)]
+    public byte Flags { get; set; }
+
+    [WHasValue(nameof(Extra))]
+    [IntegerFormat(IntegerType.Byte)]
+    public bool HasExtra { get; private set; }
+
+    [RIf(nameof(HasExtra))]
+    public uint? Extra { get; set; }
+  }
+
+  [BinarySchema]
+  public partial struct VertexStruct : IBinaryConvertible {
+    public ushort Id { get; set; }
+    public byte Tag { get; set; }
+  }
+
+  [BinarySchema]
+  [GenerateStructOfArrays]
+  public partial struct ExportedPair<T> : IBinaryConvertible
+      where T : IBinaryConvertible, new() {
+    public byte Kind { get; set; }
+    public T First { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class ChildIndexedSoaItem
+      : IBinaryConvertible, IChildOf<ParentChildSoaContainer>, IIndexed {
+    [Ignore]
+    public ParentChildSoaContainer Parent { get; set; } = null!;
+
+    [Ignore]
+    public int Index { get; set; }
+
+    [WElementCountOf(nameof(Values))]
+    public byte ValueCount { get; private set; }
+
+    [RElementCount(nameof(ValueCount))]
+    public ushort[] Values { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ParentChildSoaContainer : IBinaryConvertible {
+    [WElementCountOf(nameof(Items))]
+    public byte ItemCount { get; private set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(ItemCount))]
+    public List<ChildIndexedSoaItem> Items { get; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class UnionSoaEntry : IBinaryConvertible {
+    public ShapeKind Kind { get; set; }
+
+    [SwitchOn(nameof(Kind))]
+    [SwitchCase(ShapeKind.POINT, typeof(PointPayload))]
+    [SwitchCase(ShapeKind.BOX, typeof(BoxPayload))]
+    public IShapePayload Payload { get; set; } = null!;
+  }
+
+  [BinarySchema]
+  public sealed partial class AllSoaCollectionContainer : IBinaryConvertible {
+    [WElementCountOf(nameof(ClassArray))]
+    [WElementCountOf(nameof(ClassList))]
+    [WElementCountOf(nameof(StructList))]
+    [WElementCountOf(nameof(StructImmutable))]
+    [WElementCountOf(nameof(StructMemory))]
+    [WElementCountOf(nameof(StructReadOnlyMemory))]
+    [WElementCountOf(nameof(GenericPairs))]
+    public byte Count { get; private set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public VertexClass[] ClassArray { get; set; } = [];
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public List<VertexClass> ClassList { get; } = [];
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public List<VertexStruct> StructList { get; } = [];
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public ImmutableArray<VertexStruct> StructImmutable { get; set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public Memory<VertexStruct> StructMemory { get; set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public ReadOnlyMemory<VertexStruct> StructReadOnlyMemory { get; set; }
+
+    [StructOfArrays]
+    [RElementCount(nameof(Count))]
+    public ExportedPair<VertexStruct>[] GenericPairs { get; set; } = [];
+
+    [StructOfArrays]
+    [ElementCount(2)]
+    public UnionSoaEntry[] Unions { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class KnownStructSoaContainer : IBinaryConvertible {
+    public NumberType Format { get; set; }
+
+    [StructOfArrays]
+    [ElementCount(2)]
+    public Vector3[] Positions { get; set; } = [];
+
+    [StructOfArrays]
+    [NumberFormat(NumberType.SNorm16)]
+    [ElementCount(2)]
+    public Vector2[] Normals { get; set; } = [];
+
+    [StructOfArrays]
+    [NumberFormat(nameof(Format))]
+    [ElementCount(2)]
+    public Vector2[] DynamicUvs { get; set; } = [];
+
+    [StructOfArrays]
+    [ColumnMajor]
+    [ElementCount(2)]
+    public Matrix3x2[] Matrices3x2 { get; set; } = [];
+
+    [StructOfArrays]
+    [ColumnMajor]
+    [ElementCount(1)]
+    public Matrix4x4[] Matrices4x4 { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class FixedStrideUntilEofSoa : IBinaryDeserializable {
+    [StructOfArrays]
+    [RUntilEof]
+    public VertexStruct[] Items { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class KnownStructUntilEofSoa : IBinaryConvertible {
+    [StructOfArrays]
+    [RUntilEof]
+    public Vector3[] Positions { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class ByteLengthSoa : IBinaryConvertible {
+    [WSequenceByteCountOf(nameof(Items))]
+    public ushort ByteCount { get; private set; }
+
+    [StructOfArrays]
+    [RSequenceByteCount(nameof(ByteCount))]
+    public VertexStruct[] Items { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestSoaExactWireByteLayoutForMutableClassArray() {
+    var container = new FixedClassHeaderContainer {
+        Vertices = [
+            new VertexClass { X = 0x1122, Flags = 0xA1, Extra = 0x12345678 },
+            new VertexClass { X = 0x3344, Flags = 0xB2, Extra = null },
+        ]
+    };
+
+    var bw = new SchemaBinaryWriter();
+    container.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // VertexClass is BigEndian with [AlignEnd(4)] container tail:
+    // Plane X (2 * 2B): 11 22 | 33 44 (offset 4, already 4-aligned for Flags)
+    // Plane Flags (2 * 1B): A1 | B2 (offset 6)
+    // Plane HasExtra (2 * 1B): 01 | 00 (offset 8)
+    // Plane Extra (only element 0 because Extra=null on element 1): 12 34 56 78 (offset 12, aligned to 4)
+    CollectionAssert.AreEqual(
+        new byte[] {
+            0x11, 0x22, 0x33, 0x44,
+            0xA1, 0xB2,
+            0x01, 0x00,
+            0x12, 0x34, 0x56, 0x78,
+        },
+        bytes);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var roundTripped = br.ReadNew<FixedClassHeaderContainer>();
+    Assert.AreEqual(0x1122, roundTripped.Vertices[0].X);
+    Assert.AreEqual(0xA1, roundTripped.Vertices[0].Flags);
+    Assert.IsTrue(roundTripped.Vertices[0].HasExtra);
+    Assert.AreEqual(0x12345678u, roundTripped.Vertices[0].Extra);
+    Assert.AreEqual(0x3344, roundTripped.Vertices[1].X);
+    Assert.AreEqual(0xB2, roundTripped.Vertices[1].Flags);
+    Assert.IsFalse(roundTripped.Vertices[1].HasExtra);
+    Assert.IsNull(roundTripped.Vertices[1].Extra);
+  }
+
+  [BinarySchema]
+  public sealed partial class FixedClassHeaderContainer : IBinaryConvertible {
+    [StructOfArrays]
+    [ElementCount(2)]
+    public VertexClass[] Vertices { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestAllSoaCollectionTypesRoundTrip() {
+    var src = new AllSoaCollectionContainer {
+        ClassArray = [
+            new VertexClass { X = 10, Flags = 1, Extra = null },
+            new VertexClass { X = 20, Flags = 2, Extra = 42 },
+        ],
+        ClassList = {
+            new VertexClass { X = 30, Flags = 3, Extra = 7 },
+            new VertexClass { X = 40, Flags = 4, Extra = null },
+        },
+        StructList = {
+            new VertexStruct { Id = 100, Tag = 5 },
+            new VertexStruct { Id = 200, Tag = 6 },
+        },
+        StructImmutable = [
+            new VertexStruct { Id = 300, Tag = 7 },
+            new VertexStruct { Id = 400, Tag = 8 },
+        ],
+        StructMemory = new[] {
+            new VertexStruct { Id = 500, Tag = 9 },
+            new VertexStruct { Id = 600, Tag = 10 },
+        },
+        StructReadOnlyMemory = new[] {
+            new VertexStruct { Id = 700, Tag = 11 },
+            new VertexStruct { Id = 800, Tag = 12 },
+        },
+        GenericPairs = [
+            new ExportedPair<VertexStruct> {
+                Kind = 1,
+                First = new VertexStruct { Id = 901, Tag = 13 },
+            },
+            new ExportedPair<VertexStruct> {
+                Kind = 2,
+                First = new VertexStruct { Id = 902, Tag = 14 },
+            },
+        ],
+        Unions = [
+            new UnionSoaEntry { Payload = new BoxPayload { Width = 3, Height = 4 } },
+            new UnionSoaEntry { Payload = new PointPayload { Radius = -5 } },
+        ],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<AllSoaCollectionContainer>();
+
+    Assert.AreEqual(2, dst.Count);
+    Assert.AreEqual(42u, dst.ClassArray[1].Extra);
+    Assert.AreEqual(7u, dst.ClassList[0].Extra);
+    Assert.AreEqual(new VertexStruct { Id = 200, Tag = 6 }, dst.StructList[1]);
+    Assert.AreEqual(new VertexStruct { Id = 300, Tag = 7 }, dst.StructImmutable[0]);
+    Assert.AreEqual(new VertexStruct { Id = 600, Tag = 10 }, dst.StructMemory.Span[1]);
+    Assert.AreEqual(new VertexStruct { Id = 700, Tag = 11 }, dst.StructReadOnlyMemory.Span[0]);
+    Assert.AreEqual(902, dst.GenericPairs[1].First.Id);
+    Assert.AreEqual(ShapeKind.BOX, dst.Unions[0].Kind);
+    Assert.AreEqual(4, ((BoxPayload) dst.Unions[0].Payload).Height);
+    Assert.AreEqual(ShapeKind.POINT, dst.Unions[1].Kind);
+    Assert.AreEqual(-5, ((PointPayload) dst.Unions[1].Payload).Radius);
+  }
+
+  [Test]
+  public async Task TestKnownStructSoaExactWireOrderRoundTrip() {
+    var src = new KnownStructSoaContainer {
+        Format = NumberType.UNorm8,
+        Positions = [new Vector3(1, 2, 3), new Vector3(4, 5, 6)],
+        Normals = [new Vector2(0.5f, -0.5f), new Vector2(1.0f, 0.0f)],
+        DynamicUvs = [new Vector2(0.0f, 1.0f), new Vector2(1.0f, 0.0f)],
+        Matrices3x2 = [
+            new Matrix3x2(1, 2, 3, 4, 5, 6),
+            new Matrix3x2(7, 8, 9, 10, 11, 12),
+        ],
+        Matrices4x4 = [
+            new Matrix4x4(
+                1, 2, 3, 4,
+                5, 6, 7, 8,
+                9, 10, 11, 12,
+                13, 14, 15, 16),
+        ],
+    };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<KnownStructSoaContainer>();
+
+    CollectionAssert.AreEqual(src.Positions, dst.Positions);
+    Assert.AreEqual(src.Normals[0].X, dst.Normals[0].X, 1e-4f);
+    Assert.AreEqual(src.Normals[0].Y, dst.Normals[0].Y, 1e-4f);
+    Assert.AreEqual(src.DynamicUvs[0].Y, dst.DynamicUvs[0].Y, 1e-3f);
+    CollectionAssert.AreEqual(src.Matrices3x2, dst.Matrices3x2);
+    CollectionAssert.AreEqual(src.Matrices4x4, dst.Matrices4x4);
+  }
+
+  [Test]
+  public async Task TestChildIndexedNestedSequenceAndUntilEofRoundTrip() {
+    var childSrc = new ParentChildSoaContainer {
+        Items = {
+            new ChildIndexedSoaItem { Values = [10, 20] },
+            new ChildIndexedSoaItem { Values = [30, 40, 50] },
+        },
+    };
+
+    var bw1 = new SchemaBinaryWriter();
+    childSrc.Write(bw1);
+    var bytes1 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw1);
+
+    using var br1 = new SchemaBinaryReader(new MemoryStream(bytes1));
+    var childDst = br1.ReadNew<ParentChildSoaContainer>();
+    Assert.AreEqual(2, childDst.ItemCount);
+    Assert.AreSame(childDst, childDst.Items[0].Parent);
+    Assert.AreSame(childDst, childDst.Items[1].Parent);
+    Assert.AreEqual(0, childDst.Items[0].Index);
+    Assert.AreEqual(1, childDst.Items[1].Index);
+    CollectionAssert.AreEqual(new ushort[] { 10, 20 }, childDst.Items[0].Values);
+    CollectionAssert.AreEqual(new ushort[] { 30, 40, 50 }, childDst.Items[1].Values);
+
+    // ByteLength & UntilEof fixed stride (VertexStruct = 3 bytes/elem: Id plane (2*2=4B) + Tag plane (2*1=2B))
+    var byteLenSrc = new ByteLengthSoa {
+        Items = [
+            new VertexStruct { Id = 0x1234, Tag = 0xAA },
+            new VertexStruct { Id = 0x5678, Tag = 0xBB },
+        ],
+    };
+    var bw2 = new SchemaBinaryWriter();
+    byteLenSrc.Write(bw2);
+    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+    CollectionAssert.AreEqual(
+        new byte[] { 6, 0, 0x34, 0x12, 0x78, 0x56, 0xAA, 0xBB },
+        bytes2);
+
+    using var br2 = new SchemaBinaryReader(new MemoryStream(bytes2));
+    var byteLenDst = br2.ReadNew<ByteLengthSoa>();
+    CollectionAssert.AreEqual(byteLenSrc.Items, byteLenDst.Items);
+
+    // Strip the 2-byte length header and test FixedStrideUntilEofSoa:
+    var eofBytes = bytes2[2..];
+    using var br3 = new SchemaBinaryReader(new MemoryStream(eofBytes));
+    var eofDst = br3.ReadNew<FixedStrideUntilEofSoa>();
+    CollectionAssert.AreEqual(byteLenSrc.Items, eofDst.Items);
+
+    // Non-divisible trailing byte must fail divisibility check:
+    using var brBad = new SchemaBinaryReader(new MemoryStream([.. eofBytes, 0xFF]));
+    Assert.Catch(() => brBad.ReadNew<FixedStrideUntilEofSoa>());
+
+    // KnownStruct UntilEof round-trip:
+    var vecSrc = new KnownStructUntilEofSoa {
+        Positions = [new Vector3(1, 2, 3), new Vector3(4, 5, 6)],
+    };
+    var bw4 = new SchemaBinaryWriter();
+    vecSrc.Write(bw4);
+    var bytes4 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw4);
+    using var br4 = new SchemaBinaryReader(new MemoryStream(bytes4));
+    var vecDst = br4.ReadNew<KnownStructUntilEofSoa>();
+    CollectionAssert.AreEqual(vecSrc.Positions, vecDst.Positions);
+  }
+}

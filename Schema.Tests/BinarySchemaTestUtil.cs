@@ -262,6 +262,16 @@ internal static class BinarySchemaTestUtil {
         new BinarySchemaWriterGenerator().Generate(structure));
   }
 
+  public static IReadOnlyList<string> GenerateFiles(string src) {
+    ValidatorManager.EnsureInitialized();
+    var structures = ParseAll(src);
+    var fileGen = new BinarySchemaFileGenerator();
+    return structures.Select(s => {
+      Assert.IsEmpty(s.Diagnostics, $"Unexpected diagnostics on {s.Type.Name}");
+      return fileGen.Generate(s);
+    }).ToArray();
+  }
+
   public static void AssertGenerated(string src,
                                      string expectedReader,
                                      string expectedWriter)

@@ -11,6 +11,13 @@ internal static class CodegenFormatting {
   public static string GetTargetPrefix(string selfAccessor)
     => selfAccessor == "_m_" ? "_m_" : $"{selfAccessor}.";
 
+  public static string GetSelfAccessorFromTargetPrefix(string targetPrefix)
+    => targetPrefix == "_m_"
+        ? "_m_"
+        : targetPrefix.EndsWith(".", StringComparison.Ordinal)
+            ? targetPrefix.Substring(0, targetPrefix.Length - 1)
+            : targetPrefix;
+
   public static string FormatMemberAccess(
       string rawMemberPath,
       string targetPrefix = "this.") {

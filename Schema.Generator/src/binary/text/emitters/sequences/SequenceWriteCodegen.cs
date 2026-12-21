@@ -332,6 +332,11 @@ internal static class SequenceWriteCodegen {
       ISourceWriter sw,
       SequenceTarget target,
       string writerName) {
+    if (target.SequenceTypeInfo.IsStructOfArrays) {
+      StructOfArraysCodegen.EmitWriteSoa(sw, target, writerName);
+      return;
+    }
+
     if (TryToWriteManyIntoArrayAtOnce_(sw, target, writerName)) {
       return;
     }

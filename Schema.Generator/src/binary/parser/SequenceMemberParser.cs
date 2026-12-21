@@ -303,8 +303,24 @@ internal static class SequenceMemberParser {
     }
 
     if (memberBetterSymbol.HasAttribute<StructOfArraysAttribute>()) {
+      var updatedElemType = sequenceMemberType.ElementType;
+      if (updatedElemType is ContainerMemberType {
+              HasSoaHelpers: false,
+              BitFieldBackingType: null,
+              ExternalSoaContainer: null,
+          } extElem &&
+          seqTypeInfo.ElementTypeInfo.TypeSymbol.AsNonNullable() is INamedTypeSymbol elemNamed &&
+          elemNamed.HasAttribute<BinarySchemaAttribute>() &&
+          !elemNamed.IsAbstract) {
+        var extContainer = containerBetterSymbol.SymbolCache.GetOrParseContainer(
+            elemNamed,
+            BinarySchemaContainerParser.Instance);
+        updatedElemType = extElem with { ExternalSoaContainer = extContainer };
+      }
+
       sequenceMemberType = sequenceMemberType with {
           IsStructOfArrays = true,
+          ElementType = updatedElemType,
       };
     }
 

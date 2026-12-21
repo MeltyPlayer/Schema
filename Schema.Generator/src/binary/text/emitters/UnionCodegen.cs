@@ -245,10 +245,11 @@ internal static class UnionCodegen {
   public static void EmitWriteTagSync(
       ISourceWriter sw,
       ISchemaValueMember member,
-      IUnionMemberType unionMemberType) {
+      IUnionMemberType unionMemberType,
+      string selfAccessor = "this") {
     var memberName = member.Name.EscapeKeyword();
     var tagAccessor =
-        $"this.{CodegenFormatting.FormatEscapedMemberPath(unionMemberType.AccessChainToTag.RawPath)}";
+        $"{selfAccessor}.{CodegenFormatting.FormatEscapedMemberPath(unionMemberType.AccessChainToTag.RawPath)}";
     var hasNullCase = unionMemberType.Cases.Any(c => c.IsNullCase);
     var hasDefaultNullCase = unionMemberType.DefaultCase is { IsNullCase: true };
     var needsNullGuard = member.MemberType.IsNullable && !hasNullCase && !hasDefaultNullCase;
@@ -317,10 +318,10 @@ internal static class UnionCodegen {
     }
 
     if (needsNullGuard) {
-      sw.EnterBlock($"if (this.{memberName} != null)");
+      sw.EnterBlock($"if ({selfAccessor}.{memberName} != null)");
     }
 
-    sw.EnterBlock($"{tagAccessor} = this.{memberName} switch");
+    sw.EnterBlock($"{tagAccessor} = {selfAccessor}.{memberName} switch");
 
     var allExplicitPatterns =
         CollectCasePatternStrings(unionMemberType.Cases, underlyingTypeName)
@@ -408,7 +409,7 @@ internal static class UnionCodegen {
     }
 
     sw.WriteLine(
-        $"_ => throw new InvalidOperationException(\"Unsupported union value '\" + this.{memberName} + \"' for member '{member.Name}'.\"),");
+        $"_ => throw new InvalidOperationException(\"Unsupported union value '\" + {selfAccessor}.{memberName} + \"' for member '{member.Name}'.\"),");
     sw.ExitBlock(";");
 
     if (needsNullGuard) {
@@ -924,7 +925,7 @@ internal static class UnionCodegen {
   private static string ResolveFixedCountExpr_(
       ISequenceMemberType seq,
       string selfAccessor = "this") {
-    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+    var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
     if (seq.LengthSourceType == SequenceCountType.ConstLength) {
       return $"{seq.ConstLength}";
     }
@@ -941,7 +942,7 @@ internal static class UnionCodegen {
   private static string ResolveByteLengthExpr_(
       ISequenceMemberType seq,
       string selfAccessor = "this") {
-    var targetPrefix = selfAccessor == "_m_" ? "_m_" : "this.";
+    var targetPrefix = CodegenFormatting.GetTargetPrefix(selfAccessor);
     if (seq.LengthSourceType == SequenceCountType.ConstLength) {
       return $"{seq.ConstLength}";
     }

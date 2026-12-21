@@ -249,6 +249,13 @@ public class BinarySchemaReaderGenerator {
     }
   }
 
+  internal static void EmitSteps(
+      ISourceWriter sw,
+      IEnumerable<IBinaryStep> steps,
+      bool inBlock,
+      string targetPrefix = "this.")
+    => HandleSteps_(sw, steps, inBlock, targetPrefix);
+
   private static void HandleSteps_(
       ISourceWriter sw,
       IEnumerable<IBinaryStep> steps,
@@ -269,9 +276,10 @@ public class BinarySchemaReaderGenerator {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
+        var alignSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
         var valueName = alignStart.Method switch {
             AlignSourceType.Const       => $"{alignStart.ConstAlign}",
-            AlignSourceType.OtherMember => FormatAlignMember_(alignStart.OtherMember!),
+            AlignSourceType.OtherMember => FormatAlignMember_(alignStart.OtherMember!, alignSelf),
         };
         var fillArg = alignStart.FillByte != 0 ? $", 0x{alignStart.FillByte:X2}" : "";
         sw.WriteLine($"{READER}.Align({valueName}{fillArg});");
@@ -279,9 +287,10 @@ public class BinarySchemaReaderGenerator {
       }
       case AlignEndBinaryStep alignEndBinaryStep: {
         var alignEnd = alignEndBinaryStep.Attribute;
+        var alignSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
         var valueName = alignEnd.Method switch {
             AlignSourceType.Const       => $"{alignEnd.ConstAlign}",
-            AlignSourceType.OtherMember => FormatAlignMember_(alignEnd.OtherMember!),
+            AlignSourceType.OtherMember => FormatAlignMember_(alignEnd.OtherMember!, alignSelf),
         };
         var fillArg = alignEnd.FillByte != 0 ? $", 0x{alignEnd.FillByte:X2}" : "";
         sw.WriteLine($"{READER}.Align({valueName}{fillArg});");
@@ -543,7 +552,7 @@ public class BinarySchemaReaderGenerator {
           sw.WriteLine(
               $"{READER}.PushContainerEndianness({READER}.ReadBom({bomArg}));");
         } else {
-          var endSelf = targetPrefix == "_m_" ? "_m_" : "this";
+          var endSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
           sw.WriteLine(
               $"{READER}.PushContainerEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
         }
@@ -553,7 +562,7 @@ public class BinarySchemaReaderGenerator {
       }
       case MemberEndiannessBinaryStep memberEndiannessBinaryStep: {
         var endianness = memberEndiannessBinaryStep.Endianness;
-        var endSelf = targetPrefix == "_m_" ? "_m_" : "this";
+        var endSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
         sw.WriteLine(
             $"{READER}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
         HandleSteps_(sw, memberEndiannessBinaryStep.Children, inBlock, targetPrefix);
@@ -678,7 +687,7 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case ProvideBinaryStep provideBinaryStep: {
-        var provideSelf = targetPrefix == "_m_" ? "_m_" : "this";
+        var provideSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
         ProvideCodegen.WriteProvideStep(sw, provideBinaryStep, READER, provideSelf);
         break;
       }
@@ -739,7 +748,13 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case IContainerMemberType containerMemberType: {
-        ContainerCodegen.EmitReadMember(sw, containerMemberType, member, targetPrefix);
+        ContainerCodegen.EmitReadMember(
+            sw,
+            containerMemberType,
+            member,
+            targetPrefix,
+            overrideQualifiedTypeName:
+            (member.MemberType as IGenericMemberType)?.NonNullableQualifiedName);
         break;
       }
       case IUnionMemberType unionMemberType: {
@@ -754,7 +769,7 @@ public class BinarySchemaReaderGenerator {
         SequenceCodegen.EmitReadArray(
             sw,
             member,
-            targetPrefix == "_m_" ? "_m_" : "this");
+            CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
         break;
       }
       case IConverterMemberType converterMemberType: {

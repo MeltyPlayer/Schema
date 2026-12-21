@@ -72,6 +72,37 @@ public static class SequencesUtil {
     }
   }
 
+  public static void PrepareClassListForSoaRead<T>(List<T> list, int length)
+      where T : class, new() {
+    SequencesUtil.AssertLengthNonnegative_(length);
+    var count = list.Count;
+    if (count > length) {
+      list.RemoveRange(length, count - length);
+      count = length;
+    }
+
+    if (list.Capacity < length) {
+      list.Capacity = length;
+    }
+
+    for (var i = 0; i < count; ++i) {
+      if (list[i] == null) {
+        list[i] = new T();
+      }
+    }
+
+    for (var i = count; i < length; ++i) {
+      list.Add(new T());
+    }
+  }
+
+  public static void EnsureClassElementsInitialized<T>(Span<T> span)
+      where T : class, new() {
+    for (var i = 0; i < span.Length; ++i) {
+      span[i] ??= new T();
+    }
+  }
+
   public static void PrepareListForOverwrite<T>(List<T> list, int length) {
     SequencesUtil.AssertLengthNonnegative_(length);
     var count = list.Count;

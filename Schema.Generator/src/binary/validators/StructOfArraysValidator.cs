@@ -255,7 +255,9 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
         continue;
       }
 
-      if (vm.Provides.Count > 0 ||
+      if (vm.AlignStart is { Method: AlignSourceType.OtherMember } ||
+          vm.AlignEnd is { Method: AlignSourceType.OtherMember } ||
+          vm.Provides.Count > 0 ||
           vm.SkipToPosition != null ||
           vm.ScopedSize != null ||
           vm.Transform != null ||

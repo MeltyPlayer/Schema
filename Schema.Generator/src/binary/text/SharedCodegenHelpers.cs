@@ -67,7 +67,7 @@ internal static class SharedCodegenHelpers {
               sw,
               member,
               "0",
-              targetPrefix == "_m_" ? targetExpr : null);
+              targetPrefix != "this." ? targetExpr : null);
         }
         break;
       }

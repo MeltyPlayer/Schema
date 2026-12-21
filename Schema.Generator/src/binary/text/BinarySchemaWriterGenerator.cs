@@ -131,7 +131,7 @@ public class BinarySchemaWriterGenerator {
     sw.ExitBlock();
   }
 
-  private readonly record struct WriteEmissionContext(
+  internal readonly record struct WriteEmissionContext(
       bool IsValueType,
       bool EmitMemberScopes,
       HashSet<string> TargetedChildMembers,
@@ -292,6 +292,14 @@ public class BinarySchemaWriterGenerator {
 
     return false;
   }
+
+  internal static void EmitSteps(
+      ISourceWriter sw,
+      IEnumerable<IBinaryStep> steps,
+      string writerName,
+      string selfAccessor,
+      WriteEmissionContext ctx)
+    => HandleSteps_(sw, steps, writerName, selfAccessor, ctx);
 
   private static void HandleSteps_(
       ISourceWriter sw,

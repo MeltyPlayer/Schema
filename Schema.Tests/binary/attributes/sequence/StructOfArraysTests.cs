@@ -287,4 +287,60 @@ internal class StructOfArraysTests {
         privateInheritedBase.Diagnostics,
         StructOfArraysValidator.SOA_ELEMENT_UNSUPPORTED_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestStructOfArraysMutableCodegenAndKnownStructCodegen() {
+    var src = """
+              using System.Numerics;
+              using schema.binary;
+              using schema.binary.attributes;
+
+              namespace foo.bar;
+
+              [BinarySchema]
+              public sealed partial class Vertex : IBinaryConvertible {
+                public ushort A { get; set; }
+                [AlignStart(4)]
+                public byte B { get; set; }
+              }
+
+              [BinarySchema]
+              public sealed partial class MeshContainer : IBinaryConvertible {
+                [StructOfArrays]
+                [ElementCount(2)]
+                public Vertex[] Vertices { get; set; } = [];
+
+                [StructOfArrays]
+                [ElementCount(2)]
+                public Vector2[] Uvs { get; set; } = [];
+
+                [StructOfArrays]
+                [ColumnMajor]
+                [ElementCount(1)]
+                public Matrix3x2[] Transforms { get; set; } = [];
+              }
+              """;
+
+    var files = BinarySchemaTestUtil.GenerateFiles(src);
+    Assert.AreEqual(2, files.Count);
+
+    var vertexFile = files[0];
+    StringAssert.Contains("internal static void ReadStructOfArrays(IBinaryReader br, Span<global::foo.bar.Vertex> items)", vertexFile);
+    StringAssert.Contains("internal static void WriteStructOfArrays(IBinaryWriter bw, ReadOnlySpan<global::foo.bar.Vertex> items)", vertexFile);
+    StringAssert.Contains("br.Align(4);", vertexFile);
+    StringAssert.Contains("bw.Align(4);", vertexFile);
+
+    var meshFile = files[1];
+    StringAssert.Contains("Vertex.ReadStructOfArrays(br, this.Vertices.AsSpan());", meshFile);
+    StringAssert.Contains("Vertex.WriteStructOfArrays(bw, this.Vertices.AsSpan());", meshFile);
+    StringAssert.Contains("_soaSpan[_i].X = br.ReadSingle();", meshFile);
+    StringAssert.Contains("_soaSpan[_i].Y = br.ReadSingle();", meshFile);
+    // Column-major Matrix3x2 writes M11, M21, M31 before M12
+    var m11Idx = meshFile.IndexOf("bw.WriteSingle(_soaSpan[_i].M11);", System.StringComparison.Ordinal);
+    var m21Idx = meshFile.IndexOf("bw.WriteSingle(_soaSpan[_i].M21);", System.StringComparison.Ordinal);
+    var m12Idx = meshFile.IndexOf("bw.WriteSingle(_soaSpan[_i].M12);", System.StringComparison.Ordinal);
+    Assert.Greater(m11Idx, 0);
+    Assert.Greater(m21Idx, m11Idx);
+    Assert.Greater(m12Idx, m21Idx);
+  }
 }

@@ -11,14 +11,40 @@ internal static class ContainerCodegen {
       ISourceWriter sw,
       IContainerMemberType containerMemberType,
       ISchemaValueMember member,
-      string targetPrefix = "this.") {
+      string targetPrefix = "this.",
+      string? overrideQualifiedTypeName = null) {
     var targetExpr = CodegenFormatting.FormatMemberAccess(member.Name, targetPrefix);
     var isChild = containerMemberType.IsChild;
     var isNullable = containerMemberType.IsNullable;
     var isStruct = containerMemberType.IsStruct;
-    var qualifiedTypeName = containerMemberType.NonNullableQualifiedName;
+    var qualifiedTypeName = overrideQualifiedTypeName ??
+                            containerMemberType.NonNullableQualifiedName;
     var useStaticReadNew = !containerMemberType.ImplementsInstanceRead &&
                            containerMemberType.HasStaticReadNew;
+    var parentSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
+
+    if (overrideQualifiedTypeName != null &&
+        targetPrefix != "this." &&
+        !member.IsShared &&
+        !isNullable &&
+        !useStaticReadNew) {
+      if (containerMemberType.IsReadOnly) {
+        if (isChild) {
+          sw.WriteLine($"{targetExpr}.Parent = {parentSelf};");
+        }
+        sw.WriteLine($"{targetExpr}.Read({READER_});");
+      } else {
+        sw.EnterBlock()
+          .WriteLine($"var value = {targetExpr};");
+        if (isChild) {
+          sw.WriteLine($"value.Parent = {parentSelf};");
+        }
+        sw.WriteLine($"value.Read({READER_});")
+          .WriteLine($"{targetExpr} = value;")
+          .ExitBlock();
+      }
+      return;
+    }
 
     if (member.IsShared) {
       sw.EnterBlock()
@@ -38,7 +64,7 @@ internal static class ContainerCodegen {
         sw.WriteLine($"var value = new {qualifiedTypeName}();")
           .WriteLine($"{READER_}.SetShared(_absPos, value);");
         if (isChild) {
-          sw.WriteLine("value.Parent = this;");
+          sw.WriteLine($"value.Parent = {parentSelf};");
         }
         sw.WriteLine($"value.Read({READER_});")
           .WriteLine($"{targetExpr} = value;")
@@ -57,7 +83,7 @@ internal static class ContainerCodegen {
       if (isChild) {
         sw.EnterBlock()
           .WriteLine($"var value = new {qualifiedTypeName}();")
-          .WriteLine("value.Parent = this;")
+          .WriteLine($"value.Parent = {parentSelf};")
           .WriteLine($"value.Read({READER_});")
           .WriteLine($"{targetExpr} = value;")
           .ExitBlock();
@@ -71,14 +97,14 @@ internal static class ContainerCodegen {
       sw.EnterBlock()
         .WriteLine($"var value = {targetExpr};");
       if (isChild) {
-        sw.WriteLine("value.Parent = this;");
+        sw.WriteLine($"value.Parent = {parentSelf};");
       }
       sw.WriteLine($"value.Read({READER_});")
         .WriteLine($"{targetExpr} = value;")
         .ExitBlock();
     } else {
       if (isChild) {
-        sw.WriteLine($"{targetExpr}.Parent = this;");
+        sw.WriteLine($"{targetExpr}.Parent = {parentSelf};");
       }
       sw.WriteLine($"{targetExpr}.Read({READER_});");
     }

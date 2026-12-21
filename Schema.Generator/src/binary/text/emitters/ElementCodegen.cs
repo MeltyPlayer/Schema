@@ -29,7 +29,8 @@ internal static class ElementCodegen {
           containerElementType,
           elemNonNullableQualifiedName,
           "e",
-          indexExpr);
+          indexExpr,
+          CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
       sw.WriteLine($"{assignPrefix}e{assignSuffix}");
       return;
     }
@@ -62,7 +63,8 @@ internal static class ElementCodegen {
           containerElementType,
           elemNonNullableQualifiedName,
           varName,
-          indexExpr);
+          indexExpr,
+          CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix));
       return;
     }
 
@@ -107,7 +109,7 @@ internal static class ElementCodegen {
         new SequenceTarget(
             innerMember,
             targetAccessor: varName,
-            selfAccessor: targetPrefix == "_m_" ? "_m_" : "this",
+            selfAccessor: CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix),
             elementIndexExpr: elementIndexExpr));
   }
 
@@ -212,7 +214,8 @@ internal static class ElementCodegen {
       IContainerMemberType containerElementType,
       string elemNonNullableQualifiedName,
       string varName,
-      string? indexExpr) {
+      string? indexExpr,
+      string selfAccessor = "this") {
     if (!containerElementType.ImplementsInstanceRead &&
         containerElementType.HasStaticReadNew) {
       sw.WriteLine($"var {varName} = {elemNonNullableQualifiedName}.ReadNew({READER_});");
@@ -220,16 +223,17 @@ internal static class ElementCodegen {
     }
 
     sw.WriteLine($"var {varName} = new {elemNonNullableQualifiedName}();");
-    EmitReadExistingContainer(sw, containerElementType, varName, indexExpr);
+    EmitReadExistingContainer(sw, containerElementType, varName, indexExpr, selfAccessor);
   }
 
   public static void EmitReadExistingContainer(
       ISourceWriter sw,
       IContainerMemberType containerElementType,
       string varName,
-      string? indexExpr) {
+      string? indexExpr,
+      string selfAccessor = "this") {
     if (containerElementType.IsChild) {
-      sw.WriteLine($"{varName}.Parent = this;");
+      sw.WriteLine($"{varName}.Parent = {selfAccessor};");
     }
     if (containerElementType.IsIndexed && indexExpr != null) {
       sw.WriteLine($"{varName}.Index = {indexExpr};");

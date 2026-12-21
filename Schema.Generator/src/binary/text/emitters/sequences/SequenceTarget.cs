@@ -112,7 +112,7 @@ internal sealed class SequenceTarget {
           sw,
           this.Member,
           "0",
-          this.HasExplicitTarget || this.SelfAccessor == "_m_"
+          this.HasExplicitTarget || this.SelfAccessor != "this"
               ? this.Target
               : null);
     }

@@ -22,7 +22,7 @@ public static class DependencyExtensions {
       return false;
     }
 
-    if (seq.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
+    if (seq.IsStructOfArrays || seq.SequenceType == SequenceType.IMMUTABLE_ARRAY) {
       return true;
     }
 
@@ -138,6 +138,10 @@ public static class DependencyExtensions {
                           member.AssertMethods.Any(a => a.IsValid) ||
                           member.MemberType is ISequenceMemberType {
                               IsByteLength: true,
+                          } ||
+                          member.MemberType is ISequenceMemberType {
+                              IsStructOfArrays: true,
+                              LengthSourceType: SequenceCountType.UntilEndOfStream,
                           } ||
                           member.MemberType is ISequenceMemberType {
                               ElementType: ISequenceMemberType {
