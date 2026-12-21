@@ -3,7 +3,6 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 
 using schema.binary.parser;
-using schema.binary.text;
 using schema.util.symbols;
 
 namespace schema.binary.attributes;
@@ -180,8 +179,7 @@ internal static class IfConditionUtil {
 
     string? enumUnderlyingTypeName = null;
     if (rIfTypeInfo.TypeSymbol.AsNonNullable().IsEnum(out var enumUnderlying)) {
-      enumUnderlyingTypeName =
-          SchemaGeneratorUtil.GetTypeName(enumUnderlying.AsNumberType());
+      enumUnderlyingTypeName = enumUnderlying.GetTypeName();
     }
 
     boundIf = new BoundIf(

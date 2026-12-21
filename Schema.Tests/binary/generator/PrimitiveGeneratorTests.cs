@@ -1,5 +1,7 @@
 using NUnit.Framework;
 
+using schema.binary.codegen;
+
 namespace schema.binary.text;
 
 internal class PrimitiveGeneratorTests {

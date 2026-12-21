@@ -7,7 +7,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 using schema.binary.parser;
-using schema.binary.text;
 using schema.util.symbols;
 
 namespace schema.binary.attributes;
@@ -316,7 +315,7 @@ public static class UntilHelper {
         return false;
       }
 
-      var csharpTypeName = SchemaGeneratorUtil.GetTypeName(csharpNumberType);
+      var csharpTypeName = csharpNumberType.GetTypeName();
       literal = $"(({csharpTypeName}){rawLiteral})";
       return true;
     }

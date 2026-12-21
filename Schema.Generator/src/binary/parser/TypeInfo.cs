@@ -76,6 +76,8 @@ public interface ISequenceTypeInfo : ITypeInfo {
 }
 
 public class TypeInfoParser {
+  public static TypeInfoParser Instance { get; } = new();
+
   public enum ParseStatus {
     SUCCESS,
     NOT_A_FIELD_OR_PROPERTY_OR_METHOD,

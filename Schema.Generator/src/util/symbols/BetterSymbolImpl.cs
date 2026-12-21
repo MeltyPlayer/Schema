@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 
 using Microsoft.CodeAnalysis;
 
-using schema.binary;
 using schema.util.diagnostics;
 
 
@@ -17,10 +16,6 @@ public sealed class BetterSymbolCache {
 
   private readonly Dictionary<ISymbol, ImmutableArray<System.Attribute>>
       attributesBySymbol_ = new(SymbolEqualityComparer.Default);
-  private readonly Dictionary<INamedTypeSymbol, IBinarySchemaContainer>
-      parsedContainersBySymbol_ = new(SymbolEqualityComparer.Default);
-  private readonly Dictionary<INamedTypeSymbol, (bool HasSize, int Size)>
-      containerSizesBySymbol_ = new(SymbolEqualityComparer.Default);
 
   public static BetterSymbolCache GetOrCreate(Compilation compilation)
     => CACHE_BY_COMPILATION_.GetValue(
@@ -29,20 +24,9 @@ public sealed class BetterSymbolCache {
 
   public BetterSymbolCache(Compilation? compilation = null) {
     this.Compilation = compilation;
-    this.BinaryConvertibleTypeSymbol =
-        compilation?.GetTypeByMetadataName("schema.binary.IBinaryConvertible");
-    this.BinarySerializableTypeSymbol =
-        compilation?.GetTypeByMetadataName(
-            "schema.binary.IBinarySerializable");
-    this.BinaryDeserializableTypeSymbol =
-        compilation?.GetTypeByMetadataName(
-            "schema.binary.IBinaryDeserializable");
   }
 
   public Compilation? Compilation { get; }
-  public INamedTypeSymbol? BinaryConvertibleTypeSymbol { get; }
-  public INamedTypeSymbol? BinarySerializableTypeSymbol { get; }
-  public INamedTypeSymbol? BinaryDeserializableTypeSymbol { get; }
 
   internal ImmutableArray<System.Attribute> GetAttributes(ISymbol symbol) {
     lock (this.attributesBySymbol_) {
@@ -65,50 +49,6 @@ public sealed class BetterSymbolCache {
       attributes = builder.ToImmutable();
       this.attributesBySymbol_[symbol] = attributes;
       return attributes;
-    }
-  }
-
-  internal IBinarySchemaContainer GetOrParseContainer(
-      INamedTypeSymbol symbol,
-      IBinarySchemaContainerParser parser) {
-    lock (this.parsedContainersBySymbol_) {
-      if (this.parsedContainersBySymbol_.TryGetValue(symbol, out var cached)) {
-        return cached;
-      }
-    }
-
-    var parsed = parser.ParseContainer(this.FromType(symbol));
-    lock (this.parsedContainersBySymbol_) {
-      if (!this.parsedContainersBySymbol_.ContainsKey(symbol)) {
-        this.parsedContainersBySymbol_[symbol] = parsed;
-      }
-      return parsed;
-    }
-  }
-
-  internal bool TryGetCachedContainerSize(
-      INamedTypeSymbol symbol,
-      out bool hasSize,
-      out int size) {
-    lock (this.containerSizesBySymbol_) {
-      if (this.containerSizesBySymbol_.TryGetValue(symbol, out var entry)) {
-        hasSize = entry.HasSize;
-        size = entry.Size;
-        return true;
-      }
-    }
-
-    hasSize = false;
-    size = -1;
-    return false;
-  }
-
-  internal void CacheContainerSize(
-      INamedTypeSymbol symbol,
-      bool hasSize,
-      int size) {
-    lock (this.containerSizesBySymbol_) {
-      this.containerSizesBySymbol_[symbol] = (hasSize, size);
     }
   }
 

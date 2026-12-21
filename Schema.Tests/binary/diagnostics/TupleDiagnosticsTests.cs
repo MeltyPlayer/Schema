@@ -5,6 +5,8 @@ using NUnit.Framework;
 using schema.binary.steps;
 using schema.binary.validators;
 
+using schema.binary.codegen;
+
 namespace schema.binary.text;
 
 internal class TupleDiagnosticsTests {

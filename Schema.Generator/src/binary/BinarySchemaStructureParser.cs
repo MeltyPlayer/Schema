@@ -3,12 +3,11 @@ using System.Linq;
 
 using Microsoft.CodeAnalysis;
 
+using schema.binary.analysis;
 using schema.binary.attributes;
 using schema.binary.parser;
 using schema.binary.parser.asserts;
 using schema.binary.steps;
-using schema.binary.text;
-using schema.binary.text.emitters;
 using schema.binary.validators;
 using schema.util.diagnostics;
 using schema.util.generators;
@@ -150,7 +149,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var containerProvides = ParseProvideModels_(containerSymbol);
     var containerExpectations = ParseExpectations_(containerBetterSymbol);
     var parsedMembers =
-        new TypeInfoParser()
+        TypeInfoParser.Instance
             .ParseMembers(
                 containerSymbol,
                 preReadNew.TreatInitOnlyAsWritable,
@@ -291,7 +290,7 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     ValidateContainerAndMembers_(
         containerBetterSymbol,
         membersWithSymbols);
-    ChunksValidator.ValidateContainer(containerBetterSymbol, chunks);
+    ChunksValidator.ValidateContainer(containerBetterSymbol, chunks, membersWithSymbols);
     ExtensionFeatureValidators.ValidateContainer(
         containerBetterSymbol,
         containerTransform,

@@ -3,6 +3,8 @@ using NUnit.Framework;
 using schema.binary.attributes;
 
 
+using schema.binary.codegen;
+
 namespace schema.binary.text;
 
 internal class StringGeneratorTests {

@@ -7,7 +7,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 using schema.binary.parser;
-using schema.binary.text;
 using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
@@ -136,7 +135,7 @@ internal static class UnionParser {
 
     var tagQualifiedName = tagTypeSymbol != null
         ? containerTypeSymbol.GetQualifiedNameFromCurrentSymbol(tagTypeSymbol)
-        : SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
+        : tagIntType.GetTypeName();
 
     var declaredElemNonNull = elementTypeInfo.TypeSymbol.AsNonNullable();
     var declaredIsObject =
@@ -865,7 +864,7 @@ internal static class UnionParser {
       return (nonNullableSymbol, qualifiedName, false, true, isAssignable, knownType);
     }
 
-    if (new TypeInfoParser().ParseTypeSymbol(
+    if (TypeInfoParser.Instance.ParseTypeSymbol(
             nonNullableSymbol,
             false,
             out var targetTypeInfo) == TypeInfoParser.ParseStatus.SUCCESS) {

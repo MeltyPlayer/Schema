@@ -14,15 +14,6 @@ internal class WPointerToParser : IAttributeParser {
       return memberType;
     }
 
-    AccessChainUtil.AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
-        memberBetterSymbol,
-        pointerToAttribute.AccessChainToOtherMember);
-    if (pointerToAttribute.AccessChainToBaseMember != null) {
-      AccessChainUtil.AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
-          memberBetterSymbol,
-          pointerToAttribute.AccessChainToBaseMember);
-    }
-
     if (memberTypeInfo is IIntegerTypeInfo &&
         memberType is IntegerMemberType integerMemberType) {
       return integerMemberType with {

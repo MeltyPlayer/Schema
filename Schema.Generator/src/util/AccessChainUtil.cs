@@ -135,13 +135,6 @@ internal static class AccessChainUtil {
     return true;
   }
 
-  public static void AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
-      IDiagnosticReporter diagnosticReporter,
-      IChain<IAccessChainNode> accessChain) {
-    // Already validated during TryGetAccessChainForRelativeMember while
-    // source locations were available, keeping AccessChainNode free of spans.
-  }
-
   private static bool TryGetMemberInContainer_(
       IDiagnosticReporter? diagnosticReporter,
       IBetterSymbol<ITypeSymbol> containerSymbol,
@@ -163,9 +156,9 @@ internal static class AccessChainUtil {
       return false;
     }
 
-    new TypeInfoParser().ParseMember(memberSymbol.Symbol,
-                                     out memberTypeSymbol,
-                                     out memberTypeInfo);
+    TypeInfoParser.Instance.ParseMember(memberSymbol.Symbol,
+                                        out memberTypeSymbol,
+                                        out memberTypeInfo);
     return true;
   }
 

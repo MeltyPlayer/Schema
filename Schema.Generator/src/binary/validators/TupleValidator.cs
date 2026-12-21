@@ -188,7 +188,7 @@ public sealed class TupleValidator : IValueMemberValidator {
       return false;
     }
 
-    new TypeInfoParser().ParseMember(
+    TypeInfoParser.Instance.ParseMember(
         segMember.Symbol,
         out _,
         out var segTypeInfo);

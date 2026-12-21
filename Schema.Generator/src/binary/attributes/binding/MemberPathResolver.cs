@@ -33,7 +33,7 @@ internal static class MemberPathResolver {
     }
 
     var currentType = anchorMemberSymbol.Symbol.ContainingType;
-    var typeInfoParser = new TypeInfoParser();
+    var typeInfoParser = TypeInfoParser.Instance;
     var segments = rawPath.Split('.');
     for (var i = 0; i < segments.Length; ++i) {
       if (currentType == null) {

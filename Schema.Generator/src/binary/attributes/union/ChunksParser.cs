@@ -7,7 +7,6 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.parser;
-using schema.binary.text;
 using schema.util.generators;
 using schema.util.symbols;
 
@@ -54,7 +53,7 @@ internal static class ChunksParser {
         ? FormatChunkTypeQualifiedName_(containerSymbol, tagTypeSymbol)
         : tagKind == SwitchTagKind.STRING
             ? "string"
-            : SchemaGeneratorUtil.GetTypeName(tagIntType.AsNumberType());
+            : tagIntType.GetTypeName();
 
     // Inspect explicit IChunks / IChunks<TTag, TValueBase> interfaces on the container.
     var genericIChunksInterfaces = containerSymbol

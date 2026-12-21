@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
-using schema.binary.text;
+using schema.binary.codegen;
 using schema.binary.validators;
 using schema.util.diagnostics;
 using schema.util.generators;

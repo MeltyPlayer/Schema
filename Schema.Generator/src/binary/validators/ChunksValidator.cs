@@ -128,7 +128,8 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
 
   public static void ValidateContainer(
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
-      ChunksModel? chunks) {
+      ChunksModel? chunks,
+      IReadOnlyList<(ISchemaMember Member, IBetterSymbol BetterSymbol, parser.ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)>? membersWithSymbols = null) {
     if (chunks == null) {
       return;
     }
@@ -174,6 +175,54 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
         break;
       }
     }
+
+    if (membersWithSymbols != null) {
+      var symbolsByName = new Dictionary<string, IBetterSymbol>(membersWithSymbols.Count);
+      foreach (var pair in membersWithSymbols) {
+        symbolsByName[pair.Member.Name] = pair.BetterSymbol;
+      }
+
+      foreach (var entry in chunks.Chunks) {
+        if (!symbolsByName.TryGetValue(entry.MemberName, out var memberSymbol)) {
+          continue;
+        }
+        if (entry.HasCombinedCaseAndDefault) {
+          memberSymbol.Report(CHUNK_CANNOT_COMBINE_CASE_AND_DEFAULT_RULE);
+        }
+        if (entry.HasDefaultWithoutSizeType) {
+          memberSymbol.Report(CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE);
+        }
+        if (entry.HasDisallowedByteArrayWithoutSize && !entry.HasDefaultWithoutSizeType) {
+          memberSymbol.Report(CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE);
+        }
+        if (entry.HasChunkEntryOnChunkCase || entry.HasInvalidChunkEntryTagType) {
+          memberSymbol.Report(CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE);
+        }
+        if (!entry.IsDefault && !entry.IsTagValid) {
+          memberSymbol.Report(CHUNK_CASE_INVALID_TAG_RULE);
+        }
+        if (entry.HasNonPartialOrSetterInOrderedMode) {
+          memberSymbol.Report(CHUNK_MEMBER_MUST_BE_PARTIAL_READONLY_RULE);
+        }
+        if (entry.HasNonNullableSingletonInOrderedMode) {
+          memberSymbol.Report(CHUNK_SINGLETON_MUST_BE_NULLABLE_RULE);
+        }
+        if (entry.HasNonReadOnlyListInOrderedMode) {
+          memberSymbol.Report(CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE);
+        } else if (!entry.IsSupportedMemberType &&
+                   !entry.HasChunkEntryOnChunkCase &&
+                   !entry.HasInvalidChunkEntryTagType &&
+                   !entry.HasDisallowedByteArrayWithoutSize) {
+          memberSymbol.Report(CHUNK_CASE_UNSUPPORTED_MEMBER_TYPE_RULE);
+        }
+        if (entry.HasChunksNameCollision) {
+          memberSymbol.Report(CHUNK_NAME_COLLIDES_WITH_CHUNKS_PROPERTY_RULE);
+        }
+        if (entry.HasIncompatibleValueBase) {
+          memberSymbol.Report(CHUNK_VALUE_INCOMPATIBLE_WITH_VALUE_BASE_RULE);
+        }
+      }
+    }
   }
 
   public void Validate(
@@ -189,51 +238,6 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
     var containingType = memberSymbol.GetContainingType();
     if (containingType == null || !containingType.HasAttribute<ChunksAttribute>()) {
       memberSymbol.Report(CHUNK_CASE_REQUIRES_CHUNKS_RULE);
-      return;
-    }
-
-    var containerChunk =
-        ChunksParser.Parse(
-            containingType,
-            [(valueMember, memberSymbol, typeInfo, boundAttributes)],
-            hasNonContiguousChunkMembers: false);
-    var entry = containerChunk?.Chunks.Count > 0 ? containerChunk.Chunks[0] : null;
-    if (entry != null) {
-      if (entry.HasCombinedCaseAndDefault) {
-        memberSymbol.Report(CHUNK_CANNOT_COMBINE_CASE_AND_DEFAULT_RULE);
-      }
-      if (entry.HasDefaultWithoutSizeType) {
-        memberSymbol.Report(CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE);
-      }
-      if (entry.HasDisallowedByteArrayWithoutSize && !entry.HasDefaultWithoutSizeType) {
-        memberSymbol.Report(CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE);
-      }
-      if (entry.HasChunkEntryOnChunkCase || entry.HasInvalidChunkEntryTagType) {
-        memberSymbol.Report(CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE);
-      }
-      if (!entry.IsDefault && !entry.IsTagValid) {
-        memberSymbol.Report(CHUNK_CASE_INVALID_TAG_RULE);
-      }
-      if (entry.HasNonPartialOrSetterInOrderedMode) {
-        memberSymbol.Report(CHUNK_MEMBER_MUST_BE_PARTIAL_READONLY_RULE);
-      }
-      if (entry.HasNonNullableSingletonInOrderedMode) {
-        memberSymbol.Report(CHUNK_SINGLETON_MUST_BE_NULLABLE_RULE);
-      }
-      if (entry.HasNonReadOnlyListInOrderedMode) {
-        memberSymbol.Report(CHUNK_REPEATABLE_MUST_BE_IREADONLYLIST_RULE);
-      } else if (!entry.IsSupportedMemberType &&
-                 !entry.HasChunkEntryOnChunkCase &&
-                 !entry.HasInvalidChunkEntryTagType &&
-                 !entry.HasDisallowedByteArrayWithoutSize) {
-        memberSymbol.Report(CHUNK_CASE_UNSUPPORTED_MEMBER_TYPE_RULE);
-      }
-      if (entry.HasChunksNameCollision) {
-        memberSymbol.Report(CHUNK_NAME_COLLIDES_WITH_CHUNKS_PROPERTY_RULE);
-      }
-      if (entry.HasIncompatibleValueBase) {
-        memberSymbol.Report(CHUNK_VALUE_INCOMPATIBLE_WITH_VALUE_BASE_RULE);
-      }
     }
   }
 }

@@ -10,7 +10,7 @@ public static class BinarySchemaContainerExtensions {
   public static bool IsRecursive(this INamedTypeSymbol containerTypeSymbol) {
     var checkedTypeSymbols = new HashSet<ITypeSymbol>(
         SymbolEqualityComparer.Default);
-    var typeInfoParser = new TypeInfoParser();
+    var typeInfoParser = TypeInfoParser.Instance;
 
     var containerQueue = new Queue<INamedTypeSymbol>();
     containerQueue.Enqueue(containerTypeSymbol);

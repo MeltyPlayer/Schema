@@ -29,16 +29,12 @@ public abstract class BMappedNamedTypesWithAttributeGenerator<
       INamedTypeSymbol typeSymbol,
       BetterSymbolCache symbolCache);
 
-  protected virtual IncrementalValueProvider<EquatableArray<DiagnosticModel>>?
-      CreateGraphDiagnosticsProvider(
-          IncrementalGeneratorInitializationContext context) => null;
-
   protected virtual (
       IncrementalValueProvider<EquatableArray<DiagnosticModel>>? Diagnostics,
       IncrementalValueProvider<EquatableArray<string>>? GenerationContext)
       CreateGraphProviders(
           IncrementalGeneratorInitializationContext context)
-    => (this.CreateGraphDiagnosticsProvider(context), null);
+    => (null, null);
 
   protected virtual bool IsGenerationContextIndependent(TMapped mapped)
     => true;

@@ -397,3 +397,7 @@ internal readonly record struct SchemaTypeSpec(
   }
 }
 
+internal static class BinarySchemaConstants {
+  public const string SCHEMA_SIZE_NAME = "SCHEMA_SIZE";
+}
+

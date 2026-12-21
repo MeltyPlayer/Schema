@@ -5,8 +5,8 @@ using System.Numerics;
 
 using Microsoft.CodeAnalysis;
 
+using schema.binary.analysis;
 using schema.binary.attributes;
-using schema.binary.text;
 using schema.util.asserts;
 using schema.util.generators;
 using schema.util.symbols;
@@ -183,18 +183,18 @@ internal static class MemberReferenceUtil {
 
         ITypeSymbol? constraintTypeSymbol = null;
         if (isBinarySerializable && isBinaryDeserializable) {
-          constraintTypeSymbol = symbolCache.BinaryConvertibleTypeSymbol;
+          constraintTypeSymbol = symbolCache.GetBinaryConvertibleTypeSymbol();
         } else if (isBinarySerializable) {
-          constraintTypeSymbol = symbolCache.BinarySerializableTypeSymbol;
+          constraintTypeSymbol = symbolCache.GetBinarySerializableTypeSymbol();
         } else if (isBinaryDeserializable) {
-          constraintTypeSymbol = symbolCache.BinaryDeserializableTypeSymbol;
+          constraintTypeSymbol = symbolCache.GetBinaryDeserializableTypeSymbol();
         }
 
         IMemberType? constraintMemberType = null;
         if (constraintTypeSymbol != null) {
-          new TypeInfoParser().ParseTypeSymbol(constraintTypeSymbol,
-                                               genericTypeInfo.IsReadOnly,
-                                               out var constraintTypeInfo);
+          TypeInfoParser.Instance.ParseTypeSymbol(constraintTypeSymbol,
+                                                  genericTypeInfo.IsReadOnly,
+                                                  out var constraintTypeInfo);
           constraintMemberType =
               MemberReferenceUtil
                   .WrapTypeInfoWithMemberType(constraintTypeInfo!,

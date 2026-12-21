@@ -15,9 +15,4 @@ public static class TypeExtensions {
                              !t.IsInterface &&
                              !t.IsAbstract);
   }
-
-  public static string GetCorrectName(this Type type)
-    => type.Name.Contains("`")
-        ? type.Name.Substring(0, type.Name.IndexOf('`'))
-        : type.Name;
 }

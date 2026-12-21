@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,7 +11,7 @@ using NUnit.Framework;
 
 using schema.binary.attributes;
 using schema.binary.bitfield;
-using schema.binary.text;
+using schema.binary.codegen;
 using schema.binary.validators;
 using schema.util.strings;
 using schema.util.symbols;

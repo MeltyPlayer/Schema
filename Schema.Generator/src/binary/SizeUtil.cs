@@ -6,7 +6,6 @@ using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
 using schema.binary.steps;
-using schema.binary.text;
 using schema.util.symbols;
 
 namespace schema.binary;
@@ -269,7 +268,7 @@ public static class SizeUtil {
     }
 
     if (typeSymbol.TryGetConst(
-            BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME,
+            BinarySchemaConstants.SCHEMA_SIZE_NAME,
             out size)) {
       return true;
     }

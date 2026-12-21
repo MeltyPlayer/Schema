@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
-using schema.binary.text;
 using schema.util.symbols;
 
 namespace schema.binary.parser;
@@ -239,7 +238,7 @@ internal static class BulkStructClassifier {
       return default;
     }
 
-    if (structSymbol.TryGetConst<int>(BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME, out var schemaSize) &&
+    if (structSymbol.TryGetConst<int>(BinarySchemaConstants.SCHEMA_SIZE_NAME, out var schemaSize) &&
         offset != schemaSize) {
       return default;
     }

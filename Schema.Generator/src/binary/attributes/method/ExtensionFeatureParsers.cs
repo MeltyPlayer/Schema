@@ -171,15 +171,6 @@ internal static class ExtensionFeatureParsers {
       };
     }
 
-    AccessChainUtil.AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
-        memberBetterSymbol,
-        startChain);
-    if (endChain != null) {
-      AccessChainUtil.AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
-          memberBetterSymbol,
-          endChain);
-    }
-
     return intMember with {
         Checksum = new ChecksumModel(
             attr.ComputeMethodName,

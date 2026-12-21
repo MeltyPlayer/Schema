@@ -8,7 +8,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
 using schema.binary.parser;
-using schema.binary.text;
 using schema.binary.validators;
 using schema.util.diagnostics;
 using schema.util.generators;
@@ -168,7 +167,7 @@ public static class BitFieldParser {
         continue;
       }
 
-      if (memberSymbol.Name is "RawValue" or BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME) {
+      if (memberSymbol.Name is "RawValue" or BinarySchemaConstants.SCHEMA_SIZE_NAME) {
         Report_(
             containerBetterSymbol,
             memberSymbol,

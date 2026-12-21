@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-using schema.binary.text;
+using schema.binary.codegen;
 using schema.binary.validators;
 
 

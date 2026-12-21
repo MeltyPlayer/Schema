@@ -14,10 +14,6 @@ internal class WSizeOfMemberParser : IAttributeParser {
       return memberType;
     }
 
-    AccessChainUtil.AssertAllNodesInTypeChainUntilTargetUseBinarySchema(
-        memberBetterSymbol,
-        sizeOfAttribute.AccessChainToOtherMember);
-
     if (memberTypeInfo is IIntegerTypeInfo &&
         memberType is IntegerMemberType integerMemberType) {
       return integerMemberType with {

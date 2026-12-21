@@ -31,8 +31,6 @@ public interface IMemberReference {
   int? InnerFixedElementByteSize { get; }
 }
 
-public interface IMemberReference<T> : IMemberReference { }
-
 public sealed record MemberReference(
     string Name,
     bool IsNullable,
@@ -54,26 +52,3 @@ public sealed record MemberReference(
     bool SequenceElementIsString = false,
     string InnerSequenceLengthName = "",
     int? InnerFixedElementByteSize = null) : IMemberReference;
-
-public sealed record MemberReference<T>(
-    string Name,
-    bool IsNullable,
-    bool IsInteger,
-    bool IsFloat,
-    bool IsBool,
-    bool IsSequence,
-    bool IsString,
-    SchemaPrimitiveType PrimitiveType,
-    TextEncoding StringEncoding,
-    string SequenceLengthName,
-    int? FixedElementByteSize = null,
-    bool HasPointersToElements = false,
-    SequenceType ReferencedSequenceType = default,
-    bool SequenceElementIsInteger = false,
-    bool SequenceElementIsNullable = false,
-    SchemaPrimitiveType SequenceElementPrimitiveType = SchemaPrimitiveType.Undefined,
-    bool SequenceElementIsSequence = false,
-    bool SequenceElementIsString = false,
-    string InnerSequenceLengthName = "",
-    int? InnerFixedElementByteSize = null)
-    : IMemberReference<T>;

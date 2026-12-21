@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 using schema.binary.attributes;
-using schema.binary.text;
+using schema.binary.codegen;
 using schema.util.diagnostics;
 using schema.util.generators;
 using schema.util.symbols;
@@ -70,7 +70,7 @@ public sealed class BitFieldGenerator
     var is64 = container.BackingBitWidth > 32;
     var calcType = is64 ? "ulong" : "uint";
     var litSuffix = is64 ? "UL" : "u";
-    var methodLabel = SchemaGeneratorUtil.GetIntLabel(container.BackingType);
+    var methodLabel = container.BackingType.GetIntLabel();
     var hexDigits = container.BackingByteSize * 2;
 
     sw.WriteNamespaceAndParentTypeBlocks(
@@ -97,7 +97,7 @@ public sealed class BitFieldGenerator
           WriteStructRemarks_(sw, container, hexDigits);
           sw.EnterBlock(container.Type.DeclarationHeader);
           sw.WriteLine(
-              $"public const int {BinarySchemaOffsetsGenerator.SCHEMA_SIZE_NAME} = 0x{container.BackingByteSize:X};");
+              $"public const int {BinarySchemaConstants.SCHEMA_SIZE_NAME} = 0x{container.BackingByteSize:X};");
           sw.WriteLine("");
           sw.WriteLine($"public {container.BackingCSharpTypeName} RawValue {{ get; set; }}");
 
@@ -108,40 +108,40 @@ public sealed class BitFieldGenerator
 
           if (container.NeedsRead) {
             sw.WriteLine("");
-            sw.EnterBlock($"public void Read(IBinaryReader {BinarySchemaReaderGenerator.READER})");
+            sw.EnterBlock("public void Read(IBinaryReader br)");
             if (container.Endianness is { } readEndianness &&
                 container.BackingByteSize > 1) {
-              var targetEndian = SchemaGeneratorUtil.GetEndiannessName(readEndianness);
+              var targetEndian = readEndianness.GetEndiannessName();
               sw.WriteLine(
-                  $"var _raw = {BinarySchemaReaderGenerator.READER}.Read{methodLabel}();");
+                  $"var _raw = br.Read{methodLabel}();");
               sw.EnterBlock(
-                  $"if ({BinarySchemaReaderGenerator.READER}.Endianness != {targetEndian})");
+                  $"if (br.Endianness != {targetEndian})");
               EmitReverseRaw_(sw, container.BackingType);
               sw.ExitBlock();
               sw.WriteLine("this.RawValue = _raw;");
             } else {
               sw.WriteLine(
-                  $"this.RawValue = {BinarySchemaReaderGenerator.READER}.Read{methodLabel}();");
+                  $"this.RawValue = br.Read{methodLabel}();");
             }
             sw.ExitBlock();
           }
 
           if (container.NeedsWrite) {
             sw.WriteLine("");
-            sw.EnterBlock($"public void Write(IBinaryWriter {BinarySchemaWriterGenerator.WRITER})");
+            sw.EnterBlock("public void Write(IBinaryWriter bw)");
             if (container.Endianness is { } writeEndianness &&
                 container.BackingByteSize > 1) {
-              var targetEndian = SchemaGeneratorUtil.GetEndiannessName(writeEndianness);
+              var targetEndian = writeEndianness.GetEndiannessName();
               sw.WriteLine("var _raw = this.RawValue;");
               sw.EnterBlock(
-                  $"if ({BinarySchemaWriterGenerator.WRITER}.Endianness != {targetEndian})");
+                  $"if (bw.Endianness != {targetEndian})");
               EmitReverseRaw_(sw, container.BackingType);
               sw.ExitBlock();
               sw.WriteLine(
-                  $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(_raw);");
+                  $"bw.Write{methodLabel}(_raw);");
             } else {
               sw.WriteLine(
-                  $"{BinarySchemaWriterGenerator.WRITER}.Write{methodLabel}(this.RawValue);");
+                  $"bw.Write{methodLabel}(this.RawValue);");
             }
             sw.ExitBlock();
           }
@@ -441,12 +441,6 @@ public sealed class BitFieldGenerator
         _ => $"BitLogic.ConvertSNormToSingle({smallCast}{maskedExpr}, {count})",
     };
   }
-
-  private static string FormatDecodeSNormExpr_(
-      BitFieldMemberModel member,
-      byte count,
-      string maskedExpr)
-    => FormatDecodeSNormExpr_(member, count, maskedExpr, false);
 
   private static string FormatEncodeSNormExpr_(
       BitFieldMemberModel member,

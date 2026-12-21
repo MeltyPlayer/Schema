@@ -520,7 +520,7 @@ internal class PointersToElementsTests {
       Assert.IsEmpty(item.Diagnostics);
     }
 
-    var offsetsGen = new schema.binary.text.BinarySchemaOffsetsGenerator();
+    var offsetsGen = new schema.binary.codegen.BinarySchemaOffsetsGenerator();
     StringAssert.Contains("SCHEMA_SIZE = 0xC;", offsetsGen.Generate(parsedAll[1]));
     StringAssert.Contains("SCHEMA_SIZE = 0xF;", offsetsGen.Generate(parsedAll[2]));
     StringAssert.Contains("SCHEMA_SIZE = 0x1;", offsetsGen.Generate(parsedAll[3]));
