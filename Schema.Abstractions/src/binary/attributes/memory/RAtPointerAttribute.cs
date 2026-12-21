@@ -27,4 +27,6 @@ public class RAtPointerAttribute : Attribute, IAtPointerAttribute {
   public long PointerOrigin { get; set; }
   public ulong AddressMask { get; set; }
   public string? Resolver { get; set; }
+  public string? Index { get; set; }
+  public uint Stride { get; set; }
 }

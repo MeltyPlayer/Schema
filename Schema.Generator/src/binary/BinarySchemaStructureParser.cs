@@ -786,6 +786,48 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
                                           isChunkMember: hasChunk);
     }
 
+    if (decorators.Offset is OffsetModel {
+            IndexChain: not null,
+            StrideBytes: 0,
+            IsInvalidIndexTarget: false,
+            HasIndexOnSequenceOffset: false,
+            HasStrideWithoutIndex: false,
+        } uninferredOffset) {
+      var inferredStride = 0u;
+      var unableToInfer = false;
+      if (decorators.AlignStart != null ||
+          decorators.AlignEnd != null ||
+          decorators.ScopedSize != null) {
+        unableToInfer = true;
+      } else if (decorators.FixedSize is { } fs) {
+        if (!fs.IsDynamic &&
+            fs.AlignEnd == 0 &&
+            fs.ConstSizeBytes is > 0 and var constSize) {
+          inferredStride = (decorators.PadStart ?? 0) + constSize;
+        } else {
+          unableToInfer = true;
+        }
+      } else if (SizeUtil.TryGetSizeOfType(memberType, out var staticMemberSize) &&
+                 staticMemberSize > 0) {
+        inferredStride =
+            checked((uint) staticMemberSize) +
+            (decorators.PadStart ?? 0) +
+            (decorators.PadEnd ?? 0);
+        if (inferredStride == 0) {
+          unableToInfer = true;
+        }
+      } else {
+        unableToInfer = true;
+      }
+
+      decorators = decorators with {
+          Offset = uninferredOffset with {
+              StrideBytes = inferredStride,
+              IsUnableToInferStride = unableToInfer,
+          }
+      };
+    }
+
     var memberTransform = ExtensionFeatureParsers.ParseTransform(
         memberBetterSymbol,
         containerTypeSymbol,

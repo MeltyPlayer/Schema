@@ -264,6 +264,21 @@ internal static class CodegenFormatting {
     };
   }
 
+  public static string? FormatIndexedOffsetTerm(
+      IOffset offset,
+      string targetPrefix) {
+    if (offset.IndexChain is not { } indexChain || offset.StrideBytes == 0) {
+      return null;
+    }
+
+    var idxExpr = FormatDynamicFrameOffsetExpr(
+        indexChain,
+        null,
+        offset.IndexIsUInt64,
+        targetPrefix);
+    return $"({idxExpr} * {offset.StrideBytes}L)";
+  }
+
   public static string FormatPointerTargetPositionExpr(
       string rawOffsetExpr,
       IntegerType? offsetMemberType,
@@ -276,11 +291,13 @@ internal static class CodegenFormatting {
       string? selfBasePosExpr,
       string? explicitBaseMemberExpr,
       string readerName,
-      bool wrapAdditionInParens = true) {
+      bool wrapAdditionInParens = true,
+      string? indexedOffsetTerm = null) {
     if (addressMask != 0 ||
         pointerOrigin != 0 ||
         offsetBias != 0 ||
-        fromEnd) {
+        fromEnd ||
+        indexedOffsetTerm != null) {
       return FormatExtendedPointerTargetPositionExpr(
           rawOffsetExpr,
           bytesPerUnit,
@@ -291,7 +308,8 @@ internal static class CodegenFormatting {
           selfRelative,
           selfBasePosExpr,
           explicitBaseMemberExpr,
-          readerName);
+          readerName,
+          indexedOffsetTerm);
     }
 
     var scaledOffsetExpr = bytesPerUnit > 1
@@ -336,7 +354,8 @@ internal static class CodegenFormatting {
       bool selfRelative,
       string? selfBasePosExpr,
       string? explicitBaseMemberExpr,
-      string readerName) {
+      string readerName,
+      string? indexedOffsetTerm = null) {
     var expr = addressMask != 0
         ? $"((long) (unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL))"
         : $"(long) ({rawOffsetExpr})";
@@ -349,16 +368,20 @@ internal static class CodegenFormatting {
     if (offsetBias != 0) {
       expr = $"({expr} + ({offsetBias}L))";
     }
+    string baseExpr;
     if (fromEnd) {
-      return $"({readerName}.Length - ({expr}))";
+      baseExpr = $"({readerName}.Length - ({expr}))";
+    } else if (selfRelative) {
+      baseExpr = $"({selfBasePosExpr} + ({expr}))";
+    } else if (explicitBaseMemberExpr != null) {
+      baseExpr = $"({explicitBaseMemberExpr} + ({expr}))";
+    } else {
+      baseExpr = expr;
     }
-    if (selfRelative) {
-      return $"({selfBasePosExpr} + ({expr}))";
-    }
-    if (explicitBaseMemberExpr != null) {
-      return $"({explicitBaseMemberExpr} + ({expr}))";
-    }
-    return expr;
+
+    return indexedOffsetTerm != null
+        ? $"({baseExpr} + {indexedOffsetTerm})"
+        : baseExpr;
   }
 
   public static string FormatResolvedAddressExpr(
@@ -368,11 +391,13 @@ internal static class CodegenFormatting {
       ulong addressMask,
       long pointerOrigin,
       long offsetBias,
-      string? targetAddressTypeQualifiedName) {
+      string? targetAddressTypeQualifiedName,
+      string? indexedOffsetTerm = null) {
     var hasMath = addressMask != 0 ||
                   pointerOrigin != 0 ||
                   bytesPerUnit > 1 ||
-                  offsetBias != 0;
+                  offsetBias != 0 ||
+                  indexedOffsetTerm != null;
     if (!hasMath) {
       if (isConstOffset && targetAddressTypeQualifiedName != null) {
         return $"unchecked(({targetAddressTypeQualifiedName}) ({rawOffsetExpr}))";
@@ -383,7 +408,7 @@ internal static class CodegenFormatting {
     var expr = addressMask != 0
         ? $"(unchecked((ulong) ({rawOffsetExpr})) & 0x{addressMask:X}UL)"
         : rawOffsetExpr;
-    if (bytesPerUnit > 1 || pointerOrigin != 0 || offsetBias != 0) {
+    if (bytesPerUnit > 1 || pointerOrigin != 0 || offsetBias != 0 || indexedOffsetTerm != null) {
       expr = $"(long) ({expr})";
       if (bytesPerUnit > 1) {
         expr = FormatScaledBytes(expr, bytesPerUnit);
@@ -393,6 +418,9 @@ internal static class CodegenFormatting {
       }
       if (offsetBias != 0) {
         expr = $"({expr} + ({offsetBias}L))";
+      }
+      if (indexedOffsetTerm != null) {
+        expr = $"({expr} + {indexedOffsetTerm})";
       }
     }
 

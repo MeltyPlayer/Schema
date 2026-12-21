@@ -18,6 +18,16 @@ public interface IOffset {
   SequenceType OffsetSequenceType { get; }
   IChain<IAccessChainNode>? ResolverChain { get; }
   string? ResolverAddressTypeQualifiedName { get; }
+  IChain<IAccessChainNode>? IndexChain { get; }
+  string? IndexRawName { get; }
+  bool IndexIsUInt64 { get; }
+  uint StrideBytes { get; }
+  bool IsInvalidIndexTarget { get; }
+  bool HasStrideWithoutIndex { get; }
+  bool HasIndexOnSequenceOffset { get; }
+  bool IsUnableToInferStride { get; }
+  bool IsReadNewParentIndexError { get; }
+  bool HasIndexedRAtPointerOnConvertible { get; }
 }
 
 public sealed record OffsetModel(
@@ -35,7 +45,17 @@ public sealed record OffsetModel(
     bool OffsetMemberIsSequence = false,
     SequenceType OffsetSequenceType = default,
     IChain<IAccessChainNode>? ResolverChain = null,
-    string? ResolverAddressTypeQualifiedName = null) : IOffset;
+    string? ResolverAddressTypeQualifiedName = null,
+    IChain<IAccessChainNode>? IndexChain = null,
+    string? IndexRawName = null,
+    bool IndexIsUInt64 = false,
+    uint StrideBytes = 0,
+    bool IsInvalidIndexTarget = false,
+    bool HasStrideWithoutIndex = false,
+    bool HasIndexOnSequenceOffset = false,
+    bool IsUnableToInferStride = false,
+    bool IsReadNewParentIndexError = false,
+    bool HasIndexedRAtPointerOnConvertible = false) : IOffset;
 
 public sealed record PointersToElementsModel(
     IntegerType PointerType,

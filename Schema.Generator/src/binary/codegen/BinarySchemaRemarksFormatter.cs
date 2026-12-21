@@ -227,6 +227,9 @@ internal static class BinarySchemaRemarksFormatter {
       if (off.BaseChain != null) {
         details.Add($"base {off.BaseChain.Path}");
       }
+      if (off.IndexChain != null) {
+        details.Add($"index {off.IndexRawName} * {off.StrideBytes}");
+      }
     }
 
     var memberQueueDisplay = !valueMember.QueueKey.IsEmpty

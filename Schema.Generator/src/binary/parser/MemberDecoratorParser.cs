@@ -67,7 +67,9 @@ internal static class MemberDecoratorParser {
     var ifAttribute = boundAttributes.GetIf();
     var offset = ParseOffset_(
         containerBetterSymbol,
-        memberBetterSymbol);
+        memberBetterSymbol,
+        containerNeedsWrite,
+        usesReadNewConstruction);
     var scopedSizeAttribute = boundAttributes.GetScopedSize();
     var queueKey =
         SchemaKeyParser.GetMemberDeferQueueKey(memberBetterSymbol.Symbol);
@@ -103,7 +105,9 @@ internal static class MemberDecoratorParser {
 
   private static IOffset? ParseOffset_(
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
-      IBetterSymbol memberBetterSymbol) {
+      IBetterSymbol memberBetterSymbol,
+      bool containerNeedsWrite,
+      bool usesReadNewConstruction) {
     var atPositionAttribute =
         (IAtPointerAttribute?) memberBetterSymbol
             .GetAttribute<RAtPointerAttribute>() ??
@@ -153,6 +157,22 @@ internal static class MemberDecoratorParser {
           out var resolverChain,
           out var resolverAddressTypeName);
 
+      ParseIndexAndStride_(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          atPositionAttribute,
+          offsetIsSequence,
+          containerNeedsWrite,
+          usesReadNewConstruction,
+          out var indexChain,
+          out var indexRawName,
+          out var indexIsUInt64,
+          out var isInvalidIndexTarget,
+          out var hasStrideWithoutIndex,
+          out var hasIndexOnSeq,
+          out var isReadNewParentIndex,
+          out var hasIndexedConvertible);
+
       return new OffsetModel(
           offsetName,
           null,
@@ -168,7 +188,16 @@ internal static class MemberDecoratorParser {
           OffsetMemberIsSequence: offsetIsSequence,
           OffsetSequenceType: offsetSeqInfo?.SequenceType ?? default,
           ResolverChain: resolverChain,
-          ResolverAddressTypeQualifiedName: resolverAddressTypeName);
+          ResolverAddressTypeQualifiedName: resolverAddressTypeName,
+          IndexChain: indexChain,
+          IndexRawName: indexRawName,
+          IndexIsUInt64: indexIsUInt64,
+          StrideBytes: atPositionAttribute.Stride,
+          IsInvalidIndexTarget: isInvalidIndexTarget,
+          HasStrideWithoutIndex: hasStrideWithoutIndex,
+          HasIndexOnSequenceOffset: hasIndexOnSeq,
+          IsReadNewParentIndexError: isReadNewParentIndex,
+          HasIndexedRAtPointerOnConvertible: hasIndexedConvertible);
     }
 
     if (atPositionAttribute.ConstOffset is { } constOffset) {
@@ -179,6 +208,22 @@ internal static class MemberDecoratorParser {
           null,
           out var resolverChain,
           out var resolverAddressTypeName);
+
+      ParseIndexAndStride_(
+          containerBetterSymbol,
+          memberBetterSymbol,
+          atPositionAttribute,
+          offsetIsSequence: false,
+          containerNeedsWrite,
+          usesReadNewConstruction,
+          out var indexChain,
+          out var indexRawName,
+          out var indexIsUInt64,
+          out var isInvalidIndexTarget,
+          out var hasStrideWithoutIndex,
+          out var hasIndexOnSeq,
+          out var isReadNewParentIndex,
+          out var hasIndexedConvertible);
 
       return new OffsetModel(
           null,
@@ -192,9 +237,94 @@ internal static class MemberDecoratorParser {
           PointerOrigin: atPositionAttribute.PointerOrigin,
           AddressMask: atPositionAttribute.AddressMask,
           ResolverChain: resolverChain,
-          ResolverAddressTypeQualifiedName: resolverAddressTypeName);
+          ResolverAddressTypeQualifiedName: resolverAddressTypeName,
+          IndexChain: indexChain,
+          IndexRawName: indexRawName,
+          IndexIsUInt64: indexIsUInt64,
+          StrideBytes: atPositionAttribute.Stride,
+          IsInvalidIndexTarget: isInvalidIndexTarget,
+          HasStrideWithoutIndex: hasStrideWithoutIndex,
+          HasIndexOnSequenceOffset: hasIndexOnSeq,
+          IsReadNewParentIndexError: isReadNewParentIndex,
+          HasIndexedRAtPointerOnConvertible: hasIndexedConvertible);
     }
 
     return null;
+  }
+
+  private static void ParseIndexAndStride_(
+      IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
+      IBetterSymbol memberBetterSymbol,
+      IAtPointerAttribute atPositionAttribute,
+      bool offsetIsSequence,
+      bool containerNeedsWrite,
+      bool usesReadNewConstruction,
+      out IChain<IAccessChainNode>? indexChain,
+      out string? indexRawName,
+      out bool indexIsUInt64,
+      out bool isInvalidIndexTarget,
+      out bool hasStrideWithoutIndex,
+      out bool hasIndexOnSequenceOffset,
+      out bool isReadNewParentIndexError,
+      out bool hasIndexedOnConvertible) {
+    indexChain = null;
+    indexRawName = null;
+    indexIsUInt64 = false;
+    isInvalidIndexTarget = false;
+    hasStrideWithoutIndex = false;
+    hasIndexOnSequenceOffset = false;
+    isReadNewParentIndexError = false;
+    hasIndexedOnConvertible = false;
+
+    var rawIndex = atPositionAttribute.Index;
+    if (rawIndex == null) {
+      if (atPositionAttribute.Stride != 0) {
+        hasStrideWithoutIndex = true;
+        hasIndexedOnConvertible = containerNeedsWrite;
+      }
+      return;
+    }
+
+    hasIndexedOnConvertible = containerNeedsWrite;
+
+    if (string.IsNullOrWhiteSpace(rawIndex)) {
+      isInvalidIndexTarget = true;
+      indexRawName = rawIndex;
+      return;
+    }
+
+    indexRawName = rawIndex;
+    if (offsetIsSequence) {
+      hasIndexOnSequenceOffset = true;
+      return;
+    }
+
+    if (!AccessChainUtil.TryGetAccessChainForRelativeMember(
+            memberBetterSymbol,
+            containerBetterSymbol,
+            rawIndex,
+            memberBetterSymbol.Name,
+            assertOrder: true,
+            assertAllUseSchema: false,
+            out var chain,
+            out _,
+            out _,
+            out var indexTypeInfo)) {
+      return;
+    }
+
+    if (indexTypeInfo is not IIntegerTypeInfo {
+            IntegerType: not IntegerType.Undefined,
+            IsNullable: false
+        } intInfo) {
+      isInvalidIndexTarget = true;
+      return;
+    }
+
+    indexChain = chain;
+    indexIsUInt64 = intInfo.IntegerType == IntegerType.UInt64;
+    if (usesReadNewConstruction && chain.ParentScopeHops > 0) {
+      isReadNewParentIndexError = true;
+    }
   }
 }

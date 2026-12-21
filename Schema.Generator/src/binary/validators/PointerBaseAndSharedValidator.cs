@@ -53,6 +53,36 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
           "[SharedReference] can only be used on reference types",
           "Member '{0}' uses [SharedReference], which requires a class container or string (or sequence of class containers/strings), not value types.");
 
+  public static readonly Rule INDEXED_AT_POINTER_INDEX_MUST_BE_INTEGER_RULE
+      = new(
+          "[RAtPointer] Index must resolve to a non-nullable integer",
+          "Member '{0}' specifies [RAtPointer*].Index, which must resolve to a non-empty, non-nullable integer member.");
+
+  public static readonly Rule INDEXED_AT_POINTER_STRIDE_REQUIRES_INDEX_RULE
+      = new(
+          "[RAtPointer] Stride requires Index",
+          "Member '{0}' specifies [RAtPointer*].Stride without setting Index.");
+
+  public static readonly Rule INDEXED_AT_POINTER_CANNOT_COMBINE_WITH_SEQUENCE_OFFSET_RULE
+      = new(
+          "[RAtPointer] Index cannot be combined with sequence offsets",
+          "Member '{0}' cannot specify [RAtPointer*].Index when the offset member is already a sequence.");
+
+  public static readonly Rule INDEXED_AT_POINTER_UNABLE_TO_INFER_STRIDE_RULE
+      = new(
+          "[RAtPointer] Stride could not be inferred for Index",
+          "Member '{0}' uses [RAtPointer*].Index without Stride, but the target size could not be inferred statically. Specify Stride explicitly.");
+
+  public static readonly Rule INDEXED_AT_POINTER_CANNOT_USE_PARENT_IN_READ_NEW_RULE
+      = new(
+          "[RAtPointer] Index cannot reference Parent in ReadNew type",
+          "Member '{0}' is in a ReadNew type and cannot reference Parent.* in [RAtPointer*].Index.");
+
+  public static readonly Rule INDEXED_AT_POINTER_NOT_ALLOWED_ON_CONVERTIBLE_RULE
+      = new(
+          "Indexed [RAtPointer] cannot be used on IBinaryConvertible",
+          "Member '{0}' uses [RAtPointer*].Index/Stride, which is read-only and cannot be used on an IBinarySerializable/IBinaryConvertible container.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -123,6 +153,27 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
 
     if (valueMember.Offset?.BaseChain is { } baseChain) {
       ValidateReadBaseIsInteger_(memberSymbol, baseChain.RawPath);
+    }
+
+    if (valueMember.Offset is { } off) {
+      if (off.HasIndexedRAtPointerOnConvertible) {
+        memberSymbol.Report(INDEXED_AT_POINTER_NOT_ALLOWED_ON_CONVERTIBLE_RULE);
+      }
+      if (off.HasStrideWithoutIndex) {
+        memberSymbol.Report(INDEXED_AT_POINTER_STRIDE_REQUIRES_INDEX_RULE);
+      }
+      if (off.HasIndexOnSequenceOffset) {
+        memberSymbol.Report(INDEXED_AT_POINTER_CANNOT_COMBINE_WITH_SEQUENCE_OFFSET_RULE);
+      }
+      if (off.IsInvalidIndexTarget) {
+        memberSymbol.Report(INDEXED_AT_POINTER_INDEX_MUST_BE_INTEGER_RULE);
+      }
+      if (off.IsReadNewParentIndexError) {
+        memberSymbol.Report(INDEXED_AT_POINTER_CANNOT_USE_PARENT_IN_READ_NEW_RULE);
+      }
+      if (off.IsUnableToInferStride) {
+        memberSymbol.Report(INDEXED_AT_POINTER_UNABLE_TO_INFER_STRIDE_RULE);
+      }
     }
   }
 

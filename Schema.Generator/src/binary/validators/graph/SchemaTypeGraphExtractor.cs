@@ -625,6 +625,13 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
+    if (spec.Role is RwRoleKind.R_AT_POSITION or RwRoleKind.R_AT_POSITION_OR_NULL &&
+        attrData.NamedArguments.Any(
+            n => n.Key is nameof(IAtPointerAttribute.Index)
+                       or nameof(IAtPointerAttribute.Stride))) {
+      return;
+    }
+
     var memberLoc = LocationModel.FromLocation(
         attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
         memberSymbol.Locations.FirstOrDefault());

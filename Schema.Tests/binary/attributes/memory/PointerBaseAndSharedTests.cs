@@ -472,4 +472,98 @@ internal class PointerBaseAndSharedTests {
             .SHARED_REQUIRES_REFERENCE_TYPE_RULE
             .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestIndexedRAtPointerValidationAndInference() {
+    var strideWithoutIndex = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadStride : IBinaryDeserializable {
+          public uint TablePtr { get; set; }
+
+          [RAtPointer(nameof(TablePtr), Stride = 8)]
+          public uint Value { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        strideWithoutIndex.Diagnostics,
+        PointerBaseAndSharedValidator
+            .INDEXED_AT_POINTER_STRIDE_REQUIRES_INDEX_RULE
+            .DiagnosticDescriptor);
+
+    var indexOnSeqOffset = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadSeqIndex : IBinaryDeserializable {
+          [ElementCount(2u)]
+          private uint[] offsets_ = [];
+
+          public byte Idx { get; set; }
+
+          [RAtPointer(nameof(offsets_), Index = nameof(Idx), Stride = 4)]
+          [ElementCount(2u)]
+          public uint[] Values { get; set; } = [];
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        indexOnSeqOffset.Diagnostics,
+        PointerBaseAndSharedValidator
+            .INDEXED_AT_POINTER_CANNOT_COMBINE_WITH_SEQUENCE_OFFSET_RULE
+            .DiagnosticDescriptor);
+
+    var unableToInferStride = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadVarSizeInfer : IBinaryDeserializable {
+          public uint TablePtr { get; set; }
+          public byte Idx { get; set; }
+
+          [RAtPointer(nameof(TablePtr), Index = nameof(Idx))]
+          [NullTerminated]
+          public string Name { get; set; } = "";
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        unableToInferStride.Diagnostics,
+        PointerBaseAndSharedValidator
+            .INDEXED_AT_POINTER_UNABLE_TO_INFER_STRIDE_RULE
+            .DiagnosticDescriptor);
+
+    var onConvertible = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadConvertible : IBinaryConvertible {
+          public uint TablePtr { get; set; }
+          public byte Idx { get; set; }
+
+          [RAtPointer(nameof(TablePtr), Index = nameof(Idx), Stride = 4)]
+          public uint Value { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        onConvertible.Diagnostics,
+        PointerBaseAndSharedValidator
+            .INDEXED_AT_POINTER_NOT_ALLOWED_ON_CONVERTIBLE_RULE
+            .DiagnosticDescriptor);
+  }
 }

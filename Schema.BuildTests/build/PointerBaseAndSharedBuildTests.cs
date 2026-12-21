@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -389,5 +390,132 @@ internal partial class PointerBaseAndSharedBuildTests {
     Assert.That(parsed.FirstPtr, Is.EqualTo(12u));
     Assert.That(object.ReferenceEquals(parsed.First, parsed.Second), Is.True);
     Assert.That(parsed.First.Value, Is.EqualTo(0x5678));
+  }
+
+  public interface IAddressResolver : ISchemaPointerResolver<ulong> { }
+
+  public sealed class IdentityTableResolver : ISchemaPointerResolver<ulong> {
+    public byte[] Data { get; set; } = [];
+
+    public bool TryOpenReaderAt(ulong address, out IBinaryReader? reader) {
+      if (address >= (ulong) this.Data.Length) {
+        reader = null;
+        return false;
+      }
+
+      reader = new SchemaBinaryReader(
+          new MemoryStream(this.Data, (int) address, this.Data.Length - (int) address));
+      return true;
+    }
+  }
+
+  [BinarySchema]
+  public sealed partial class IndexedRecord : IBinaryDeserializable {
+    public uint Id { get; set; }
+    public uint Value { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class IndexedTableRoot : IBinaryDeserializable {
+    public ulong TableOffset { get; set; }
+
+    public byte EntryIndex { get; set; }
+
+    // Stride inferred from IndexedRecord.SCHEMA_SIZE = 8
+    [RAtPointer(nameof(TableOffset), Index = nameof(EntryIndex))]
+    public IndexedRecord InferredEntry { get; set; } = new();
+
+    public ulong NullableBase { get; set; }
+
+    [RAtPointerOrNull(nameof(NullableBase), nullValue: 0, Index = nameof(EntryIndex), Stride = 8)]
+    public uint? NullableEntry { get; set; }
+
+    [RAtPointer(16, FromEnd = true, Index = nameof(EntryIndex), Stride = 8)]
+    public uint FromEndConstEntry { get; set; }
+
+    [schema.binary.attributes.Ignore]
+    public IdentityTableResolver Resolver { get; } = new();
+
+    [RAtPointer(nameof(TableOffset), Resolver = nameof(Resolver), Index = nameof(EntryIndex), Stride = 8)]
+    public uint ResolvedEntry { get; set; }
+
+    [ElementCount(2u)]
+    public IndexedChildElement[] Elements { get; set; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class IndexedChildElement : IBinaryDeserializable, IIndexed {
+    public byte Tag { get; set; }
+
+    [RAtPointer(17, Index = nameof(Index), Stride = 8)]
+    public uint ElementId { get; set; }
+
+    [schema.binary.attributes.Ignore]
+    public int Index { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class ReadNewIndexedRecord : IBinaryDeserializable {
+    public uint TableOffset { get; init; }
+    public byte Index { get; init; }
+
+    [RAtPointer(nameof(TableOffset), Index = nameof(Index), Stride = 4)]
+    public uint Selected { get; init; }
+  }
+
+  [Test]
+  public void TestIndexedRAtPointerInferredStrideFromEndResolverOrNullAndIIndexed() {
+    // Build a 35-byte buffer:
+    //  0..7:   TableOffset (ulong) = 19
+    //  8:      EntryIndex (byte)   = 1
+    //  9..16:  NullableBase (ulong) = 0 (must stay null, NOT 0 + 1*8 = 8!)
+    //  17:     Elements[0].Tag = 11
+    //  18:     Elements[1].Tag = 22
+    //  19..26: Record[0] (Id=100, Val=1000)
+    //  27..34: Record[1] (Id=200, Val=2000)
+    //  FromEnd = 16 -> br.Length - 16 = 35 - 16 = 19 -> + 1 * 8 = 27 -> Record[1].Id = 200
+    var raw = new byte[35];
+    BitConverter.TryWriteBytes(raw.AsSpan(0, 8), 19UL);  // TableOffset = 19
+    raw[8] = 1;                                           // EntryIndex = 1
+    BitConverter.TryWriteBytes(raw.AsSpan(9, 8), 0UL);   // NullableBase = 0 (null)
+    raw[17] = 11;                                         // Elements[0].Tag
+    raw[18] = 22;                                         // Elements[1].Tag
+    BitConverter.TryWriteBytes(raw.AsSpan(19, 4), 100u); // Record[0].Id
+    BitConverter.TryWriteBytes(raw.AsSpan(23, 4), 1000u);// Record[0].Val
+    BitConverter.TryWriteBytes(raw.AsSpan(27, 4), 200u); // Record[1].Id
+    BitConverter.TryWriteBytes(raw.AsSpan(31, 4), 2000u);// Record[1].Val
+
+    var dst = new IndexedTableRoot();
+    dst.Resolver.Data = raw;
+    using (var br = new SchemaBinaryReader(new MemoryStream(raw))) {
+      dst.Read(br);
+    }
+    Assert.That(dst.InferredEntry.Id, Is.EqualTo(200u));
+    Assert.That(dst.InferredEntry.Value, Is.EqualTo(2000u));
+    Assert.That(dst.NullableEntry, Is.Null);
+    Assert.That(dst.FromEndConstEntry, Is.EqualTo(200u));
+    Assert.That(dst.ResolvedEntry, Is.EqualTo(200u));
+    Assert.That(dst.Elements[0].Tag, Is.EqualTo(11));
+    Assert.That(dst.Elements[1].Tag, Is.EqualTo(22));
+    Assert.That(dst.Elements[0].ElementId, Is.EqualTo(BitConverter.ToUInt32(raw, 17)));
+    Assert.That(dst.Elements[1].ElementId, Is.EqualTo(BitConverter.ToUInt32(raw, 25)));
+
+    // Non-null NullableBase = 19 -> 19 + 1 * 8 = 27 -> 200u
+    BitConverter.TryWriteBytes(raw.AsSpan(9, 8), 19UL);
+    var dst2 = new IndexedTableRoot();
+    dst2.Resolver.Data = raw;
+    using (var br2 = new SchemaBinaryReader(new MemoryStream(raw))) {
+      dst2.Read(br2);
+    }
+    Assert.That(dst2.NullableEntry, Is.EqualTo(200u));
+
+    // ReadNew indexed test: bytes 0..3 TableOffset = 4, byte 4 Index = 1, bytes 8..11 = 0xDEADBEEF
+    var rnRaw = new byte[12];
+    BitConverter.TryWriteBytes(rnRaw.AsSpan(0, 4), 4u);
+    rnRaw[4] = 1;
+    BitConverter.TryWriteBytes(rnRaw.AsSpan(8, 4), 0xDEADBEEFu);
+    using var br3 = new SchemaBinaryReader(new MemoryStream(rnRaw));
+    var dst3 = ReadNewIndexedRecord.ReadNew(br3);
+    Assert.That(dst3.Selected, Is.EqualTo(0xDEADBEEFu));
   }
 }

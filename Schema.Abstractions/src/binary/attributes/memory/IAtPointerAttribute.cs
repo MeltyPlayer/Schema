@@ -12,4 +12,6 @@ public interface IAtPointerAttribute {
   long PointerOrigin { get; }
   ulong AddressMask { get; }
   string? Resolver { get; }
+  string? Index { get; }
+  uint Stride { get; }
 }

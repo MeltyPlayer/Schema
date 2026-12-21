@@ -351,6 +351,8 @@ public class BinarySchemaReaderGenerator {
           conditions.Add($"{offsetExpr} != {nullValueExpr}");
         }
 
+        var indexedOffsetTerm =
+            CodegenFormatting.FormatIndexedOffsetTerm(offset, targetPrefix);
         if (offset.ResolverChain is { } resolverChain) {
           var resolverExpr = CodegenFormatting.FormatMemberAccess(
               resolverChain.RawPath,
@@ -362,7 +364,8 @@ public class BinarySchemaReaderGenerator {
               offset.AddressMask,
               offset.PointerOrigin,
               offset.OffsetBias,
-              offset.ResolverAddressTypeQualifiedName);
+              offset.ResolverAddressTypeQualifiedName,
+              indexedOffsetTerm);
 
           HandleMaybeIfBlock_(
               sw,
@@ -424,7 +427,8 @@ public class BinarySchemaReaderGenerator {
             offset.SelfRelative,
             selfBaseExpr,
             explicitBaseExpr,
-            READER);
+            READER,
+            indexedOffsetTerm: indexedOffsetTerm);
 
         HandleMaybeIfBlock_(
             sw,
