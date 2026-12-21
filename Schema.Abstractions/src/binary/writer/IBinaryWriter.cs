@@ -261,6 +261,7 @@ public interface IBinaryWriter
 
   void MarkStartOfMember(string memberName);
   void MarkStartOfTrackedMember(string memberName);
+  void MarkStartOfElement(int index);
   void MarkEndOfMember();
   void MarkEndOfTrackedMember();
   void PushMemberScope();
@@ -290,14 +291,16 @@ public interface IBinaryWriter
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long subtractBase = 0,
+      int targetElementIndex = -1);
   void WritePointerToMemberRelativeToSelf(
       IntegerType integerType,
       string memberPath,
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long subtractBase = 0,
+      int targetElementIndex = -1);
   void WritePointerToMemberRelativeToMember(
       IntegerType integerType,
       string targetMemberPath,
@@ -306,7 +309,8 @@ public interface IBinaryWriter
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long subtractBase = 0,
+      int targetElementIndex = -1);
   void WritePointerToMemberRelativeToQueue(
       IntegerType integerType,
       string targetMemberPath,
@@ -314,7 +318,8 @@ public interface IBinaryWriter
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0);
+      long subtractBase = 0,
+      int targetElementIndex = -1);
 
 
   // Shared Writes

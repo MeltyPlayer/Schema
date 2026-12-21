@@ -165,13 +165,25 @@ public sealed class ScalingAndByteLengthValidator
                  byteLengthSeq.ConstLength % (uint) fixedElemSize != 0) {
         memberSymbol.Report(CONST_BYTE_LENGTH_MUST_BE_DIVISIBLE_BY_ELEMENT_SIZE_RULE);
       }
+    } else if (valueMember.MemberType is ISequenceMemberType {
+                   ElementType: ISequenceMemberType { IsByteLength: true } innerByteLengthSeq
+               }) {
+      var hasValidInnerElemSize =
+          SizeUtil.TryGetSizeOfType(innerByteLengthSeq.ElementType, out var innerElemSize) &&
+          innerElemSize > 0;
+      if (!hasValidInnerElemSize) {
+        memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
+      }
     }
 
+    var isParallelSeq = memberTypeInfo is ISequenceTypeInfo;
     if (boundAttributes.GetLengthOfSequences().Any(
             l => l.IsByteLength &&
                  l.OtherMember.IsSequence &&
-                 (l.OtherMember.HasPointersToElements ||
-                  l.OtherMember.FixedElementByteSize is null or <= 0))) {
+                 (isParallelSeq
+                     ? l.OtherMember.InnerFixedElementByteSize is null or <= 0
+                     : (l.OtherMember.HasPointersToElements ||
+                        l.OtherMember.FixedElementByteSize is null or <= 0)))) {
       memberSymbol.Report(BYTE_LENGTH_REQUIRES_FIXED_ELEMENT_SIZE_RULE);
     }
 
@@ -199,7 +211,14 @@ public sealed class ScalingAndByteLengthValidator
           patchedInt.AccessChainToSizeOf != null ||
           patchedInt.PointerToAttribute != null ||
           patchedInt.Checksum != null) &&
-         IsVarLen(altFmt.AsIntegerType()));
+         IsVarLen(altFmt.AsIntegerType())) ||
+        (valueMember.MemberType is ISequenceMemberType {
+            ElementType: IIntegerMemberType {
+                UseAltFormat: true,
+                AltFormat: var elemAltFmt,
+                PointerToAttribute: not null
+            }
+        } && IsVarLen(elemAltFmt.AsIntegerType()));
     if (hasVarLenPatch) {
       memberSymbol.Report(
           VARIABLE_LENGTH_INTEGER_NOT_SUPPORTED_FOR_PATCH_OR_POINTER_RULE);

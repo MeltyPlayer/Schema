@@ -42,10 +42,18 @@ public sealed class InnerElementCountAttribute<T>()
 #endif
 
 /// <summary>
-/// Reads each inner sequence using an element count from another member on read.
+/// Reads each inner sequence using an element count from another integer or sequence member on read.
 /// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class InnerRElementCountAttribute(string otherMemberName) : Attribute {
+  public string OtherMemberName { get; } = otherMemberName;
+}
+
+/// <summary>
+/// Reads each inner sequence using a byte count from another integer or sequence member on read.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class InnerRSequenceByteCountAttribute(string otherMemberName) : Attribute {
   public string OtherMemberName { get; } = otherMemberName;
 }
 

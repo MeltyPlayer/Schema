@@ -172,6 +172,14 @@ internal sealed class WriteContext {
     this.MarkEndOfTrackedPathMember_(absolutePosition);
   }
 
+  public void MarkStartOfElement(int index, long absolutePosition) {
+    if (!this.IsCurrentScopeTracked) {
+      return;
+    }
+
+    this.scopes_!.MarkStartOfElement(index, absolutePosition);
+  }
+
   public void MarkStartOfTrackedMember(string memberName, long absolutePosition) {
     this.cascadeTrackDepth_++;
     var started = this.IsCurrentScopeTracked;
@@ -506,7 +514,8 @@ internal sealed class WriteContext {
       int parentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
         this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
@@ -515,7 +524,8 @@ internal sealed class WriteContext {
         this.queues_ != null ? this.queues_.CurrentLocalBase : 0L,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
 
   public void AddMemberPointerRelativeToSelfFixup(
       WriterPatch patch,
@@ -524,7 +534,8 @@ internal sealed class WriteContext {
       long pointerAbsolutePosition,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToBase(
         patch,
         this.ResolveAndTrackMemberScope_(parentScopeHops, memberPath),
@@ -533,7 +544,8 @@ internal sealed class WriteContext {
         pointerAbsolutePosition,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
 
   public void AddMemberPointerRelativeToMemberFixup(
       WriterPatch patch,
@@ -543,7 +555,8 @@ internal sealed class WriteContext {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToMember(
         patch,
         this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
@@ -554,7 +567,8 @@ internal sealed class WriteContext {
         baseParentScopeHops,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
 
   public void AddMemberPointerRelativeToQueueFixup(
       WriterPatch patch,
@@ -563,7 +577,8 @@ internal sealed class WriteContext {
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.GetOrCreateFixups_().AddMemberPointerRelativeToQueue(
         patch,
         this.ResolveAndTrackMemberScope_(targetParentScopeHops, targetMemberPath),
@@ -572,7 +587,8 @@ internal sealed class WriteContext {
         this.GetOrCreateQueues_().GetQueueStartLabel(queueName),
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
 
   public bool TryBeginSharedWrite(object instance, out SharedWriteHandle handle)
     => this.GetOrCreateSharedObjects_().TryBeginWrite(instance, out handle);

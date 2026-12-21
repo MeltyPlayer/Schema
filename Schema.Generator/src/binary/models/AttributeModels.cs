@@ -1,3 +1,5 @@
+using schema.util.generators;
+
 namespace schema.binary;
 
 public interface IOffset {
@@ -12,6 +14,8 @@ public interface IOffset {
   long OffsetBias { get; }
   long SubtractBase { get; }
   ulong AddressMask { get; }
+  bool OffsetMemberIsSequence { get; }
+  SequenceType OffsetSequenceType { get; }
 }
 
 public sealed record OffsetModel(
@@ -25,7 +29,9 @@ public sealed record OffsetModel(
     bool FromEnd = false,
     long OffsetBias = 0,
     long SubtractBase = 0,
-    ulong AddressMask = 0) : IOffset;
+    ulong AddressMask = 0,
+    bool OffsetMemberIsSequence = false,
+    SequenceType OffsetSequenceType = default) : IOffset;
 
 public sealed record PointersToElementsModel(
     IntegerType PointerType,
@@ -40,10 +46,19 @@ public sealed record PointersToElementsModel(
     long SubtractBase = 0,
     ulong AddressMask = 0);
 
+public readonly record struct SiblingOffsetRef(
+    string MemberName,
+    bool IsSequence,
+    SequenceType SequenceKind,
+    bool IsValid);
+
 public sealed record ScopedToNextOffsetModel(
     string OffsetsMemberName,
     IntegerType OffsetElementIntegerType,
     string? EndOffsetMemberName,
     string? TotalSizeMemberName,
     int IncludedHeaderBytes,
-    uint BytesPerUnit);
+    uint BytesPerUnit,
+    bool SkipZero = false,
+    EquatableArray<SiblingOffsetRef> SiblingOffsets = default,
+    SequenceType OffsetsSequenceKind = SequenceType.MUTABLE_ARRAY);

@@ -109,9 +109,16 @@ internal static class SequenceCodegen {
       return true;
     }
 
-    return elementType is IContainerMemberType {
-               ImplementsInstanceRead: false,
-               HasStaticReadNew: true,
+    if (elementType is IContainerMemberType {
+            ImplementsInstanceRead: false,
+            HasStaticReadNew: true,
+        }) {
+      return true;
+    }
+
+    return elementType is ISequenceMemberType {
+               LengthSourceType: SequenceCountType.OtherMember,
+               LengthMember: { IsSequence: true }
            };
   }
 
@@ -135,16 +142,54 @@ internal static class SequenceCodegen {
       return;
     }
 
-    var arrayLengthName = sequenceMemberType.LengthName;
-    var targetExpr = explicitTargetAccessor ??
-                     $"{selfAccessor}.{member.Name.EscapeKeyword()}";
-    var arrayLengthAccessor = $"{targetExpr}.{arrayLengthName}";
-    if (sequenceMemberType.IsByteLength &&
-        SizeUtil.TryGetSizeOfType(
-            sequenceMemberType.ElementType,
-            out var elemBytes) &&
-        elemBytes > 1) {
-      arrayLengthAccessor = $"({arrayLengthAccessor} * {elemBytes})";
+    string arrayLengthAccessor;
+    if (sequenceMemberType.ElementType is IIntegerMemberType {
+            PointerToAttribute: { TargetIsSequence: true } ptrAttr
+        }) {
+      var targetPath = CodegenFormatting.FormatEscapedMemberPath(
+          ptrAttr.AccessChainToOtherMember.RawPath);
+      arrayLengthAccessor =
+          $"{selfAccessor}.{targetPath}.{ptrAttr.TargetSequenceLengthName}";
+    } else if (sequenceMemberType.ElementType is IIntegerMemberType {
+                   LengthOfStringMembers.Count: > 0
+               } strCountInt) {
+      var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
+      arrayLengthAccessor = CodegenFormatting.GetSequenceLengthAccessor(
+          strCountInt.LengthOfStringMembers[0],
+          selfPrefix);
+    } else if (sequenceMemberType.ElementType is IIntegerMemberType {
+                   ByteLengthOfStringMembers.Count: > 0
+               } strByteInt) {
+      var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
+      arrayLengthAccessor = CodegenFormatting.GetSequenceLengthAccessor(
+          strByteInt.ByteLengthOfStringMembers[0],
+          selfPrefix);
+    } else if (sequenceMemberType.ElementType is IIntegerMemberType {
+                   LengthOfSequenceMembers.Count: > 0
+               } seqCountInt) {
+      var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
+      arrayLengthAccessor = CodegenFormatting.GetSequenceLengthAccessor(
+          seqCountInt.LengthOfSequenceMembers[0],
+          selfPrefix);
+    } else if (sequenceMemberType.ElementType is IIntegerMemberType {
+                   ByteLengthOfSequenceMembers.Count: > 0
+               } seqByteInt) {
+      var selfPrefix = selfAccessor == "this" ? "" : $"{selfAccessor}.";
+      arrayLengthAccessor = CodegenFormatting.GetSequenceLengthAccessor(
+          seqByteInt.ByteLengthOfSequenceMembers[0],
+          selfPrefix);
+    } else {
+      var arrayLengthName = sequenceMemberType.LengthName;
+      var targetExpr = explicitTargetAccessor ??
+                       $"{selfAccessor}.{member.Name.EscapeKeyword()}";
+      arrayLengthAccessor = $"{targetExpr}.{arrayLengthName}";
+      if (sequenceMemberType.IsByteLength &&
+          SizeUtil.TryGetSizeOfType(
+              sequenceMemberType.ElementType,
+              out var elemBytes) &&
+          elemBytes > 1) {
+        arrayLengthAccessor = $"({arrayLengthAccessor} * {elemBytes})";
+      }
     }
 
     if (sequenceMemberType.LengthWidthChain is { } widthChain) {
@@ -163,10 +208,14 @@ internal static class SequenceCodegen {
       ISourceWriter sw,
       ISchemaValueMember member,
       string writerName,
-      string selfAccessor = "this")
+      string selfAccessor = "this",
+      bool trackElementPositions = false)
     => SequenceWriteCodegen.EmitWriteArray(
         sw,
-        new SequenceTarget(member, selfAccessor: selfAccessor),
+        new SequenceTarget(
+            member,
+            selfAccessor: selfAccessor,
+            trackElementPositions: trackElementPositions),
         writerName);
 
   public static void EmitElementAlign(

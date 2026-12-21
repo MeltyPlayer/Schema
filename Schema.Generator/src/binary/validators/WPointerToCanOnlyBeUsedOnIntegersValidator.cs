@@ -27,6 +27,24 @@ public sealed class WPointerToCanOnlyBeUsedOnIntegersValidator
       return;
     }
 
+    if (typeInfo is ISequenceTypeInfo {
+            ArrayRank: 1,
+            IsNullable: false,
+            SequenceType: SequenceType.MUTABLE_ARRAY
+                       or SequenceType.IMMUTABLE_ARRAY
+                       or SequenceType.MUTABLE_LIST
+                       or SequenceType.READ_ONLY_LIST
+                       or SequenceType.MEMORY
+                       or SequenceType.READ_ONLY_MEMORY,
+            ElementTypeInfo: IIntegerTypeInfo {
+                IntegerType: not IntegerType.Undefined,
+                IsNullable: false
+            }
+        } &&
+        boundAttributes.GetPointerTo()?.TargetIsSequence == true) {
+      return;
+    }
+
     if (memberSymbol.HasAttribute<WPointerToAttribute>()) {
       memberSymbol.Report(WPOINTER_TO_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }

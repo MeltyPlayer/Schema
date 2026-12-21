@@ -36,16 +36,33 @@ public sealed class WLengthOfMustPointToTheCorrectTypeValidator
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (boundAttributes.GetLengthOfSequences().Any(a => !a.IsByteLength && !a.OtherMember.IsSequence)) {
+    var isParallelSeq = typeInfo is ISequenceTypeInfo;
+    if (boundAttributes.GetLengthOfSequences().Any(a =>
+            !a.IsByteLength &&
+            (isParallelSeq
+                ? !(a.OtherMember.IsSequence && a.OtherMember.SequenceElementIsSequence)
+                : !a.OtherMember.IsSequence))) {
       memberSymbol.Report(WLENGTH_OF_SEQUENCE_MUST_POINT_TO_A_SEQUENCE_RULE);
     }
-    if (boundAttributes.GetLengthOfSequences().Any(a => a.IsByteLength && !a.OtherMember.IsSequence)) {
+    if (boundAttributes.GetLengthOfSequences().Any(a =>
+            a.IsByteLength &&
+            (isParallelSeq
+                ? !(a.OtherMember.IsSequence && a.OtherMember.SequenceElementIsSequence)
+                : !a.OtherMember.IsSequence))) {
       memberSymbol.Report(WBYTE_LENGTH_OF_MUST_POINT_TO_A_SEQUENCE_RULE);
     }
-    if (boundAttributes.GetLengthOfStrings().Any(a => !a.IsByteLength && !a.OtherMember.IsString)) {
+    if (boundAttributes.GetLengthOfStrings().Any(a =>
+            !a.IsByteLength &&
+            (isParallelSeq
+                ? !(a.OtherMember.IsSequence && a.OtherMember.SequenceElementIsString)
+                : !a.OtherMember.IsString))) {
       memberSymbol.Report(WLENGTH_OF_STRING_MUST_POINT_TO_A_STRING_RULE);
     }
-    if (boundAttributes.GetLengthOfStrings().Any(a => a.IsByteLength && !a.OtherMember.IsString)) {
+    if (boundAttributes.GetLengthOfStrings().Any(a =>
+            a.IsByteLength &&
+            (isParallelSeq
+                ? !(a.OtherMember.IsSequence && a.OtherMember.SequenceElementIsString)
+                : !a.OtherMember.IsString))) {
       memberSymbol.Report(WSTRING_BYTE_COUNT_OF_MUST_POINT_TO_A_STRING_RULE);
     }
   }

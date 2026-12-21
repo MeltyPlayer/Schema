@@ -88,6 +88,12 @@ public static class DependencyExtensions {
                     ByteLengthOfStringMembers: { Count: > 0 } byteStrTargets
                 } &&
                 byteStrTargets.Any(t => t.StringEncoding != TextEncoding.Ascii) ||
+                member.MemberType is ISequenceMemberType {
+                    ElementType: IIntegerMemberType {
+                        ByteLengthOfStringMembers: { Count: > 0 } seqByteStrTargets
+                    }
+                } &&
+                seqByteStrTargets.Any(t => t.StringEncoding != TextEncoding.Ascii) ||
                 member.MemberType is IStringType {
                     LengthSourceType: StringCountType.TerminatedBy,
                 } ||
@@ -128,6 +134,11 @@ public static class DependencyExtensions {
                               IsByteLength: true,
                           } ||
                           member.MemberType is ISequenceMemberType {
+                              ElementType: ISequenceMemberType {
+                                  IsByteLength: true,
+                              },
+                          } ||
+                          member.MemberType is ISequenceMemberType {
                               ScopedToNextOffset: not null,
                           } ||
                           (member.IsPosition &&
@@ -155,7 +166,35 @@ public static class DependencyExtensions {
                               or IIntegerMemberType { LengthOfSequenceMembers.Count: > 1 }
                               or IIntegerMemberType { ByteLengthOfSequenceMembers.Count: > 1 }
                               or IIntegerMemberType { HasValueMembers.Count: > 1 }
+                              or ISequenceMemberType {
+                                  ElementType: IIntegerMemberType {
+                                      PointerToAttribute: not null
+                                  }
+                              }
+                              or ISequenceMemberType {
+                                  ElementType: IIntegerMemberType {
+                                      LengthOfStringMembers.Count: > 1
+                                  }
+                              }
+                              or ISequenceMemberType {
+                                  ElementType: IIntegerMemberType {
+                                      ByteLengthOfStringMembers.Count: > 1
+                                  }
+                              }
+                              or ISequenceMemberType {
+                                  ElementType: IIntegerMemberType {
+                                      LengthOfSequenceMembers.Count: > 1
+                                  }
+                              }
+                              or ISequenceMemberType {
+                                  ElementType: IIntegerMemberType {
+                                      ByteLengthOfSequenceMembers.Count: > 1
+                                  }
+                              }
                               or ISequenceMemberType { IsByteLength: true }
+                              or ISequenceMemberType {
+                                  ElementType: ISequenceMemberType { IsByteLength: true },
+                              }
                               or ISequenceMemberType { ScopedToNextOffset: not null }
                               or ISequenceMemberType {
                                   LengthSourceType: SequenceCountType.UntilSentinel,

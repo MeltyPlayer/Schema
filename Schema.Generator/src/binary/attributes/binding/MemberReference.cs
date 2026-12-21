@@ -21,6 +21,14 @@ public interface IMemberReference {
   string SequenceLengthName { get; }
   int? FixedElementByteSize { get; }
   bool HasPointersToElements { get; }
+  SequenceType ReferencedSequenceType { get; }
+  bool SequenceElementIsInteger { get; }
+  bool SequenceElementIsNullable { get; }
+  SchemaPrimitiveType SequenceElementPrimitiveType { get; }
+  bool SequenceElementIsSequence { get; }
+  bool SequenceElementIsString { get; }
+  string InnerSequenceLengthName { get; }
+  int? InnerFixedElementByteSize { get; }
 }
 
 public interface IMemberReference<T> : IMemberReference { }
@@ -37,7 +45,15 @@ public sealed record MemberReference(
     TextEncoding StringEncoding,
     string SequenceLengthName,
     int? FixedElementByteSize = null,
-    bool HasPointersToElements = false) : IMemberReference;
+    bool HasPointersToElements = false,
+    SequenceType ReferencedSequenceType = default,
+    bool SequenceElementIsInteger = false,
+    bool SequenceElementIsNullable = false,
+    SchemaPrimitiveType SequenceElementPrimitiveType = SchemaPrimitiveType.Undefined,
+    bool SequenceElementIsSequence = false,
+    bool SequenceElementIsString = false,
+    string InnerSequenceLengthName = "",
+    int? InnerFixedElementByteSize = null) : IMemberReference;
 
 public sealed record MemberReference<T>(
     string Name,
@@ -51,5 +67,13 @@ public sealed record MemberReference<T>(
     TextEncoding StringEncoding,
     string SequenceLengthName,
     int? FixedElementByteSize = null,
-    bool HasPointersToElements = false)
+    bool HasPointersToElements = false,
+    SequenceType ReferencedSequenceType = default,
+    bool SequenceElementIsInteger = false,
+    bool SequenceElementIsNullable = false,
+    SchemaPrimitiveType SequenceElementPrimitiveType = SchemaPrimitiveType.Undefined,
+    bool SequenceElementIsSequence = false,
+    bool SequenceElementIsString = false,
+    string InnerSequenceLengthName = "",
+    int? InnerFixedElementByteSize = null)
     : IMemberReference<T>;

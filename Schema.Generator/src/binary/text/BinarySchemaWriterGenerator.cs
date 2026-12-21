@@ -83,12 +83,14 @@ public class BinarySchemaWriterGenerator {
         constantFixups,
         out var emitMemberScopes,
         out var needsTrackedContainerScope,
-        out var targetedChildMembers);
+        out var targetedChildMembers,
+        out var targetedElementMembers);
 
     var writeContext = new WriteEmissionContext(
         IsValueType: container.IsValueType,
         EmitMemberScopes: emitMemberScopes,
         TargetedChildMembers: targetedChildMembers,
+        TargetedElementMembers: targetedElementMembers,
         ConstantFixupValues: constantFixups);
 
     if (emitMemberScopes) {
@@ -133,6 +135,7 @@ public class BinarySchemaWriterGenerator {
       bool IsValueType,
       bool EmitMemberScopes,
       HashSet<string> TargetedChildMembers,
+      HashSet<string> TargetedElementMembers,
       IReadOnlyDictionary<string, long> ConstantFixupValues,
       int TransformDepth = 0,
       int ScopedSizeDepth = 0);
@@ -143,10 +146,33 @@ public class BinarySchemaWriterGenerator {
       IReadOnlyDictionary<string, long> constantFixups,
       out bool emitMemberScopes,
       out bool needsTrackedContainerScope,
-      out HashSet<string> targetedChildMembers) {
+      out HashSet<string> targetedChildMembers,
+      out HashSet<string> targetedElementMembers) {
     var targets = new HashSet<string>(StringComparer.Ordinal);
+    var elemTargets = new HashSet<string>(container.ExternallyTrackedElementMembers, StringComparer.Ordinal);
     var hasLocalMemberRefs = false;
     var hasUpwardParentRefs = false;
+
+    void ScanPointerToAttr(IPointerToAttribute ptrAttr) {
+      hasLocalMemberRefs = true;
+      var targetChain = ptrAttr.AccessChainToOtherMember;
+      if (targetChain.ParentScopeHops > 0) {
+        hasUpwardParentRefs = true;
+      } else {
+        AddFirstSegmentIfMulti_(targetChain.Path, targets);
+        if (targetChain.Path.IndexOf('.') < 0 && ptrAttr.TargetIsSequence) {
+          elemTargets.Add(targetChain.Path);
+        }
+      }
+
+      if (ptrAttr.AccessChainToBaseMember is { } baseChain) {
+        if (baseChain.ParentScopeHops > 0) {
+          hasUpwardParentRefs = true;
+        } else {
+          AddFirstSegmentIfMulti_(baseChain.Path, targets);
+        }
+      }
+    }
 
     void ScanSteps(IEnumerable<IBinaryStep> list) {
       foreach (var s in list) {
@@ -165,21 +191,7 @@ public class BinarySchemaWriterGenerator {
               }
 
               if (!isConstantFolded && intType.PointerToAttribute is { } ptrAttr) {
-                hasLocalMemberRefs = true;
-                var targetChain = ptrAttr.AccessChainToOtherMember;
-                if (targetChain.ParentScopeHops > 0) {
-                  hasUpwardParentRefs = true;
-                } else {
-                  AddFirstSegmentIfMulti_(targetChain.Path, targets);
-                }
-
-                if (ptrAttr.AccessChainToBaseMember is { } baseChain) {
-                  if (baseChain.ParentScopeHops > 0) {
-                    hasUpwardParentRefs = true;
-                  } else {
-                    AddFirstSegmentIfMulti_(baseChain.Path, targets);
-                  }
-                }
+                ScanPointerToAttr(ptrAttr);
               }
 
               if (intType.Checksum is { HasInvalidTarget: false } checksum) {
@@ -198,6 +210,12 @@ public class BinarySchemaWriterGenerator {
                   }
                 }
               }
+            } else if (mt is ISequenceMemberType {
+                           ElementType: IIntegerMemberType {
+                               PointerToAttribute: { } seqPtrAttr
+                           }
+                       }) {
+              ScanPointerToAttr(seqPtrAttr);
             } else if (mt is ISequenceMemberType {
                            PointersToElements.BaseChain: { } ptrsBase
                        }) {
@@ -230,9 +248,11 @@ public class BinarySchemaWriterGenerator {
 
     ScanSteps(steps);
     targetedChildMembers = targets;
+    targetedElementMembers = elemTargets;
     needsTrackedContainerScope =
         hasLocalMemberRefs ||
         hasUpwardParentRefs ||
+        elemTargets.Count > 0 ||
         container.HasExternalMemberTrackingReference ||
         container.HasTrackMemberScopesAttribute;
     emitMemberScopes = needsTrackedContainerScope;
@@ -607,7 +627,8 @@ public class BinarySchemaWriterGenerator {
               selfAccessor,
               ctx.ConstantFixupValues.TryGetValue(valueMember.Name, out var cf)
                   ? cf
-                  : null);
+                  : null,
+              trackElementPositions: ctx.TargetedElementMembers.Contains(valueMember.Name));
         } else if (memberBinaryStep.Member is ISchemaMethodMember {
                        IsWriteLogic: true
                    }) {
@@ -629,7 +650,8 @@ public class BinarySchemaWriterGenerator {
       ISchemaValueMember member,
       string writerName,
       string selfAccessor,
-      long? constantFixupValue = null) {
+      long? constantFixupValue = null,
+      bool trackElementPositions = false) {
     if (member.IsSkipped || member.IsPosition) {
       return;
     }
@@ -681,7 +703,12 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case ISequenceMemberType: {
-        SequenceCodegen.EmitWriteArray(sw, member, writerName, selfAccessor);
+        SequenceCodegen.EmitWriteArray(
+            sw,
+            member,
+            writerName,
+            selfAccessor,
+            trackElementPositions);
         break;
       }
       case IConverterMemberType converterMemberType: {

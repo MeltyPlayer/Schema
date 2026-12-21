@@ -13,5 +13,7 @@ public sealed class RScopedToNextOffsetAttribute(string offsetsMemberName)
   public string? TotalSize { get; set; }
   public int IncludedHeaderBytes { get; set; }
   public uint BytesPerUnit { get; set; } = 1;
+  public bool SkipZero { get; set; }
+  public string[]? SiblingOffsets { get; set; }
 }
 

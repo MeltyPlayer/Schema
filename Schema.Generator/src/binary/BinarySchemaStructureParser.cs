@@ -683,17 +683,18 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
           ? outerSequence with { ElementType = targetMemberType }
           : targetMemberType;
 
+      memberType = StringMemberParser.ParseString(
+          memberBetterSymbol,
+          memberType,
+          boundAttributes);
       memberType = SequenceMemberParser.ParseSequence(
           containerBetterSymbol,
           containerTypeSymbol,
           memberBetterSymbol,
           memberTypeInfo!,
           memberType,
-          boundAttributes);
-      memberType = StringMemberParser.ParseString(
-          memberBetterSymbol,
-          memberType,
-          boundAttributes);
+          boundAttributes,
+          decorators.Offset);
 
       new SupportedElementTypeAsserter()
           .AssertElementTypesAreSupported(memberBetterSymbol,

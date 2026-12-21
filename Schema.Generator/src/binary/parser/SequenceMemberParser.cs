@@ -1,6 +1,8 @@
-﻿using Microsoft.CodeAnalysis;
+﻿using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
+using schema.util.generators;
 using schema.util.symbols;
 
 
@@ -15,7 +17,8 @@ internal static class SequenceMemberParser {
       IBetterSymbol memberBetterSymbol,
       ITypeInfo memberTypeInfo,
       IMemberType memberType,
-      BoundMemberAttributes boundAttributes) {
+      BoundMemberAttributes boundAttributes,
+      IOffset? memberOffset = null) {
     memberType = SEQUENCE_LENGTH_PARSER_.ParseIntoMemberType(
         memberBetterSymbol,
         containerBetterSymbol,
@@ -102,7 +105,7 @@ internal static class SequenceMemberParser {
                 IntegerType: not IntegerType.Undefined,
                 IsNullable: false
             } offsetElemIntInfo
-        }) {
+        } offsetsSeqInfo) {
       string? endOffsetMemberName = null;
       if (!string.IsNullOrWhiteSpace(scopedToNextOffsetAttr.EndOffset) &&
           SymbolTypeUtil.TryGetMemberRelativeToAnother(
@@ -131,6 +134,51 @@ internal static class SequenceMemberParser {
         totalSizeMemberName = scopedToNextOffsetAttr.TotalSize;
       }
 
+      var siblingOffsetRefs = new List<SiblingOffsetRef>();
+      if (scopedToNextOffsetAttr.SiblingOffsets is { Length: > 0 } rawSiblings) {
+        foreach (var siblingName in rawSiblings) {
+          if (string.IsNullOrWhiteSpace(siblingName)) {
+            continue;
+          }
+
+          if (SymbolTypeUtil.TryGetMemberRelativeToAnother(
+                  memberBetterSymbol,
+                  containerBetterSymbol,
+                  siblingName,
+                  memberBetterSymbol.Name,
+                  assertOrder: true,
+                  out _,
+                  out _,
+                  out var siblingTypeInfo)) {
+            if (siblingTypeInfo is IIntegerTypeInfo {
+                    IntegerType: not IntegerType.Undefined,
+                    IsNullable: false
+                }) {
+              siblingOffsetRefs.Add(new SiblingOffsetRef(siblingName, IsSequence: false, default, IsValid: true));
+            } else if (siblingTypeInfo is ISequenceTypeInfo {
+                           SequenceType: SequenceType.MUTABLE_ARRAY
+                                      or SequenceType.IMMUTABLE_ARRAY
+                                      or SequenceType.MUTABLE_LIST
+                                      or SequenceType.READ_ONLY_LIST
+                                      or SequenceType.MEMORY
+                                      or SequenceType.READ_ONLY_MEMORY,
+                           ArrayRank: 1,
+                           IsNullable: false,
+                           ElementTypeInfo: IIntegerTypeInfo {
+                               IntegerType: not IntegerType.Undefined,
+                               IsNullable: false
+                           }
+                       } siblingSeqInfo) {
+              siblingOffsetRefs.Add(new SiblingOffsetRef(siblingName, IsSequence: true, siblingSeqInfo.SequenceType, IsValid: true));
+            } else {
+              siblingOffsetRefs.Add(new SiblingOffsetRef(siblingName, false, default, IsValid: false));
+            }
+          } else {
+            siblingOffsetRefs.Add(new SiblingOffsetRef(siblingName, false, default, IsValid: false));
+          }
+        }
+      }
+
       sequenceMemberType = sequenceMemberType with {
           ScopedToNextOffset = new ScopedToNextOffsetModel(
               scopedToNextOffsetAttr.OffsetsMemberName,
@@ -138,7 +186,10 @@ internal static class SequenceMemberParser {
               endOffsetMemberName,
               totalSizeMemberName,
               scopedToNextOffsetAttr.IncludedHeaderBytes,
-              scopedToNextOffsetAttr.BytesPerUnit),
+              scopedToNextOffsetAttr.BytesPerUnit,
+              SkipZero: scopedToNextOffsetAttr.SkipZero,
+              SiblingOffsets: siblingOffsetRefs.ToEquatableArray(),
+              OffsetsSequenceKind: offsetsSeqInfo.SequenceType),
       };
     }
 
@@ -196,6 +247,42 @@ internal static class SequenceMemberParser {
       sequenceMemberType = sequenceMemberType with { ElementType = innerSeq };
     }
 
+    if (sequenceMemberType.LengthSourceType == SequenceCountType.Unspecified) {
+      if (memberOffset is {
+              OffsetMemberIsSequence: true,
+              OffsetMemberName: { } offsetSeqName
+          }) {
+        var resolver = new MemberReferenceResolver(
+            memberBetterSymbol,
+            containerBetterSymbol,
+            memberBetterSymbol.Name);
+        if (resolver.TryGetReadTimeOnlySourceRelativeToContainer(
+                offsetSeqName,
+                out var offsetSeqRef)) {
+          sequenceMemberType = sequenceMemberType with {
+              LengthSourceType = SequenceCountType.OtherMember,
+              LengthMember = offsetSeqRef,
+          };
+        }
+      } else if (sequenceMemberType.ElementType is ISequenceMemberType {
+                     LengthSourceType: SequenceCountType.OtherMember,
+                     LengthMember: { IsSequence: true } innerSeqLenRef
+                 }) {
+        sequenceMemberType = sequenceMemberType with {
+            LengthSourceType = SequenceCountType.OtherMember,
+            LengthMember = innerSeqLenRef,
+        };
+      } else if (sequenceMemberType.ElementType is IStringType {
+                     LengthSourceType: StringCountType.OtherMember,
+                     LengthMember: { IsSequence: true } strSeqLenRef
+                 }) {
+        sequenceMemberType = sequenceMemberType with {
+            LengthSourceType = SequenceCountType.OtherMember,
+            LengthMember = strSeqLenRef,
+        };
+      }
+    }
+
     var elementAlignStart = boundAttributes.GetElementAlignStart();
     var elementAlignEnd = boundAttributes.GetElementAlignEnd();
     if (elementAlignStart != null || elementAlignEnd != null) {
@@ -216,6 +303,7 @@ internal static class SequenceMemberParser {
       SequenceMemberType innerSeq) {
     var innerCountAttr = memberBetterSymbol.GetAttribute<InnerElementCountAttribute>();
     var innerRElemCountAttr = memberBetterSymbol.GetAttribute<InnerRElementCountAttribute>();
+    var innerRSeqByteCountAttr = memberBetterSymbol.GetAttribute<InnerRSequenceByteCountAttribute>();
     var innerUntilEofAttr = memberBetterSymbol.GetAttribute<InnerRUntilEofAttribute>();
     var innerUntilSentinelAttr = memberBetterSymbol.GetAttribute<InnerUntilSentinelAttribute>();
 
@@ -233,7 +321,8 @@ internal static class SequenceMemberParser {
               memberBetterSymbol,
               containerBetterSymbol,
               innerCountAttr.OtherMemberName!,
-              innerSeq),
+              innerSeq,
+              isByteLength: false),
           _ => innerSeq,
       };
     } else if (innerRElemCountAttr != null) {
@@ -241,7 +330,15 @@ internal static class SequenceMemberParser {
           memberBetterSymbol,
           containerBetterSymbol,
           innerRElemCountAttr.OtherMemberName,
-          innerSeq);
+          innerSeq,
+          isByteLength: false);
+    } else if (innerRSeqByteCountAttr != null) {
+      innerSeq = ParseInnerOtherMember_(
+          memberBetterSymbol,
+          containerBetterSymbol,
+          innerRSeqByteCountAttr.OtherMemberName,
+          innerSeq,
+          isByteLength: true);
     } else if (innerUntilEofAttr != null) {
       innerSeq = innerSeq with {
           LengthSourceType = SequenceCountType.UntilEndOfStream,
@@ -266,7 +363,8 @@ internal static class SequenceMemberParser {
       IBetterSymbol memberBetterSymbol,
       IBetterSymbol<INamedTypeSymbol> containerBetterSymbol,
       string otherMemberName,
-      SequenceMemberType innerSeq) {
+      SequenceMemberType innerSeq,
+      bool isByteLength = false) {
     if (!AccessChainUtil.TryGetAccessChainForRelativeMember(
             memberBetterSymbol,
             containerBetterSymbol,
@@ -281,7 +379,7 @@ internal static class SequenceMemberParser {
       return innerSeq;
     }
 
-    if (otherTypeSymbol.IsType<IntegerType>()) {
+    if (!isByteLength && otherTypeSymbol.IsType<IntegerType>()) {
       return innerSeq with {
           LengthSourceType = SequenceCountType.ImmediateValue,
           ImmediateLengthType = IntegerType.Undefined,
@@ -289,7 +387,12 @@ internal static class SequenceMemberParser {
       };
     }
 
-    if (otherTypeInfo is IIntegerTypeInfo) {
+    var isSupportedInt = otherTypeInfo is IIntegerTypeInfo;
+    var isSupportedIntSeq = otherTypeInfo is ISequenceTypeInfo {
+        ArrayRank: 1,
+        ElementTypeInfo: IIntegerTypeInfo { IsNullable: false }
+    };
+    if (isSupportedInt || isSupportedIntSeq) {
       var resolver = new MemberReferenceResolver(
           memberBetterSymbol,
           containerBetterSymbol,
@@ -300,6 +403,7 @@ internal static class SequenceMemberParser {
         return innerSeq with {
             LengthSourceType = SequenceCountType.OtherMember,
             LengthMember = memberRef,
+            IsByteLength = isByteLength,
         };
       }
     }

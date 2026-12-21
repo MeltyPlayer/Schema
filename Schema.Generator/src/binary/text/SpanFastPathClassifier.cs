@@ -586,7 +586,27 @@ internal static class SpanFastPathClassifier {
             seq.Until != null ||
             seq.HasInvalidLengthWidth ||
             seq.LengthWidthChain != null ||
+            seq.LengthMember is { IsSequence: true } ||
             seq.LengthSourceType == SequenceCountType.ReadOnly) {
+          return false;
+        }
+        if (!forRead &&
+            seq.ElementType is IIntegerMemberType {
+                PointerToAttribute: not null
+            } or IIntegerMemberType {
+                LengthOfStringMembers.Count: > 0
+            } or IIntegerMemberType {
+                ByteLengthOfStringMembers.Count: > 0
+            } or IIntegerMemberType {
+                LengthOfSequenceMembers.Count: > 0
+            } or IIntegerMemberType {
+                ByteLengthOfSequenceMembers.Count: > 0
+            }) {
+          return false;
+        }
+        if (seq.ElementType is IStringType {
+                LengthMember.IsSequence: true
+            }) {
           return false;
         }
         if (seq.SequenceType is not (SequenceType.MUTABLE_ARRAY

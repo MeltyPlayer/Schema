@@ -730,6 +730,20 @@ internal static class SchemaTypeGraphExtractor {
         targetPath!,
         spec.TrackTargetScopes ? scopeTrackedTypeKeys : null);
 
+    if (spec.Role is RwRoleKind.W_POINTER_TO or RwRoleKind.W_POINTER_TO_OR_NULL &&
+        walk.Resolved) {
+      var attachedMemberType = memberSymbol switch {
+          IFieldSymbol f => f.Type,
+          IPropertySymbol p => p.Type,
+          _ => null,
+      };
+      if (attachedMemberType is INamedTypeSymbol attachedNamed &&
+          IsCollectionLikeNamedType_(attachedNamed) ||
+          attachedMemberType is IArrayTypeSymbol) {
+        scopeTrackedTypeKeys.Add($"{walk.TargetTypeKey}#{walk.TargetMemberName}");
+      }
+    }
+
     if (spec.SecondaryPathProperty is { } secondaryProp) {
       var basePath = GetNamedStringMemberPathArg_(
           containerSymbol,

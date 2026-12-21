@@ -288,6 +288,14 @@ public class BinarySchemaReaderGenerator {
       }
       case AtPositionBinarySteps atPositionBinarySteps: {
         var offset = atPositionBinarySteps.Offset;
+        if (offset.OffsetMemberIsSequence) {
+          HandleSteps_(
+              sw,
+              atPositionBinarySteps.ValidOffsetChildren,
+              inBlock,
+              targetPrefix);
+          break;
+        }
         var nullValue = offset.NullValue;
         var offsetExpr = offset.OffsetMemberName is { } offsetMemberName
             ? CodegenFormatting.FormatMemberAccess(offsetMemberName, targetPrefix)
@@ -522,8 +530,10 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case CapturePositionBinaryStep capStep: {
-        sw.WriteLine(
-            $"_pos_{capStep.MemberName.TrimStart('@')} = {READER}.Position;");
+        if (!capStep.IsSequence) {
+          sw.WriteLine(
+              $"_pos_{capStep.MemberName.TrimStart('@')} = {READER}.Position;");
+        }
         break;
       }
       case UnionTagSyncBinaryStep or AssignParentBinaryStep

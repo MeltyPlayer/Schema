@@ -30,6 +30,20 @@ internal class WPointerToParser : IAttributeParser {
       };
     }
 
+    if (memberTypeInfo is ISequenceTypeInfo {
+            ArrayRank: 1,
+            ElementTypeInfo: IIntegerTypeInfo { IsNullable: false }
+        } &&
+        memberType is SequenceMemberType {
+            ElementType: IntegerMemberType seqElemInt
+        } seqMemberType) {
+      return seqMemberType with {
+          ElementType = seqElemInt with {
+              PointerToAttribute = pointerToAttribute,
+          },
+      };
+    }
+
     return memberType;
   }
 }

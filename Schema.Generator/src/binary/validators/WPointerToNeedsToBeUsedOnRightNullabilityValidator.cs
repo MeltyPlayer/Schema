@@ -22,12 +22,17 @@ public sealed class WPointerToNeedsToBeUsedOnRightNullabilityValidator
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (typeInfo?.Kind != SchemaTypeKind.INTEGER) {
+    var isParallelSeq =
+        typeInfo is ISequenceTypeInfo &&
+        boundAttributes.GetPointerTo()?.TargetIsSequence == true;
+    if (typeInfo?.Kind != SchemaTypeKind.INTEGER && !isParallelSeq) {
       return;
     }
 
     if (boundAttributes.GetPointerTo() is { } pointerTo) {
-      var targetNullable = pointerTo.AccessChainToOtherMember.Target.IsNullable;
+      var targetNullable = isParallelSeq
+          ? pointerTo.TargetElementIsNullable
+          : pointerTo.AccessChainToOtherMember.Target.IsNullable;
       if (memberSymbol.HasAttribute<WPointerToAttribute>() && targetNullable) {
         memberSymbol.Report(WPOINTER_TO_CAN_ONLY_BE_USED_ON_NON_NULLABLE_RULE);
       }

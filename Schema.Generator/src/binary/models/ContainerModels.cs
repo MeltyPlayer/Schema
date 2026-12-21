@@ -35,6 +35,7 @@ public interface IBinarySchemaContainer {
   bool BaseHidesSpanWrite { get; }
   bool HasTrackMemberScopesAttribute { get; }
   bool HasExternalMemberTrackingReference { get; }
+  EquatableArray<string> ExternallyTrackedElementMembers { get; }
   EquatableArray<ISchemaMember> Members { get; }
   bool HasBasePositionScope { get; }
   EndiannessModel? Endianness { get; }
@@ -57,7 +58,8 @@ public interface IBinarySchemaContainer {
       IEnumerable<DiagnosticModel> diagnostics);
 
   IBinarySchemaContainer WithExternalMemberTracking(
-      bool hasExternalMemberTrackingReference);
+      bool hasExternalMemberTrackingReference,
+      EquatableArray<string> externallyTrackedElementMembers = default);
 }
 
 public sealed record ReadNewConstructorParamModel(
@@ -194,6 +196,7 @@ public sealed record BinarySchemaContainer(
     bool BaseHidesSpanWrite = false,
     bool HasTrackMemberScopesAttribute = false,
     bool HasExternalMemberTrackingReference = false,
+    EquatableArray<string> ExternallyTrackedElementMembers = default,
     string? ChildOfParentTypeName = null,
     ChunksModel? Chunks = null,
     TransformModel? Transform = null,
@@ -221,11 +224,15 @@ public sealed record BinarySchemaContainer(
   }
 
   public IBinarySchemaContainer WithExternalMemberTracking(
-      bool hasExternalMemberTrackingReference)
-    => this.HasExternalMemberTrackingReference == hasExternalMemberTrackingReference
+      bool hasExternalMemberTrackingReference,
+      EquatableArray<string> externallyTrackedElementMembers = default)
+    => this.HasExternalMemberTrackingReference == hasExternalMemberTrackingReference &&
+       this.ExternallyTrackedElementMembers.Equals(externallyTrackedElementMembers)
         ? this
         : this with {
             HasExternalMemberTrackingReference =
-                hasExternalMemberTrackingReference
+                hasExternalMemberTrackingReference,
+            ExternallyTrackedElementMembers =
+                externallyTrackedElementMembers,
         };
 }

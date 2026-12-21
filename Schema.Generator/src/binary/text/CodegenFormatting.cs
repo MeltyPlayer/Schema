@@ -133,6 +133,14 @@ internal static class CodegenFormatting {
   public static string GetInnerWriterName(string writerName, string rootWriterName)
     => writerName == rootWriterName ? "_bw" : $"_{writerName}";
 
+  public static string FormatSequenceElementAccess(
+      string sequenceExpr,
+      SequenceType sequenceType,
+      string indexExpr)
+    => sequenceType is SequenceType.MEMORY or SequenceType.READ_ONLY_MEMORY
+        ? $"{sequenceExpr}.Span[{indexExpr}]"
+        : $"{sequenceExpr}[{indexExpr}]";
+
   public static string GetStringLengthAccessor(
       IMemberReference member,
       string selfPrefix = "") {

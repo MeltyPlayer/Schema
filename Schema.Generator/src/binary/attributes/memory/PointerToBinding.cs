@@ -9,6 +9,10 @@ public interface IPointerToAttribute {
   uint BytesPerUnit { get; }
   long OffsetBias { get; }
   long SubtractBase { get; }
+  bool TargetIsSequence { get; }
+  string TargetSequenceLengthName { get; }
+  SequenceType TargetSequenceType { get; }
+  bool TargetElementIsNullable { get; }
 }
 
 /// <summary>
@@ -23,4 +27,8 @@ public sealed record BoundPointerTo(
     bool SelfRelative,
     uint BytesPerUnit = 1,
     long OffsetBias = 0,
-    long SubtractBase = 0) : IPointerToAttribute;
+    long SubtractBase = 0,
+    bool TargetIsSequence = false,
+    string TargetSequenceLengthName = "",
+    SequenceType TargetSequenceType = default,
+    bool TargetElementIsNullable = false) : IPointerToAttribute;

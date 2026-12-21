@@ -108,7 +108,10 @@ public static partial class BinaryStepExtensions {
 
         if (valueMember.CaptureReadPosition) {
           innerMemberSteps.Add(
-              new CapturePositionBinaryStep { MemberName = valueMember.Name });
+              new CapturePositionBinaryStep {
+                  MemberName = valueMember.Name,
+                  IsSequence = resolvedMemberType is ISequenceMemberType,
+              });
         }
 
         var hasSequenceImmediateLength =

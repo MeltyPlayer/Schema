@@ -102,6 +102,8 @@ internal static class SchemaAttributeCatalog {
       nameof(WStringByteCountOfAttribute),
       nameof(StringByteCountAttribute),
       nameof(RStringByteCountAttribute),
+      nameof(InnerRElementCountAttribute),
+      nameof(InnerRSequenceByteCountAttribute),
   ];
 
   private static readonly HashSet<string> SPAN_WRITE_ONLY_DISQUALIFIED_MEMBER_ATTRS_ = [
@@ -115,8 +117,10 @@ internal static class SchemaAttributeCatalog {
 
   private static readonly Dictionary<string, RwRoleSpec> RW_ROLE_SPECS_ = new() {
       [nameof(RElementCountAttribute)] = new(RwRoleKind.R_SEQUENCE_LENGTH, "RElementCount"),
+      [nameof(InnerRElementCountAttribute)] = new(RwRoleKind.R_INNER_SEQUENCE_LENGTH, "InnerRElementCount"),
       [nameof(WElementCountOfAttribute)] = new(RwRoleKind.W_LENGTH_OF_SEQUENCE, "WElementCountOf"),
       [nameof(RSequenceByteCountAttribute)] = new(RwRoleKind.R_BYTE_LENGTH, "RSequenceByteCount"),
+      [nameof(InnerRSequenceByteCountAttribute)] = new(RwRoleKind.R_INNER_BYTE_LENGTH, "InnerRSequenceByteCount"),
       [nameof(WSequenceByteCountOfAttribute)] = new(RwRoleKind.W_BYTE_LENGTH_OF, "WSequenceByteCountOf"),
       [nameof(RCharCountAttribute)] = new(RwRoleKind.R_STRING_LENGTH, "RCharCount"),
       [nameof(WCharCountOfAttribute)] = new(RwRoleKind.W_LENGTH_OF_STRING, "WCharCountOf"),

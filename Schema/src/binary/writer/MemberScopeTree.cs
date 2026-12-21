@@ -21,6 +21,7 @@ internal sealed class MemberScopeTree {
     public int ChildDictIndex;
     public WriterLabel StartLabel;
     public WriterLabel EndLabel;
+    public int ElementLabelsIndex;
     public int AliasedTargetNodeId;
     public int AliasedSharedEntryId;
   }
@@ -30,6 +31,7 @@ internal sealed class MemberScopeTree {
   private readonly List<ScopeNode> nodes_ = [];
   private readonly Stack<int> containerStack_ = new();
   private List<Dictionary<string, int>>? childDicts_;
+  private List<List<WriterLabel>>? elementLabels_;
   private int currentNodeId_;
 
   public MemberScopeTree(
@@ -44,6 +46,7 @@ internal sealed class MemberScopeTree {
     this.nodes_.Clear();
     this.containerStack_.Clear();
     this.childDicts_?.Clear();
+    this.elementLabels_?.Clear();
     this.InitRoot_();
   }
 
@@ -61,6 +64,7 @@ internal sealed class MemberScopeTree {
             ChildDictIndex = -1,
             StartLabel = WriterLabel.Invalid,
             EndLabel = WriterLabel.Invalid,
+            ElementLabelsIndex = -1,
             AliasedTargetNodeId = -1,
             AliasedSharedEntryId = -1,
         });
@@ -96,6 +100,7 @@ internal sealed class MemberScopeTree {
             ChildDictIndex = -1,
             StartLabel = WriterLabel.Invalid,
             EndLabel = WriterLabel.Invalid,
+            ElementLabelsIndex = -1,
             AliasedTargetNodeId = -1,
             AliasedSharedEntryId = -1,
         });
@@ -132,6 +137,7 @@ internal sealed class MemberScopeTree {
               ChildDictIndex = -1,
               StartLabel = this.labels_.Create(),
               EndLabel = this.labels_.Create(),
+              ElementLabelsIndex = -1,
               AliasedTargetNodeId = -1,
               AliasedSharedEntryId = -1,
           });
@@ -150,6 +156,35 @@ internal sealed class MemberScopeTree {
     this.labels_.Mark(childNode.StartLabel, absolutePosition);
     this.owner_.SharedObjects?.TryAttachScopeNodeIfUnset(childId);
     this.currentNodeId_ = childId;
+  }
+
+  public void MarkStartOfElement(int index, long absolutePosition) {
+    Asserts.True(this.currentNodeId_ > 0);
+    Asserts.True(index >= 0);
+    var node = this.nodes_[this.currentNodeId_];
+    Asserts.False(node.IsContainerScope);
+    var lists = this.elementLabels_ ??= [];
+    List<WriterLabel> list;
+    if (node.ElementLabelsIndex < 0) {
+      node.ElementLabelsIndex = lists.Count;
+      list = [];
+      lists.Add(list);
+      this.nodes_[this.currentNodeId_] = node;
+    } else {
+      list = lists[node.ElementLabelsIndex];
+    }
+
+    while (list.Count <= index) {
+      list.Add(WriterLabel.Invalid);
+    }
+
+    var label = list[index];
+    if (!label.IsValid) {
+      label = this.labels_.Create();
+      list[index] = label;
+    }
+
+    this.labels_.Mark(label, absolutePosition);
   }
 
   public void MarkEndOfMember(long absolutePosition) {
@@ -177,6 +212,7 @@ internal sealed class MemberScopeTree {
             ChildDictIndex = -1,
             StartLabel = startLabel,
             EndLabel = endLabel,
+            ElementLabelsIndex = -1,
             AliasedTargetNodeId = scopeNodeId,
             AliasedSharedEntryId = handle.Id,
         });
@@ -206,6 +242,28 @@ internal sealed class MemberScopeTree {
         memberPath,
         parentScopeHops);
     return (node.StartLabel, node.EndLabel);
+  }
+
+  public WriterLabel GetMemberStartLabel(
+      int startContainerNodeId,
+      string memberPath,
+      int parentScopeHops,
+      int elementIndex = -1) {
+    var node = this.ResolveMemberNode_(
+        startContainerNodeId,
+        memberPath,
+        parentScopeHops);
+    if (elementIndex < 0) {
+      return node.StartLabel;
+    }
+
+    if (node.ElementLabelsIndex < 0 ||
+        this.elementLabels_ == null ||
+        elementIndex >= this.elementLabels_[node.ElementLabelsIndex].Count) {
+      return WriterLabel.Invalid;
+    }
+
+    return this.elementLabels_[node.ElementLabelsIndex][elementIndex];
   }
 
   private ScopeNode ResolveMemberNode_(

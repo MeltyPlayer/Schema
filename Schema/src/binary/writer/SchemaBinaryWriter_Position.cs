@@ -45,7 +45,8 @@ public sealed partial class SchemaBinaryWriter {
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long subtractBase = 0,
+      int targetElementIndex = -1) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddMemberPointerFixup(
         patch,
@@ -53,7 +54,8 @@ public sealed partial class SchemaBinaryWriter {
         parentScopeHops,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,7 +65,8 @@ public sealed partial class SchemaBinaryWriter {
       int parentScopeHops = 0,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long subtractBase = 0,
+      int targetElementIndex = -1) {
     var pointerAbsPos = this.impl_.Position;
     var patch = this.ReservePatch(integerType);
     this.Context_.AddMemberPointerRelativeToSelfFixup(
@@ -73,7 +76,8 @@ public sealed partial class SchemaBinaryWriter {
         pointerAbsPos,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,7 +89,8 @@ public sealed partial class SchemaBinaryWriter {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long subtractBase = 0,
+      int targetElementIndex = -1) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddMemberPointerRelativeToMemberFixup(
         patch,
@@ -95,7 +100,8 @@ public sealed partial class SchemaBinaryWriter {
         baseParentScopeHops,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -106,7 +112,8 @@ public sealed partial class SchemaBinaryWriter {
       string queueName,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0) {
+      long subtractBase = 0,
+      int targetElementIndex = -1) {
     var patch = this.ReservePatch(integerType);
     this.Context_.AddMemberPointerRelativeToQueueFixup(
         patch,
@@ -115,7 +122,8 @@ public sealed partial class SchemaBinaryWriter {
         queueName,
         bytesPerUnit,
         offsetBias,
-        subtractBase);
+        subtractBase,
+        targetElementIndex);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -149,6 +157,10 @@ public sealed partial class SchemaBinaryWriter {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkStartOfTrackedMember(string memberName)
     => this.Context_.MarkStartOfTrackedMember(memberName, this.impl_.Position);
+
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public void MarkStartOfElement(int index)
+    => this.Context_.MarkStartOfElement(index, this.impl_.Position);
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void MarkEndOfMember()

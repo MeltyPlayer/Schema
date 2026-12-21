@@ -102,15 +102,39 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
       return;
     }
 
+    var isSupportedIntSequence =
+        typeInfo is ISequenceTypeInfo {
+            ArrayRank: 1,
+            IsNullable: false,
+            SequenceType: SequenceType.MUTABLE_ARRAY
+                       or SequenceType.IMMUTABLE_ARRAY
+                       or SequenceType.MUTABLE_LIST
+                       or SequenceType.READ_ONLY_LIST
+                       or SequenceType.MEMORY
+                       or SequenceType.READ_ONLY_MEMORY,
+            ElementTypeInfo: IIntegerTypeInfo {
+                IntegerType: not IntegerType.Undefined,
+                IsNullable: false
+            }
+        };
+
     if (hasChecksum) {
       memberSymbol.Report(WCHECKSUM_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
 
-    if (memberSymbol.HasAttribute<WElementCountOfAttribute>()) {
-      memberSymbol.Report(WLENGTH_OF_SEQUENCE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
-    }
-    if (memberSymbol.HasAttribute<WCharCountOfAttribute>()) {
-      memberSymbol.Report(WLENGTH_OF_STRING_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+    if (!isSupportedIntSequence) {
+      if (memberSymbol.HasAttribute<WElementCountOfAttribute>()) {
+        memberSymbol.Report(WLENGTH_OF_SEQUENCE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+      }
+      if (memberSymbol.HasAttribute<WCharCountOfAttribute>()) {
+        memberSymbol.Report(WLENGTH_OF_STRING_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+      }
+      if (memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>()) {
+        memberSymbol.Report(WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+      }
+      if (memberSymbol.HasAttribute<WStringByteCountOfAttribute>()) {
+        memberSymbol.Report(WSTRING_BYTE_COUNT_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
+      }
     }
     if (memberSymbol.HasAttribute<WSizeOfMemberAttribute>()) {
       memberSymbol.Report(WSIZE_OF_MEMBER_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
@@ -120,12 +144,6 @@ public sealed class WLengthOfAndSizeOfCanOnlyBeUsedOnIntegersValidator : IValueM
     }
     if (memberSymbol.HasAttribute<WSizeOfBasePositionScopeAttribute>()) {
       memberSymbol.Report(WSIZE_OF_BASE_POSITION_SCOPE_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
-    }
-    if (memberSymbol.HasAttribute<WSequenceByteCountOfAttribute>()) {
-      memberSymbol.Report(WBYTE_LENGTH_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
-    }
-    if (memberSymbol.HasAttribute<WStringByteCountOfAttribute>()) {
-      memberSymbol.Report(WSTRING_BYTE_COUNT_OF_CAN_ONLY_BE_USED_ON_INTEGERS_RULE);
     }
   }
 }

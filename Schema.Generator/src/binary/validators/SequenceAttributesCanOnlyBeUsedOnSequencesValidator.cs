@@ -40,10 +40,22 @@ public sealed class SequenceAttributesCanOnlyBeUsedOnSequencesValidator : IValue
           "Sequence type does not support length/until-EOF attribute",
           "Member '{0}' uses a read-only or incompatible sequence type for the specified length or [RUntilEof] attribute.");
 
+  public static readonly Rule INNER_SEQUENCE_ATTRIBUTE_REQUIRES_JAGGED_SEQUENCE_RULE
+      = new(
+          $"{nameof(InnerRElementCountAttribute)}/{nameof(InnerRSequenceByteCountAttribute)} require a jagged sequence",
+          $"Member '{{0}}' is not a jagged sequence of sequences, so it cannot use {nameof(InnerRElementCountAttribute)} or {nameof(InnerRSequenceByteCountAttribute)}.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    var hasInnerSeqAttr =
+        memberSymbol.HasAttribute<InnerRElementCountAttribute>() ||
+        memberSymbol.HasAttribute<InnerRSequenceByteCountAttribute>();
+    if (hasInnerSeqAttr &&
+        typeInfo is not ISequenceTypeInfo { ElementTypeInfo: ISequenceTypeInfo }) {
+      memberSymbol.Report(INNER_SEQUENCE_ATTRIBUTE_REQUIRES_JAGGED_SEQUENCE_RULE);
+    }
     if (typeInfo is ISequenceTypeInfo seqInfo) {
       var hasLengthAttr =
           memberSymbol.HasAttribute<ElementCountAttribute>() ||

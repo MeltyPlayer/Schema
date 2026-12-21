@@ -104,6 +104,230 @@ internal static class SequenceWriteCodegen {
     }
   }
 
+  private static void EmitNullSkipCheck_(
+      ISourceWriter sw,
+      IMemberType elementType,
+      string indexedExpr,
+      out string elemValueExpr) {
+    var isValueTypeElement =
+        elementType is IPrimitiveMemberType or IKnownStructMemberType
+            or IContainerMemberType { IsStruct: true };
+    if (isValueTypeElement) {
+      sw.WriteLine($"var _nullableElem = {indexedExpr};");
+      sw.EnterBlock("if (_nullableElem == null)");
+      sw.WriteLine("continue;");
+      sw.ExitBlock();
+      sw.WriteLine("var e = _nullableElem.Value;");
+    } else {
+      sw.WriteLine($"var e = {indexedExpr};");
+      sw.EnterBlock("if (e == null)");
+      sw.WriteLine("continue;");
+      sw.ExitBlock();
+    }
+    elemValueExpr = "e";
+  }
+
+  private static void EmitWriteParallelPointers_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      IIntegerMemberType elemInt,
+      IPointerToAttribute ptrAttr,
+      string writerName) {
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var writeType = elemInt.UseAltFormat
+        ? elemInt.AltFormat.AsPrimitiveType()
+        : elemInt.PrimitiveType;
+    var writeIntType = writeType.AsIntegerType();
+
+    var accessChain = ptrAttr.AccessChainToOtherMember;
+    var selfPrefix = CodegenFormatting.GetTargetPrefix(target.SelfAccessor);
+    var targetSeqExpr = CodegenFormatting.FormatMemberAccess(
+        accessChain.RawPath,
+        selfPrefix);
+    var targetCountExpr = $"{targetSeqExpr}.{ptrAttr.TargetSequenceLengthName!}";
+
+    if (sequenceMemberType.IsLengthConst) {
+      sw.WriteLine(
+          $"Asserts.Equal({sequenceMemberType.ConstLength}, {targetCountExpr});");
+    }
+
+    var targetHops = accessChain.ParentScopeHops;
+    var hopsArg = targetHops > 0 ? $", {targetHops}" : "";
+    var extraPtrArgs = "";
+    if (ptrAttr.BytesPerUnit != 1) {
+      extraPtrArgs += $", bytesPerUnit: {ptrAttr.BytesPerUnit}";
+    }
+    if (ptrAttr.OffsetBias != 0) {
+      extraPtrArgs += $", offsetBias: {ptrAttr.OffsetBias}";
+    }
+    if (ptrAttr.SubtractBase != 0) {
+      extraPtrArgs += $", subtractBase: {ptrAttr.SubtractBase}";
+    }
+    extraPtrArgs += ", targetElementIndex: i";
+
+    string nonNullCall;
+    var pathLiteral = CodegenFormatting.FormatStringLiteral(accessChain.Path);
+    if (ptrAttr.SelfRelative) {
+      nonNullCall =
+          $"{writerName}.WritePointerToMemberRelativeToSelf(IntegerType.{writeIntType}, {pathLiteral}{hopsArg}{extraPtrArgs});";
+    } else if (ptrAttr.AccessChainToBaseMember is { } baseChain) {
+      nonNullCall =
+          $"{writerName}.WritePointerToMemberRelativeToMember(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseChain.Path)}, {baseChain.ParentScopeHops}{extraPtrArgs});";
+    } else if (ptrAttr.BaseQueue is { } baseQueue) {
+      nonNullCall =
+          $"{writerName}.WritePointerToMemberRelativeToQueue(IntegerType.{writeIntType}, {pathLiteral}, {targetHops}, {CodegenFormatting.FormatStringLiteral(baseQueue)}{extraPtrArgs});";
+    } else {
+      nonNullCall =
+          $"{writerName}.WritePointerToMemberRelativeToScope(IntegerType.{writeIntType}, {pathLiteral}{hopsArg}{extraPtrArgs});";
+    }
+
+    sw.EnterBlock($"for (var i = 0; i < {targetCountExpr}; ++i)");
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignStart,
+        writerName,
+        target.SelfAccessor);
+    if (ptrAttr.NullValue is { } nullValue) {
+      var targetElemExpr = CodegenFormatting.FormatSequenceElementAccess(
+          targetSeqExpr,
+          ptrAttr.TargetSequenceType,
+          "i");
+      sw.EnterBlock($"if ({targetElemExpr} == null)");
+      sw.WriteLine(
+          $"{PrimitiveCodegen.GetNullWritePrimitiveText(writeIntType, nullValue, writerName)};");
+      sw.ExitBlock();
+      sw.EnterBlock("else");
+      sw.WriteLine(nonNullCall);
+      sw.ExitBlock();
+    } else {
+      sw.WriteLine(nonNullCall);
+    }
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignEnd,
+        writerName,
+        target.SelfAccessor);
+    sw.ExitBlock();
+  }
+
+  private static void EmitWriteParallelCounts_(
+      ISourceWriter sw,
+      SequenceTarget target,
+      IIntegerMemberType elemInt,
+      string writerName) {
+    var sequenceMemberType = target.SequenceTypeInfo;
+    var selfPrefix = CodegenFormatting.GetTargetPrefix(target.SelfAccessor);
+    var entries =
+        new System.Collections.Generic.List<(string OuterLenExpr, string ElemValueExpr)>();
+
+    foreach (var m in elemInt.LengthOfStringMembers) {
+      var seqExpr =
+          $"{selfPrefix}{CodegenFormatting.FormatEscapedMemberPath(m.Name)}";
+      var elemExpr = CodegenFormatting.FormatSequenceElementAccess(
+          seqExpr,
+          m.ReferencedSequenceType,
+          "i");
+      var valExpr = m.SequenceElementIsNullable
+          ? $"{elemExpr}?.Length ?? 0"
+          : $"{elemExpr}.Length";
+      entries.Add(($"{seqExpr}.{m.SequenceLengthName}", valExpr));
+    }
+    foreach (var m in elemInt.ByteLengthOfStringMembers) {
+      var seqExpr =
+          $"{selfPrefix}{CodegenFormatting.FormatEscapedMemberPath(m.Name)}";
+      var elemExpr = CodegenFormatting.FormatSequenceElementAccess(
+          seqExpr,
+          m.ReferencedSequenceType,
+          "i");
+      string valExpr;
+      if (m.StringEncoding == TextEncoding.Ascii) {
+        valExpr = m.SequenceElementIsNullable
+            ? $"{elemExpr}?.Length ?? 0"
+            : $"{elemExpr}.Length";
+      } else {
+        var encodingExpr =
+            $"TextEncoding.{m.StringEncoding}.GetEncoding({writerName}.Endianness)";
+        valExpr = m.SequenceElementIsNullable
+            ? $"({elemExpr} == null ? 0 : {encodingExpr}.GetByteCount({elemExpr}))"
+            : $"{encodingExpr}.GetByteCount({elemExpr})";
+      }
+      entries.Add(($"{seqExpr}.{m.SequenceLengthName}", valExpr));
+    }
+    foreach (var m in elemInt.LengthOfSequenceMembers) {
+      var seqExpr =
+          $"{selfPrefix}{CodegenFormatting.FormatEscapedMemberPath(m.Name)}";
+      var elemExpr = CodegenFormatting.FormatSequenceElementAccess(
+          seqExpr,
+          m.ReferencedSequenceType,
+          "i");
+      var innerLenName = m.InnerSequenceLengthName!;
+      var valExpr = m.SequenceElementIsNullable
+          ? $"{elemExpr}?.{innerLenName} ?? 0"
+          : $"{elemExpr}.{innerLenName}";
+      entries.Add(($"{seqExpr}.{m.SequenceLengthName}", valExpr));
+    }
+    foreach (var m in elemInt.ByteLengthOfSequenceMembers) {
+      var seqExpr =
+          $"{selfPrefix}{CodegenFormatting.FormatEscapedMemberPath(m.Name)}";
+      var elemExpr = CodegenFormatting.FormatSequenceElementAccess(
+          seqExpr,
+          m.ReferencedSequenceType,
+          "i");
+      var innerLenName = m.InnerSequenceLengthName!;
+      var lenExpr = m.SequenceElementIsNullable
+          ? $"{elemExpr}?.{innerLenName} ?? 0"
+          : $"{elemExpr}.{innerLenName}";
+      var elemBytes = m.InnerFixedElementByteSize ?? 1;
+      var valExpr = elemBytes <= 1 ? lenExpr : $"(({lenExpr}) * {elemBytes})";
+      entries.Add(($"{seqExpr}.{m.SequenceLengthName}", valExpr));
+    }
+
+    if (sequenceMemberType.IsLengthConst) {
+      sw.WriteLine(
+          $"Asserts.Equal({sequenceMemberType.ConstLength}, {entries[0].OuterLenExpr});");
+    }
+    if (entries.Count > 1) {
+      sw.WriteLine(
+          $"Asserts.AllEqual({string.Join(", ", entries.Select(e => e.OuterLenExpr))});");
+    }
+
+    var useAltFormat = elemInt.UseAltFormat;
+    var altFormat = elemInt.AltFormat;
+    var primitiveType = elemInt.PrimitiveType;
+    var writeType = useAltFormat ? altFormat.AsPrimitiveType() : primitiveType;
+
+    sw.EnterBlock($"for (var i = 0; i < {entries[0].OuterLenExpr}; ++i)");
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignStart,
+        writerName,
+        target.SelfAccessor);
+    if (entries.Count > 1) {
+      sw.WriteLine(
+          $"Asserts.AllEqual({string.Join(", ", entries.Select(e => e.ElemValueExpr))});");
+    }
+
+    var countExpr = entries[0].ElemValueExpr;
+    if ((useAltFormat || primitiveType != SchemaPrimitiveType.Enum) &&
+        !writeType.AsIntegerType().CanAcceptAnInt32()) {
+      sw.WriteLine(
+          $"{PrimitiveCodegen.GetWritePrimitiveText(
+              SchemaPrimitiveType.Int32,
+              useAltFormat ? altFormat : primitiveType.AsNumberType(),
+              countExpr,
+              writerName)};");
+    } else {
+      sw.WriteLine(
+          $"{PrimitiveCodegen.GetWritePrimitiveText(elemInt, countExpr, writerName, target.SelfAccessor)};");
+    }
+    SequenceCodegen.EmitElementAlign(
+        sw,
+        sequenceMemberType.ElementAlignEnd,
+        writerName,
+        target.SelfAccessor);
+    sw.ExitBlock();
+  }
+
   private static void WriteAllElements_(
       ISourceWriter sw,
       SequenceTarget target,
@@ -119,15 +343,34 @@ internal static class SequenceWriteCodegen {
       return;
     }
 
+    var idxVar = target.NestDepth == 0 ? "i" : $"_i{target.NestDepth}";
+    var skipNullElem =
+        elementType is { IsNullable: true } &&
+        (target.TrackElementPositions ||
+         target.Member.Offset is { OffsetMemberIsSequence: true });
+    var writeTargetExpr = target.WriteEnumerableExpr;
+
     if (elementType is ISequenceMemberType innerSeq) {
       if (innerSeq.LengthSourceType is not (SequenceCountType.Unspecified
-                                         or SequenceCountType.ReadOnly)) {
-        sw.EnterBlock($"foreach (var _row in {target.WriteEnumerableExpr})");
+                                         or SequenceCountType.ReadOnly) ||
+          target.TrackElementPositions ||
+          skipNullElem) {
+        sw.EnterBlock($"for (var {idxVar} = 0; {idxVar} < {target.LengthExpr}; ++{idxVar})");
+        string rowExpr;
+        if (skipNullElem) {
+          EmitNullSkipCheck_(sw, elementType, $"{writeTargetExpr}[{idxVar}]", out rowExpr);
+        } else {
+          sw.WriteLine($"var _row = {writeTargetExpr}[{idxVar}];");
+          rowExpr = "_row";
+        }
         SequenceCodegen.EmitElementAlign(
             sw,
             sequenceMemberType.ElementAlignStart,
             writerName,
             target.SelfAccessor);
+        if (target.TrackElementPositions) {
+          sw.WriteLine($"{writerName}.MarkStartOfElement({idxVar});");
+        }
         var innerMember = new SchemaValueMember(
             Name: $"{target.Member.Name}_Inner",
             MemberType: innerSeq,
@@ -152,13 +395,15 @@ internal static class SequenceWriteCodegen {
             innerSeq,
             writerName,
             selfAccessor: target.SelfAccessor,
-            explicitTargetAccessor: "_row");
+            explicitTargetAccessor: rowExpr);
         EmitWriteArray(
             sw,
             new SequenceTarget(
                 innerMember,
-                targetAccessor: "_row",
-                selfAccessor: target.SelfAccessor),
+                targetAccessor: rowExpr,
+                selfAccessor: target.SelfAccessor,
+                elementIndexExpr: idxVar,
+                nestDepth: target.NestDepth + 1),
             writerName);
         SequenceCodegen.EmitElementAlign(
             sw,
@@ -169,7 +414,7 @@ internal static class SequenceWriteCodegen {
         return;
       }
 
-      sw.EnterBlock($"foreach (var _row in {target.WriteEnumerableExpr})");
+      sw.EnterBlock($"foreach (var _row in {writeTargetExpr})");
       SequenceCodegen.EmitElementAlign(
           sw,
           sequenceMemberType.ElementAlignStart,
@@ -207,18 +452,41 @@ internal static class SequenceWriteCodegen {
       return;
     }
 
-    var writeTargetExpr = target.WriteEnumerableExpr;
     if (elementType is IPrimitiveMemberType primitiveElementType) {
-      var arrayLengthName = sequenceMemberType.LengthName;
-      sw.EnterBlock(
-          $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)");
+      if (primitiveElementType is IIntegerMemberType elemInt) {
+        if (elemInt.PointerToAttribute is { } parallelPtrAttr) {
+          EmitWriteParallelPointers_(
+              sw,
+              target,
+              elemInt,
+              parallelPtrAttr,
+              writerName);
+          return;
+        }
+        if (elemInt.LengthOfStringMembers.Count > 0 ||
+            elemInt.ByteLengthOfStringMembers.Count > 0 ||
+            elemInt.LengthOfSequenceMembers.Count > 0 ||
+            elemInt.ByteLengthOfSequenceMembers.Count > 0) {
+          EmitWriteParallelCounts_(sw, target, elemInt, writerName);
+          return;
+        }
+      }
+
+      sw.EnterBlock($"for (var {idxVar} = 0; {idxVar} < {target.LengthExpr}; ++{idxVar})");
+      var primValExpr = $"{writeTargetExpr}[{idxVar}]";
+      if (skipNullElem) {
+        EmitNullSkipCheck_(sw, elementType, primValExpr, out primValExpr);
+      }
       SequenceCodegen.EmitElementAlign(
           sw,
           sequenceMemberType.ElementAlignStart,
           writerName,
           target.SelfAccessor);
+      if (target.TrackElementPositions) {
+        sw.WriteLine($"{writerName}.MarkStartOfElement({idxVar});");
+      }
       sw.WriteLine(
-          $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, $"{writeTargetExpr}[i]", writerName, target.SelfAccessor)};");
+          $"{PrimitiveCodegen.GetWritePrimitiveOrFixedPointText(primitiveElementType, primValExpr, writerName, target.SelfAccessor)};");
       SequenceCodegen.EmitElementAlign(
           sw,
           sequenceMemberType.ElementAlignEnd,
@@ -229,6 +497,31 @@ internal static class SequenceWriteCodegen {
     }
 
     if (elementType is IKnownStructMemberType knownStructElementType) {
+      if (target.TrackElementPositions || skipNullElem) {
+        sw.EnterBlock($"for (var {idxVar} = 0; {idxVar} < {target.LengthExpr}; ++{idxVar})");
+        var ksValExpr = $"{writeTargetExpr}[{idxVar}]";
+        if (skipNullElem) {
+          EmitNullSkipCheck_(sw, elementType, ksValExpr, out ksValExpr);
+        }
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            writerName,
+            target.SelfAccessor);
+        if (target.TrackElementPositions) {
+          sw.WriteLine($"{writerName}.MarkStartOfElement({idxVar});");
+        }
+        sw.WriteLine(
+            $"{KnownStructCodegen.GetWriteKnownStructText(knownStructElementType, ksValExpr, writerName, target.SelfAccessor)};");
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            writerName,
+            target.SelfAccessor);
+        sw.ExitBlock();
+        return;
+      }
+
       sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
       SequenceCodegen.EmitElementAlign(
           sw,
@@ -247,6 +540,35 @@ internal static class SequenceWriteCodegen {
     }
 
     if (elementType is IStringType stringElementType) {
+      if (target.TrackElementPositions || skipNullElem || target.ElementIndexExpr != null) {
+        sw.EnterBlock($"for (var {idxVar} = 0; {idxVar} < {target.LengthExpr}; ++{idxVar})");
+        var strValExpr = $"{writeTargetExpr}[{idxVar}]";
+        if (skipNullElem) {
+          EmitNullSkipCheck_(sw, elementType, strValExpr, out strValExpr);
+        }
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignStart,
+            writerName,
+            target.SelfAccessor);
+        if (target.TrackElementPositions) {
+          sw.WriteLine($"{writerName}.MarkStartOfElement({idxVar});");
+        }
+        ElementCodegen.EmitWriteElementValue(
+            sw,
+            stringElementType,
+            writerName,
+            strValExpr,
+            stringDefaultUnspecifiedAsRaw: false);
+        SequenceCodegen.EmitElementAlign(
+            sw,
+            sequenceMemberType.ElementAlignEnd,
+            writerName,
+            target.SelfAccessor);
+        sw.ExitBlock();
+        return;
+      }
+
       sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
       SequenceCodegen.EmitElementAlign(
           sw,
@@ -274,7 +596,11 @@ internal static class SequenceWriteCodegen {
       var isChild = containerElementType.IsChild;
       var isMemory = target.IsSpanMemory;
 
-      if (!isIndexed && !(isStruct && isChild) && !isMemory) {
+      if (!isIndexed &&
+          !(isStruct && isChild) &&
+          !isMemory &&
+          !target.TrackElementPositions &&
+          !skipNullElem) {
         sw.EnterBlock($"foreach (var e in {writeTargetExpr})");
         SequenceCodegen.EmitElementAlign(
             sw,
@@ -292,21 +618,28 @@ internal static class SequenceWriteCodegen {
             target.SelfAccessor);
         sw.ExitBlock();
       } else {
-        var arrayLengthName = sequenceMemberType.LengthName;
-        sw.EnterBlock(
-              $"for (var i = 0; i < {target.Target}.{arrayLengthName}; ++i)");
+        sw.EnterBlock($"for (var {idxVar} = 0; {idxVar} < {target.LengthExpr}; ++{idxVar})");
+        string contExpr;
+        if (skipNullElem) {
+          EmitNullSkipCheck_(sw, elementType, $"{writeTargetExpr}[{idxVar}]", out contExpr);
+        } else {
+          sw.WriteLine($"var e = {writeTargetExpr}[{idxVar}];");
+          contExpr = "e";
+        }
         SequenceCodegen.EmitElementAlign(
             sw,
             sequenceMemberType.ElementAlignStart,
             writerName,
             target.SelfAccessor);
-        sw.WriteLine($"var e = {writeTargetExpr}[i];");
+        if (target.TrackElementPositions) {
+          sw.WriteLine($"{writerName}.MarkStartOfElement({idxVar});");
+        }
         ElementCodegen.EmitWriteElementValue(
             sw,
             containerElementType,
             writerName,
-            "e",
-            indexExpr: "i",
+            contExpr,
+            indexExpr: idxVar,
             selfAccessor: target.SelfAccessor);
         SequenceCodegen.EmitElementAlign(
             sw,
@@ -361,8 +694,18 @@ internal static class SequenceWriteCodegen {
       SequenceTarget target,
       string writerName) {
     if (target.HasExplicitTarget ||
+        target.TrackElementPositions ||
         target.SequenceTypeInfo.ElementAlignStart != null ||
         target.SequenceTypeInfo.ElementAlignEnd != null) {
+      return false;
+    }
+
+    if (target.ElementType is IIntegerMemberType elemInt &&
+        (elemInt.PointerToAttribute != null ||
+         elemInt.LengthOfStringMembers.Count > 0 ||
+         elemInt.ByteLengthOfStringMembers.Count > 0 ||
+         elemInt.LengthOfSequenceMembers.Count > 0 ||
+         elemInt.ByteLengthOfSequenceMembers.Count > 0)) {
       return false;
     }
 

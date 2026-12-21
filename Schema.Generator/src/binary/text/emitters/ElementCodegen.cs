@@ -16,8 +16,9 @@ internal static class ElementCodegen {
       string assignPrefix,
       string assignSuffix,
       string? indexExpr = null,
-      string targetPrefix = "this.") {
-    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix)) {
+      string targetPrefix = "this.",
+      string? elementIndexExpr = null) {
+    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix, elementIndexExpr ?? indexExpr)) {
       sw.WriteLine($"{assignPrefix}{readExpr}{assignSuffix}");
       return;
     }
@@ -34,7 +35,7 @@ internal static class ElementCodegen {
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      EmitReadInnerSequenceToLocal_(sw, innerSeq, "_innerRow", targetPrefix);
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, "_innerRow", targetPrefix, elementIndexExpr ?? indexExpr);
       sw.WriteLine($"{assignPrefix}_innerRow{assignSuffix}");
       return;
     }
@@ -48,8 +49,9 @@ internal static class ElementCodegen {
       string elemNonNullableQualifiedName,
       string varName,
       string? indexExpr = null,
-      string targetPrefix = "this.") {
-    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix)) {
+      string targetPrefix = "this.",
+      string? elementIndexExpr = null) {
+    if (TryEmitReadScalarExpr(sw, elementType, out var readExpr, targetPrefix, elementIndexExpr ?? indexExpr)) {
       sw.WriteLine($"var {varName} = {readExpr};");
       return;
     }
@@ -65,7 +67,7 @@ internal static class ElementCodegen {
     }
 
     if (elementType is ISequenceMemberType innerSeq) {
-      EmitReadInnerSequenceToLocal_(sw, innerSeq, varName, targetPrefix);
+      EmitReadInnerSequenceToLocal_(sw, innerSeq, varName, targetPrefix, elementIndexExpr ?? indexExpr);
       return;
     }
 
@@ -76,7 +78,8 @@ internal static class ElementCodegen {
       ISourceWriter sw,
       ISequenceMemberType innerSeq,
       string varName,
-      string targetPrefix = "this.") {
+      string targetPrefix = "this.",
+      string? elementIndexExpr = null) {
     var initExpr = innerSeq.SequenceType == SequenceType.MUTABLE_LIST
         ? $"new {innerSeq.NonNullableQualifiedName}()"
         : "default!";
@@ -104,7 +107,8 @@ internal static class ElementCodegen {
         new SequenceTarget(
             innerMember,
             targetAccessor: varName,
-            selfAccessor: targetPrefix == "_m_" ? "_m_" : "this"));
+            selfAccessor: targetPrefix == "_m_" ? "_m_" : "this",
+            elementIndexExpr: elementIndexExpr));
   }
 
   public static void EmitReadPointerElement(
@@ -114,13 +118,15 @@ internal static class ElementCodegen {
       string assignPrefix,
       string assignSuffix,
       bool isShared,
-      string targetPrefix = "this.") {
+      string targetPrefix = "this.",
+      string? elementIndexExpr = null) {
     if (isShared && elementType is IStringType stringElementType) {
       var readExpr = StringCodegen.EmitReadElementExpr(
           sw,
           stringElementType,
           includeOtherMemberLength: true,
-          targetPrefix: targetPrefix);
+          targetPrefix: targetPrefix,
+          elementIndexExpr: elementIndexExpr);
       sw.WriteLine($"var _absPos = {READER_}.GetAbsolutePosition();");
       sw.EnterBlock(
           $"if ({READER_}.TryGetShared<string>(_absPos, out var _shared))");
@@ -169,14 +175,16 @@ internal static class ElementCodegen {
         assignPrefix,
         assignSuffix,
         indexExpr,
-        targetPrefix);
+        targetPrefix,
+        elementIndexExpr);
   }
 
   public static bool TryEmitReadScalarExpr(
       ISourceWriter sw,
       IMemberType? elementType,
       out string expr,
-      string targetPrefix = "this.") {
+      string targetPrefix = "this.",
+      string? elementIndexExpr = null) {
     switch (elementType) {
       case IPrimitiveMemberType:
       case IKnownStructMemberType: {
@@ -188,7 +196,8 @@ internal static class ElementCodegen {
             sw,
             stringElementType,
             includeOtherMemberLength: true,
-            targetPrefix: targetPrefix);
+            targetPrefix: targetPrefix,
+            elementIndexExpr: elementIndexExpr);
         return true;
       }
       default: {

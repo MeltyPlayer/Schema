@@ -35,6 +35,31 @@ internal class WLengthOfStringParser : IAttributeParser {
       };
     }
 
+    if (memberTypeInfo is ISequenceTypeInfo {
+            ArrayRank: 1,
+            ElementTypeInfo: IIntegerTypeInfo { IsNullable: false }
+        } &&
+        memberType is SequenceMemberType {
+            ElementType: IntegerMemberType seqElemInt
+        } seqMemberType) {
+      return seqMemberType with {
+          ElementType = seqElemInt with {
+              LengthOfStringMembers =
+              lengthOfStringAttributes
+                  .Where(a => !a.IsByteLength)
+                  .Select<BoundLengthOfString, IMemberReference>(
+                      attr => attr.OtherMember)
+                  .ToEquatableArray(),
+              ByteLengthOfStringMembers =
+              lengthOfStringAttributes
+                  .Where(a => a.IsByteLength)
+                  .Select<BoundLengthOfString, IMemberReference>(
+                      attr => attr.OtherMember)
+                  .ToEquatableArray(),
+          },
+      };
+    }
+
     return memberType;
   }
 }

@@ -10,7 +10,10 @@ internal sealed class SequenceTarget {
       ISchemaValueMember member,
       string? targetAccessor = null,
       string? arrayLengthExpr = null,
-      string selfAccessor = "this") {
+      string selfAccessor = "this",
+      bool trackElementPositions = false,
+      string? elementIndexExpr = null,
+      int nestDepth = 0) {
     this.Member = member;
     this.SequenceTypeInfo =
         Asserts.CastNonnull(member.MemberType as ISequenceMemberType);
@@ -24,6 +27,9 @@ internal sealed class SequenceTarget {
     this.LengthExpr =
         arrayLengthExpr ??
         $"{this.Target}.{this.SequenceTypeInfo.LengthName}";
+    this.TrackElementPositions = trackElementPositions;
+    this.ElementIndexExpr = elementIndexExpr;
+    this.NestDepth = nestDepth;
     this.ElementType = this.SequenceTypeInfo.ElementType;
     if (this.ElementType is IGenericMemberType genericElementType) {
       this.ElementType = genericElementType.ConstraintType;
@@ -39,6 +45,9 @@ internal sealed class SequenceTarget {
   public string Target { get; }
   public bool HasExplicitTarget { get; }
   public string LengthExpr { get; }
+  public bool TrackElementPositions { get; }
+  public string? ElementIndexExpr { get; }
+  public int NestDepth { get; }
   public IMemberType? ElementType { get; }
 
   public string FormatSelfPath(string rawPath)
@@ -52,7 +61,8 @@ internal sealed class SequenceTarget {
   public bool NeedsTempArrayOnFixedRead
     => (this.Kind is SequenceType.IMMUTABLE_ARRAY
                   or SequenceType.READ_ONLY_MEMORY ||
-        (this.SequenceTypeInfo.PointersToElements != null &&
+        ((this.SequenceTypeInfo.PointersToElements != null ||
+          this.Member.Offset is { OffsetMemberIsSequence: true }) &&
          this.Kind == SequenceType.MEMORY &&
          !this.SequenceTypeInfo.IsLengthConst)) &&
        this.SequenceTypeInfo.LengthSourceType != SequenceCountType.ReadOnly;

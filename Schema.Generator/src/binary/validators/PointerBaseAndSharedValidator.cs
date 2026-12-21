@@ -91,7 +91,11 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
                      offsetName,
                      out var offsetSymbol,
                      out var offsetTypeInfo)) {
-        if (!IsSupportedNonNullableInteger_(offsetTypeInfo)) {
+        var isValidOffset = valueMember.MemberType is ISequenceMemberType
+            ? IsSupportedNonNullableInteger_(offsetTypeInfo) ||
+              IsSupportedNonNullableIntegerSequence_(offsetTypeInfo)
+            : IsSupportedNonNullableInteger_(offsetTypeInfo);
+        if (!isValidOffset) {
           memberSymbol.Report(AT_POINTER_OFFSET_MUST_BE_INTEGER_RULE);
         }
 
@@ -113,7 +117,10 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
       IBetterSymbol memberSymbol,
       ITypeInfo? typeInfo,
       ISchemaValueMember valueMember) {
-    if (typeInfo?.Kind != SchemaTypeKind.INTEGER) {
+    if (typeInfo?.Kind != SchemaTypeKind.INTEGER &&
+        typeInfo is not ISequenceTypeInfo {
+            ElementTypeInfo: IIntegerTypeInfo
+        }) {
       return;
     }
 
@@ -219,6 +226,22 @@ public sealed class PointerBaseAndSharedValidator : IValueMemberValidator {
     => typeInfo is IIntegerTypeInfo {
            IntegerType: not IntegerType.Undefined,
            IsNullable: false
+       };
+
+  private static bool IsSupportedNonNullableIntegerSequence_(ITypeInfo? typeInfo)
+    => typeInfo is ISequenceTypeInfo {
+           ArrayRank: 1,
+           IsNullable: false,
+           SequenceType: SequenceType.MUTABLE_ARRAY
+                      or SequenceType.IMMUTABLE_ARRAY
+                      or SequenceType.MUTABLE_LIST
+                      or SequenceType.READ_ONLY_LIST
+                      or SequenceType.MEMORY
+                      or SequenceType.READ_ONLY_MEMORY,
+           ElementTypeInfo: IIntegerTypeInfo {
+               IntegerType: not IntegerType.Undefined,
+               IsNullable: false
+           }
        };
 
   private static bool TryResolveMemberPath_(

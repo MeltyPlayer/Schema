@@ -42,6 +42,12 @@ public sealed class ScopedToNextOffsetValidator : IValueMemberValidator {
               $"{nameof(RScopedToNextOffsetAttribute)} EndOffset/TotalSize must be a non-nullable integer",
               $"Member '{{0}}' specifies an EndOffset or TotalSize member in [{nameof(RScopedToNextOffsetAttribute)}] that must resolve to an earlier non-nullable integer.");
 
+  public static readonly Rule
+      SCOPED_TO_NEXT_OFFSET_INVALID_SIBLING_OFFSET_RULE
+          = new(
+              $"{nameof(RScopedToNextOffsetAttribute)} SiblingOffsets entries must resolve to earlier integers or integer sequences",
+              $"Member '{{0}}' specifies a SiblingOffsets entry in [{nameof(RScopedToNextOffsetAttribute)}] that must resolve to an earlier non-nullable integer or 1D integer sequence.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
@@ -82,17 +88,28 @@ public sealed class ScopedToNextOffsetValidator : IValueMemberValidator {
             out _,
             out _,
             out var offsetsTypeInfo) ||
-        offsetsTypeInfo is not ISequenceTypeInfo {
-            SequenceType: SequenceType.MUTABLE_ARRAY
-                       or SequenceType.IMMUTABLE_ARRAY,
-            ArrayRank: 1,
-            IsNullable: false,
-            ElementTypeInfo: IIntegerTypeInfo {
-                IntegerType: not IntegerType.Undefined,
-                IsNullable: false
-            }
-        }) {
+        !IsValidIntegerSequence_(offsetsTypeInfo)) {
       memberSymbol.Report(SCOPED_TO_NEXT_OFFSET_INVALID_OFFSETS_MEMBER_RULE);
+    }
+
+    if (attr.SiblingOffsets is { Length: > 0 } siblings) {
+      foreach (var sib in siblings) {
+        if (string.IsNullOrWhiteSpace(sib) ||
+            !SymbolTypeUtil.TryGetMemberRelativeToAnother(
+                memberSymbol,
+                containerSymbol,
+                sib,
+                memberSymbol.Name,
+                assertOrder: true,
+                out _,
+                out _,
+                out var sibTypeInfo) ||
+            (!IsValidScalarInteger_(sibTypeInfo) &&
+             !IsValidIntegerSequence_(sibTypeInfo))) {
+          memberSymbol.Report(SCOPED_TO_NEXT_OFFSET_INVALID_SIBLING_OFFSET_RULE);
+          break;
+        }
+      }
     }
 
     if (!string.IsNullOrWhiteSpace(attr.EndOffset) &&
@@ -116,12 +133,31 @@ public sealed class ScopedToNextOffsetValidator : IValueMemberValidator {
              out _,
              out _,
              out var endTypeInfo) ||
-         endTypeInfo is not IIntegerTypeInfo {
-             IntegerType: not IntegerType.Undefined,
-             IsNullable: false
-         })) {
+         !IsValidScalarInteger_(endTypeInfo))) {
       memberSymbol.Report(SCOPED_TO_NEXT_OFFSET_INVALID_END_MEMBER_RULE);
     }
   }
+
+  private static bool IsValidScalarInteger_(ITypeInfo? typeInfo)
+    => typeInfo is IIntegerTypeInfo {
+           IntegerType: not IntegerType.Undefined,
+           IsNullable: false
+       };
+
+  private static bool IsValidIntegerSequence_(ITypeInfo? typeInfo)
+    => typeInfo is ISequenceTypeInfo {
+           SequenceType: SequenceType.MUTABLE_ARRAY
+                      or SequenceType.IMMUTABLE_ARRAY
+                      or SequenceType.MUTABLE_LIST
+                      or SequenceType.READ_ONLY_LIST
+                      or SequenceType.MEMORY
+                      or SequenceType.READ_ONLY_MEMORY,
+           ArrayRank: 1,
+           IsNullable: false,
+           ElementTypeInfo: IIntegerTypeInfo {
+               IntegerType: not IntegerType.Undefined,
+               IsNullable: false
+           }
+       };
 }
 

@@ -3,6 +3,7 @@ using System.Linq;
 
 using Microsoft.CodeAnalysis;
 
+using schema.binary.parser;
 using schema.util.symbols;
 
 
@@ -206,7 +207,8 @@ public sealed class BoundMemberAttributes {
             attr.OtherMemberName,
             false,
             true,
-            out var accessChain)) {
+            out var accessChain,
+            out var targetTypeInfo)) {
       return null;
     }
 
@@ -224,6 +226,7 @@ public sealed class BoundMemberAttributes {
         ? null
         : attr.BaseQueue;
 
+    var seqTarget = targetTypeInfo as ISequenceTypeInfo;
     return this.pointerTo_ = new BoundPointerTo(
         accessChain,
         attr.NullValue,
@@ -232,7 +235,11 @@ public sealed class BoundMemberAttributes {
         attr.SelfRelative,
         attr.BytesPerUnit,
         attr.OffsetBias,
-        attr.SubtractBase);
+        attr.SubtractBase,
+        TargetIsSequence: seqTarget != null,
+        TargetSequenceLengthName: seqTarget?.LengthName ?? "",
+        TargetSequenceType: seqTarget?.SequenceType ?? default,
+        TargetElementIsNullable: seqTarget?.ElementTypeInfo.IsNullable ?? false);
   }
 
   public IScopedSizeAttribute? GetScopedSize() {

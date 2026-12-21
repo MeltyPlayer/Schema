@@ -77,14 +77,8 @@ public static class GraphValidator {
       return EquatableArray<string>.Empty;
     }
 
-    for (var b = 0; b < batches.Length; ++b) {
-      var batch = batches[b];
-      for (var n = 0; n < batch.Count; ++n) {
-        var node = batch[n];
-        if (tracked.Contains(node.TypeKey)) {
-          continue;
-        }
-
+    foreach (var batch in batches) {
+      foreach (var node in batch) {
         var baseKeys = node.DomainBaseAndInterfaceKeys;
         for (var i = 0; i < baseKeys.Count; ++i) {
           if (tracked.Contains(baseKeys[i])) {
@@ -93,6 +87,30 @@ public static class GraphValidator {
           }
         }
       }
+    }
+
+    var extraElemKeys = new List<string>();
+    foreach (var key in tracked) {
+      var hashIdx = key.IndexOf('#');
+      if (hashIdx <= 0) {
+        continue;
+      }
+
+      var baseKey = key.Substring(0, hashIdx);
+      var suffix = key.Substring(hashIdx);
+      foreach (var batch in batches) {
+        foreach (var node in batch) {
+          for (var i = 0; i < node.DomainBaseAndInterfaceKeys.Count; ++i) {
+            if (node.DomainBaseAndInterfaceKeys[i] == baseKey) {
+              extraElemKeys.Add(node.TypeKey + suffix);
+              break;
+            }
+          }
+        }
+      }
+    }
+    foreach (var ek in extraElemKeys) {
+      tracked.Add(ek);
     }
 
     return tracked.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray();
@@ -127,6 +145,25 @@ public static class GraphValidator {
           break;
         }
       }
+    }
+
+    var extraElemKeys = new List<string>();
+    foreach (var key in tracked) {
+      var hashIdx = key.IndexOf('#');
+      if (hashIdx <= 0) {
+        continue;
+      }
+
+      var baseKey = key.Substring(0, hashIdx);
+      var suffix = key.Substring(hashIdx);
+      foreach (var node in rawNodes) {
+        if (node.DomainBaseAndInterfaceKeys.Contains(baseKey)) {
+          extraElemKeys.Add(node.TypeKey + suffix);
+        }
+      }
+    }
+    foreach (var ek in extraElemKeys) {
+      tracked.Add(ek);
     }
 
     return tracked.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray();

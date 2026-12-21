@@ -855,7 +855,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           public byte Count { get; set; }
 
           [RElementCount(nameof(Count))]
-          public List<uint> Offsets { get; } = [];
+          public HashSet<uint> Offsets { get; } = [];
 
           [RElementCount(nameof(Count))]
           [RScopedToNextOffset(nameof(Offsets))]

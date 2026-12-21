@@ -82,6 +82,24 @@ internal sealed class MemberReferenceResolver {
         assertAllUseSchema,
         out chain);
 
+  public bool TryGetAccessChainRelativeToContainer(
+      string otherMemberPath,
+      bool assertOrder,
+      bool assertAllUseSchema,
+      out IChain<IAccessChainNode> chain,
+      out ITypeInfo targetTypeInfo)
+    => AccessChainUtil.TryGetAccessChainForRelativeMember(
+        this.diagnosticReporter_,
+        this.containerTypeSymbol_,
+        otherMemberPath,
+        this.attachedMemberName_,
+        assertOrder,
+        assertAllUseSchema,
+        out chain,
+        out _,
+        out _,
+        out targetTypeInfo);
+
   public bool TryGetReadTimeOnlySourceRelativeToContainer(
       string otherMemberName,
       out IMemberReference reference)
@@ -136,7 +154,15 @@ internal sealed class MemberReferenceResolver {
                      out var stringEncoding,
                      out var sequenceLengthName,
                      out var fixedElementByteSize,
-                     out var hasPointersToElements);
+                     out var hasPointersToElements,
+                     out var referencedSequenceType,
+                     out var sequenceElementIsInteger,
+                     out var sequenceElementIsNullable,
+                     out var sequenceElementPrimitiveType,
+                     out var sequenceElementIsSequence,
+                     out var sequenceElementIsString,
+                     out var innerSequenceLengthName,
+                     out var innerFixedElementByteSize);
     return new MemberReference(name,
                                memberTypeInfo.IsNullable,
                                isInteger,
@@ -148,7 +174,15 @@ internal sealed class MemberReferenceResolver {
                                stringEncoding,
                                sequenceLengthName,
                                fixedElementByteSize,
-                               hasPointersToElements);
+                               hasPointersToElements,
+                               referencedSequenceType,
+                               sequenceElementIsInteger,
+                               sequenceElementIsNullable,
+                               sequenceElementPrimitiveType,
+                               sequenceElementIsSequence,
+                               sequenceElementIsString,
+                               innerSequenceLengthName,
+                               innerFixedElementByteSize);
   }
 
   private static void ExtractMetadata_(
@@ -165,7 +199,15 @@ internal sealed class MemberReferenceResolver {
       out TextEncoding stringEncoding,
       out string sequenceLengthName,
       out int? fixedElementByteSize,
-      out bool hasPointersToElements) {
+      out bool hasPointersToElements,
+      out SequenceType referencedSequenceType,
+      out bool sequenceElementIsInteger,
+      out bool sequenceElementIsNullable,
+      out SchemaPrimitiveType sequenceElementPrimitiveType,
+      out bool sequenceElementIsSequence,
+      out bool sequenceElementIsString,
+      out string innerSequenceLengthName,
+      out int? innerFixedElementByteSize) {
     isInteger = memberTypeInfo is IIntegerTypeInfo;
     primitiveType = (memberTypeInfo as IPrimitiveTypeInfo)?.PrimitiveType ??
                     SchemaPrimitiveType.Undefined;
@@ -182,13 +224,40 @@ internal sealed class MemberReferenceResolver {
         memberSymbol.HasAttribute<RPointersToElementsAttribute>() ||
         memberSymbol.HasAttribute<RPointersToElementsOrNullAttribute>();
     fixedElementByteSize = null;
-    if (memberTypeInfo is ISequenceTypeInfo seqTypeInfo &&
-        !hasPointersToElements) {
-      fixedElementByteSize = TryGetFixedElementByteSize_(
-          memberSymbol,
-          seqTypeInfo.ElementTypeInfo,
-          containerTypeSymbol,
-          symbolCache);
+    referencedSequenceType = default;
+    sequenceElementIsInteger = false;
+    sequenceElementIsNullable = false;
+    sequenceElementPrimitiveType = SchemaPrimitiveType.Undefined;
+    sequenceElementIsSequence = false;
+    sequenceElementIsString = false;
+    innerSequenceLengthName = "";
+    innerFixedElementByteSize = null;
+    if (memberTypeInfo is ISequenceTypeInfo seqTypeInfo) {
+      referencedSequenceType = seqTypeInfo.SequenceType;
+      var elemInfo = seqTypeInfo.ElementTypeInfo;
+      sequenceElementIsInteger = elemInfo is IIntegerTypeInfo;
+      sequenceElementIsNullable = elemInfo.IsNullable;
+      sequenceElementPrimitiveType =
+          (elemInfo as IPrimitiveTypeInfo)?.PrimitiveType ??
+          SchemaPrimitiveType.Undefined;
+      sequenceElementIsSequence = elemInfo is ISequenceTypeInfo;
+      sequenceElementIsString = elemInfo is IStringTypeInfo;
+      if (elemInfo is ISequenceTypeInfo innerSeqInfo) {
+        innerSequenceLengthName = innerSeqInfo.LengthName;
+        innerFixedElementByteSize = TryGetFixedElementByteSize_(
+            memberSymbol,
+            innerSeqInfo.ElementTypeInfo,
+            containerTypeSymbol,
+            symbolCache);
+      }
+
+      if (!hasPointersToElements) {
+        fixedElementByteSize = TryGetFixedElementByteSize_(
+            memberSymbol,
+            elemInfo,
+            containerTypeSymbol,
+            symbolCache);
+      }
     }
   }
 

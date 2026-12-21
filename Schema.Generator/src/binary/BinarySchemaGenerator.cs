@@ -106,13 +106,28 @@ public class BinarySchemaGenerator
   protected override IBinarySchemaContainer ApplyGenerationContext(
       IBinarySchemaContainer mapped,
       EquatableArray<string> generationContext) {
-    if (mapped.HasTrackMemberScopesAttribute || !mapped.NeedsWrite) {
+    if (!mapped.NeedsWrite) {
       return mapped;
     }
 
-    return mapped.WithExternalMemberTracking(
+    var prefix = mapped.Type.FullTypeKey + "#";
+    var extElemList = default(System.Collections.Generic.List<string>);
+    for (var i = 0; i < generationContext.Count; ++i) {
+      var entry = generationContext[i];
+      if (entry.StartsWith(prefix, System.StringComparison.Ordinal)) {
+        (extElemList ??= []).Add(entry.Substring(prefix.Length));
+      }
+    }
+
+    var extElemArr = extElemList != null
+        ? extElemList.ToEquatableArray()
+        : EquatableArray<string>.Empty;
+    var hasExtTracking =
+        !mapped.HasTrackMemberScopesAttribute &&
         !generationContext.IsEmpty &&
-        generationContext.Contains(mapped.Type.FullTypeKey));
+        generationContext.Contains(mapped.Type.FullTypeKey);
+
+    return mapped.WithExternalMemberTracking(hasExtTracking, extElemArr);
   }
 
   protected override void InitializeAdditional(

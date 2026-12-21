@@ -117,18 +117,30 @@ internal static class MemberDecoratorParser {
           out _,
           out var offsetTypeInfo);
 
+      var offsetSeqInfo = offsetTypeInfo as ISequenceTypeInfo;
+      var offsetIsSequence =
+          offsetSeqInfo is {
+              ArrayRank: 1,
+              ElementTypeInfo: IIntegerTypeInfo { IsNullable: false }
+          };
+      var offsetIntType = offsetIsSequence
+          ? ((IIntegerTypeInfo) offsetSeqInfo!.ElementTypeInfo).IntegerType
+          : (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType;
+
       return new OffsetModel(
           offsetName,
           null,
           atPositionAttribute.NullValue,
           baseChain,
           atPositionAttribute.SelfRelative,
-          (offsetTypeInfo as IIntegerTypeInfo)?.IntegerType,
+          offsetIntType,
           atPositionAttribute.BytesPerUnit,
           atPositionAttribute.FromEnd,
           atPositionAttribute.OffsetBias,
           atPositionAttribute.SubtractBase,
-          atPositionAttribute.AddressMask);
+          atPositionAttribute.AddressMask,
+          OffsetMemberIsSequence: offsetIsSequence,
+          OffsetSequenceType: offsetSeqInfo?.SequenceType ?? default);
     }
 
     if (atPositionAttribute.ConstOffset is { } constOffset) {

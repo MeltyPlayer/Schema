@@ -39,6 +39,7 @@ internal sealed class RelocationFixupTable {
     public int TargetScopeNodeId { get; init; }
     public string? TargetMemberPath { get; init; }
     public int TargetParentScopeHops { get; init; }
+    public int TargetElementIndexPlusOne { get; init; }
     public int BaseScopeNodeId { get; init; }
     public string? BaseMemberPath { get; init; }
     public int BaseParentScopeHops { get; init; }
@@ -178,7 +179,8 @@ internal sealed class RelocationFixupTable {
       long basePosition,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -186,6 +188,7 @@ internal sealed class RelocationFixupTable {
             TargetScopeNodeId = targetScopeNodeId,
             TargetMemberPath = memberPath,
             TargetParentScopeHops = parentScopeHops,
+            TargetElementIndexPlusOne = targetElementIndex + 1,
             BasePosition = basePosition,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             OffsetBias = offsetBias,
@@ -202,7 +205,8 @@ internal sealed class RelocationFixupTable {
       int baseParentScopeHops,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -210,6 +214,7 @@ internal sealed class RelocationFixupTable {
             TargetScopeNodeId = targetScopeNodeId,
             TargetMemberPath = targetMemberPath,
             TargetParentScopeHops = targetParentScopeHops,
+            TargetElementIndexPlusOne = targetElementIndex + 1,
             BaseScopeNodeId = baseScopeNodeId,
             BaseMemberPath = baseMemberPath,
             BaseParentScopeHops = baseParentScopeHops,
@@ -226,7 +231,8 @@ internal sealed class RelocationFixupTable {
       WriterLabel queueLabel,
       uint bytesPerUnit = 1,
       long offsetBias = 0,
-      long subtractBase = 0)
+      long subtractBase = 0,
+      int targetElementIndex = -1)
     => this.fixups_.Add(
         new Fixup {
             Patch = patch,
@@ -234,6 +240,7 @@ internal sealed class RelocationFixupTable {
             TargetScopeNodeId = targetScopeNodeId,
             TargetMemberPath = targetMemberPath,
             TargetParentScopeHops = targetParentScopeHops,
+            TargetElementIndexPlusOne = targetElementIndex + 1,
             BaseQueueLabel = queueLabel,
             BytesPerUnit = ValidateBytesPerUnit_(bytesPerUnit),
             OffsetBias = offsetBias,
@@ -345,10 +352,11 @@ internal sealed class RelocationFixupTable {
           break;
         }
         case FixupKind.MEMBER_START_RELATIVE_TO_BASE: {
-          var (startLabel, _) = scopes.GetMemberLabels(
+          var startLabel = scopes.GetMemberStartLabel(
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
-              fixup.TargetParentScopeHops);
+              fixup.TargetParentScopeHops,
+              fixup.TargetElementIndexPlusOne - 1);
           var targetPos = labels.ResolveMemberPosition(
               startLabel,
               "member",
@@ -357,10 +365,11 @@ internal sealed class RelocationFixupTable {
           break;
         }
         case FixupKind.MEMBER_START_RELATIVE_TO_MEMBER: {
-          var (targetStart, _) = scopes.GetMemberLabels(
+          var targetStart = scopes.GetMemberStartLabel(
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
-              fixup.TargetParentScopeHops);
+              fixup.TargetParentScopeHops,
+              fixup.TargetElementIndexPlusOne - 1);
           var targetPos = labels.ResolveMemberPosition(
               targetStart,
               "member",
@@ -377,10 +386,11 @@ internal sealed class RelocationFixupTable {
           break;
         }
         case FixupKind.MEMBER_START_RELATIVE_TO_QUEUE: {
-          var (targetStart, _) = scopes.GetMemberLabels(
+          var targetStart = scopes.GetMemberStartLabel(
               fixup.TargetScopeNodeId,
               fixup.TargetMemberPath!,
-              fixup.TargetParentScopeHops);
+              fixup.TargetParentScopeHops,
+              fixup.TargetElementIndexPlusOne - 1);
           var targetPos = labels.ResolveMemberPosition(
               targetStart,
               "member",
