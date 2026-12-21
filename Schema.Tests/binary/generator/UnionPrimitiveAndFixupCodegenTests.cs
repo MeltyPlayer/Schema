@@ -245,4 +245,151 @@ internal sealed class UnionPrimitiveAndFixupCodegenTests {
         """);
     Assert.IsNotEmpty(duplicateCaseDiags);
   }
+
+  [Test]
+  public void TestAllIntegerFixupsAndReadOnlyPrimitiveAssertionsCodegen() {
+    var generated = CompileWithGenerators_(
+        """
+        using System;
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.fixup2;
+
+        [BinarySchema]
+        [Magic("FXP!")]
+        [BasePositionScope]
+        public sealed partial class AllFixupTypesPacket : IBinaryConvertible {
+          [WPointerTo(nameof(EndAnchor))]
+          public byte PtrByte { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          public sbyte PtrSByte { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          public short PtrInt16 { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          public ushort PtrUInt16 { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          [IntegerFormat(IntegerType.Int24)]
+          public int PtrInt24 { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          [IntegerFormat(IntegerType.UInt24)]
+          public uint PtrUInt24 { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          public int PtrInt32 { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          public long PtrInt64 { get; private set; }
+
+          [WPointerTo(nameof(EndAnchor))]
+          public ulong PtrUInt64 { get; private set; }
+
+          [WSizeOfMember(nameof(MeasuredChild))]
+          public ushort ChildSize { get; private set; }
+
+          [PadStart(2)]
+          [PadEnd(2)]
+          [Endianness(Endianness.BigEndian)]
+          public uint HeaderWord { get; set; }
+
+          public uint EndAnchor { get; set; }
+          public uint MeasuredChild { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ReadOnlyAssertionsPacket : IBinaryConvertible {
+          [NumberFormat(NumberType.ULeb128)]
+          public ulong ConstUleb { get; } = 128;
+
+          [NumberFormat(NumberType.SLeb128)]
+          public long ConstSleb { get; } = -5;
+
+          [NumberFormat(NumberType.ZigZag32)]
+          public int ConstZz32 { get; } = -10;
+
+          [NumberFormat(NumberType.ZigZag64)]
+          public long ConstZz64 { get; } = 20;
+
+          public float ConstFloat { get; } = 1.5f;
+          public double ConstDouble { get; } = 2.5;
+          public Half ConstHalf { get; } = (Half) 0.5f;
+          public decimal ConstDec { get; } = 3.25m;
+
+          [NumberFormat(NumberType.UNorm8)]
+          public float ConstUnorm8 { get; } = 0.5f;
+
+          [NumberFormat(NumberType.SNorm16)]
+          public double ConstSnorm16 { get; } = -0.5;
+
+          public string ConstAscii { get; } = "TEST";
+
+          [NullTerminated]
+          public string ConstNullTerm { get; } = "HI";
+
+          [IntegerFormat(IntegerType.Byte)]
+          public NumberType DynNumKind { get; } = NumberType.Single;
+
+          [NumberFormat(nameof(DynNumKind))]
+          public float ConstDynFloat { get; } = 1.0f;
+        }
+        """);
+
+    StringAssert.Contains("WriteByte((byte)", generated);
+    StringAssert.Contains("WriteUInt64(46UL)", generated);
+    StringAssert.Contains("AssertDecimal", generated);
+    StringAssert.Contains("AssertString", generated);
+  }
+
+  [Test]
+  public void TestSwitchOnElementsTargetsAndChildUnionCodegen() {
+    var generated = CompileWithGenerators_(
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.union2;
+
+        [BinarySchema]
+        public sealed partial class ChildUnionCase : IBinaryConvertible, IChildOf<ChildUnionHost> {
+          public ChildUnionHost? Parent { get; set; }
+          public uint Value { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class PlainCase : IBinaryConvertible {
+          public ushort A { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class ChildUnionHost : IBinaryConvertible {
+          public byte Tag { get; set; }
+
+          [SwitchOn(nameof(Tag))]
+          [SwitchCase((byte) 1, typeof(ChildUnionCase))]
+          [SwitchCase((byte) 2, typeof(PlainCase))]
+          public object? Payload { get; set; }
+
+          [ElementCount(2)]
+          [SwitchOnElements(IntegerType.Byte)]
+          [SwitchCase((byte) 1, typeof(PlainCase))]
+          public PlainCase[] ConstLikeFixedArray { get; set; } = new PlainCase[2];
+
+          [SequenceByteCount(IntegerType.Byte)]
+          [SwitchOnElements(IntegerType.Byte)]
+          [SwitchCase((byte) 1, typeof(PlainCase))]
+          public List<PlainCase> ByteScopedList { get; } = [];
+        }
+        """);
+
+    StringAssert.Contains("value.Parent = this;", generated);
+    StringAssert.Contains("BeginScopedRead", generated);
+  }
 }

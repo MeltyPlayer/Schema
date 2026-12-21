@@ -132,5 +132,70 @@ internal sealed class ChunksGeneratorTests {
     StringAssert.Contains("RemoveChunkAt(int index)", generated);
     StringAssert.Contains("ClearChunks()", generated);
   }
+
+  [Test]
+  public void TestUnorderedChunksWithoutInterfaceAndIntegerTagCodegen() {
+    const string src = """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.uchunks;
+
+        [BinarySchema]
+        public sealed partial class SubChunkA : IBinaryConvertible {
+          public uint Val { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class SubChunkB : IBinaryConvertible {
+          public ushort Val { get; set; }
+        }
+
+        [BinarySchema]
+        [Chunks(4, IntegerType.UInt32, PreserveOrder = false, EndTag = "END!", EndTagIncludesSize = true, Align = 4)]
+        public sealed partial class UnorderedStringChunksDoc : IBinaryDeserializable {
+          [ChunkCase("AAAA")]
+          public SubChunkA? SingleA { get; set; }
+
+          [ChunkCase("BBBB")]
+          public List<SubChunkB>? RepeatedB { get; set; }
+
+          [ChunkDefault]
+          public SubChunkB? DefaultB { get; set; }
+        }
+
+        [BinarySchema]
+        [Chunks(IntegerType.UInt32, IntegerType.UInt16, PreserveOrder = false, IncludedHeaderBytes = 6)]
+        public sealed partial class UnorderedUIntChunksDoc : IBinaryDeserializable {
+          [ChunkCase(1u)]
+          public SubChunkA? First { get; set; }
+
+          [ChunkCase(2u)]
+          public List<SubChunkB> Seconds { get; } = [];
+
+          [ChunkDefault]
+          public List<ChunkEntry<uint, byte[]>> Unknowns { get; } = [];
+        }
+        """;
+
+    var syntaxTree = CSharpSyntaxTree.ParseText(src);
+    var compilation = BinarySchemaTestUtil.Compilation
+                                          .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+                                          .AddSyntaxTrees(syntaxTree);
+    var driver = CSharpGeneratorDriver.Create(new BinarySchemaGenerator().AsSourceGenerator());
+    driver = (CSharpGeneratorDriver) driver.RunGeneratorsAndUpdateCompilation(
+        compilation,
+        out var outputCompilation,
+        out var genDiagnostics);
+    var compileErrors = outputCompilation.GetDiagnostics()
+        .Where(d => d.Severity == DiagnosticSeverity.Error);
+    Assert.IsEmpty(genDiagnostics.Concat(compileErrors).ToList());
+
+    var generated = string.Join("\n", driver.GetRunResult().GeneratedTrees.Select(t => t.ToString()));
+    StringAssert.Contains("UnpackAsciiTag32", generated);
+    StringAssert.Contains("0x21444E45u", generated);
+  }
 }
 

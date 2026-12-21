@@ -344,4 +344,48 @@ internal sealed class SequenceAndPointerCodegenTests {
         """);
     Assert.IsNotEmpty(badMultiDimDiags);
   }
+
+  [Test]
+  public void TestSharedReferenceSequencesAndReadNewRecordsCodegen() {
+    var generated = CompileWithGenerators_(
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.shared;
+
+        [BinarySchema]
+        public sealed partial class SharedObj : IBinaryConvertible {
+          public uint Id { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial record ReadNewRec(ushort Code) : IBinaryConvertible<ReadNewRec>;
+
+        [BinarySchema]
+        [TrackMemberScopes]
+        public sealed partial class SharedHost : IBinaryConvertible {
+          [SharedReference]
+          [PointersToElements(IntegerType.UInt32)]
+          [ElementCount(2)]
+          public SharedObj[] SharedObjs { get; set; } = [];
+
+          [SharedReference]
+          [PointersToElements(IntegerType.UInt32)]
+          [ElementCount(2)]
+          [NullTerminated]
+          public string[] SharedStrings { get; set; } = [];
+
+          [SharedReference]
+          [PointersToElements(IntegerType.UInt32)]
+          [ElementCount(2)]
+          public ReadNewRec[] SharedRecords { get; set; } = [];
+        }
+        """);
+
+    StringAssert.Contains("TryGetShared<", generated);
+    StringAssert.Contains("ReadNew(", generated);
+  }
 }

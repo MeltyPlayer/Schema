@@ -922,6 +922,26 @@ internal class BitFieldGeneratorTests {
             """),
         Does.Contain(BitFieldValidator.BITFIELD_UNUSED_BITS_RULE.DiagnosticDescriptor.Id));
 
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Byte)]
+            [LittleEndian]
+            [BigEndian]
+            public partial struct ConflictingEndianAndOverflowBf {
+              [Bits(4, 4)] public partial byte ExplicitHi { get; set; }
+              [PadBits(2)]
+              [Bits(4)] public partial byte PadOverlap { get; set; }
+              [Bits(7, 4)] public partial byte ExplicitOutOfRange { get; set; }
+              [PadBits(5)]
+              [Bits(4)] public partial byte SeqOutOfRange { get; set; }
+            }
+            """),
+        Is.Not.Empty);
+
     var orphanDiags = BinarySchemaTestUtil.GetAllDiagnostics(
         """
         using schema.binary;
