@@ -153,6 +153,36 @@ internal static partial class BinarySchemaSpanGenerator {
         : "sw.IsOppositeEndiannessOfSystem";
   }
 
+  private static string GetSpanReadMethodName_(SchemaPrimitiveType wireType)
+    => wireType switch {
+        SchemaPrimitiveType.Byte   => "ReadByte",
+        SchemaPrimitiveType.SByte  => "ReadSByte",
+        SchemaPrimitiveType.Int16  => "ReadInt16",
+        SchemaPrimitiveType.UInt16 => "ReadUInt16",
+        SchemaPrimitiveType.Int32  => "ReadInt32",
+        SchemaPrimitiveType.UInt32 => "ReadUInt32",
+        SchemaPrimitiveType.Int64  => "ReadInt64",
+        SchemaPrimitiveType.UInt64 => "ReadUInt64",
+        SchemaPrimitiveType.Single => "ReadSingle",
+        SchemaPrimitiveType.Double => "ReadDouble",
+        _                          => throw new ArgumentOutOfRangeException(nameof(wireType)),
+    };
+
+  private static string GetSpanWriteMethodName_(SchemaPrimitiveType wireType)
+    => wireType switch {
+        SchemaPrimitiveType.Byte   => "WriteByte",
+        SchemaPrimitiveType.SByte  => "WriteSByte",
+        SchemaPrimitiveType.Int16  => "WriteInt16",
+        SchemaPrimitiveType.UInt16 => "WriteUInt16",
+        SchemaPrimitiveType.Int32  => "WriteInt32",
+        SchemaPrimitiveType.UInt32 => "WriteUInt32",
+        SchemaPrimitiveType.Int64  => "WriteInt64",
+        SchemaPrimitiveType.UInt64 => "WriteUInt64",
+        SchemaPrimitiveType.Single => "WriteSingle",
+        SchemaPrimitiveType.Double => "WriteDouble",
+        _                          => throw new ArgumentOutOfRangeException(nameof(wireType)),
+    };
+
   private static void EmitFailReturn_(ISourceWriter sw, string targetPrefix) {
     if (targetPrefix == "_m_") {
       sw.WriteLine("value = default!;");

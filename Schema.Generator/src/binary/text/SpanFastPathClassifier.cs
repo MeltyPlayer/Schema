@@ -223,70 +223,13 @@ internal static class SpanFastPathClassifier {
           memberType = seqElem;
         }
 
-        if (memberType is INamedTypeSymbol namedMember) {
-          if (hasRSequenceByteCount &&
-              namedMember.SpecialType == SpecialType.System_String) {
-            return false;
-          }
-
-          if (namedMember.SpecialType is SpecialType.System_Byte
-                                      or SpecialType.System_SByte
-                                      or SpecialType.System_Int16
-                                      or SpecialType.System_UInt16
-                                      or SpecialType.System_Int32
-                                      or SpecialType.System_UInt32
-                                      or SpecialType.System_Int64
-                                      or SpecialType.System_UInt64
-                                      or SpecialType.System_Single
-                                      or SpecialType.System_Double
-                                      or SpecialType.System_Boolean
-                                      or SpecialType.System_String) {
-            continue;
-          }
-
-          if (namedMember.TypeKind == TypeKind.Enum) {
-            continue;
-          }
-
-          if (namedMember.NullableAnnotation == NullableAnnotation.Annotated &&
-              namedMember.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T &&
-              namedMember.TypeArguments.Length == 1) {
-            namedMember = namedMember.TypeArguments[0] as INamedTypeSymbol ?? namedMember;
-            if (namedMember.SpecialType is SpecialType.System_Byte
-                                        or SpecialType.System_SByte
-                                        or SpecialType.System_Int16
-                                        or SpecialType.System_UInt16
-                                        or SpecialType.System_Int32
-                                        or SpecialType.System_UInt32
-                                        or SpecialType.System_Int64
-                                        or SpecialType.System_UInt64
-                                        or SpecialType.System_Single
-                                        or SpecialType.System_Double
-                                        or SpecialType.System_Boolean ||
-                namedMember.TypeKind == TypeKind.Enum) {
-              continue;
-            }
-          }
-
-          if (IsKnownFloatStructSymbol_(namedMember)) {
-            continue;
-          }
-
-          if (namedMember.AsNonNullable() is INamedTypeSymbol unmasked) {
-            if (unmasked.IsStruct() && unmasked.HasAttribute<BitFieldSchemaAttribute>()) {
-              if (unmasked.MemberNames.Any(mn => mn is "Read" or "Write")) {
-                return false;
-              }
-              continue;
-            }
-            if (unmasked.HasAttribute<BinarySchemaAttribute>()) {
-              if (!IsNestedSymbolEligible(unmasked, default, forRead, visited, allowAbstract: false, symbolCache)) {
-                return false;
-              }
-              continue;
-            }
-          }
-
+        if (memberType is INamedTypeSymbol namedMember &&
+            !IsNestedMemberTypeSymbolEligible_(
+                namedMember,
+                hasRSequenceByteCount,
+                forRead,
+                visited,
+                symbolCache)) {
           return false;
         }
       }
@@ -337,6 +280,68 @@ internal static class SpanFastPathClassifier {
             member.HasAttribute<SkipToPositionAttribute>()) {
           return true;
         }
+      }
+    }
+
+    return false;
+  }
+
+  private static bool IsNestedMemberTypeSymbolEligible_(
+      INamedTypeSymbol namedMember,
+      bool hasRSequenceByteCount,
+      bool forRead,
+      HashSet<INamedTypeSymbol> visited,
+      BetterSymbolCache? symbolCache) {
+    if (hasRSequenceByteCount &&
+        namedMember.SpecialType == SpecialType.System_String) {
+      return false;
+    }
+
+    if (namedMember.NullableAnnotation == NullableAnnotation.Annotated &&
+        namedMember.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T &&
+        namedMember.TypeArguments.Length == 1 &&
+        namedMember.TypeArguments[0] is INamedTypeSymbol innerNamed) {
+      namedMember = innerNamed;
+    }
+
+    if (namedMember.IsTupleType) {
+      foreach (var elem in namedMember.TupleElements) {
+        if (elem.Type is not INamedTypeSymbol elemNamed ||
+            !IsNestedMemberTypeSymbolEligible_(
+                elemNamed,
+                hasRSequenceByteCount: false,
+                forRead,
+                visited,
+                symbolCache)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    if (namedMember.SpecialType is SpecialType.System_Byte
+                                or SpecialType.System_SByte
+                                or SpecialType.System_Int16
+                                or SpecialType.System_UInt16
+                                or SpecialType.System_Int32
+                                or SpecialType.System_UInt32
+                                or SpecialType.System_Int64
+                                or SpecialType.System_UInt64
+                                or SpecialType.System_Single
+                                or SpecialType.System_Double
+                                or SpecialType.System_Boolean
+                                or SpecialType.System_String ||
+        namedMember.TypeKind == TypeKind.Enum ||
+        IsKnownFloatStructSymbol_(namedMember)) {
+      return true;
+    }
+
+    if (namedMember.AsNonNullable() is INamedTypeSymbol unmasked) {
+      if (unmasked.IsStruct() && unmasked.HasAttribute<BitFieldSchemaAttribute>()) {
+        return !unmasked.MemberNames.Any(mn => mn is "Read" or "Write");
+      }
+      if (unmasked.HasAttribute<BinarySchemaAttribute>()) {
+        return IsNestedSymbolEligible(unmasked, default, forRead, visited, allowAbstract: false, symbolCache);
       }
     }
 
@@ -692,7 +697,7 @@ internal static class SpanFastPathClassifier {
   private static bool IsMemberTypeEligible_(
       IMemberType memberType,
       bool forRead,
-      bool ignoreStringReadOnly = false) {
+      bool allowReadOnly = false) {
     switch (memberType) {
       case IFloatMemberType { FixedPoint: not null }:
         return false;
@@ -737,7 +742,7 @@ internal static class SpanFastPathClassifier {
                ks.NumberFormat is NumberType.Undefined or NumberType.Single &&
                ks.KnownStruct != KnownStruct.GUID;
       case IStringType str:
-        return (!str.IsReadOnly || ignoreStringReadOnly) &&
+        return (!str.IsReadOnly || allowReadOnly) &&
                str.Terminator == '\0' &&
                ((str.LengthSourceType == StringCountType.NullTerminated &&
                  str.EncodingType is TextEncoding.Ascii
@@ -750,6 +755,17 @@ internal static class SpanFastPathClassifier {
                                         or TextEncoding.Latin1
                      : str.EncodingType is TextEncoding.Ascii
                                         or TextEncoding.Latin1)));
+      case ITupleMemberType tuple:
+        if (forRead && tuple.IsReadOnly && !allowReadOnly) {
+          return false;
+        }
+        foreach (var elem in tuple.Elements) {
+          if (elem.MemberType == null ||
+              !IsMemberTypeEligible_(elem.MemberType, forRead, allowReadOnly: true)) {
+            return false;
+          }
+        }
+        return true;
       case IContainerMemberType child:
         return !child.IsChild &&
                !child.IsIndexed &&
@@ -827,7 +843,7 @@ internal static class SpanFastPathClassifier {
         if (forRead && (isTempArraySeq ? seq.IsReadOnly : seq.ElementType.IsReadOnly)) {
           return false;
         }
-        return IsMemberTypeEligible_(seq.ElementType, forRead, ignoreStringReadOnly: isTempArraySeq);
+        return IsMemberTypeEligible_(seq.ElementType, forRead, allowReadOnly: isTempArraySeq);
       default:
         return false;
     }

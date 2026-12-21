@@ -397,6 +397,10 @@ internal static partial class BinarySchemaSpanGenerator {
         }
         break;
       }
+      case ITupleMemberType tuple: {
+        EmitReadTupleToTarget_(sw, tuple, targetExpr, targetPrefix, revExpr, ref runId);
+        break;
+      }
       case ISequenceMemberType seq: {
         EmitReadSequence_(sw, vm, seq, targetExpr, targetPrefix, revExpr, ref runId);
         break;
@@ -544,6 +548,13 @@ internal static partial class BinarySchemaSpanGenerator {
       }
       sw.WriteLine($"{loopTarget}[i] = _se;");
       sw.ExitBlock();
+    } else if (elType is ITupleMemberType tEl) {
+      var loopTarget = isTempArray
+          ? tempTarget
+          : (seq.SequenceType is SequenceType.MUTABLE_ARRAY or SequenceType.MUTABLE_LIST ? targetExpr : spanExpr);
+      sw.EnterBlock($"for (var i = 0; i < {countVar}; ++i)");
+      EmitReadTupleToTarget_(sw, tEl, $"{loopTarget}[i]", targetPrefix, revExpr, ref runId);
+      sw.ExitBlock();
     } else {
       var id = runId++;
       var dstSpanVar = $"_bd{id}";
@@ -624,6 +635,143 @@ internal static partial class BinarySchemaSpanGenerator {
       sw.ExitBlock();
     }
     sw.ExitBlock();
+  }
+
+  private static void EmitReadTupleToTarget_(
+      ISourceWriter sw,
+      ITupleMemberType tuple,
+      string targetExpr,
+      string targetPrefix,
+      string revExpr,
+      ref int runId) {
+    var leaves = new List<(IMemberType MemberType, string NonNullableQualifiedName, string LocalName)>();
+    var tupleExpr = CollectReadTupleLeaves_(tuple, leaves, ref runId);
+
+    var i = 0;
+    while (i < leaves.Count) {
+      if (TryGetFixedScalarByteSize_(leaves[i].MemberType, out var firstWire, out var firstPrim, out var firstSize)) {
+        var scalarRun = new List<(string LocalName, SchemaPrimitiveType WireType, IPrimitiveMemberType PrimType, int Size, int Offset)> {
+            (leaves[i].LocalName, firstWire, firstPrim!, firstSize, 0),
+        };
+        var totalBytes = firstSize;
+        var j = i + 1;
+        while (j < leaves.Count &&
+               TryGetFixedScalarByteSize_(leaves[j].MemberType, out var nextWire, out var nextPrim, out var nextSize)) {
+          scalarRun.Add((leaves[j].LocalName, nextWire, nextPrim!, nextSize, totalBytes));
+          totalBytes += nextSize;
+          j++;
+        }
+
+        var sliceVar = $"_ts{runId++}";
+        sw.EnterBlock($"if (!sr.TryConsumeSpan({totalBytes}, out var {sliceVar}))");
+        EmitFailReturn_(sw, targetPrefix);
+        sw.ExitBlock();
+
+        var needsRev = false;
+        foreach (var s in scalarRun) {
+          if (s.Size > 1) {
+            needsRev = true;
+            break;
+          }
+        }
+        var revVar = revExpr;
+        if (needsRev && scalarRun.Count > 1) {
+          revVar = $"_trv{runId++}";
+          sw.WriteLine($"var {revVar} = {revExpr};");
+        }
+
+        foreach (var s in scalarRun) {
+          var readMethod = GetSpanReadMethodName_(s.WireType);
+          var revArg = s.Size > 1 ? $", {revVar}" : "";
+          var rawRead = $"SchemaSpanReader.{readMethod}({sliceVar}, {s.Offset}{revArg})";
+          string finalExpr;
+          if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Boolean) {
+            finalExpr = $"({rawRead}) != 0";
+          } else if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Enum) {
+            finalExpr = $"({s.PrimType.EnumQualifiedName}) ({rawRead})";
+          } else {
+            finalExpr = rawRead;
+          }
+          sw.WriteLine($"var {s.LocalName} = {finalExpr};");
+        }
+
+        i = j;
+        continue;
+      }
+
+      var leaf = leaves[i++];
+      switch (leaf.MemberType) {
+        case IStringType str: {
+          if (str.LengthSourceType == StringCountType.NullTerminated) {
+            sw.EnterBlock(
+                $"if (!sr.TryReadNullTerminatedString(TextEncoding.{str.EncodingType}, out var {leaf.LocalName}))");
+            EmitFailReturn_(sw, targetPrefix);
+            sw.ExitBlock();
+          } else {
+            sw.EnterBlock(
+                $"if (!sr.TryReadStringWithExactByteCount({checked((int) str.ConstLength)}, TextEncoding.{str.EncodingType}, {CodegenFormatting.FormatCharLiteral(str.PadChar)}, {(str.TrimPadding ? "true" : "false")}, out var {leaf.LocalName}))");
+            EmitFailReturn_(sw, targetPrefix);
+            sw.ExitBlock();
+          }
+          break;
+        }
+        case IKnownStructMemberType ks: {
+          var method = $"TryRead{SchemaGeneratorUtil.GetKnownStructName(ks.KnownStruct)}";
+          sw.EnterBlock($"if (!sr.{method}(out var {leaf.LocalName}, {revExpr}))");
+          EmitFailReturn_(sw, targetPrefix);
+          sw.ExitBlock();
+          break;
+        }
+        case IContainerMemberType cm: {
+          if (cm.BitFieldBackingType is { } bfBacking) {
+            var sVar = $"_bf{runId++}";
+            var intLabel = SchemaGeneratorUtil.GetIntLabel(bfBacking);
+            var bfRevExpr = cm.BulkFixedEndianness is { } bfe
+                ? (bfe == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
+                : revExpr;
+            var size = SizeUtil.GetSize(bfBacking);
+            sw.EnterBlock($"if (!sr.TryConsumeSpan({size}, out var {sVar}))");
+            EmitFailReturn_(sw, targetPrefix);
+            sw.ExitBlock();
+            var revArg = size > 1 ? $", {bfRevExpr}" : "";
+            var rawRead = $"SchemaSpanReader.Read{intLabel}({sVar}, 0{revArg})";
+            sw.WriteLine(
+                $"var {leaf.LocalName} = new {cm.NonNullableQualifiedName} {{ RawValue = {rawRead} }};");
+          } else if (!cm.ImplementsInstanceRead) {
+            sw.EnterBlock(
+                $"if (!{cm.NonNullableQualifiedName}.TryReadFast(ref sr, out var {leaf.LocalName}))");
+            EmitFailReturn_(sw, targetPrefix);
+            sw.ExitBlock();
+          } else {
+            sw.WriteLine($"var {leaf.LocalName} = new {cm.NonNullableQualifiedName}();");
+            sw.EnterBlock($"if (!{leaf.LocalName}.TryReadFast(ref sr))");
+            EmitFailReturn_(sw, targetPrefix);
+            sw.ExitBlock();
+          }
+          break;
+        }
+      }
+    }
+
+    sw.WriteLine($"{targetExpr} = {tupleExpr};");
+  }
+
+  private static string CollectReadTupleLeaves_(
+      ITupleMemberType tuple,
+      List<(IMemberType MemberType, string NonNullableQualifiedName, string LocalName)> leaves,
+      ref int runId) {
+    var elementExprs = new string[tuple.Elements.Count];
+    for (var i = 0; i < tuple.Elements.Count; ++i) {
+      var elem = tuple.Elements[i];
+      if (elem.MemberType is ITupleMemberType nestedTuple) {
+        elementExprs[i] = CollectReadTupleLeaves_(nestedTuple, leaves, ref runId);
+      } else {
+        var localName = $"_tl{runId++}";
+        leaves.Add((elem.MemberType!, elem.NonNullableQualifiedName, localName));
+        elementExprs[i] = localName;
+      }
+    }
+    return $"({string.Join(", ", elementExprs)})";
   }
 }
 

@@ -317,6 +317,11 @@ internal static partial class BinarySchemaSpanGenerator {
         sw.WriteLine($"{cmAccess}.WriteFast(ref sw);");
         break;
       }
+      case ITupleMemberType tuple: {
+        var tupleAccess = tuple.IsNullable ? $"{memberAccess}.Value" : memberAccess;
+        EmitWriteTupleSpan_(sw, tuple, tupleAccess, staticEndian, ref runId);
+        break;
+      }
       case ISequenceMemberType seq: {
         var spanExpr = seq.SequenceType is SequenceType.MUTABLE_ARRAY
                                         or SequenceType.IMMUTABLE_ARRAY
@@ -369,6 +374,10 @@ internal static partial class BinarySchemaSpanGenerator {
                 $"sw.WriteStringWithExactByteCount(_e, {checked((int) sEl.ConstLength)}, TextEncoding.{sEl.EncodingType}, {CodegenFormatting.FormatCharLiteral(sEl.PadChar)});");
           }
           sw.ExitBlock();
+        } else if (elType is ITupleMemberType tEl) {
+          sw.EnterBlock($"foreach (var _e in {loopWriteTarget})");
+          EmitWriteTupleSpan_(sw, tEl, "_e", staticEndian, ref runId);
+          sw.ExitBlock();
         } else {
           var wm = elWire switch {
               SchemaPrimitiveType.Byte   => "WriteByte",
@@ -402,6 +411,120 @@ internal static partial class BinarySchemaSpanGenerator {
           sw.ExitBlock();
         }
         break;
+      }
+    }
+  }
+
+  private static void EmitWriteTupleSpan_(
+      ISourceWriter sw,
+      ITupleMemberType tuple,
+      string tupleValueExpr,
+      Endianness? staticEndian,
+      ref int runId) {
+    var rootVar = $"_wtv{runId++}";
+    sw.WriteLine($"var {rootVar} = {tupleValueExpr};");
+
+    var leaves = new List<(IMemberType MemberType, string AccessExpr)>();
+    CollectWriteTupleLeaves_(tuple, rootVar, leaves);
+
+    var revExpr = GetReverseExpr_(staticEndian, isReader: false);
+    var i = 0;
+    while (i < leaves.Count) {
+      if (TryGetFixedScalarByteSize_(leaves[i].MemberType, out var firstWire, out var firstPrim, out var firstSize)) {
+        var scalarRun = new List<(string AccessExpr, SchemaPrimitiveType WireType, IPrimitiveMemberType PrimType, int Size, int Offset)> {
+            (leaves[i].AccessExpr, firstWire, firstPrim!, firstSize, 0),
+        };
+        var totalBytes = firstSize;
+        var j = i + 1;
+        while (j < leaves.Count &&
+               TryGetFixedScalarByteSize_(leaves[j].MemberType, out var nextWire, out var nextPrim, out var nextSize)) {
+          scalarRun.Add((leaves[j].AccessExpr, nextWire, nextPrim!, nextSize, totalBytes));
+          totalBytes += nextSize;
+          j++;
+        }
+
+        var spanVar = $"_ws{runId++}";
+        sw.WriteLine($"var {spanVar} = sw.AllocateSpan({totalBytes});");
+
+        var needsRev = false;
+        foreach (var s in scalarRun) {
+          if (s.Size > 1) {
+            needsRev = true;
+            break;
+          }
+        }
+        var revVar = revExpr;
+        if (needsRev && scalarRun.Count > 1) {
+          revVar = $"_wrv{runId++}";
+          sw.WriteLine($"var {revVar} = {revExpr};");
+        }
+
+        foreach (var s in scalarRun) {
+          var writeMethod = GetSpanWriteMethodName_(s.WireType);
+          var revArg = s.Size > 1 ? $", {revVar}" : "";
+          var csharpInt = SchemaGeneratorUtil.GetTypeName(s.WireType.AsNumberType());
+          string valExpr;
+          if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Boolean) {
+            valExpr = $"({csharpInt}) ({s.AccessExpr} ? 1 : 0)";
+          } else if (s.PrimType.PrimitiveType == SchemaPrimitiveType.Enum) {
+            valExpr = $"({csharpInt}) {s.AccessExpr}";
+          } else {
+            valExpr = s.AccessExpr;
+          }
+          sw.WriteLine($"SchemaSpanWriter.{writeMethod}({spanVar}, {s.Offset}, {valExpr}{revArg});");
+        }
+
+        i = j;
+        continue;
+      }
+
+      var leaf = leaves[i++];
+      switch (leaf.MemberType) {
+        case IStringType str: {
+          if (str.LengthSourceType == StringCountType.NullTerminated) {
+            sw.WriteLine($"sw.WriteNullTerminatedString({leaf.AccessExpr}, TextEncoding.{str.EncodingType});");
+          } else {
+            sw.WriteLine(
+                $"sw.WriteStringWithExactByteCount({leaf.AccessExpr}, {checked((int) str.ConstLength)}, TextEncoding.{str.EncodingType}, {CodegenFormatting.FormatCharLiteral(str.PadChar)});");
+          }
+          break;
+        }
+        case IKnownStructMemberType ks: {
+          var kVar = $"_wk{runId++}";
+          sw.WriteLine($"var {kVar} = {leaf.AccessExpr};");
+          sw.WriteLine($"sw.Write{SchemaGeneratorUtil.GetKnownStructName(ks.KnownStruct)}(in {kVar}, {revExpr});");
+          break;
+        }
+        case IContainerMemberType cm: {
+          if (cm.BitFieldBackingType is { } bfBacking) {
+            var intLabel = SchemaGeneratorUtil.GetIntLabel(bfBacking);
+            var bfRevExpr = cm.BulkFixedEndianness is { } bfe
+                ? (bfe == Endianness.BigEndian ? "BitConverter.IsLittleEndian" : "!BitConverter.IsLittleEndian")
+                : revExpr;
+            var size = SizeUtil.GetSize(bfBacking);
+            var sVar = $"_wbf{runId++}";
+            sw.WriteLine($"var {sVar} = sw.AllocateSpan({size});");
+            var revArg = size > 1 ? $", {bfRevExpr}" : "";
+            sw.WriteLine($"SchemaSpanWriter.Write{intLabel}({sVar}, 0, {leaf.AccessExpr}.RawValue{revArg});");
+          } else {
+            sw.WriteLine($"{leaf.AccessExpr}.WriteFast(ref sw);");
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  private static void CollectWriteTupleLeaves_(
+      ITupleMemberType tuple,
+      string parentExpr,
+      List<(IMemberType MemberType, string AccessExpr)> leaves) {
+    foreach (var elem in tuple.Elements) {
+      var elemAccess = $"{parentExpr}.{elem.Name.EscapeKeyword()}";
+      if (elem.MemberType is ITupleMemberType nestedTuple) {
+        CollectWriteTupleLeaves_(nestedTuple, elemAccess, leaves);
+      } else {
+        leaves.Add((elem.MemberType!, elemAccess));
       }
     }
   }
