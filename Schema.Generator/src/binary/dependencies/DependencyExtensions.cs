@@ -141,6 +141,10 @@ public static class DependencyExtensions {
                           member.MemberType is ISequenceMemberType {
                               ScopedToNextOffset: not null,
                           } ||
+                          member.MemberType is ISequenceMemberType {
+                              ElementType: IKnownStructMemberType { IsReadOnly: true },
+                          } ||
+                          member.Offset is { OffsetMemberIsSequence: true } ||
                           (member.IsPosition &&
                            member.MemberType.IsReadOnly &&
                            container.ReadNewModel is { UsesReadNewConstruction: true }));

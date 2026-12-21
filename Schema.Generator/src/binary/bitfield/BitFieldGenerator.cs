@@ -286,12 +286,14 @@ public sealed class BitFieldGenerator
     sw.EnterBlock($"{member.AccessibilityText} partial {member.PropertyTypeQualifiedName} {propName}");
 
     if (member.HasGetter) {
+      var needsSmallBackingCast = container.BackingBitWidth <= 16 && shift > 0;
       var extractedExpr = EmitExtractExpr_(
           member,
           shift,
           count,
           maskHex,
-          calcType);
+          calcType,
+          needsSmallBackingCast);
       sw.WriteLine($"{member.GetModifierPrefix}get => {extractedExpr};");
     }
 
@@ -339,7 +341,8 @@ public sealed class BitFieldGenerator
       byte shift,
       byte count,
       string maskHex,
-      string calcType) {
+      string calcType,
+      bool needsSmallBackingCast) {
     var shiftedExpr = shift == 0
         ? "this.RawValue"
         : $"(this.RawValue >> {shift})";
@@ -381,15 +384,15 @@ public sealed class BitFieldGenerator
     }
 
     if (member.Kind == BitFieldMemberKind.UNORM) {
-      return FormatDecodeUNormExpr_(member, count, maskedExpr);
+      return FormatDecodeUNormExpr_(member, count, maskedExpr, needsSmallBackingCast);
     }
 
     if (member.Kind == BitFieldMemberKind.SNORM) {
-      return FormatDecodeSNormExpr_(member, count, maskedExpr);
+      return FormatDecodeSNormExpr_(member, count, maskedExpr, needsSmallBackingCast);
     }
 
     if (member.Kind == BitFieldMemberKind.FIXED_POINT) {
-      return FormatDecodeFixedPointExpr_(member, maskedExpr);
+      return FormatDecodeFixedPointExpr_(member, maskedExpr, needsSmallBackingCast);
     }
 
     return $"unchecked(({member.PropertyTypeQualifiedName}) {maskedExpr})";
@@ -398,12 +401,16 @@ public sealed class BitFieldGenerator
   private static string FormatDecodeUNormExpr_(
       BitFieldMemberModel member,
       byte count,
-      string maskedExpr)
-    => member.PropertyTypeQualifiedName switch {
+      string maskedExpr,
+      bool needsSmallBackingCast) {
+    // byte/ushort >> shift promotes to int, and int & uint promotes to long, which fails BitLogic overloads.
+    var smallCast = needsSmallBackingCast ? "(uint) " : "";
+    return member.PropertyTypeQualifiedName switch {
         "double" => $"BitLogic.ConvertUNormToDouble((ulong) {maskedExpr}, {count})",
-        "System.Half" => $"(System.Half) BitLogic.ConvertUNormToSingle({maskedExpr}, {count})",
-        _ => $"BitLogic.ConvertUNormToSingle({maskedExpr}, {count})",
+        "System.Half" => $"(System.Half) BitLogic.ConvertUNormToSingle({smallCast}{maskedExpr}, {count})",
+        _ => $"BitLogic.ConvertUNormToSingle({smallCast}{maskedExpr}, {count})",
     };
+  }
 
   private static string FormatEncodeUNormExpr_(
       BitFieldMemberModel member,
@@ -425,12 +432,21 @@ public sealed class BitFieldGenerator
   private static string FormatDecodeSNormExpr_(
       BitFieldMemberModel member,
       byte count,
-      string maskedExpr)
-    => member.PropertyTypeQualifiedName switch {
+      string maskedExpr,
+      bool needsSmallBackingCast) {
+    var smallCast = needsSmallBackingCast ? "(uint) " : "";
+    return member.PropertyTypeQualifiedName switch {
         "double" => $"BitLogic.ConvertSNormToDouble((ulong) {maskedExpr}, {count})",
-        "System.Half" => $"(System.Half) BitLogic.ConvertSNormToSingle({maskedExpr}, {count})",
-        _ => $"BitLogic.ConvertSNormToSingle({maskedExpr}, {count})",
+        "System.Half" => $"(System.Half) BitLogic.ConvertSNormToSingle({smallCast}{maskedExpr}, {count})",
+        _ => $"BitLogic.ConvertSNormToSingle({smallCast}{maskedExpr}, {count})",
     };
+  }
+
+  private static string FormatDecodeSNormExpr_(
+      BitFieldMemberModel member,
+      byte count,
+      string maskedExpr)
+    => FormatDecodeSNormExpr_(member, count, maskedExpr, false);
 
   private static string FormatEncodeSNormExpr_(
       BitFieldMemberModel member,
@@ -451,12 +467,14 @@ public sealed class BitFieldGenerator
 
   private static string FormatDecodeFixedPointExpr_(
       BitFieldMemberModel member,
-      string maskedExpr) {
+      string maskedExpr,
+      bool needsSmallBackingCast) {
     var fp = member.FixedPoint!.Value;
+    var smallCast = needsSmallBackingCast ? "(uint) " : "";
     return member.PropertyTypeQualifiedName switch {
-        "double" => $"BitLogic.ConvertFixedPointToDouble({maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
-        "System.Half" => $"(System.Half) BitLogic.ConvertFixedPointToSingle({maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
-        _ => $"BitLogic.ConvertFixedPointToSingle({maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
+        "double" => $"BitLogic.ConvertFixedPointToDouble({smallCast}{maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
+        "System.Half" => $"(System.Half) BitLogic.ConvertFixedPointToSingle({smallCast}{maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
+        _ => $"BitLogic.ConvertFixedPointToSingle({smallCast}{maskedExpr}, {fp.SignBits}, {fp.IntegerBits}, {fp.FractionBits})",
     };
   }
 

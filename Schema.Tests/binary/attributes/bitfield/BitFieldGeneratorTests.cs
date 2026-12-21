@@ -1,5 +1,8 @@
 using System.Linq;
 
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
 using NUnit.Framework;
 
 using schema.binary.validators;
@@ -700,5 +703,238 @@ internal class BitFieldGeneratorTests {
         Does.Contain(
             BitFieldValidator.BITFIELD_SNORM_MUST_BE_AT_LEAST_TWO_BITS_RULE
                              .DiagnosticDescriptor.Id));
+  }
+
+  [Test]
+  public void TestExtendedBitFieldTypesOrdersAndCompilation() {
+    const string src = """
+        using System;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bf;
+
+        public enum SignedMode : sbyte {
+          Neg = -2,
+          Zero = 0,
+          Pos = 1,
+        }
+
+        public enum FlagsMode : ushort {
+          None = 0,
+          Read = 1,
+          Write = 2,
+        }
+
+        [BitFieldSchema(IntegerType.UInt64, BitOrder = BitOrder.MsbFirst)]
+        [Endianness(Endianness.BigEndian)]
+        public partial struct MsbUInt64Word : IBinaryConvertible {
+          [Bits(1)]
+          public partial bool Enabled { get; set; }
+
+          [Bits(12)]
+          public partial long SignedDelta { get; set; }
+
+          [Bits(4)]
+          public partial SignedMode Mode { get; set; }
+
+          [Bits(15)]
+          public partial ulong Counter { get; set; }
+
+          [Bits(16)]
+          [FixedPoint(1, 7, 8)]
+          public partial double FixedVal { get; set; }
+
+          [Bits(8, SignExtend = true)]
+          public partial double SnormDouble { get; set; }
+
+          [Bits(8)]
+          public partial Half UnormHalf { get; set; }
+        }
+
+        [BitFieldSchema(IntegerType.UInt16, AllowUnusedBits = true)]
+        public partial struct HalfAndDoubleUInt16Word : IBinaryConvertible {
+          [Bits(8)]
+          [FixedPoint(1, 3, 4)]
+          public partial Half FixedHalf { get; set; }
+
+          [Bits(4)]
+          public partial FlagsMode Flags { get; set; }
+
+          [Bits(3, SignExtend = true)]
+          public partial float SnormFloat { get; set; }
+        }
+
+        [BitFieldSchema(IntegerType.Byte, AllowUnusedBits = true)]
+        public partial struct ByteSignedWord : IBinaryConvertible {
+          [Bits(3)]
+          public partial sbyte Offset { get; set; }
+
+          [Bits(3)]
+          public partial short SmallShort { get; set; }
+
+          [Ignore]
+          public int Computed => Offset + SmallShort;
+        }
+        """;
+
+    var syntaxTree = CSharpSyntaxTree.ParseText(src);
+    var compilation = BinarySchemaTestUtil.Compilation
+                                          .WithOptions(new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+                                          .AddSyntaxTrees(syntaxTree);
+    var driver = CSharpGeneratorDriver.Create(
+        new BinarySchemaGenerator().AsSourceGenerator(),
+        new schema.binary.bitfield.BitFieldGenerator().AsSourceGenerator());
+    driver.RunGeneratorsAndUpdateCompilation(
+        compilation,
+        out var outputCompilation,
+        out var genDiagnostics);
+
+    Assert.IsEmpty(genDiagnostics);
+    var compileErrors = outputCompilation.GetDiagnostics()
+        .Where(d => d.Severity == DiagnosticSeverity.Error)
+        .ToArray();
+    Assert.IsEmpty(compileErrors);
+  }
+
+  [Test]
+  public void TestExtendedBitFieldValidationDiagnostics() {
+    static string[] GetBitFieldDiagIds(string src) {
+      var parsed = BinarySchemaTestUtil.ParseFirstBitField(src);
+      return parsed.DiagnosticModels.Select(d => d.Descriptor.Id).ToArray();
+    }
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Byte)]
+            public partial class NotAStruct { }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_REQUIRES_PARTIAL_STRUCT_RULE.DiagnosticDescriptor.Id));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Byte)]
+            public readonly partial struct ReadonlyBf {
+              [Bits(8)] public partial byte A { get; set; }
+            }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_CANNOT_BE_READONLY_RULE.DiagnosticDescriptor.Id));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Int32)]
+            public partial struct BadBackingBf {
+              [Bits(8)] public partial byte A { get; set; }
+            }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_BACKING_TYPE_INVALID_RULE.DiagnosticDescriptor.Id));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Byte)]
+            [BinarySchema]
+            public partial struct DualSchemaBf {
+              [Bits(8)] public partial byte A { get; set; }
+            }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_CANNOT_COMBINE_WITH_BINARY_SCHEMA_RULE.DiagnosticDescriptor.Id));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Byte)]
+            public partial struct OverlappingAndPadBf {
+              [Bits(0, 4)] public partial byte A { get; set; }
+              [PadBits(2)]
+              [Bits(2, 4)] public partial byte B { get; set; }
+              public partial byte MissingBits { get; set; }
+              [Bits(1)] public partial byte NonPartial => 0;
+              [Bits(1)] public static partial byte StaticBad { get; set; }
+              [Bits(1)] public partial byte RawValue { get; set; }
+            }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_BITS_OVERLAP_RULE.DiagnosticDescriptor.Id));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.Byte)]
+            public partial struct PadExplicitOffsetBf {
+              [PadBits(2)]
+              [Bits(2, 4)] public partial byte A { get; set; }
+            }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_PAD_BITS_CANNOT_COMBINE_WITH_EXPLICIT_OFFSET_RULE.DiagnosticDescriptor.Id));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.UInt16)]
+            public partial struct UnusedAndTypeRuleBf {
+              [Bits(2)] public partial bool BadBool { get; set; }
+              [Bits(1)] public partial int BadSigned { get; set; }
+              [Bits(1)] public partial string? BadString { get; set; }
+              [Bits(30)] public partial byte OutOfRange { get; set; }
+            }
+            """),
+        Is.SupersetOf(new[] {
+            BitFieldValidator.BITFIELD_BOOL_MUST_BE_ONE_BIT_RULE.DiagnosticDescriptor.Id,
+            BitFieldValidator.BITFIELD_SIGNED_MUST_BE_AT_LEAST_TWO_BITS_RULE.DiagnosticDescriptor.Id,
+            BitFieldValidator.BITFIELD_UNSUPPORTED_MEMBER_TYPE_RULE.DiagnosticDescriptor.Id,
+            BitFieldValidator.BITFIELD_COUNT_OUT_OF_RANGE_RULE.DiagnosticDescriptor.Id,
+        }));
+
+    Assert.That(
+        GetBitFieldDiagIds(
+            """
+            using schema.binary;
+            using schema.binary.attributes;
+            namespace foo.bar;
+            [BitFieldSchema(IntegerType.UInt16)]
+            public partial struct IncompleteBf {
+              [Bits(8)] public partial byte A { get; set; }
+            }
+            """),
+        Does.Contain(BitFieldValidator.BITFIELD_UNUSED_BITS_RULE.DiagnosticDescriptor.Id));
+
+    var orphanDiags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+        namespace foo.bar;
+        [BinarySchema]
+        public partial class NotABitField {
+          [Bits(4)]
+          public byte Field { get; set; }
+        }
+        """);
+    Assert.That(
+        orphanDiags.Select(d => d.Id),
+        Does.Contain(BitFieldValidator.BITS_ATTRIBUTE_REQUIRES_BITFIELD_RULE.DiagnosticDescriptor.Id));
   }
 }
