@@ -21,7 +21,7 @@
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>binary;text;serialization;source-generator;roslyn;bitfield;endianness;chunks;schema</PackageTags>
-    <Description>Library for converting C# types to and from binary and text. Includes a Roslyn source generator for [BinarySchema], [BitFieldSchema], [GenerateInterface], [Chunks], [StructOfArrays], pointers/fixups, transforms, and common binary types in Schema.Types.</Description>
+    <Description>Library for converting C# types to and from binary and text, with an automatic source generator for binary schemas.</Description>
     <PackageId>schema</PackageId>
     <Title>schema</Title>
     <Authors>MeltyPlayer</Authors>
