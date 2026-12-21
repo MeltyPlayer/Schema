@@ -592,5 +592,58 @@ internal partial class StructOfArraysBuildTests {
     CollectionAssert.AreEqual(src.MutableVertices, dst.MutableVertices);
     CollectionAssert.AreEqual(src.Records, dst.Records);
     CollectionAssert.AreEqual(src.Positions, dst.Positions);
+
+    using var byteBr = new SchemaBinaryReader(bytes);
+    var dstFromBytes = byteBr.ReadNew<LargeBatchSoaContainer>();
+    Assert.AreEqual(n, dstFromBytes.Count);
+    CollectionAssert.AreEqual(src.MutableVertices, dstFromBytes.MutableVertices);
+    CollectionAssert.AreEqual(src.Records, dstFromBytes.Records);
+    CollectionAssert.AreEqual(src.Positions, dstFromBytes.Positions);
+  }
+
+  [BinarySchema]
+  public partial struct TexelBlock : IBinaryConvertible {
+    public uint Pixels { get; set; }
+    public ushort PaletteIndex { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class ContiguousBytesSoaUntilEofContainer : IBinaryConvertible {
+    [StructOfArrays]
+    [RUntilEof]
+    public TexelBlock[] Blocks { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestContiguousByteArrayReaderDoesNotBypassSoaViaSpanFastPath() {
+    const int n = 32;
+    var blocks = new TexelBlock[n];
+    var expectedPixels = new uint[n];
+    var expectedPalettes = new ushort[n];
+    for (var i = 0; i < n; ++i) {
+      expectedPixels[i] = (uint) (0x10203000 + i);
+      expectedPalettes[i] = (ushort) (100 + i);
+      blocks[i] = new TexelBlock {
+          Pixels = expectedPixels[i],
+          PaletteIndex = expectedPalettes[i],
+      };
+    }
+
+    var src = new ContiguousBytesSoaUntilEofContainer { Blocks = blocks };
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // Verify wire layout is actually SoA (all 32 Pixels first, then all 32 PaletteIndex).
+    using var rawBr = new SchemaBinaryReader(bytes);
+    var rawPixels = rawBr.ReadUInt32s(src.Blocks.Length);
+    var rawPalettes = rawBr.ReadUInt16s(src.Blocks.Length);
+    CollectionAssert.AreEqual(expectedPixels, rawPixels);
+    CollectionAssert.AreEqual(expectedPalettes, rawPalettes);
+
+    using var br = new SchemaBinaryReader(bytes);
+    var dst = br.ReadNew<ContiguousBytesSoaUntilEofContainer>();
+    CollectionAssert.AreEqual(src.Blocks, dst.Blocks);
   }
 }

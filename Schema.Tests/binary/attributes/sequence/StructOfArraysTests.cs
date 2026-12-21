@@ -383,5 +383,7 @@ internal class StructOfArraysTests {
     var contFile = files[1];
     StringAssert.Contains("ReadOnlyEntry.ReadStructOfArraysNew(br, _m_Entries.AsSpan());", contFile);
     StringAssert.Contains("ReadOnlyEntry.WriteStructOfArrays(bw, this.Entries.AsSpan());", contFile);
+    StringAssert.DoesNotContain("TryReadFast", contFile);
+    StringAssert.DoesNotContain("WriteFast", contFile);
   }
 }

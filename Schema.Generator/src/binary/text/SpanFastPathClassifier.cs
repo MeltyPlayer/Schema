@@ -757,6 +757,7 @@ internal static class SpanFastPathClassifier {
                (!child.IsNullable || child.ImplementsInstanceRead || !forRead);
       case ISequenceMemberType seq:
         if (seq.ArrayRank > 1 ||
+            seq.IsStructOfArrays ||
             seq.ElementType is ISequenceMemberType ||
             seq.PointersToElements != null ||
             seq.ScopedToNextOffset != null ||
