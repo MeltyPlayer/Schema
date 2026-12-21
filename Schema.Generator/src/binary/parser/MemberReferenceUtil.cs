@@ -245,9 +245,90 @@ internal static class MemberReferenceUtil {
             Until: null,
             ArrayRank: sequenceTypeInfo.ArrayRank);
       }
+      case ITupleTypeInfo tupleTypeInfo: {
+        var nonNullableTupleName =
+            sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                tupleTypeInfo.TypeSymbol.AsNonNullable());
+        var elements = new List<TupleElementModel>(tupleTypeInfo.Elements.Length);
+        var hasUnsupportedElement = false;
+        var hasUniformSoaStride = true;
+
+        foreach (var elemInfo in tupleTypeInfo.Elements) {
+          var elemNonNullableName =
+              sourceTypeSymbol.GetQualifiedNameFromCurrentSymbol(
+                  elemInfo.TypeSymbol.AsNonNullable());
+          if (elemInfo.TypeInfo == null) {
+            hasUnsupportedElement = true;
+            hasUniformSoaStride = false;
+            elements.Add(new TupleElementModel(
+                Name: elemInfo.Name,
+                NonNullableQualifiedName: elemNonNullableName,
+                MemberType: null));
+            continue;
+          }
+
+          var elemMemberType = WrapTypeInfoWithMemberType(
+              elemInfo.TypeInfo,
+              sourceTypeSymbol,
+              symbolCache);
+          if (!IsSupportedTupleElementMemberType_(elemMemberType)) {
+            hasUnsupportedElement = true;
+          }
+          if (!HasUniformSoaStrideForMemberType_(elemMemberType)) {
+            hasUniformSoaStride = false;
+          }
+
+          elements.Add(new TupleElementModel(
+              Name: elemInfo.Name,
+              NonNullableQualifiedName: elemNonNullableName,
+              MemberType: elemMemberType));
+        }
+
+        return new TupleMemberType(
+            IsReadOnly: tupleTypeInfo.IsReadOnly,
+            IsNullable: tupleTypeInfo.IsNullable,
+            NonNullableQualifiedName: nonNullableTupleName,
+            Elements: elements.ToEquatableArray(),
+            HasUnsupportedElement: hasUnsupportedElement,
+            HasUniformSoaStride: hasUniformSoaStride);
+      }
 
       default: throw new ArgumentOutOfRangeException(nameof(memberTypeInfo));
     }
+  }
+
+  private static bool IsSupportedTupleElementMemberType_(IMemberType memberType) {
+    if (memberType.IsNullable) {
+      return false;
+    }
+
+    return memberType switch {
+        IPrimitiveMemberType prim => prim.PrimitiveType != SchemaPrimitiveType.Boolean,
+        IKnownStructMemberType => true,
+        IContainerMemberType cm => cm is { IsChild: false, IsIndexed: false },
+        ITupleMemberType nested => !nested.HasUnsupportedElement,
+        _ => false,
+    };
+  }
+
+  internal static bool HasUniformSoaStrideForMemberType_(IMemberType memberType) {
+    if (memberType.IsNullable) {
+      return false;
+    }
+
+    return memberType switch {
+        IPrimitiveMemberType prim =>
+            prim.PrimitiveType != SchemaPrimitiveType.Boolean &&
+            prim.DynamicFormatNumberChain == null &&
+            prim is not IIntegerMemberType { DynamicFormatWidthChain: not null },
+        IKnownStructMemberType ks =>
+            ks.KnownStruct != KnownStruct.GUID &&
+            ks.DynamicFormatNumberChain == null,
+        IContainerMemberType cm =>
+            cm.HasUniformSoaStride && cm.BitFieldBackingType == null,
+        ITupleMemberType t => t.HasUniformSoaStride,
+        _ => false,
+    };
   }
 
   public static bool IsKnownStruct(this ITypeSymbol typeSymbol,

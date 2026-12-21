@@ -230,12 +230,14 @@ internal class SequenceLengthGeneratorTests {
         namespace foo.bar;
 
         /// <remarks>
-        ///   Size: variable (min 0x0 / 0 bytes)<br/>
+        ///   Size: 0x18 (24 bytes)<br/>
         ///<br/>
         ///   Offsets:<br/>
-        ///     - 0x00: Field (variable, (int First, int Second)[3])<br/>
+        ///     - 0x00: Field (24 B, (I32 First, I32 Second)[3])<br/>
         /// </remarks>
-        public partial class ConstLengthWrapper;
+        public partial class ConstLengthWrapper {
+          public const int SCHEMA_SIZE = 0x18;
+        }
 
         """,
         """

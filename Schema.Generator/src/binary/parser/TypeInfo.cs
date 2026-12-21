@@ -20,6 +20,7 @@ public enum SchemaTypeKind {
   CONTAINER,
   GENERIC,
   SEQUENCE,
+  TUPLE,
 }
 
 public interface ITypeInfo {
@@ -27,6 +28,16 @@ public interface ITypeInfo {
   SchemaTypeKind Kind { get; }
   bool IsReadOnly { get; }
   bool IsNullable { get; }
+}
+
+public interface ITupleElementTypeInfo {
+  string Name { get; }
+  ITypeSymbol TypeSymbol { get; }
+  ITypeInfo? TypeInfo { get; }
+}
+
+public interface ITupleTypeInfo : ITypeInfo {
+  ITupleElementTypeInfo[] Elements { get; }
 }
 
 public interface IPrimitiveTypeInfo : ITypeInfo {
@@ -230,6 +241,27 @@ public class TypeInfoParser {
           isReadonly && sequenceType.IsConstLength(),
           elementTypeInfo,
           arrayRank);
+      return ParseStatus.SUCCESS;
+    }
+
+    if (typeSymbol.IsTuple(out var tupleElements)) {
+      var parsedElements = new List<ITupleElementTypeInfo>();
+      foreach (var elem in tupleElements) {
+        var elemParseStatus = this.ParseTypeSymbol(
+            elem.Type,
+            isReadonly,
+            out var elemTypeInfo);
+        parsedElements.Add(new TupleElementTypeInfo(
+            elem.Name,
+            elem.Type,
+            elemParseStatus == ParseStatus.SUCCESS ? elemTypeInfo : null));
+      }
+
+      typeInfo = new TupleTypeInfo(
+          typeSymbol,
+          isReadonly,
+          isNullable,
+          parsedElements.ToArray());
       return ParseStatus.SUCCESS;
     }
 
@@ -481,5 +513,22 @@ public class TypeInfoParser {
                               or SequenceType.READ_ONLY_MEMORY
           ? "Length"
           : "Count";
+  }
+
+  private sealed record TupleElementTypeInfo(
+      string Name,
+      ITypeSymbol TypeSymbol,
+      ITypeInfo? TypeInfo) : ITupleElementTypeInfo;
+
+  private sealed class TupleTypeInfo(
+      ITypeSymbol typeSymbol,
+      bool isReadonly,
+      bool isNullable,
+      ITupleElementTypeInfo[] elements) : ITupleTypeInfo {
+    public SchemaTypeKind Kind => SchemaTypeKind.TUPLE;
+    public ITypeSymbol TypeSymbol { get; } = typeSymbol;
+    public bool IsReadOnly { get; } = isReadonly;
+    public bool IsNullable { get; } = isNullable;
+    public ITupleElementTypeInfo[] Elements { get; } = elements;
   }
 }

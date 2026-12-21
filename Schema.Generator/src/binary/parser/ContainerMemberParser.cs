@@ -12,17 +12,54 @@ internal static class ContainerMemberParser {
       IBetterSymbol memberBetterSymbol,
       ITypeInfo? memberTypeInfo,
       bool hasSwitchOn) {
-    if (!hasSwitchOn &&
-        !memberBetterSymbol.Symbol.HasAttribute<BinaryConverterAttribute>() &&
-        !memberBetterSymbol.HasAttribute<ChunkCaseAttribute>() &&
-        !memberBetterSymbol.HasAttribute<ChunkDefaultAttribute>() &&
-        memberTypeInfo is IContainerTypeInfo containerTypeInfo &&
-        !MemberReferenceUtil.IsKnownStruct(containerTypeInfo.TypeSymbol, out _) &&
-        !memberTypeInfo.TypeSymbol.IsAtLeastAsBinaryConvertibleAs(
-            containerTypeSymbol)) {
-      memberBetterSymbol.ReportDiagnostic(
-          Rules.ContainerMemberBinaryConvertabilityNeedsToSatisfyParent);
-      return false;
+    if (hasSwitchOn ||
+        memberBetterSymbol.Symbol.HasAttribute<BinaryConverterAttribute>() ||
+        memberBetterSymbol.HasAttribute<ChunkCaseAttribute>() ||
+        memberBetterSymbol.HasAttribute<ChunkDefaultAttribute>()) {
+      return true;
+    }
+
+    return ValidateTypeConvertibility_(
+        containerTypeSymbol,
+        memberBetterSymbol,
+        memberTypeInfo,
+        isInsideTuple: false);
+  }
+
+  private static bool ValidateTypeConvertibility_(
+      INamedTypeSymbol containerTypeSymbol,
+      IBetterSymbol memberBetterSymbol,
+      ITypeInfo? typeInfo,
+      bool isInsideTuple) {
+    if (typeInfo is ITupleTypeInfo tupleTypeInfo) {
+      var allValid = true;
+      foreach (var elem in tupleTypeInfo.Elements) {
+        if (!ValidateTypeConvertibility_(
+                containerTypeSymbol,
+                memberBetterSymbol,
+                elem.TypeInfo,
+                isInsideTuple: true)) {
+          allValid = false;
+        }
+      }
+      return allValid;
+    }
+
+    if (typeInfo is IContainerTypeInfo containerTypeInfo &&
+        !MemberReferenceUtil.IsKnownStruct(containerTypeInfo.TypeSymbol, out _)) {
+      if (isInsideTuple &&
+          !containerTypeInfo.TypeSymbol.IsBinarySerializable() &&
+          !containerTypeInfo.TypeSymbol.IsBinaryDeserializable()) {
+        // Handled by TupleValidator with TUPLE_UNSUPPORTED_ELEMENT_TYPE_RULE.
+        return true;
+      }
+
+      if (!containerTypeInfo.TypeSymbol.IsAtLeastAsBinaryConvertibleAs(
+              containerTypeSymbol)) {
+        memberBetterSymbol.ReportDiagnostic(
+            Rules.ContainerMemberBinaryConvertabilityNeedsToSatisfyParent);
+        return false;
+      }
     }
 
     return true;

@@ -266,7 +266,7 @@ public static class SymbolTypeUtil {
                           getNamespaceParts));
         if (tupleItemName.Length > 0 && tupleItemName != $"Item{1 + i}") {
           sb.Append(" ");
-          sb.Append(tupleItemName);
+          sb.Append(tupleItemName.EscapeKeyword());
         }
       }
 

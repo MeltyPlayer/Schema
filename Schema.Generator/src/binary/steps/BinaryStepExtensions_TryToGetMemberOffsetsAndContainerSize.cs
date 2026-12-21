@@ -1028,6 +1028,21 @@ public static partial class BinaryStepExtensions {
                SchemaRemarksFormatting.FormatShortTypeName(gen.NonNullableQualifiedName);
       case IConverterMemberType conv:
         return SchemaRemarksFormatting.FormatShortTypeName(conv.ValueQualifiedName);
+      case ITupleMemberType tupleType: {
+        var elemLabels = new List<string>(tupleType.Elements.Count);
+        for (var i = 0; i < tupleType.Elements.Count; ++i) {
+          var el = tupleType.Elements[i];
+          var elType = el.MemberType != null
+              ? FormatType_(el.MemberType) ??
+                SchemaRemarksFormatting.FormatShortTypeName(el.NonNullableQualifiedName)
+              : SchemaRemarksFormatting.FormatShortTypeName(el.NonNullableQualifiedName);
+          var defaultName = $"Item{1 + i}";
+          elemLabels.Add(!string.IsNullOrEmpty(el.Name) && el.Name != defaultName
+              ? $"{elType} {el.Name}"
+              : elType);
+        }
+        return $"({string.Join(", ", elemLabels)})";
+      }
       default:
         return null;
     }

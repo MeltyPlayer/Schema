@@ -57,6 +57,10 @@ internal static class MemberPathResolver {
         return true;
       }
 
+      if (segTypeInfo is ITupleTypeInfo) {
+        return false;
+      }
+
       currentType = segTypeSymbol as INamedTypeSymbol;
     }
 
@@ -121,7 +125,7 @@ internal static class MemberPathResolver {
       }
 
       var unwrapped = memberType.WithNullableAnnotation(NullableAnnotation.None);
-      if (unwrapped is not INamedTypeSymbol nextNamed) {
+      if (unwrapped.IsTuple(out _) || unwrapped is not INamedTypeSymbol nextNamed) {
         return default;
       }
 

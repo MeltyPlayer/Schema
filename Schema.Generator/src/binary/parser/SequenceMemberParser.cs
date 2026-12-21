@@ -303,20 +303,10 @@ internal static class SequenceMemberParser {
     }
 
     if (memberBetterSymbol.HasAttribute<StructOfArraysAttribute>()) {
-      var updatedElemType = sequenceMemberType.ElementType;
-      if (updatedElemType is ContainerMemberType {
-              HasSoaHelpers: false,
-              BitFieldBackingType: null,
-              ExternalSoaContainer: null,
-          } extElem &&
-          seqTypeInfo.ElementTypeInfo.TypeSymbol.AsNonNullable() is INamedTypeSymbol elemNamed &&
-          elemNamed.HasAttribute<BinarySchemaAttribute>() &&
-          !elemNamed.IsAbstract) {
-        var extContainer = containerBetterSymbol.SymbolCache.GetOrParseContainer(
-            elemNamed,
-            BinarySchemaContainerParser.Instance);
-        updatedElemType = extElem with { ExternalSoaContainer = extContainer };
-      }
+      var updatedElemType = PopulateExternalSoaContainers_(
+          sequenceMemberType.ElementType,
+          seqTypeInfo.ElementTypeInfo,
+          containerBetterSymbol.SymbolCache);
 
       sequenceMemberType = sequenceMemberType with {
           IsStructOfArrays = true,
@@ -325,6 +315,50 @@ internal static class SequenceMemberParser {
     }
 
     return sequenceMemberType;
+  }
+
+  private static IMemberType PopulateExternalSoaContainers_(
+      IMemberType elemType,
+      ITypeInfo? elemTypeInfo,
+      BetterSymbolCache symbolCache) {
+    if (elemType is ContainerMemberType {
+            HasSoaHelpers: false,
+            BitFieldBackingType: null,
+            ExternalSoaContainer: null,
+        } extElem &&
+        elemTypeInfo?.TypeSymbol.AsNonNullable() is INamedTypeSymbol elemNamed &&
+        elemNamed.HasAttribute<BinarySchemaAttribute>() &&
+        !elemNamed.IsAbstract) {
+      var extContainer = symbolCache.GetOrParseContainer(
+          elemNamed,
+          BinarySchemaContainerParser.Instance);
+      return extElem with { ExternalSoaContainer = extContainer };
+    }
+
+    if (elemType is TupleMemberType tupleElem &&
+        elemTypeInfo is ITupleTypeInfo tupleInfo) {
+      var changed = false;
+      var updated = new TupleElementModel[tupleElem.Elements.Count];
+      for (var i = 0; i < tupleElem.Elements.Count; ++i) {
+        var el = tupleElem.Elements[i];
+        var elInfo = i < tupleInfo.Elements.Length ? tupleInfo.Elements[i].TypeInfo : null;
+        if (el.MemberType != null) {
+          var newMemberType = PopulateExternalSoaContainers_(el.MemberType, elInfo, symbolCache);
+          if (!ReferenceEquals(newMemberType, el.MemberType)) {
+            changed = true;
+            updated[i] = el with { MemberType = newMemberType };
+            continue;
+          }
+        }
+        updated[i] = el;
+      }
+
+      if (changed) {
+        return tupleElem with { Elements = updated.ToEquatableArray() };
+      }
+    }
+
+    return elemType;
   }
 
   private static SequenceMemberType ParseInnerSequence_(

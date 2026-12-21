@@ -261,6 +261,14 @@ internal static class AccessChainUtil {
       return false;
     }
 
+    if (steppingIntoNewContainer && memberTypeInfo is ITupleTypeInfo) {
+      totalPathText = "";
+      targetMemberSymbol = null!;
+      targetMemberTypeSymbol = null!;
+      targetMemberTypeInfo = null!;
+      return false;
+    }
+
     var comesAfter = true;
     // Asserts that we're not referencing something that comes before the
     // current member.

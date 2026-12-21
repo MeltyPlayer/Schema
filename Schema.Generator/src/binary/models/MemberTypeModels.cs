@@ -437,3 +437,23 @@ public sealed record UntilModel(
     string? TerminatorName,
     bool IsTerminatorStatic,
     bool IsTerminatorMethod);
+
+public interface ITupleMemberType : IMemberType {
+  string NonNullableQualifiedName { get; }
+  EquatableArray<TupleElementModel> Elements { get; }
+  bool HasUnsupportedElement { get; }
+  bool HasUniformSoaStride { get; }
+}
+
+public sealed record TupleElementModel(
+    string Name,
+    string NonNullableQualifiedName,
+    IMemberType? MemberType);
+
+public sealed record TupleMemberType(
+    bool IsReadOnly,
+    bool IsNullable,
+    string NonNullableQualifiedName,
+    EquatableArray<TupleElementModel> Elements,
+    bool HasUnsupportedElement = false,
+    bool HasUniformSoaStride = true) : ITupleMemberType;

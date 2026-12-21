@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -80,9 +81,12 @@ public static class SizeUtil {
         }
 
         if (sequenceType.IsStructOfArrays &&
-            sequenceType.ElementType is IContainerMemberType {
-                HasUniformSoaStride: false
-            }) {
+            ((sequenceType.ElementType is IContainerMemberType {
+                 HasUniformSoaStride: false,
+             }) ||
+             (sequenceType.ElementType is ITupleMemberType {
+                 HasUniformSoaStride: false,
+             }))) {
           break;
         }
 
@@ -106,6 +110,30 @@ public static class SizeUtil {
             size = (int) sequenceType.ConstLength * elementSize;
             return true;
           }
+        }
+
+        break;
+      }
+      case ITupleMemberType tupleType: {
+        if (tupleType.HasUnsupportedElement || tupleType.Elements.Count == 0) {
+          break;
+        }
+
+        var totalSize = 0;
+        var allStatic = true;
+        foreach (var elem in tupleType.Elements) {
+          if (elem.MemberType == null ||
+              !TryGetSizeOfType(elem.MemberType, out var elemSize) ||
+              elemSize < 0) {
+            allStatic = false;
+            break;
+          }
+          totalSize += elemSize;
+        }
+
+        if (allStatic) {
+          size = totalSize;
+          return true;
         }
 
         break;
@@ -200,6 +228,9 @@ public static class SizeUtil {
     return false;
   }
 
+  [ThreadStatic]
+  private static HashSet<INamedTypeSymbol>? activeContainerSizes_;
+
   public static bool TryGetSizeOfContainer(
       INamedTypeSymbol typeSymbol,
       BetterSymbolCache symbolCache,
@@ -211,7 +242,19 @@ public static class SizeUtil {
       return cachedHasSize;
     }
 
-    var hasSize = TryGetSizeOfContainerUncached_(typeSymbol, symbolCache, out size);
+    var active = activeContainerSizes_ ??=
+        new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+    if (!active.Add(typeSymbol)) {
+      size = -1;
+      return false;
+    }
+
+    bool hasSize;
+    try {
+      hasSize = TryGetSizeOfContainerUncached_(typeSymbol, symbolCache, out size);
+    } finally {
+      active.Remove(typeSymbol);
+    }
     symbolCache.CacheContainerSize(typeSymbol, hasSize, size);
     return hasSize;
   }

@@ -871,12 +871,25 @@ internal static class SchemaTypeGraphExtractor {
       return;
     }
 
+    CollectSoaKeysForElementType_(elemType, scopeTrackedTypeKeys);
+  }
+
+  private static void CollectSoaKeysForElementType_(
+      ITypeSymbol elemType,
+      HashSet<string> scopeTrackedTypeKeys) {
     var unwrapped = elemType.WithNullableAnnotation(NullableAnnotation.None);
     if (unwrapped is INamedTypeSymbol {
             OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
             TypeArguments.Length: 1
         } nullableVal) {
       unwrapped = nullableVal.TypeArguments[0];
+    }
+
+    if (unwrapped.IsTuple(out var tupleElems)) {
+      foreach (var tupleEl in tupleElems) {
+        CollectSoaKeysForElementType_(tupleEl.Type, scopeTrackedTypeKeys);
+      }
+      return;
     }
 
     if (unwrapped is INamedTypeSymbol elemNamed &&

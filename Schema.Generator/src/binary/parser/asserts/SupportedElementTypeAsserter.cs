@@ -42,6 +42,11 @@ internal class SupportedElementTypeAsserter {
         diagnosticReporter.ReportDiagnostic(
             Rules.ElementBinaryConvertabilityNeedsToSatisfyParent);
       }
+    } else if (elementTypeInfo is ITupleTypeInfo tupleTypeInfo) {
+      AssertTupleElementConvertibility_(
+          diagnosticReporter,
+          containerTypeV2,
+          tupleTypeInfo);
     } else {
       if (elementTypeInfo.Kind == SchemaTypeKind.SEQUENCE) {
         var isPreallocatedJagged =
@@ -75,6 +80,28 @@ internal class SupportedElementTypeAsserter {
           diagnosticReporter.ReportDiagnostic(
               Rules.ElementBinaryConvertabilityNeedsToSatisfyParent);
         }
+      }
+    }
+  }
+
+  private static void AssertTupleElementConvertibility_(
+      IDiagnosticReporter diagnosticReporter,
+      ITypeSymbol containerTypeV2,
+      ITupleTypeInfo tupleTypeInfo) {
+    foreach (var elem in tupleTypeInfo.Elements) {
+      if (elem.TypeInfo is ITupleTypeInfo nestedTuple) {
+        AssertTupleElementConvertibility_(
+            diagnosticReporter,
+            containerTypeV2,
+            nestedTuple);
+        continue;
+      }
+
+      if (elem.TypeInfo is IContainerTypeInfo elemContainer &&
+          !MemberReferenceUtil.IsKnownStruct(elemContainer.TypeSymbol, out _) &&
+          !elemContainer.TypeSymbol.IsAtLeastAsBinaryConvertibleAs(containerTypeV2)) {
+        diagnosticReporter.ReportDiagnostic(
+            Rules.ElementBinaryConvertabilityNeedsToSatisfyParent);
       }
     }
   }

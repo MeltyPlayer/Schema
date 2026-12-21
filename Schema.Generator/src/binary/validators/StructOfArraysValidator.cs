@@ -78,29 +78,15 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
                     ArrayRank: <= 1
                 } seqType
             } ||
-            seqType.SequenceType.IsISequence() ||
-            seqType.ElementType is not IContainerMemberType { BitFieldBackingType: null }) {
+            seqType.SequenceType.IsISequence()) {
           continue;
         }
 
-        if ((typeInfo as ISequenceTypeInfo)?.ElementTypeInfo.TypeSymbol.AsNonNullable() is not
-                INamedTypeSymbol elemNamed ||
-            !elemNamed.HasAttribute<BinarySchemaAttribute>()) {
-          continue;
-        }
-
-        var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        if (!IsContainerSoaEligible_(
-                elemNamed,
-                memberSymbol.SymbolCache,
-                visited,
-                out var isExternalWithoutHelpers)) {
-          if (isExternalWithoutHelpers) {
-            memberSymbol.Report(SOA_EXTERNAL_TYPE_REQUIRES_OPT_IN_RULE);
-          } else {
-            memberSymbol.Report(SOA_ELEMENT_UNSUPPORTED_RULE);
-          }
-        }
+        ValidateSoaContainersRecursive_(
+            memberSymbol,
+            seqType.ElementType,
+            (typeInfo as ISequenceTypeInfo)?.ElementTypeInfo,
+            isInsideTuple: false);
       }
     } finally {
       if (added) {
@@ -149,6 +135,19 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
 
       if ((seqType.LengthSourceType == SequenceCountType.UntilEndOfStream || seqType.IsByteLength) &&
           ks.DynamicFormatNumberChain != null) {
+        memberSymbol.Report(SOA_VARIABLE_LENGTH_REQUIRES_KNOWN_STRIDE_RULE);
+      }
+      return;
+    }
+
+    if (seqType.ElementType is ITupleMemberType tupleElem) {
+      if (HasUnsupportedSoaTupleElement_(tupleElem)) {
+        memberSymbol.Report(SOA_ELEMENT_UNSUPPORTED_RULE);
+        return;
+      }
+
+      if ((seqType.LengthSourceType == SequenceCountType.UntilEndOfStream || seqType.IsByteLength) &&
+          !tupleElem.HasUniformSoaStride) {
         memberSymbol.Report(SOA_VARIABLE_LENGTH_REQUIRES_KNOWN_STRIDE_RULE);
       }
       return;
@@ -330,5 +329,66 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
     }
 
     return true;
+  }
+
+  private static void ValidateSoaContainersRecursive_(
+      IBetterSymbol memberSymbol,
+      IMemberType elemMemberType,
+      ITypeInfo? elemTypeInfo,
+      bool isInsideTuple) {
+    if (elemMemberType is ITupleMemberType tupleElem &&
+        elemTypeInfo is ITupleTypeInfo tupleInfo) {
+      for (var i = 0; i < tupleElem.Elements.Count; ++i) {
+        var el = tupleElem.Elements[i];
+        var elInfo = i < tupleInfo.Elements.Length ? tupleInfo.Elements[i].TypeInfo : null;
+        if (el.MemberType != null) {
+          ValidateSoaContainersRecursive_(memberSymbol, el.MemberType, elInfo, isInsideTuple: true);
+        }
+      }
+      return;
+    }
+
+    if (elemMemberType is not IContainerMemberType { BitFieldBackingType: null }) {
+      return;
+    }
+
+    if (elemTypeInfo?.TypeSymbol.AsNonNullable() is not INamedTypeSymbol elemNamed ||
+        !elemNamed.HasAttribute<BinarySchemaAttribute>()) {
+      if (isInsideTuple) {
+        memberSymbol.Report(SOA_ELEMENT_UNSUPPORTED_RULE);
+      }
+      return;
+    }
+
+    var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+    if (!IsContainerSoaEligible_(
+            elemNamed,
+            memberSymbol.SymbolCache,
+            visited,
+            out var isExternalWithoutHelpers)) {
+      if (isExternalWithoutHelpers) {
+        memberSymbol.Report(SOA_EXTERNAL_TYPE_REQUIRES_OPT_IN_RULE);
+      } else {
+        memberSymbol.Report(SOA_ELEMENT_UNSUPPORTED_RULE);
+      }
+    }
+  }
+
+  private static bool HasUnsupportedSoaTupleElement_(ITupleMemberType tupleElem) {
+    if (tupleElem.HasUnsupportedElement) {
+      return true;
+    }
+
+    foreach (var el in tupleElem.Elements) {
+      switch (el.MemberType) {
+        case IKnownStructMemberType { KnownStruct: KnownStruct.GUID }:
+          return true;
+        case IContainerMemberType { BitFieldBackingType: not null }:
+          return true;
+        case ITupleMemberType nested when HasUnsupportedSoaTupleElement_(nested):
+          return true;
+      }
+    }
+    return false;
   }
 }

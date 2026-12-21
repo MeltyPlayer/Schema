@@ -154,6 +154,10 @@ public static class DependencyExtensions {
                           member.MemberType is ISequenceMemberType {
                               ElementType: IKnownStructMemberType { IsReadOnly: true },
                           } ||
+                          member.MemberType is ITupleMemberType { IsReadOnly: true } ||
+                          member.MemberType is ISequenceMemberType {
+                              ElementType: ITupleMemberType { IsReadOnly: true },
+                          } ||
                           member.Offset is { OffsetMemberIsSequence: true } ||
                           member.Offset is { ResolverChain: not null, NullValue: null } ||
                           member.MemberType is ISequenceMemberType {
