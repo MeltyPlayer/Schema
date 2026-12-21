@@ -9,7 +9,7 @@ namespace schema.binary.text.emitters;
 internal static class SequenceCodegen {
   internal static bool IsUnmanagedSequenceElement(
       ISequenceMemberType sequenceType) {
-    if (sequenceType.PointersToElements != null) {
+    if (sequenceType.IsStructOfArrays || sequenceType.PointersToElements != null) {
       return false;
     }
 

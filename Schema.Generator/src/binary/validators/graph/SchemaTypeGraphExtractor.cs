@@ -317,6 +317,11 @@ internal static class SchemaTypeGraphExtractor {
         }
 
         if (hasBinarySchemaAttr && !isAbstractOrInterface && !isGenericDef) {
+          if (attrData.AttributeClass?.IsType<StructOfArraysAttribute>() == true &&
+              memberType != null) {
+            CollectSoaTargetKeys_(memberType, scopeTrackedTypeKeys);
+          }
+
           CollectRwRoleEntry_(
               symbol,
               member,
@@ -851,4 +856,35 @@ internal static class SchemaTypeGraphExtractor {
            i => i.IsGenericType &&
                 i.OriginalDefinition.SpecialType ==
                 SpecialType.System_Collections_Generic_IEnumerable_T);
+
+  private static void CollectSoaTargetKeys_(
+      ITypeSymbol sequenceMemberType,
+      HashSet<string> scopeTrackedTypeKeys) {
+    ITypeSymbol? elemType = null;
+    if (sequenceMemberType is IArrayTypeSymbol arrType) {
+      elemType = arrType.ElementType;
+    } else if (sequenceMemberType.IsSequence(out var seqElem, out _)) {
+      elemType = seqElem;
+    }
+
+    if (elemType == null) {
+      return;
+    }
+
+    var unwrapped = elemType.WithNullableAnnotation(NullableAnnotation.None);
+    if (unwrapped is INamedTypeSymbol {
+            OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
+            TypeArguments.Length: 1
+        } nullableVal) {
+      unwrapped = nullableVal.TypeArguments[0];
+    }
+
+    if (unwrapped is INamedTypeSymbol elemNamed &&
+        elemNamed.HasAttribute(typeof(BinarySchemaAttribute))) {
+      scopeTrackedTypeKeys.Add("soa:" + elemNamed.GetFullyQualifiedKey());
+      if (elemNamed.IsGenericType) {
+        scopeTrackedTypeKeys.Add("soa:" + elemNamed.ConstructedFrom.GetFullyQualifiedKey());
+      }
+    }
+  }
 }

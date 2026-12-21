@@ -105,6 +105,7 @@ internal static class SchemaAttributeCatalog {
       nameof(RStringByteCountAttribute),
       nameof(InnerRElementCountAttribute),
       nameof(InnerRSequenceByteCountAttribute),
+      nameof(StructOfArraysAttribute),
   ];
 
   private static readonly HashSet<string> SPAN_WRITE_ONLY_DISQUALIFIED_MEMBER_ATTRS_ = [

@@ -140,6 +140,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var fixedSizeAttr = containerBetterSymbol.GetAttribute<FixedSizeAttribute>();
     uint? fixedSize = fixedSizeAttr?.SizeBytes;
     var fixedSizeFillByte = fixedSizeAttr?.FillByte ?? 0;
+    var hasGenerateStructOfArraysAttr =
+        containerSymbol.HasAttribute<GenerateStructOfArraysAttribute>();
     var emitQueues = containerBetterSymbol
                      .GetAttributes<WEmitDeferredAtEndAttribute>()
                      .Select(a => a.Name)
@@ -340,11 +342,17 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         ReadNewModel: readNewModel,
         FixedSize: fixedSize,
         FixedSizeFillByte: fixedSizeFillByte,
-        SwitchTagMember: switchTagMember);
+        SwitchTagMember: switchTagMember,
+        HasGenerateStructOfArraysAttribute: hasGenerateStructOfArraysAttr,
+        IsStructOfArraysTarget: hasGenerateStructOfArraysAttr);
 
     FixedSizeAndSkipToPositionValidator.ValidateContainer(
         containerBetterSymbol,
         container);
+    StructOfArraysValidator.ValidateContainer(
+        containerBetterSymbol,
+        container,
+        membersWithSymbols);
 
     return container with {
         DiagnosticModels =

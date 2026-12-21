@@ -136,6 +136,12 @@ internal static class MemberReferenceUtil {
                 forRead: false,
                 symbolCache: symbolCache);
 
+        var hasUniformSoaStride =
+            staticSizeInBytes != null &&
+            namedContainer != null &&
+            !namedContainer.HasAttribute<BitFieldSchemaAttribute>() &&
+            HasUniformSoaStride_(namedContainer);
+
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,
             IsNullable: containerTypeInfo.IsNullable,
@@ -151,7 +157,8 @@ internal static class MemberReferenceUtil {
             BulkFixedEndianness: bulk.FixedEndianness,
             BitFieldBackingType: bulk.BitFieldBackingType,
             IsSpanFastPathReadEligible: isSpanFastPathReadEligible,
-            IsSpanFastPathWriteEligible: isSpanFastPathWriteEligible);
+            IsSpanFastPathWriteEligible: isSpanFastPathWriteEligible,
+            HasUniformSoaStride: hasUniformSoaStride);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;
@@ -283,5 +290,58 @@ internal static class MemberReferenceUtil {
 
     knownStruct = default;
     return false;
+  }
+
+  private static bool HasUniformSoaStride_(INamedTypeSymbol namedContainer) {
+    for (var cur = namedContainer;
+         cur != null &&
+         cur.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType);
+         cur = cur.BaseType) {
+      if (cur.HasAttribute<AlignEndAttribute>() ||
+          cur.HasAttribute<PadEndAttribute>() ||
+          cur.HasAttribute<FixedSizeAttribute>() ||
+          cur.HasAttribute<BomEndiannessAttribute>() ||
+          cur.HasAttribute<ScopedSizeAttribute>() ||
+          cur.HasAttribute<TransformAttribute>()) {
+        return false;
+      }
+
+      if (cur.GetAttributeData<EndiannessAttribute>().Any(
+              a => a.ConstructorArguments.Any(c => c.Value is string))) {
+        return false;
+      }
+
+      foreach (var m in cur.GetMembers()) {
+        if (m.IsStatic || m is not (IFieldSymbol or IPropertySymbol)) {
+          continue;
+        }
+        if (m is IFieldSymbol f && f.AssociatedSymbol != null) {
+          continue;
+        }
+        if (m.HasAttribute<IgnoreAttribute>() ||
+            m.HasAttribute<InjectFromContextAttribute>() ||
+            m.HasAttribute<SwitchTagAttribute>()) {
+          continue;
+        }
+        if (m.HasAttribute<AlignStartAttribute>() ||
+            m.HasAttribute<AlignEndAttribute>() ||
+            m.HasAttribute<PadStartAttribute>() ||
+            m.HasAttribute<PadEndAttribute>() ||
+            m.HasAttribute<SkipToPositionAttribute>() ||
+            m.HasAttribute<RIfAttribute>() ||
+            m.HasAttribute<RAtPointerAttribute>() ||
+            m.HasAttribute<RAtPointerOrNullAttribute>() ||
+            m.HasAttribute<WPointerToAttribute>() ||
+            m.HasAttribute<WPointerToOrNullAttribute>() ||
+            m.HasAttribute<BomEndiannessAttribute>()) {
+          return false;
+        }
+        if (m.GetAttributeData<EndiannessAttribute>().Any(
+                a => a.ConstructorArguments.Any(c => c.Value is string))) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 }

@@ -996,6 +996,9 @@ public static partial class BinaryStepExtensions {
         if (elemKs is { IsColumnMajor: true }) {
           seqParts.Add("column-major");
         }
+        if (seq.IsStructOfArrays) {
+          seqParts.Add("SoA");
+        }
         return string.Join(", ", seqParts);
       }
       case IKnownStructMemberType known: {

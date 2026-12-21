@@ -79,6 +79,13 @@ public static class SizeUtil {
           break;
         }
 
+        if (sequenceType.IsStructOfArrays &&
+            sequenceType.ElementType is IContainerMemberType {
+                HasUniformSoaStride: false
+            }) {
+          break;
+        }
+
         if (sequenceType.ArrayRank > 1 ||
             sequenceType.ElementType is ISequenceMemberType ||
             sequenceType.ElementAlignStart != null ||

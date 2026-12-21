@@ -54,6 +54,8 @@ public interface IBinarySchemaContainer {
   EquatableArray<AssertMethodModel> AssertMethods { get; }
   ReadNewModel? ReadNewModel { get; }
   SwitchTagMemberModel? SwitchTagMember { get; }
+  bool HasGenerateStructOfArraysAttribute { get; }
+  bool IsStructOfArraysTarget { get; }
 
   bool HasAnyProvides { get; }
 
@@ -63,6 +65,8 @@ public interface IBinarySchemaContainer {
   IBinarySchemaContainer WithExternalMemberTracking(
       bool hasExternalMemberTrackingReference,
       EquatableArray<string> externallyTrackedElementMembers = default);
+
+  IBinarySchemaContainer WithStructOfArraysTarget(bool isStructOfArraysTarget);
 }
 
 public sealed record ReadNewConstructorParamModel(
@@ -219,7 +223,9 @@ public sealed record BinarySchemaContainer(
     ReadNewModel? ReadNewModel = null,
     uint? FixedSize = null,
     byte FixedSizeFillByte = 0,
-    SwitchTagMemberModel? SwitchTagMember = null) : IBinarySchemaContainer {
+    SwitchTagMemberModel? SwitchTagMember = null,
+    bool HasGenerateStructOfArraysAttribute = false,
+    bool IsStructOfArraysTarget = false) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(
@@ -253,4 +259,10 @@ public sealed record BinarySchemaContainer(
             ExternallyTrackedElementMembers =
                 externallyTrackedElementMembers,
         };
+
+  public IBinarySchemaContainer WithStructOfArraysTarget(
+      bool isStructOfArraysTarget)
+    => this.IsStructOfArraysTarget == isStructOfArraysTarget
+        ? this
+        : this with { IsStructOfArraysTarget = isStructOfArraysTarget };
 }

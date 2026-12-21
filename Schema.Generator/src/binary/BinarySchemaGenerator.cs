@@ -101,16 +101,22 @@ public class BinarySchemaGenerator
 
   protected override bool IsGenerationContextIndependent(
       IBinarySchemaContainer mapped)
-    => mapped.HasTrackMemberScopesAttribute || !mapped.NeedsWrite;
+    => !mapped.NeedsRead && !mapped.NeedsWrite;
 
   protected override IBinarySchemaContainer ApplyGenerationContext(
       IBinarySchemaContainer mapped,
       EquatableArray<string> generationContext) {
-    if (!mapped.NeedsWrite) {
-      return mapped;
+    var isSoaTarget =
+        mapped.IsStructOfArraysTarget ||
+        (!generationContext.IsEmpty &&
+         generationContext.Contains("soa:" + mapped.Type.FullTypeKey));
+    var updated = mapped.WithStructOfArraysTarget(isSoaTarget);
+
+    if (!updated.NeedsWrite) {
+      return updated;
     }
 
-    var prefix = mapped.Type.FullTypeKey + "#";
+    var prefix = updated.Type.FullTypeKey + "#";
     var extElemList = default(System.Collections.Generic.List<string>);
     for (var i = 0; i < generationContext.Count; ++i) {
       var entry = generationContext[i];
@@ -123,11 +129,11 @@ public class BinarySchemaGenerator
         ? extElemList.ToEquatableArray()
         : EquatableArray<string>.Empty;
     var hasExtTracking =
-        !mapped.HasTrackMemberScopesAttribute &&
+        !updated.HasTrackMemberScopesAttribute &&
         !generationContext.IsEmpty &&
-        generationContext.Contains(mapped.Type.FullTypeKey);
+        generationContext.Contains(updated.Type.FullTypeKey);
 
-    return mapped.WithExternalMemberTracking(hasExtTracking, extElemArr);
+    return updated.WithExternalMemberTracking(hasExtTracking, extElemArr);
   }
 
   protected override void InitializeAdditional(

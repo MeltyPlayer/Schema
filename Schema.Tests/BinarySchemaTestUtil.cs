@@ -107,8 +107,12 @@ internal static class BinarySchemaTestUtil {
     if (!trackedTypeKeys.IsEmpty) {
       var trackedSet = new HashSet<string>(trackedTypeKeys, StringComparer.Ordinal);
       for (var i = 0; i < structures.Length; ++i) {
-        if (trackedSet.Contains(structures[i].Type.FullTypeKey)) {
+        var key = structures[i].Type.FullTypeKey;
+        if (trackedSet.Contains(key)) {
           structures[i] = structures[i].WithExternalMemberTracking(true);
+        }
+        if (trackedSet.Contains("soa:" + key)) {
+          structures[i] = structures[i].WithStructOfArraysTarget(true);
         }
       }
     }

@@ -69,6 +69,7 @@ public interface IContainerMemberType : IMemberType {
   IntegerType? BitFieldBackingType { get; }
   bool IsSpanFastPathReadEligible { get; }
   bool IsSpanFastPathWriteEligible { get; }
+  bool HasUniformSoaStride { get; }
 }
 
 public enum KnownStruct {
@@ -269,6 +270,7 @@ public interface ISequenceMemberType : IMemberType {
   bool HasInvalidLengthWidth { get; }
   AlignEndModel? ElementAlignStart { get; }
   AlignEndModel? ElementAlignEnd { get; }
+  bool IsStructOfArrays { get; }
 }
 
 public sealed record IntegerMemberType(
@@ -330,7 +332,8 @@ public sealed record ContainerMemberType(
     Endianness? BulkFixedEndianness = null,
     IntegerType? BitFieldBackingType = null,
     bool IsSpanFastPathReadEligible = false,
-    bool IsSpanFastPathWriteEligible = false) : IContainerMemberType;
+    bool IsSpanFastPathWriteEligible = false,
+    bool HasUniformSoaStride = false) : IContainerMemberType;
 
 public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }
@@ -417,7 +420,8 @@ public sealed record SequenceMemberType(
     IChain<IAccessChainNode>? LengthWidthChain = null,
     bool HasInvalidLengthWidth = false,
     AlignEndModel? ElementAlignStart = null,
-    AlignEndModel? ElementAlignEnd = null) : ISequenceMemberType;
+    AlignEndModel? ElementAlignEnd = null,
+    bool IsStructOfArrays = false) : ISequenceMemberType;
 
 public sealed record UntilModel(
     bool IsPredicate,

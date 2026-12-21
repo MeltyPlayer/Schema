@@ -302,6 +302,12 @@ internal static class SequenceMemberParser {
       };
     }
 
+    if (memberBetterSymbol.HasAttribute<StructOfArraysAttribute>()) {
+      sequenceMemberType = sequenceMemberType with {
+          IsStructOfArrays = true,
+      };
+    }
+
     return sequenceMemberType;
   }
 
