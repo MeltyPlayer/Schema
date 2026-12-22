@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 using NUnit.Framework;
@@ -204,6 +205,21 @@ internal sealed class TextReaderSlice6Tests {
     var prefix = boundaryTr.ReadUpToAndPastTerminator(new[] { "AB", "A" });
     Assert.AreEqual(8191, prefix.Length);
     Assert.AreEqual("after", boundaryTr.ReadRemainder());
+
+    // UTF-16 BE, UTF-32 LE, and UTF-32 BE BOM detection
+    var be16Bytes = new byte[] { 0xFE, 0xFF }.Concat(Encoding.BigEndianUnicode.GetBytes("hi")).ToArray();
+    using var be16Tr = new SchemaTextReader(new MemoryStream(be16Bytes));
+    Assert.AreEqual("hi", be16Tr.ReadRemainder());
+
+    var le32Bytes = new byte[] { 0xFF, 0xFE, 0x00, 0x00 }.Concat(Encoding.UTF32.GetBytes("ok")).ToArray();
+    using var le32Tr = new SchemaTextReader(new MemoryStream(le32Bytes));
+    Assert.AreEqual("ok", le32Tr.ReadRemainder());
+
+    var be32Bytes = new byte[] { 0x00, 0x00, 0xFE, 0xFF }
+        .Concat(new UTF32Encoding(bigEndian: true, byteOrderMark: false).GetBytes("be"))
+        .ToArray();
+    using var be32Tr = new SchemaTextReader(new MemoryStream(be32Bytes));
+    Assert.AreEqual("be", be32Tr.ReadRemainder());
   }
 
   private sealed class ShortReadStream(

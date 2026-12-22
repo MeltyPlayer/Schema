@@ -29,6 +29,7 @@ internal static class ContainerCodegen {
 
     if (overrideQualifiedTypeName != null &&
         targetPrefix != "this." &&
+        isStruct &&
         !member.IsShared &&
         !isNullable &&
         !useStaticReadNew &&

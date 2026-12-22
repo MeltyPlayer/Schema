@@ -160,15 +160,25 @@ public class BinarySchemaReaderGenerator {
         BinarySchemaChunksGenerator.CanEmitInterfaceAndMembers(container.Chunks);
     var hasReadOnlyPositions = container.Members.OfType<ISchemaValueMember>().Any(
         vm => !vm.IsSkipped && vm.IsPosition && vm.MemberType.IsReadOnly);
+    var hasReadOnlyMutableSeqs =
+        SharedCodegenHelpers.HasReadNewReadOnlyMutableSequences(container, readNew);
     var needsResultVar =
-        hasContainerAsserts || hasProvides || hasOrderedChunks || hasReadOnlyPositions;
+        hasContainerAsserts ||
+        hasProvides ||
+        hasOrderedChunks ||
+        hasReadOnlyPositions ||
+        hasReadOnlyMutableSeqs;
+
+    if (needsResultVar) {
+      sw.WriteLine($"{container.Type.FullTypeKey} _result = default!;");
+    }
 
     void EmitCreateResult(ISourceWriter writer, bool forceVar) {
       SharedCodegenHelpers.EmitReadNewObjectCreation(
           writer,
           container,
           readNew,
-          forceVar ? "var _result = " : "return ");
+          forceVar ? "_result = " : "return ");
     }
 
     var constructedBeforeChunks = false;
@@ -189,6 +199,7 @@ public class BinarySchemaReaderGenerator {
       EmitCreateResult(sw, forceVar: needsResultVar);
     }
 
+    SharedCodegenHelpers.EmitReadNewReadOnlySequenceCopies(sw, container, readNew, "_result");
     SharedCodegenHelpers.EmitReadNewPositionAsserts(sw, container, "_result");
 
     ValidationCodegen.EmitContainerValidations(sw, container, "_result");
@@ -591,7 +602,7 @@ public class BinarySchemaReaderGenerator {
         var endSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
         sw.WriteLine(
             $"{READER}.PushMemberEndianness({CodegenFormatting.FormatEndiannessArg(endianness, endSelf)});");
-        HandleSteps_(sw, memberEndiannessBinaryStep.Children, inBlock, targetPrefix);
+        HandleSteps_(sw, memberEndiannessBinaryStep.Children, inBlock, targetPrefix, containerFixedSize: containerFixedSize);
         sw.WriteLine($"{READER}.PopEndianness();");
         break;
       }
@@ -701,7 +712,7 @@ public class BinarySchemaReaderGenerator {
               $"{READER}.BeginTransformRead((_raw, _out) => {txVar}!.Decode(_raw, _out));");
           sw.ExitBlock();
           sw.EnterBlock("try");
-          HandleSteps_(sw, transformStep.Children, true, targetPrefix, transformDepth: transformDepth + 1);
+          HandleSteps_(sw, transformStep.Children, true, targetPrefix, onBeforeOrderedChunks, containerFixedSize, transformDepth + 1);
           sw.ExitBlock();
           sw.EnterBlock("finally");
           sw.EnterBlock($"if ({activeVar})");
@@ -718,7 +729,7 @@ public class BinarySchemaReaderGenerator {
           sw.WriteLine(
               $"{READER}.BeginTransformRead((_raw, _out) => {txVar}.Decode(_raw, _out));");
           sw.EnterBlock("try");
-          HandleSteps_(sw, transformStep.Children, true, targetPrefix, transformDepth: transformDepth + 1);
+          HandleSteps_(sw, transformStep.Children, true, targetPrefix, onBeforeOrderedChunks, containerFixedSize, transformDepth + 1);
           sw.ExitBlock();
           sw.EnterBlock("finally");
           sw.WriteLine($"{READER}.EndTransformRead();");
@@ -732,7 +743,7 @@ public class BinarySchemaReaderGenerator {
           sw.WriteLine(
               $"{READER}.BeginTransformRead(static (_raw, _out) => {txTargetExpr}.Decode(_raw, _out));");
           sw.EnterBlock("try");
-          HandleSteps_(sw, transformStep.Children, true, targetPrefix, transformDepth: transformDepth + 1);
+          HandleSteps_(sw, transformStep.Children, true, targetPrefix, onBeforeOrderedChunks, containerFixedSize, transformDepth + 1);
           sw.ExitBlock();
           sw.EnterBlock("finally");
           sw.WriteLine($"{READER}.EndTransformRead();");
@@ -741,13 +752,13 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case ValidateMemberBinaryStep validateStep: {
-        HandleSteps_(sw, validateStep.Children, inBlock, targetPrefix);
+        HandleSteps_(sw, validateStep.Children, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize, transformDepth);
         ValidationCodegen.EmitMemberValidations(sw, validateStep.Member, targetPrefix);
         break;
       }
       case MemberTrackingBinaryStep or SharedMemberBinaryStep
           or SharedMemberBeginEndBinaryStep or NullableGuardBinaryStep: {
-        HandleSteps_(sw, ((IGroupBinaryStep) step).Children, inBlock, targetPrefix);
+        HandleSteps_(sw, ((IGroupBinaryStep) step).Children, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize, transformDepth);
         break;
       }
       case MemberBinaryStep memberBinaryStep: {

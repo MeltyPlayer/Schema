@@ -279,26 +279,26 @@ public class TypeInfoParser {
     }
 
     if (typeSymbol.IsGenericTypeParameter(out var typeParameterSymbol)) {
-      var constraintTypeInfos =
-          typeParameterSymbol
-              .ConstraintTypes
-              .Where(t => t is not IErrorTypeSymbol)
-              .Select(constraintType => {
-                        var parseStatus = this.ParseTypeSymbol(
-                            constraintType,
-                            isReadonly,
-                            out var constraintTypeInfo);
-
-                        if (parseStatus != ParseStatus.SUCCESS) {
-                          Asserts.Fail($"Expected {parseStatus} to equal {ParseStatus.SUCCESS}.");
-                        }
-
-                        return constraintTypeInfo;
-                      })
-              .ToArray();
+      var constraintTypeInfos = new List<ITypeInfo>();
+      foreach (var constraintType in typeParameterSymbol.ConstraintTypes) {
+        if (constraintType is IErrorTypeSymbol) {
+          continue;
+        }
+        var parseStatus = this.ParseTypeSymbol(
+            constraintType,
+            isReadonly,
+            out var constraintTypeInfo);
+        if (parseStatus != ParseStatus.SUCCESS || constraintTypeInfo == null) {
+          typeInfo = null!;
+          return parseStatus == ParseStatus.SUCCESS
+              ? ParseStatus.NOT_IMPLEMENTED
+              : parseStatus;
+        }
+        constraintTypeInfos.Add(constraintTypeInfo);
+      }
 
       typeInfo = new GenericTypeInfo(
-          constraintTypeInfos,
+          constraintTypeInfos.ToArray(),
           typeSymbol,
           isReadonly,
           isNullable);

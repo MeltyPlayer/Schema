@@ -105,7 +105,7 @@ public static class BinarySchemaAssert {
       Func<IBinaryReader, T> readFunc,
       bool assertExactLength)
       where T : IBinarySerializable {
-    var bw = new SchemaBinaryWriter(endianness);
+    using var bw = new SchemaBinaryWriter(endianness);
     value.Write(bw);
 
     var actualBytes = await GetEndianBinaryWriterBytes(bw);
@@ -127,7 +127,7 @@ public static class BinarySchemaAssert {
     br.Position = readerStartPos;
     var expectedBytes = br.ReadBytes(expectedReadLength);
 
-    var bw = new SchemaBinaryWriter(br.Endianness);
+    using var bw = new SchemaBinaryWriter(br.Endianness);
     instance.Write(bw);
 
     var actualBytes = await GetEndianBinaryWriterBytes(bw);

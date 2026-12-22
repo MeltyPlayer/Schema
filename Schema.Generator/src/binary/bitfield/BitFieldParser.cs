@@ -216,6 +216,16 @@ public static class BitFieldParser {
         continue;
       }
 
+      if (propSymbol.IsRequired) {
+        Report_(
+            containerBetterSymbol,
+            propSymbol,
+            BitFieldValidator.BITFIELD_REQUIRED_MEMBER_NOT_SUPPORTED_RULE,
+            propSymbol.Name,
+            containerSymbol.Name);
+        continue;
+      }
+
       if (!TryClassifyPropertyType_(
               containerSymbol,
               propSymbol.Type,
@@ -278,7 +288,7 @@ public static class BitFieldParser {
         var totalFpBits = fixedPointAttr.SignBits +
                           fixedPointAttr.IntegerBits +
                           fixedPointAttr.FractionBits;
-        if (fixedPointAttr.SignBits < 0 ||
+        if (fixedPointAttr.SignBits is < 0 or > 1 ||
             fixedPointAttr.IntegerBits < 0 ||
             fixedPointAttr.FractionBits < 0 ||
             totalFpBits != count) {

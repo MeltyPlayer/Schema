@@ -639,5 +639,55 @@ internal partial class SectionBuildTests {
     CollectionAssert.AreEqual(new byte[] { 0x99 }, condFullRead.OptBytes);
     CollectionAssert.AreEqual(new byte[] { 0xCC }, condFullRead.AlwaysBytes);
   }
+
+  public enum StringOrEnumLabel { Target }
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd("StringSec")]
+  public sealed partial class StringKeyedLabelAndDeferredPack : IBinaryConvertible {
+    [WPointerToLabel("StringBody")]
+    public uint StringLabelPtr { get; private set; }
+
+    [WPointerToLabel(StringOrEnumLabel.Target)]
+    public uint EnumLabelPtr { get; private set; }
+
+    [WPointerToLabelOrNull("StringOpt", 0xFFFFFFFFu)]
+    public uint StringOptPtr { get; private set; }
+
+    [WMarkLabel("StringBody")]
+    [RAtPointer(nameof(StringLabelPtr))]
+    public uint BodyVal { get; set; }
+
+    [WMarkLabel(StringOrEnumLabel.Target)]
+    [RAtPointer(nameof(EnumLabelPtr))]
+    public ushort EnumVal { get; set; }
+
+    [RAtPointerOrNull(nameof(StringOptPtr), 0xFFFFFFFFu)]
+    [WMarkLabel("StringOpt")]
+    [WDeferTo("StringSec")]
+    public byte? OptVal { get; set; }
+  }
+
+  [Test]
+  public async Task TestNonNullAndStringKeyedLabelPointersRoundTrip() {
+    var src1 = new StringKeyedLabelAndDeferredPack {
+        BodyVal = 0x11223344u,
+        EnumVal = 0x5566,
+        OptVal = 0x77,
+    };
+    var dst1 = await BinarySchemaAssert.WritesAndReadsIdentically(src1, assertExactLength: false);
+    Assert.AreEqual(0x11223344u, dst1.BodyVal);
+    Assert.AreEqual(0x5566, dst1.EnumVal);
+    Assert.AreEqual(0x77, dst1.OptVal);
+
+    var src2 = new StringKeyedLabelAndDeferredPack {
+        BodyVal = 0xAABBCCDDu,
+        EnumVal = 0x1234,
+        OptVal = null,
+    };
+    var dst2 = await BinarySchemaAssert.WritesAndReadsIdentically(src2, assertExactLength: false);
+    Assert.AreEqual(0xFFFFFFFFu, dst2.StringOptPtr);
+    Assert.IsNull(dst2.OptVal);
+  }
 }
 

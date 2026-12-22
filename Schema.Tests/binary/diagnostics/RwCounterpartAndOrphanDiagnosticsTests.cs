@@ -1089,5 +1089,134 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
     Assert.IsTrue(mismatchedNullability.Diagnostics.Any(d =>
         d.Id == RwCounterpartValidator.MISSING_W_COUNTERPART_RULE.DiagnosticDescriptor.Id));
   }
+
+  [Test]
+  public void TestNewBugFixValidationDiagnosticsDoNotCrash() {
+    // 1. Method reference in attribute target reports SymbolException instead of SwitchExpressionException/NRE
+    var methodTarget = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class MethodTarget : IBinaryDeserializable {
+          public int GetLen() => 4;
+
+          [RElementCount(nameof(GetLen))]
+          public byte[] Data { get; set; } = [];
+        }
+        """);
+    Assert.IsTrue(methodTarget.Diagnostics.Any(d => d.Id == Rules.SymbolException.Id));
+
+    // 2. [FixedPoint] SignBits > 1 reports NotSupported
+    var badFixedPt = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadFpSign : IBinaryConvertible {
+          [FixedPoint(2, 6, 8)]
+          public float Val { get; set; }
+        }
+        """);
+    Assert.IsTrue(badFixedPt.Diagnostics.Any(d => d.Id == Rules.NotSupported.Id));
+
+    // 3. Invalid [SwitchOn] tag type with [SwitchDefault] only reports SWITCH_ON_INVALID_TAG_TYPE_RULE
+    var badSwitchTag = BinarySchemaTestUtil.ParseFirst(
+        """
+        using System.Numerics;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadSwitchTagHost : IBinaryDeserializable {
+          public Vector2 BadTag { get; set; }
+
+          [SwitchOn(nameof(BadTag))]
+          [SwitchDefault(typeof(int))]
+          public int Payload { get; set; }
+        }
+        """);
+    Assert.IsTrue(badSwitchTag.Diagnostics.Any(d =>
+        d.Id == UnionValidator.SWITCH_ON_INVALID_TAG_TYPE_RULE.DiagnosticDescriptor.Id));
+
+    // 4. [BitFieldSchema] with required property reports BITFIELD_REQUIRED_MEMBER_NOT_SUPPORTED_RULE
+    var badBitFieldParsed = BinarySchemaTestUtil.ParseFirstBitField(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BitFieldSchema<uint>]
+        public partial struct BadReqBits : IBinaryConvertible {
+          [Bits(32)]
+          public required partial uint Flags { get; set; }
+        }
+        """);
+    Assert.IsTrue(badBitFieldParsed.DiagnosticModels.Any(d =>
+        d.Descriptor.Id == BitFieldValidator.BITFIELD_REQUIRED_MEMBER_NOT_SUPPORTED_RULE.DiagnosticDescriptor.Id));
+
+    // 5. Private [Assert] / [WChecksum] method is rejected cleanly
+    var privAssert = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public class BaseAssertHost {
+          private static bool Check(int x) => x > 0;
+        }
+
+        [BinarySchema]
+        public partial class DerivedBadAssert : BaseAssertHost, IBinaryDeserializable {
+          [Assert(nameof(Check))]
+          public int Value { get; set; }
+        }
+        """);
+    Assert.IsTrue(privAssert.Diagnostics.Any(d =>
+        d.Id == ExtensionFeatureValidators.ASSERT_INVALID_METHOD_RULE.DiagnosticDescriptor.Id));
+
+    // 6. Ignored dynamic [Endianness] target on ReadNew record reports single diagnostic
+    var badDynEnd = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial record BadDynEndRec(int Value) : IBinaryDeserializable<BadDynEndRec> {
+          [Ignore] public bool IsBig => true;
+          [Endianness(nameof(IsBig))] public int Value { get; init; } = Value;
+        }
+        """);
+    Assert.IsTrue(badDynEnd.Diagnostics.Any(d =>
+        d.Id == EndiannessValidator.DYNAMIC_ENDIANNESS_INVALID_TARGET_RULE.DiagnosticDescriptor.Id));
+
+    // 7. Getter-only fixed array without length attribute on ReadNew type reports READ_NEW_READONLY_FIXED_ARRAY_RULE
+    var badReadOnlyArr = BinarySchemaTestUtil.ParseFirst(
+        """
+        using schema.binary;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadReadOnlyArrDoc(int header) : IBinaryDeserializable<BadReadOnlyArrDoc> {
+          public int Header { get; } = header;
+          public int[] FixedArr { get; } = new int[2];
+        }
+        """);
+    Assert.IsTrue(badReadOnlyArr.Diagnostics.Any(d =>
+        d.Id == ExtensionFeatureValidators.READ_NEW_READONLY_FIXED_ARRAY_RULE.DiagnosticDescriptor.Id));
+  }
 }
 

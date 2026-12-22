@@ -92,6 +92,11 @@ public sealed class BitFieldValidator : IContainerValidator {
           "[BitFieldSchema] struct cannot be readonly",
           "Type '{0}' uses [BitFieldSchema] and cannot be declared as readonly because RawValue and Read mutate the struct.");
 
+  public static readonly Rule BITFIELD_REQUIRED_MEMBER_NOT_SUPPORTED_RULE
+      = new(
+          "[BitFieldSchema] properties cannot use the 'required' modifier",
+          "Property '{0}' in [BitFieldSchema] struct '{1}' cannot be marked 'required'.");
+
   public static readonly Rule BITFIELD_RESERVED_MEMBER_NAME_RULE
       = new(
           "[BitFieldSchema] member uses reserved generated name",

@@ -138,5 +138,12 @@ public class BitLogicTests {
     Assert.AreEqual(0UL, BitLogic.ConvertDoubleToFixedPoint64(-1.5, 0, 16, 16));
     Assert.AreEqual(0UL, BitLogic.ConvertDoubleToFixedPoint64(double.NaN, 0, 16, 16));
     Assert.AreEqual(0UL, BitLogic.ConvertDoubleToFixedPoint64(double.NaN, 1, 15, 16));
+
+    // Additional coverage for 64-bit Single fixed point & double UNorm
+    Assert.AreEqual(
+        BitLogic.ConvertDoubleToFixedPoint64(2.5, 1, 7, 8),
+        BitLogic.ConvertSingleToFixedPoint64(2.5f, 1, 7, 8));
+    Assert.AreEqual(1.0, BitLogic.ConvertUNormToDouble(255UL, 8), 1e-6);
+    Assert.AreEqual(0.0, BitLogic.ConvertUNormToDouble(0UL, 8), 1e-6);
   }
 }

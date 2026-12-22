@@ -171,6 +171,67 @@ internal static class SharedCodegenHelpers {
     sw.ExitBlock(blockSuffix ?? ";");
   }
 
+  public static bool HasReadNewReadOnlyMutableSequences(
+      IBinarySchemaContainer container,
+      ReadNewModel readNew) {
+    var ctorParamNames = new HashSet<string>(
+        readNew.ConstructorParams.Select(p => p.MemberName),
+        StringComparer.Ordinal);
+    var initNames = new HashSet<string>(
+        readNew.InitializerMemberNames,
+        StringComparer.Ordinal);
+    foreach (var member in container.Members) {
+      if (member is ISchemaValueMember {
+              IsSkipped: false,
+              IsPosition: false,
+              MemberType: ISequenceMemberType {
+                  IsReadOnly: true,
+                  SequenceType: SequenceType.MUTABLE_LIST or SequenceType.MUTABLE_ARRAY,
+              }
+          } vm &&
+          !ctorParamNames.Contains(vm.Name) &&
+          !initNames.Contains(vm.Name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public static void EmitReadNewReadOnlySequenceCopies(
+      ISourceWriter sw,
+      IBinarySchemaContainer container,
+      ReadNewModel readNew,
+      string resultVar) {
+    var ctorParamNames = new HashSet<string>(
+        readNew.ConstructorParams.Select(p => p.MemberName),
+        StringComparer.Ordinal);
+    var initNames = new HashSet<string>(
+        readNew.InitializerMemberNames,
+        StringComparer.Ordinal);
+    foreach (var member in container.Members) {
+      if (member is not ISchemaValueMember {
+              IsSkipped: false,
+              IsPosition: false,
+              MemberType: ISequenceMemberType {
+                  IsReadOnly: true,
+                  SequenceType: SequenceType.MUTABLE_LIST or SequenceType.MUTABLE_ARRAY,
+              } seq
+          } vm ||
+          ctorParamNames.Contains(vm.Name) ||
+          initNames.Contains(vm.Name)) {
+        continue;
+      }
+
+      var propAccess = $"{resultVar}.{vm.Name.EscapeKeyword()}";
+      var localVar = $"_m_{vm.Name.TrimStart('@')}";
+      if (seq.SequenceType == SequenceType.MUTABLE_LIST) {
+        sw.WriteLine($"if ({localVar} != null && {propAccess} != null) {{ {propAccess}.Clear(); {propAccess}.AddRange({localVar}); }}");
+      } else {
+        sw.WriteLine($"if ({localVar} != null && {propAccess} != null) {{ System.Array.Copy({localVar}, {propAccess}, System.Math.Min({localVar}.Length, {propAccess}.Length)); }}");
+      }
+    }
+  }
+
   public static void EmitReadNewSpanFastPathCheck(
       ISourceWriter sw,
       string readerName,

@@ -48,7 +48,7 @@ internal static class ProvideGraphValidator {
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
                   ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor,
-                  failingNode.Location.ToLocation(),
+                  failingNode.Location,
                   failingNode.DisplayName,
                   injectReq.DisplayTypeName,
                   injectReq.MemberName,

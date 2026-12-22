@@ -49,6 +49,7 @@ internal static partial class BinarySchemaSpanGenerator {
         container,
         readNew,
         "value = ");
+    SharedCodegenHelpers.EmitReadNewReadOnlySequenceCopies(sw, container, readNew, "value");
     foreach (var member in container.Members) {
       if (member is ISchemaValueMember { IsSkipped: false, IsPosition: true } roPos &&
           roPos.MemberType.IsReadOnly) {

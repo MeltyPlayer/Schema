@@ -183,7 +183,11 @@ public sealed class EndiannessValidator
 
     if (targetTypeSym == null ||
         targetTypeSym.NullableAnnotation == NullableAnnotation.Annotated ||
-        targetTypeSym.IsType(typeof(System.Nullable<>))) {
+        targetTypeSym.IsType(typeof(System.Nullable<>)) ||
+        (targetSym != null &&
+         targetSym.HasAttribute<IgnoreAttribute>() &&
+         !targetSym.HasAttribute<InjectFromContextAttribute>() &&
+         parser.ReadNewParser.AnalyzePreMemberParse(containerSymbol.TypedSymbol).UsesReadNewConstruction)) {
       ReportTwoArgs_(
           reporterSymbol,
           DYNAMIC_ENDIANNESS_INVALID_TARGET_RULE,

@@ -911,7 +911,8 @@ public sealed partial class SchemaBinaryReader : IBinaryReader {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public bool TryReadFixedSpan(int byteCount, out ReadOnlySpan<byte> span) {
     var pos = this.windowPos_;
-    if ((uint) byteCount <= (uint) (this.windowAvailableEnd_ - pos)) {
+    var avail = this.windowAvailableEnd_ - pos;
+    if (byteCount >= 0 && byteCount <= avail) {
       span = new ReadOnlySpan<byte>(this.windowArray_, pos, byteCount);
       this.windowPos_ = pos + byteCount;
       return true;

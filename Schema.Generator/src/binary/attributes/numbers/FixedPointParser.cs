@@ -29,7 +29,7 @@ internal class FixedPointParser : IAttributeParser {
       var totalBits = fixedPointAttribute.SignBits +
                       fixedPointAttribute.IntegerBits +
                       fixedPointAttribute.FractionBits;
-      if (fixedPointAttribute.SignBits < 0 ||
+      if (fixedPointAttribute.SignBits is < 0 or > 1 ||
           fixedPointAttribute.IntegerBits < 0 ||
           fixedPointAttribute.FractionBits < 0 ||
           totalBits is <= 0 or > 64) {

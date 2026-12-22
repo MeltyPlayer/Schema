@@ -324,5 +324,63 @@ public partial class ReadNewAndRecordsBuildTests {
     var roVec = new ReadOnlyImmVecPacket { VecFmt = NumberType.Half };
     await BinarySchemaAssert.WritesAndReadsIdentically(roVec);
   }
+
+  [BinarySchema]
+  public partial record GenericClassReadNewWrapper<T>(T Data) : IBinaryConvertible<GenericClassReadNewWrapper<T>>
+      where T : IBinaryConvertible, new();
+
+  [BinarySchema]
+  public sealed partial class GenericInnerBox : IBinaryConvertible {
+    public int Code { get; set; }
+  }
+
+  [BinarySchema]
+  public readonly partial struct ParameterizedCtorPoint : IBinaryDeserializable<ParameterizedCtorPoint> {
+    public int X { get; }
+    public int Y { get; }
+
+    public ParameterizedCtorPoint(int x, int y) {
+      this.X = x;
+      this.Y = y;
+    }
+  }
+
+  [BinarySchema]
+  public sealed partial class ReadNewWithGetterOnlyMutableSeqs(int header, int fixedCount)
+      : IBinaryDeserializable<ReadNewWithGetterOnlyMutableSeqs> {
+    public int Header { get; } = header;
+
+    public int FixedCount { get; } = fixedCount;
+
+    [RElementCount(nameof(FixedCount))]
+    public List<int> FixedList { get; } = [];
+
+    [RUntilEof]
+    public List<byte> Tail { get; } = [];
+  }
+
+  [Test]
+  public async Task TestGenericReadNewStructParameterizedCtorAndGetterOnlyMutableSeqs() {
+    var genericSrc = new GenericClassReadNewWrapper<GenericInnerBox>(new GenericInnerBox { Code = 42 });
+    using (var bw = new SchemaBinaryWriter()) {
+      genericSrc.Write(bw);
+      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      using var br = new SchemaBinaryReader(bytes);
+      var genericDst = GenericClassReadNewWrapper<GenericInnerBox>.ReadNew(br);
+      Assert.AreEqual(42, genericDst.Data.Code);
+    }
+
+    using var ptBr = new SchemaBinaryReader([1, 0, 0, 0, 2, 0, 0, 0]);
+    var pt = ParameterizedCtorPoint.ReadNew(ptBr);
+    Assert.AreEqual(1, pt.X);
+    Assert.AreEqual(2, pt.Y);
+
+    using var seqBr = new SchemaBinaryReader([9, 0, 0, 0, 2, 0, 0, 0, 10, 0, 0, 0, 20, 0, 0, 0, 0xAA, 0xBB]);
+    var seqDst = ReadNewWithGetterOnlyMutableSeqs.ReadNew(seqBr);
+    Assert.AreEqual(9, seqDst.Header);
+    Assert.AreEqual(2, seqDst.FixedCount);
+    CollectionAssert.AreEqual(new[] { 10, 20 }, seqDst.FixedList);
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB }, seqDst.Tail);
+  }
 }
 

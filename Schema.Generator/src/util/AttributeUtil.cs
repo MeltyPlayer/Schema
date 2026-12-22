@@ -268,7 +268,7 @@ public static class AttributeUtil {
     var namedArgs = attributeData.NamedArguments;
     for (var i = 0; i < namedArgs.Length; ++i) {
       var namedArg = namedArgs[i];
-      if (namedArg.Value.Kind == TypedConstantKind.Type) {
+      if (namedArg.Value.Kind is TypedConstantKind.Type or TypedConstantKind.Error) {
         continue;
       }
 
@@ -280,15 +280,32 @@ public static class AttributeUtil {
 
       var property = metadata.GetProperty(namedArg.Key);
       if (property != null && property.CanWrite && property.PropertyType != typeof(Type)) {
-        property.SetValue(instance, value);
+        if (CanAssignNamedArgument_(property.PropertyType, value)) {
+          property.SetValue(instance, value);
+        }
         continue;
       }
 
       var field = metadata.GetField(namedArg.Key);
-      field?.SetValue(instance, value);
+      if (field != null && CanAssignNamedArgument_(field.FieldType, value)) {
+        field.SetValue(instance, value);
+      }
     }
 
     return instance;
+  }
+
+  private static bool CanAssignNamedArgument_(Type targetType, object? value) {
+    if (value == null) {
+      return !targetType.IsValueType || Nullable.GetUnderlyingType(targetType) != null;
+    }
+
+    var nonNullTarget = Nullable.GetUnderlyingType(targetType) ?? targetType;
+    if (nonNullTarget.IsEnum) {
+      return nonNullTarget.IsInstanceOfType(value) ||
+             Enum.GetUnderlyingType(nonNullTarget) == value.GetType();
+    }
+    return nonNullTarget.IsInstanceOfType(value);
   }
 
   /// <summary>

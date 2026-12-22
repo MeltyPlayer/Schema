@@ -758,4 +758,26 @@ internal partial class StructOfArraysBuildTests {
     CollectionAssert.AreEqual(src.Items, dst.Items);
     CollectionAssert.AreEqual(src.ImmItems, dst.ImmItems);
   }
+
+  [BinarySchema]
+  public partial struct MutablePointSoa : IBinaryConvertible {
+    public int X { get; set; }
+    public int Y { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class ReadOnlyStructSoaAssertHolder : IBinaryConvertible {
+    [StructOfArrays]
+    public ImmutableArray<MutablePointSoa> Points { get; } =
+        ImmutableArray.Create(new MutablePointSoa { X = 1, Y = 2 }, new MutablePointSoa { X = 3, Y = 4 });
+  }
+
+  [Test]
+  public async Task TestReadOnlyImmutableArrayMutableStructSoaRoundTrip() {
+    var src = new ReadOnlyStructSoaAssertHolder();
+    var rt = await BinarySchemaAssert.WritesAndReadsIdentically(src);
+    Assert.AreEqual(2, rt.Points.Length);
+    Assert.AreEqual(3, rt.Points[1].X);
+    Assert.AreEqual(4, rt.Points[1].Y);
+  }
 }

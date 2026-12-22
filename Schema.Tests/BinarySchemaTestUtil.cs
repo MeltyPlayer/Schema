@@ -423,8 +423,9 @@ internal static class BinarySchemaTestUtil {
                                        .OfType<TypeDeclarationSyntax>()) {
       if (semanticModel.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol &&
           symbol.GetAttributes().Any(
-              a => a.AttributeClass?.ToDisplayString() ==
-                   typeof(BitFieldSchemaAttribute).FullName)) {
+              a => a.AttributeClass?.Name == nameof(BitFieldSchemaAttribute) &&
+                   a.AttributeClass?.ContainingNamespace.ToDisplayString() ==
+                   "schema.binary.attributes")) {
         return BitFieldParser.Parse(symbolCache.FromType(symbol));
       }
     }

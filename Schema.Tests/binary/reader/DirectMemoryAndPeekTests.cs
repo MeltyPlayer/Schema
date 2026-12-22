@@ -120,5 +120,27 @@ internal sealed class DirectMemoryAndPeekTests {
     Assert.That(br.TryPeekInt32(out _), Is.False);
     Assert.That(br.TryPeekInt16(out _), Is.True);
   }
+
+  [Test]
+  public void TestTryReadFixedSpanAndTransformPastEofDoNotUnderflow() {
+    using var br = new SchemaBinaryReader(new byte[] { 1, 2, 3, 4 }, Endianness.LittleEndian);
+    br.Position = 8; // Past EOF
+    Assert.That(br.TryReadFixedSpan(4, out _), Is.False);
+    Assert.That(br.TryReadFixedSpan(0, out _), Is.False);
+
+    var called = false;
+    br.BeginTransformRead((src, dst) => {
+      called = true;
+      Assert.That(src.Length, Is.EqualTo(0));
+      dst.Write(new byte[] { 0x42 });
+    });
+    try {
+      Assert.That(called, Is.True);
+      Assert.That(br.ReadByte(), Is.EqualTo(0x42));
+    } finally {
+      br.EndTransformRead();
+    }
+    br.Close();
+  }
 }
 

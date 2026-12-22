@@ -43,17 +43,30 @@ internal static class UnionParser {
       return false;
     }
 
+    if (tagTypeSymbol == null || tagTypeInfo == null) {
+      unionMemberType = null;
+      return false;
+    }
+
     var declaredTargetNonNullableType = memberTypeInfo.TypeSymbol.AsNonNullable();
     var declaredIsObject =
         declaredTargetNonNullableType.SpecialType == SpecialType.System_Object;
 
+    var unwrappedTagType = tagTypeSymbol.AsNonNullable();
     var tagKind = ResolveTagKindFromSymbol_(tagTypeSymbol);
     var tagIntType = tagKind == SwitchTagKind.ENUM &&
-                     tagTypeSymbol.AsNonNullable().IsEnum(out var enumUnderlying)
+                     unwrappedTagType.IsEnum(out var enumUnderlying)
         ? enumUnderlying
         : tagTypeInfo is IIntegerTypeInfo intInfo
             ? intInfo.IntegerType
             : IntegerType.Undefined;
+    var hasInvalidTagType =
+        tagKind == SwitchTagKind.INTEGER &&
+        ((tagIntType == IntegerType.Undefined &&
+          unwrappedTagType.SpecialType is not (SpecialType.System_Boolean or SpecialType.System_Char)) ||
+         (tagTypeInfo is IPrimitiveTypeInfo {
+             PrimitiveType: SchemaPrimitiveType.Int128 or SchemaPrimitiveType.UInt128
+         }));
     var isTagIgnored =
         tagMemberSymbol.Symbol.HasAttribute<IgnoreAttribute>() ||
         tagMemberSymbol.Symbol.HasAttribute<InjectFromContextAttribute>();
@@ -93,7 +106,8 @@ internal static class UnionParser {
         TagDisplayName: tagDisplayName,
         MissingCases: missingCases,
         IsTagIgnored: isTagIgnored,
-        HasOverlappingTagRanges: hasOverlappingTagRanges);
+        HasOverlappingTagRanges: hasOverlappingTagRanges,
+        HasInvalidTagType: hasInvalidTagType);
     return true;
   }
 

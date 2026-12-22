@@ -50,7 +50,9 @@ internal static partial class BinarySchemaSpanGenerator {
         sw.WriteLine("");
       }
 
-      var sizeExpr = containerSize != null && !ContainsAlignmentStep_(steps)
+      var sizeExpr = containerSize != null &&
+                     !ContainsAlignmentStep_(steps) &&
+                     !ContainsVariableWriteSizeStep_(steps)
           ? $"{containerSize.Value}"
           : "null";
       var writeNewPrefix = container.BaseHidesSpanWrite ? "new " : "";
@@ -58,6 +60,31 @@ internal static partial class BinarySchemaSpanGenerator {
       sw.WriteLine("");
       EmitWriteFast_(sw, container, steps, constantFixups);
     }
+  }
+
+  private static bool ContainsVariableWriteSizeStep_(IReadOnlyList<IBinaryStep> steps) {
+    foreach (var step in steps) {
+      switch (step) {
+        case MemberBinaryStep { Member: ISchemaValueMember { IsSkipped: false, IsPosition: false } vm }:
+          if (vm.If == null &&
+              vm.MemberType is IContainerMemberType { IsNullable: true } or IKnownStructMemberType { IsNullable: true }) {
+            return true;
+          }
+          break;
+        case IfBinarySteps ifStep:
+          if (ContainsVariableWriteSizeStep_(ifStep.TrueChildren) ||
+              ContainsVariableWriteSizeStep_(ifStep.FalseChildren)) {
+            return true;
+          }
+          break;
+        case IGroupBinaryStep g:
+          if (ContainsVariableWriteSizeStep_(g.Children)) {
+            return true;
+          }
+          break;
+      }
+    }
+    return false;
   }
 
   private static bool ContainsAlignmentStep_(IReadOnlyList<IBinaryStep> steps) {

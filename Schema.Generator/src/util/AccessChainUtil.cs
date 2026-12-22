@@ -102,7 +102,7 @@ internal static class AccessChainUtil {
           diagnosticReporter.ReportDiagnosticModel(
               DiagnosticModel.Create(
                   Rules.DependentMustComeAfterSource,
-                  rootDetail.Location.ToLocation(),
+                  rootDetail.Location,
                   rootDetail.MemberName));
         }
       }
@@ -115,13 +115,13 @@ internal static class AccessChainUtil {
           diagnosticReporter.ReportDiagnosticModel(
               DiagnosticModel.Create(
                   Rules.AllMembersInChainMustUseSchema,
-                  detail.Location.ToLocation(),
+                  detail.Location,
                   detail.MemberName));
         } else if (detail.MissingTrackScopesContainerName is { } missingTrackName) {
           diagnosticReporter.ReportDiagnosticModel(
               DiagnosticModel.Create(
                   Rules.ExternalContainerRequiresTrackMemberScopes,
-                  rootDetail.Location.ToLocation(),
+                  rootDetail.Location,
                   missingTrackName));
         }
       }
@@ -156,9 +156,23 @@ internal static class AccessChainUtil {
       return false;
     }
 
-    TypeInfoParser.Instance.ParseMember(memberSymbol.Symbol,
-                                        out memberTypeSymbol,
-                                        out memberTypeInfo);
+    if (!TypeInfoParser.Instance.ParseMember(memberSymbol.Symbol,
+                                             out memberTypeSymbol,
+                                             out memberTypeInfo)
+                                             .Equals(TypeInfoParser.ParseStatus.SUCCESS) ||
+        memberTypeSymbol == null ||
+        memberTypeInfo == null) {
+      diagnosticReporter?.ReportDiagnosticModel(
+          DiagnosticModel.Create(
+              Rules.SymbolException,
+              diagnosticAnchor.Locations.FirstOrDefault(),
+              $"Member \"{memberName}\" in container {containerSymbol.Name} has an unsupported member kind or type.",
+              ""));
+      memberTypeSymbol = null!;
+      memberTypeInfo = null!;
+      return false;
+    }
+
     return true;
   }
 
@@ -218,7 +232,7 @@ internal static class AccessChainUtil {
         nodes.Add(new AccessChainNode(
             containerKey,
             rootSymbol.Name,
-            rootTypeInfo.IsNullable,
+            rootTypeInfo?.IsNullable ?? false,
             true));
         nodeDetails.Add((
             rootSymbol.Name,

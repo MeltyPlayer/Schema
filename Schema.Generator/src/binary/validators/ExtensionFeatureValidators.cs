@@ -90,6 +90,11 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
           "Immutable types do not support instance [RLogic]",
           "Type '{0}' uses ReadNew constructor/init deserialization and cannot use instance [RLogic] methods.");
 
+  public static readonly Rule READ_NEW_READONLY_FIXED_ARRAY_RULE
+      = new(
+          "Immutable types do not support getter-only fixed arrays without a length attribute",
+          "Type '{0}' uses ReadNew constructor/init deserialization and cannot deserialize a getter-only fixed-size array/Memory property whose length comes only from its instance initializer.");
+
   public static void ValidateContainer(
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       TransformModel? transform,
@@ -128,6 +133,9 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
       if (readNewModel.HasReadLogicError) {
         containerSymbol.Report(READ_NEW_CANNOT_RUN_INSTANCE_RLOGIC_RULE);
       }
+      if (readNewModel.HasReadOnlyFixedArrayError) {
+        containerSymbol.Report(READ_NEW_READONLY_FIXED_ARRAY_RULE);
+      }
       foreach (var p in readNewModel.ConstructorParams) {
         if (p.DiParam is { } diParam) {
           ReportSingleDiParamDiagnostic_(containerSymbol, diParam);
@@ -157,11 +165,14 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
         IGenericMemberType { ConstraintType: IContainerMemberType gCm } => gCm,
         _ => null,
     };
-    if (valueMember.MemberType is IContainerMemberType {
-            IsReadOnly: true,
-            IsStruct: false,
-            HasAccessibleParameterlessCtor: false,
-            DiConstructor: { HasDiConstructor: true },
+    if (valueMember is {
+            IsChunkMember: false,
+            MemberType: IContainerMemberType {
+                IsReadOnly: true,
+                IsStruct: false,
+                HasAccessibleParameterlessCtor: false,
+                DiConstructor: { HasDiConstructor: true },
+            }
         }) {
       var ownerType = memberSymbol.GetContainingType()?.TypedSymbol;
       if (ownerType != null &&

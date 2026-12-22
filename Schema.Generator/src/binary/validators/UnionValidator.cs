@@ -52,6 +52,11 @@ public sealed class UnionValidator : IValueMemberValidator {
           $"{nameof(SwitchCaseAttribute)} tag value is out of range for {nameof(SwitchOnAttribute)} member type",
           $"Member '{{0}}' has a {nameof(SwitchCaseAttribute)} whose tag value is outside the range of the [SwitchOn] member's integer type.");
 
+  public static readonly Rule SWITCH_ON_INVALID_TAG_TYPE_RULE
+      = new(
+          $"Invalid {nameof(SwitchOnAttribute)} tag type",
+          $"Member '{{0}}' switches on an unsupported tag type (use an integral, bool, char, string, or enum type).");
+
   public static readonly Rule INLINE_SWITCH_REQUIRES_SEQUENCE_RULE
       = new(
           $"{nameof(SwitchOnElementsAttribute)} requires a sequence member",
@@ -205,6 +210,10 @@ public sealed class UnionValidator : IValueMemberValidator {
 
     if (valueMember.MemberType is not IUnionMemberType unionMemberType) {
       return;
+    }
+
+    if (unionMemberType is UnionMemberType { HasInvalidTagType: true }) {
+      memberSymbol.Report(SWITCH_ON_INVALID_TAG_TYPE_RULE);
     }
 
     ValidateCasesAndDefault_(

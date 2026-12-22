@@ -314,5 +314,36 @@ public partial class BitFieldTests {
     Assert.AreEqual((ushort) 0xABC, decoded.Bf24.UnsignedVal);
 #endif
   }
+
+  [BitFieldSchema(IntegerType.UInt64)]
+  [Endianness(Endianness.BigEndian)]
+  public partial struct PackedSigned64 : IBinaryConvertible {
+    [Bits(40, SignExtend = true)]
+    public partial long Signed40 { get; set; }
+
+    [Bits(24)]
+    public partial uint Rest24 { get; set; }
+  }
+
+  [BitFieldSchema(IntegerType.UInt16)]
+  [Endianness(Endianness.BigEndian)]
+  public partial struct PackedSigned16 : IBinaryConvertible {
+    [Bits(6, SignExtend = true)]
+    public partial sbyte Low6 { get; set; }
+
+    [Bits(10)]
+    public partial ushort High10 { get; set; }
+  }
+
+  [Test]
+  public async Task TestSigned16And64BigEndianAndSignExtendOver32BitsRoundTrip() {
+    var bf64 = new PackedSigned64 { Signed40 = -123456789012L, Rest24 = 0x123456u };
+    Assert.AreEqual(-123456789012L, bf64.Signed40);
+    await BinarySchemaAssert.WritesAndReadsIdentically(bf64, Endianness.LittleEndian);
+
+    var bf16 = new PackedSigned16 { Low6 = -17, High10 = 777 };
+    Assert.AreEqual(-17, bf16.Low6);
+    await BinarySchemaAssert.WritesAndReadsIdentically(bf16, Endianness.LittleEndian);
+  }
 }
 

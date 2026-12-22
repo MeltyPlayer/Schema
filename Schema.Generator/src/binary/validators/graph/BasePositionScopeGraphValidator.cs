@@ -54,8 +54,8 @@ internal static class BasePositionScopeGraphValidator {
           }
 
           var reportLoc = failingKey == node.TypeKey
-              ? entry.Location.ToLocation()
-              : failingNode.Location.ToLocation();
+              ? entry.Location
+              : failingNode.Location;
           diagnostics.Add(new SchemaGraphDiagnostic(
               TargetTypeKey: failingKey,
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,

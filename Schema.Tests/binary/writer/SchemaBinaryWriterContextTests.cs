@@ -799,4 +799,94 @@ public sealed class SchemaBinaryWriterContextTests {
     dupBw.MarkLabel("dup");
     Assert.Throws<InvalidOperationException>(() => dupBw.MarkLabel("dup"));
   }
+
+  [Test]
+  public async Task TestNestedScopedWriteFailureDoesNotCorruptOuterTransformStack() {
+    using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    var outerRan = false;
+
+    Assert.Throws<InvalidOperationException>(() => {
+      bw.ScopedWrite(
+          (src, dst) => {
+            var span = dst.GetSpan(src.Length);
+            src.CopyTo(span);
+            dst.Advance(src.Length);
+          },
+          () => {
+            outerRan = true;
+            bw.WriteUInt16(0x1234);
+            bw.ScopedWrite(
+                (src, dst) => {
+                  var span = dst.GetSpan(src.Length);
+                  src.CopyTo(span);
+                  dst.Advance(src.Length);
+                },
+                () => {
+                  bw.WritePointerToLabel(IntegerType.UInt32, "UnresolvedInnerLabel");
+                });
+          });
+    });
+
+    Assert.IsTrue(outerRan);
+    // Outer writer recovered cleanly back to root stream and remains usable.
+    bw.WriteUInt32(0xCAFEBABEu);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(new byte[] { 0xBE, 0xBA, 0xFE, 0xCA }, bytes);
+  }
+
+  [Test]
+  public async Task TestRelativeLabelAndDeferredPointerOverloadsAndClose() {
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    bw.PushBasePositionScope();
+    bw.PushDeferredScope("S1");
+    bw.PushDeferredScope("S2");
+    bw.PushDeferredScope("Empty");
+
+    var endLabel = bw.CreateLabel();
+    bw.WritePointerToLabelOrNullRelativeToSelf(IntegerType.Int16, SchemaKey.From("missing"), nullValue: -2);
+    bw.WritePointerToLabelRelativeToLabel(IntegerType.UInt16, endLabel, SchemaKey.From("baseLbl"));
+    bw.WritePointerToLabelOrNullRelativeToLabel(IntegerType.Int16, SchemaKey.From("missing"), SchemaKey.From("baseLbl"), nullValue: -3);
+    bw.WritePointerToDeferredRelativeToSelf(IntegerType.Int16, SchemaKey.From("S1"));
+    bw.WritePointerToDeferredOrNullRelativeToSelf(IntegerType.Int16, SchemaKey.From("Empty"), nullWhenEmpty: true, nullValue: -4);
+    bw.WritePointerToDeferredRelativeToMember(IntegerType.Int16, SchemaKey.From("S1"), "anchor");
+    bw.WritePointerToDeferredOrNullRelativeToMember(IntegerType.Int16, SchemaKey.From("Empty"), "anchor", nullWhenEmpty: true, nullValue: -5);
+    bw.WritePointerToDeferredRelativeToDeferred(IntegerType.Int16, SchemaKey.From("S2"), SchemaKey.From("S1"));
+    bw.WritePointerToDeferredOrNullRelativeToDeferred(IntegerType.Int16, SchemaKey.From("Empty"), SchemaKey.From("S1"), nullWhenEmpty: true, nullValue: -6);
+    bw.WritePointerToDeferredOrNullRelativeToLabel(IntegerType.Int16, SchemaKey.From("Empty"), SchemaKey.From("baseLbl"), nullWhenEmpty: true, nullValue: -7);
+
+    bw.MarkLabel("baseLbl"); // pos 20
+    bw.MarkStartOfMember("anchor"); // pos 20
+    bw.MarkStartOfElement(0);
+    bw.WriteByte(0x55);
+    bw.MarkEndOfMember();
+
+    bw.DeferTo("S1", d => d.WriteByte(0xAA));
+    bw.DeferTo("S2", d => d.WriteByte(0xBB));
+    bw.PopAndEmitDeferredScope("S1");
+    bw.PopAndEmitDeferredScope("S2");
+    bw.PopAndEmitDeferredScope("Empty");
+    bw.MarkLabel(endLabel); // pos 23
+    bw.PopBasePositionScope();
+
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
+    Assert.AreEqual(-2, br.ReadInt16());
+    Assert.AreEqual(3, br.ReadUInt16());
+    Assert.AreEqual(-3, br.ReadInt16());
+    Assert.AreEqual(21 - 6, br.ReadInt16());
+    Assert.AreEqual(-4, br.ReadInt16());
+    Assert.AreEqual(1, br.ReadInt16());
+    Assert.AreEqual(-5, br.ReadInt16());
+    Assert.AreEqual(1, br.ReadInt16());
+    Assert.AreEqual(-6, br.ReadInt16());
+    Assert.AreEqual(-7, br.ReadInt16());
+    Assert.AreEqual(0x55, br.ReadByte());
+    Assert.AreEqual(0xAA, br.ReadByte());
+    Assert.AreEqual(0xBB, br.ReadByte());
+    Assert.IsTrue(br.Eof);
+
+    using var tempClose = new SchemaBinaryWriter(Endianness.LittleEndian);
+    tempClose.WriteByte(1);
+    tempClose.Close();
+  }
 }

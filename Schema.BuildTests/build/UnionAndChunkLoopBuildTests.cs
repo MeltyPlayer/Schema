@@ -677,5 +677,88 @@ public partial class UnionAndChunkLoopBuildTests {
     Assert.AreEqual("TEST", dst.Unknowns[0].Tag);
     CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB }, dst.Unknowns[0].Value);
   }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4, EndTag = "END!", Align = 4)]
+  public partial class OrderedConvertibleEndTagAlignDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkCase("DATA")]
+    public partial IReadOnlyList<PairPayload> Items { get; }
+  }
+
+  public sealed class ChunkDiContext(int offset) {
+    public int Offset { get; } = offset;
+  }
+
+  [BinarySchema]
+  public partial class DiChunkPayload([InjectFromContext] ChunkDiContext ctx) : IBinaryConvertible {
+    public int Raw { get; set; }
+    [schema.binary.attributes.Ignore]
+    public int Effective => this.Raw + ctx.Offset;
+  }
+
+  [BinarySchema]
+  [Chunks(IntegerType.UInt32)]
+  public partial class DiChunkContainer : IBinaryConvertible {
+    [schema.binary.attributes.Ignore]
+    [ProvideToContext]
+    public ChunkDiContext Ctx => new(100);
+
+    [ChunkCase(1u)]
+    public partial DiChunkPayload? Payload { get; }
+  }
+
+  public sealed class IdentityChunkTx : IStreamTransform {
+    public void Decode(ReadOnlySpan<byte> src, System.Buffers.IBufferWriter<byte> dst) {
+      var span = dst.GetSpan(src.Length);
+      src.CopyTo(span);
+      dst.Advance(src.Length);
+    }
+
+    public void Encode(ReadOnlySpan<byte> src, System.Buffers.IBufferWriter<byte> dst) {
+      var span = dst.GetSpan(src.Length);
+      src.CopyTo(span);
+      dst.Advance(src.Length);
+    }
+  }
+
+  [BinarySchema]
+  [StreamTransform<IdentityChunkTx>]
+  [Chunks(IntegerType.UInt32)]
+  public partial record ReadNewTransformedChunksDoc(int Version) : IBinaryConvertible<ReadNewTransformedChunksDoc> {
+    [ChunkCase(1u)]
+    public partial PairPayload? First { get; }
+  }
+
+  [Test]
+  public async Task TestOrderedEndTagAlignDiPayloadAndTransformedReadNewChunks() {
+    var src = new OrderedConvertibleEndTagAlignDoc();
+    src.AddItems(new PairPayload { Left = 1, Right = 2 });
+    src.AddItems(new PairPayload { Left = 3, Right = 4 });
+    var dst = await BinarySchemaAssert.WritesAndReadsIdentically(src);
+    Assert.IsNull(dst.Header);
+    Assert.AreEqual(2, dst.Items.Count);
+    Assert.AreEqual(3, dst.Items[1].Left);
+
+    src.SetHeader(new PairPayload { Left = 9, Right = 8 });
+    var dst2 = await BinarySchemaAssert.WritesAndReadsIdentically(src);
+    Assert.AreEqual(9, dst2.Header?.Left);
+
+    var diDoc = new DiChunkContainer();
+    diDoc.SetPayload(new DiChunkPayload(new ChunkDiContext(100)) { Raw = 42 });
+    var diRead = await BinarySchemaAssert.WritesAndReadsIdentically(diDoc);
+    Assert.AreEqual(142, diRead.Payload?.Effective);
+
+    var txDoc = new ReadNewTransformedChunksDoc(7);
+    txDoc.SetFirst(new PairPayload { Left = 11, Right = 22 });
+    using var bw = new SchemaBinaryWriter();
+    txDoc.Write(bw);
+    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    using var br = new SchemaBinaryReader(raw);
+    var txRead = ReadNewTransformedChunksDoc.ReadNew(br);
+    Assert.AreEqual(11, txRead.First?.Left);
+  }
 }
 

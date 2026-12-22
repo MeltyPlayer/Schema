@@ -22,8 +22,16 @@ public partial struct UnixTimestamp32
     this.Seconds = seconds;
   }
 
-  public static UnixTimestamp32 FromDateTimeOffset(DateTimeOffset value)
-    => new(checked((uint) value.ToUnixTimeSeconds()));
+  public static UnixTimestamp32 FromDateTimeOffset(DateTimeOffset value) {
+    var seconds = value.ToUnixTimeSeconds();
+    if (seconds is < 0 or > uint.MaxValue) {
+      throw new ArgumentOutOfRangeException(
+          nameof(value),
+          value,
+          "UnixTimestamp32 only represents UTC seconds in [0, uint.MaxValue].");
+    }
+    return new((uint) seconds);
+  }
 
   public static UnixTimestamp32 FromDateTime(DateTime value) {
     var utc = value.Kind == DateTimeKind.Unspecified

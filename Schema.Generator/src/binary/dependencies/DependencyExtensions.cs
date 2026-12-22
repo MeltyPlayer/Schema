@@ -119,7 +119,23 @@ public static class DependencyExtensions {
                     ElementType: IStringType {
                         EncodingType: not TextEncoding.Ascii,
                     },
-                });
+                } ||
+                member.MemberType is ISequenceMemberType {
+                    Until.FirstMemberType: IStringType {
+                        LengthSourceType: StringCountType.TerminatedBy,
+                    },
+                } ||
+                member.MemberType is ISequenceMemberType {
+                    Until.FirstMemberType: IStringType {
+                        EncodingType: not TextEncoding.Ascii,
+                    },
+                } ||
+                (member.MemberType is IUnionMemberType { Cases: var uCases, DefaultCase: var uDef } &&
+                 (uCases.Any(c => c.InlineMemberType is IStringType { LengthSourceType: StringCountType.TerminatedBy } or IStringType { EncodingType: not TextEncoding.Ascii }) ||
+                  uDef?.InlineMemberType is IStringType { LengthSourceType: StringCountType.TerminatedBy } or IStringType { EncodingType: not TextEncoding.Ascii })) ||
+                (member.MemberType is ISequenceMemberType { SwitchOnElements: { Cases: var sCases, DefaultCase: var sDef } } &&
+                 (sCases.Any(c => c.InlineMemberType is IStringType { LengthSourceType: StringCountType.TerminatedBy } or IStringType { EncodingType: not TextEncoding.Ascii }) ||
+                  sDef?.InlineMemberType is IStringType { LengthSourceType: StringCountType.TerminatedBy } or IStringType { EncodingType: not TextEncoding.Ascii })));
 
   public static bool DependsOnSchemaUtil(this IBinarySchemaContainer container)
     => container
@@ -130,6 +146,9 @@ public static class DependencyExtensions {
                       } ||
                       member.MemberType is ISequenceMemberType {
                           ElementType: IFloatMemberType { FixedPoint: not null }
+                      } ||
+                      member.MemberType is ISequenceMemberType {
+                          Until.FirstMemberType: IFloatMemberType { FixedPoint: not null }
                       });
 
   public static bool DependsOnReaderAsserts(
@@ -154,6 +173,11 @@ public static class DependencyExtensions {
                           member.MemberType is ISequenceMemberType {
                               IsStructOfArrays: true,
                               LengthSourceType: SequenceCountType.UntilEndOfStream,
+                          } ||
+                          member.MemberType is ISequenceMemberType {
+                              IsStructOfArrays: true,
+                              LengthSourceType: SequenceCountType.ReadOnly,
+                              SequenceType: SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY,
                           } ||
                           member.MemberType is IPrimitiveMemberType {
                               IsReadOnly: true,

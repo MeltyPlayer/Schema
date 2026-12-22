@@ -8,7 +8,9 @@ namespace schema.binary.codegen;
 
 internal static class SchemaRemarksFormatting {
   public static string Escape(string value)
-    => SecurityElement.Escape(value) ?? "";
+    => (SecurityElement.Escape(value) ?? "")
+       .Replace("\r", "\\r")
+       .Replace("\n", "\\n");
 
   public static string FormatBytesWord(int count)
     => count == 1 ? "1 byte" : $"{count} bytes";

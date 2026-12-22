@@ -62,7 +62,7 @@ internal static class DeferredGraphValidator {
               TargetHasBinarySchema: failingNode.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
                   DeferredValidator.MISSING_EMIT_DEFERRED_RULE.DiagnosticDescriptor,
-                  failingNode.Location.ToLocation(),
+                  failingNode.Location,
                   failingNode.DisplayName,
                   deferredKey.FormatForValidatorArg(),
                   node.DisplayName)));
@@ -144,7 +144,7 @@ internal static class DeferredGraphValidator {
               TargetHasBinarySchema: node.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
                   DeferredValidator.EMIT_DEFERRED_NOT_USED_RULE.DiagnosticDescriptor,
-                  node.Location.ToLocation(),
+                  node.Location,
                   node.DisplayName,
                   deferredKey.FormatForValidatorArg())));
         }

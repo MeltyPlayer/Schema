@@ -288,5 +288,26 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
     };
     Assert.Catch<Exception>(() => u64Overflow.Write(new SchemaBinaryWriter()));
   }
+
+  [BinarySchema]
+  [Endianness(nameof(Bom))]
+  [FixedSize(8)]
+  public sealed partial class DynamicBomWithFixedSize : IBinaryConvertible {
+    public ushort Bom { get; set; }
+    public uint Value { get; set; }
+  }
+
+  [Test]
+  public async Task TestDynamicBomEndiannessWithFixedSizeCapturesStartBeforeEndianSplit() {
+    var big = new DynamicBomWithFixedSize { Bom = 0xFEFF, Value = 0x11223344u };
+    var rtBig = await BinarySchemaAssert.WritesAndReadsIdentically(big, Endianness.BigEndian);
+    Assert.AreEqual(0xFEFF, rtBig.Bom);
+    Assert.AreEqual(0x11223344u, rtBig.Value);
+
+    var little = new DynamicBomWithFixedSize { Bom = 0xFFFE, Value = 0x11223344u };
+    var rtLittle = await BinarySchemaAssert.WritesAndReadsIdentically(little, Endianness.BigEndian);
+    Assert.AreEqual(0xFFFE, rtLittle.Bom);
+    Assert.AreEqual(0x11223344u, rtLittle.Value);
+  }
 }
 

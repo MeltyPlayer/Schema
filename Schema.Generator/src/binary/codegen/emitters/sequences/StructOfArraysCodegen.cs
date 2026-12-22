@@ -137,7 +137,9 @@ internal static class StructOfArraysCodegen {
         elemTypeName,
         countExpr,
         isUntilEof,
-        isReadOnlyElem: false,
+        isReadOnlyElem: !target.HasExplicitTarget &&
+                        target.SequenceTypeInfo.LengthSourceType == SequenceCountType.ReadOnly &&
+                        seqType is SequenceType.IMMUTABLE_ARRAY or SequenceType.READ_ONLY_MEMORY,
         isClassElem: !isStruct && !requiresDiClassInit,
         spanExpr => {
           if (!isStruct) {
@@ -255,7 +257,8 @@ internal static class StructOfArraysCodegen {
       emitSpanRead("_soaExpected.AsSpan()");
       sw.WriteLine($"var _soaActual = {compareSpanExpr};");
       sw.EnterBlock("for (var _i = 0; _i < _soaExpected.Length; ++_i)");
-      sw.WriteLine("Asserts.Equal(_soaActual[_i], _soaExpected[_i]);");
+      sw.WriteLine(
+          $"Asserts.True(System.Collections.Generic.EqualityComparer<{elemTypeName}>.Default.Equals(_soaActual[_i], _soaExpected[_i]));");
       sw.ExitBlock();
       sw.ExitBlock();
       return;

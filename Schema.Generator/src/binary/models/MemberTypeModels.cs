@@ -409,7 +409,8 @@ public sealed record UnionMemberType(
     string TagDisplayName = "",
     EquatableArray<string> MissingCases = default,
     bool IsTagIgnored = false,
-    bool HasOverlappingTagRanges = false) : IUnionMemberType;
+    bool HasOverlappingTagRanges = false,
+    bool HasInvalidTagType = false) : IUnionMemberType;
 
 public sealed record KnownStructMemberType(
     bool IsReadOnly,

@@ -211,5 +211,69 @@ public class SchemaTypesAndChunkGuardsTests {
     Assert.AreEqual(t1.GetHashCode(), new UnixTimestamp64(t1.Seconds).GetHashCode());
     Assert.Less(t1.CompareTo(t2), 0);
   }
+
+  [Test]
+  public async Task TestFourCcDosDateTimeUnixTimestamp32ColorsAndMatricesEquality() {
+    var fcc1 = new FourCc((byte) 'A', (byte) 'B', (byte) 'C', (byte) 'D');
+    var fcc2 = new FourCc("ABCD");
+    Assert.IsTrue(fcc1 == fcc2 && !(fcc1 != fcc2));
+    Assert.IsTrue(fcc1.Equals((object) fcc2) && !fcc1.Equals((object) "ABCD"));
+    Assert.Throws<ArgumentException>(() => _ = new FourCc((string) null!));
+
+    var dosA = DosDateTime.FromDateTime(new DateTime(2025, 3, 14, 9, 26, 52));
+    var dosB = DosDateTime.FromDateTime(new DateTime(2025, 3, 14, 9, 26, 52));
+    var dosC = DosDateTime.FromDateTime(new DateTime(2026, 3, 14, 9, 26, 52));
+    Assert.IsTrue(dosA == dosB && dosA != dosC);
+    Assert.IsTrue(dosA.ToString().Contains("2025"));
+    Assert.Throws<ArgumentOutOfRangeException>(() => DosDateTime.FromDateTime(new DateTime(2108, 1, 1)));
+    Assert.IsFalse(new DosDateTime(0, 0x2001).TryToDateTime(out _)); // month=0
+    Assert.IsFalse(new DosDateTime(0, 0x01A0).TryToDateTime(out _)); // day=0 or > daysInMonth
+    Assert.IsFalse(new DosDateTime(0xC000, 0x0021).TryToDateTime(out _)); // hour=24
+    Assert.IsFalse(new DosDateTime(0x07E0, 0x0021).TryToDateTime(out _)); // min=63
+    Assert.IsFalse(new DosDateTime(0x001E, 0x0021).TryToDateTime(out _)); // sec=60
+
+    var u32a = UnixTimestamp32.FromDateTime(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Unspecified));
+    var u32b = new UnixTimestamp32(u32a.Seconds);
+    Assert.IsTrue(u32a == u32b && u32a.Equals((object) u32b) && !u32a.Equals(null));
+    Assert.AreEqual(u32a.GetHashCode(), u32b.GetHashCode());
+    Assert.Throws<ArgumentOutOfRangeException>(() => UnixTimestamp32.FromDateTimeOffset(DateTimeOffset.FromUnixTimeSeconds(-1)));
+    Assert.Throws<ArgumentOutOfRangeException>(() => UnixTimestamp32.FromDateTimeOffset(DateTimeOffset.FromUnixTimeSeconds((long) uint.MaxValue + 1)));
+
+    Assert.IsTrue(new Rgb565(1, 2, 3) == new Rgb565(1, 2, 3) && new Rgb565(1, 2, 3) != new Rgb565(1, 2, 4));
+    Assert.IsTrue(new Rgb565(1, 2, 3).Equals((object) new Rgb565(1, 2, 3)) && !new Rgb565(1, 2, 3).Equals(null));
+    Assert.AreEqual(new Rgb565(1, 2, 3).GetHashCode(), new Rgb565(1, 2, 3).GetHashCode());
+
+    Assert.IsTrue(new Rgba5551(1, 2, 3, 1) == new Rgba5551(1, 2, 3, 1) && new Rgba5551(1, 2, 3, 1) != new Rgba5551(1, 2, 3, 0));
+    Assert.IsTrue(new Rgba5551(1, 2, 3, 1).Equals((object) new Rgba5551(1, 2, 3, 1)));
+    Assert.AreEqual(new Rgba5551(1, 2, 3, 1).GetHashCode(), new Rgba5551(1, 2, 3, 1).GetHashCode());
+
+    Assert.IsTrue(new Rgba4444(1, 2, 3, 4) == new Rgba4444(1, 2, 3, 4) && new Rgba4444(1, 2, 3, 4) != new Rgba4444(1, 2, 3, 5));
+    Assert.IsTrue(new Rgba4444(1, 2, 3, 4).Equals((object) new Rgba4444(1, 2, 3, 4)));
+    Assert.AreEqual(new Rgba4444(1, 2, 3, 4).GetHashCode(), new Rgba4444(1, 2, 3, 4).GetHashCode());
+
+    Assert.IsTrue(new Rgba1010102(1, 2, 3, 1) == new Rgba1010102(1, 2, 3, 1) && new Rgba1010102(1, 2, 3, 1) != new Rgba1010102(1, 2, 3, 2));
+    Assert.IsTrue(new Rgba1010102(1, 2, 3, 1).Equals((object) new Rgba1010102(1, 2, 3, 1)));
+    Assert.AreEqual(new Rgba1010102(1, 2, 3, 1).GetHashCode(), new Rgba1010102(1, 2, 3, 1).GetHashCode());
+
+    Assert.IsTrue(new Rgb24(1, 2, 3).Equals((object) new Rgb24(1, 2, 3)) && new Rgb24(1, 2, 3) != new Rgb24(1, 2, 4));
+    Assert.IsTrue(new Bgra32(1, 2, 3, 4).Equals((object) new Bgra32(1, 2, 3, 4)) && new Bgra32(1, 2, 3, 4) != new Bgra32(1, 2, 3, 5));
+    Assert.IsTrue(new Argb32(1, 2, 3, 4).Equals((object) new Argb32(1, 2, 3, 4)) && new Argb32(1, 2, 3, 4) != new Argb32(1, 2, 3, 5));
+
+    var m33 = new Matrix3x3(1, 2, 3, 4, 5, 6, 7, 8, 9);
+    Assert.IsTrue(m33.Equals((object) new Matrix3x3(1, 2, 3, 4, 5, 6, 7, 8, 9)) && m33 == new Matrix3x3(1, 2, 3, 4, 5, 6, 7, 8, 9) && m33 != new Matrix3x3());
+    var m34 = new Matrix3x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+    Assert.IsTrue(m34.Equals((object) new Matrix3x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)) && m34 == new Matrix3x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) && m34 != new Matrix3x4());
+
+    // Reversed string tag helpers & zero unpack
+    Assert.AreEqual("", SchemaBinaryTagHelper.UnpackAsciiTag32(0));
+    Assert.AreEqual("", SchemaBinaryTagHelper.UnpackAsciiTag64(0));
+    using var tagBw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    SchemaBinaryTagHelper.WriteReversedString(tagBw, "TEXR", 4);
+    SchemaBinaryTagHelper.WriteReversedString(tagBw, "LONGERTAG1", 10);
+    var tagBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(tagBw);
+    using var tagBr = new SchemaBinaryReader(tagBytes, Endianness.LittleEndian);
+    Assert.AreEqual("TEXR", SchemaBinaryTagHelper.ReadReversedString(tagBr, 4));
+    Assert.AreEqual("LONGERTAG1", SchemaBinaryTagHelper.ReadReversedString(tagBr, 10));
+  }
 }
 

@@ -309,4 +309,51 @@ internal partial class UntilAndTerminatedByBuildTests {
     Assert.AreEqual(0xCAFEBABEu, dst.TrailingCheck);
     Assert.AreEqual(bytes.Length, br.Position);
   }
+
+  [BinarySchema]
+  public sealed partial class FirstMemberFixedPointEntry : IBinaryConvertible {
+    [FixedPoint(1, 7, 8)]
+    public float Marker { get; set; }
+    public byte Data { get; set; }
+  }
+
+  [BinarySchema]
+  [Endianness(Endianness.LittleEndian)]
+  public sealed partial class FirstMemberEndianStringEntry : IBinaryConvertible {
+    [BigEndian]
+    [TerminatedBy('\n')]
+    [StringEncoding(TextEncoding.Utf8)]
+    public string Header { get; set; } = "";
+
+    public ushort Payload { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class ExtendedFirstMemberHost : IBinaryConvertible {
+    [UntilSentinel(0f, FirstMemberOnly = true)]
+    public List<FirstMemberFixedPointEntry> FixedEntries { get; } = [];
+
+    [UntilSentinel("QUIT", FirstMemberOnly = true)]
+    public List<FirstMemberEndianStringEntry> Lines { get; } = [];
+  }
+
+  [Test]
+  public async Task TestFirstMemberOnlyEmptyFixedPointAndEncodedStringsRoundTrip() {
+    // Empty FixedEntries + 1 encoded line
+    var emptyFirst = new ExtendedFirstMemberHost();
+    emptyFirst.Lines.Add(new FirstMemberEndianStringEntry { Header = "café", Payload = 0x1234 });
+    var dstEmpty = await BinarySchemaAssert.WritesAndReadsIdentically(emptyFirst);
+    Assert.IsEmpty(dstEmpty.FixedEntries);
+    Assert.AreEqual(1, dstEmpty.Lines.Count);
+    Assert.AreEqual("café", dstEmpty.Lines[0].Header);
+    Assert.AreEqual(0x1234, dstEmpty.Lines[0].Payload);
+
+    // Non-empty FixedPoint first member
+    var fpSrc = new ExtendedFirstMemberHost();
+    fpSrc.FixedEntries.Add(new FirstMemberFixedPointEntry { Marker = 1.5f, Data = 0x55 });
+    var dstFp = await BinarySchemaAssert.WritesAndReadsIdentically(fpSrc);
+    Assert.AreEqual(1, dstFp.FixedEntries.Count);
+    Assert.AreEqual(1.5f, dstFp.FixedEntries[0].Marker);
+    Assert.AreEqual(0x55, dstFp.FixedEntries[0].Data);
+  }
 }

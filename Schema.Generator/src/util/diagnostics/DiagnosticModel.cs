@@ -43,6 +43,14 @@ public sealed record DiagnosticModel(
     EquatableArray<string> MessageArgs) {
   public static DiagnosticModel Create(
       DiagnosticDescriptor descriptor,
+      LocationModel location,
+      params string[] messageArgs)
+    => new(descriptor,
+           location,
+           messageArgs.ToEquatableArray());
+
+  public static DiagnosticModel Create(
+      DiagnosticDescriptor descriptor,
       Location? location,
       params string[] messageArgs)
     => new(descriptor,

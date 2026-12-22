@@ -201,6 +201,7 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
             : symbolCache.GetOrParseContainer(elemNamed, BinarySchemaContainerParser.Instance);
 
     if (elemContainer.FixedSize != null ||
+        elemContainer.AlignEnd is { Method: AlignSourceType.OtherMember } ||
         elemContainer.Chunks != null ||
         elemContainer.Transform != null ||
         elemContainer.HasBasePositionScope ||

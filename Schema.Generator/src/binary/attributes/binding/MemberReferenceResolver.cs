@@ -360,6 +360,7 @@ internal sealed class MemberReferenceResolver {
                   Accessibility.Private,
            IFieldSymbol fieldSymbol
                => fieldSymbol.DeclaredAccessibility == Accessibility.Private,
+           _ => false,
        } ||
        symbol.HasAttribute<IgnoreAttribute>() ||
        symbol.HasAttribute<InjectFromContextAttribute>();

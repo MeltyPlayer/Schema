@@ -122,16 +122,16 @@ public sealed partial class SchemaBinaryWriter {
       throw new ArgumentNullException(nameof(scopedWrite));
     }
 
+    var expectedDepth = this.transformWriteStack_?.Count ?? 0;
     this.BeginTransformWrite();
-    var committed = false;
     try {
       scopedWrite();
       this.EndTransformWrite(transform);
-      committed = true;
-    } finally {
-      if (!committed) {
+    } catch {
+      while ((this.transformWriteStack_?.Count ?? 0) > expectedDepth) {
         this.AbortTransformWrite();
       }
+      throw;
     }
   }
 

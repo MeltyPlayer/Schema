@@ -438,4 +438,66 @@ internal partial class IfBuildTests {
     await BinarySchemaAssert.WritesAndReadsIdenticallyNew(new ReadNewNullIfPacket(null, false));
     await BinarySchemaAssert.WritesAndReadsIdenticallyNew(new ReadNewNullIfPacket(7.5f, null));
   }
+
+  [BinarySchema]
+  public partial class ExtendedNullIfPacket : IBinaryConvertible {
+    [NullIf('\0')]
+    public char? OptChar { get; set; }
+
+    [NullIf(ulong.MaxValue)]
+    public ulong? OptUInt64 { get; set; }
+
+    [NullIf(0)]
+    public decimal? OptDec { get; set; }
+  }
+
+  [BinarySchema]
+  public partial class NonBoolWIsNullWriterOnly : IBinarySerializable {
+    [WIsNull(nameof(Tag))]
+    public byte TagIsNullByte { get; private set; }
+
+    [NullTerminated]
+    public string? Tag { get; set; }
+
+    public IntegerType DynNullWidth { get; set; }
+
+    [IntegerFormat(nameof(DynNullWidth))]
+    [WIsNull(nameof(Extra))]
+    public uint ExtraIsNullDyn { get; private set; }
+
+    public ushort? Extra { get; set; }
+  }
+
+  [Test]
+  public async Task TestExtendedNullIfAndNonBoolWIsNullRoundTrip() {
+    var srcNull = new ExtendedNullIfPacket {
+        OptChar = null,
+        OptUInt64 = null,
+        OptDec = null,
+    };
+    var rtNull = await BinarySchemaAssert.WritesAndReadsIdentically(srcNull);
+    Assert.IsNull(rtNull.OptChar);
+    Assert.IsNull(rtNull.OptUInt64);
+    Assert.IsNull(rtNull.OptDec);
+
+    var srcFull = new ExtendedNullIfPacket {
+        OptChar = 'Z',
+        OptUInt64 = 12345678901234UL,
+        OptDec = 19.95m,
+    };
+    var rtFull = await BinarySchemaAssert.WritesAndReadsIdentically(srcFull);
+    Assert.AreEqual('Z', rtFull.OptChar);
+    Assert.AreEqual(12345678901234UL, rtFull.OptUInt64);
+    Assert.AreEqual(19.95m, rtFull.OptDec);
+
+    var wNull = new NonBoolWIsNullWriterOnly {
+        Tag = null,
+        DynNullWidth = IntegerType.UInt16,
+        Extra = null,
+    };
+    using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    wNull.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    CollectionAssert.AreEqual(new byte[] { 1, 4, 0, 0, 0, 1, 0 }, bytes);
+  }
 }

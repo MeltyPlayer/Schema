@@ -1158,7 +1158,8 @@ internal static class UnionCodegen {
           true,
           InlineMemberType: chunkContainer != null ? null : chunk.ChunkValueType,
           ImplementsInstanceRead: chunkContainer?.ImplementsInstanceRead ?? true,
-          HasStaticReadNew: chunkContainer?.HasStaticReadNew ?? false);
+          HasStaticReadNew: chunkContainer?.HasStaticReadNew ?? false,
+          DiConstructor: chunkContainer?.DiConstructor);
       sw.WriteLine($"{chunk.NonNullableElementQualifiedName} {tempVar};");
       EmitReadCasePayload(sw, fakeCase, tempVar, selfExpr);
     }

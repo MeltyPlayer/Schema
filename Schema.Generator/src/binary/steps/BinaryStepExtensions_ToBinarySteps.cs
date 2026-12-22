@@ -466,6 +466,9 @@ public static partial class BinaryStepExtensions {
             m => m is ISchemaValueMember { IsSkipped: false, SkipToPosition: not null });
     if (needsContainerStart) {
       steps.Insert(0, new CaptureContainerStartBinaryStep());
+      if (endiannessSplitStepIdx != null) {
+        endiannessSplitStepIdx++;
+      }
     }
 
     if (containerEndianness != null) {

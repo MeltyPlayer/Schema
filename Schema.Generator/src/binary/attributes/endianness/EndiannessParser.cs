@@ -117,9 +117,8 @@ internal class EndiannessParser {
           StaticEndianness: attr.Endianness);
     }
 
-    IDiagnosticReporter reporter = reportDiagnostics ? targetSymbol : NullDiagnosticReporter.INSTANCE;
     if (!TryResolveDynamicTarget(
-            reporter,
+            NullDiagnosticReporter.INSTANCE,
             containerBetterSymbol,
             attr.MemberName!,
             attachedMemberName,

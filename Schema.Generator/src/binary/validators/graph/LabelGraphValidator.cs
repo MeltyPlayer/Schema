@@ -94,7 +94,7 @@ internal static class LabelGraphValidator {
               TargetHasBinarySchema: missingRoot.HasBinarySchemaAttribute,
               Diagnostic: DiagnosticModel.Create(
                   LabelValidator.MISSING_MARK_LABEL_RULE.DiagnosticDescriptor,
-                  missingRoot.Location.ToLocation(),
+                  missingRoot.Location,
                   missingRoot.DisplayName,
                   ptr.LabelKey.FormatForValidatorArg(),
                   node.DisplayName)));
@@ -114,7 +114,7 @@ internal static class LabelGraphValidator {
         TargetHasBinarySchema: node.HasBinarySchemaAttribute,
         Diagnostic: DiagnosticModel.Create(
             LabelValidator.POINTER_TO_CONDITIONAL_LABEL_RULE.DiagnosticDescriptor,
-            ptr.Location.ToLocation(),
+            ptr.Location,
             ptr.MemberName,
             ptr.LabelKey.FormatForValidatorArg())));
 

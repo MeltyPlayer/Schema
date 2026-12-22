@@ -1009,5 +1009,19 @@ internal partial class SpanAndBulkStructTests {
     [RIfRemainingBytesAtLeast(4)]
     public uint? Tail { get; set; }
   }
+
+  [BinarySchema]
+  public partial class SpanNullableChildContainer : IBinaryConvertible {
+    public byte Tag { get; set; }
+    public SpanOptionalChild? Child { get; set; }
+  }
+
+  [Test]
+  public void TestSpanWriteFastHandlesUnguardedNullableChildWhenNull() {
+    var withNull = new SpanNullableChildContainer { Tag = 0x11, Child = null };
+    Assert.That(withNull, Is.InstanceOf<ISchemaSpanFastWritable>());
+    var bytes = SchemaSerializer.ToArray(withNull);
+    CollectionAssert.AreEqual(new byte[] { 0x11 }, bytes);
+  }
 }
 

@@ -125,7 +125,7 @@ public partial class SchemaBinaryReader {
       } else {
         var remaining = checked((int) (this.Length - this.Position));
         var pos = this.windowPos_;
-        if (remaining == 0) {
+        if (remaining <= 0) {
           transform(ReadOnlySpan<byte>.Empty, decodedWriter);
         } else if (this.windowAvailableEnd_ - pos >= remaining) {
           this.windowPos_ = pos + remaining;

@@ -251,7 +251,11 @@ internal static partial class BinarySchemaSpanGenerator {
           EmitWriteBitFieldSpan_(sw, cm, bfBacking, cmAccess, revExpr, ref runId);
           break;
         }
-        sw.WriteLine($"{cmAccess}.WriteFast(ref sw);");
+        if (cm.IsNullable && vm.If == null) {
+          sw.WriteLine($"if ({memberAccess} != null) {{ {cmAccess}.WriteFast(ref sw); }}");
+        } else {
+          sw.WriteLine($"{cmAccess}.WriteFast(ref sw);");
+        }
         break;
       }
       case ITupleMemberType tuple: {

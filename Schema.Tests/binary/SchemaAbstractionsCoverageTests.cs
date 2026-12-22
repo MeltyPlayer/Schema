@@ -7,8 +7,11 @@ using System.Linq;
 using NUnit.Framework;
 
 using schema.binary.attributes;
+using schema.binary.testing;
+using schema.testing;
 using schema.util.asserts;
 using schema.util.enumerables;
+using schema.util.streams;
 
 
 namespace schema.binary;
@@ -22,6 +25,19 @@ internal sealed class SchemaAbstractionsCoverageTests {
 
     public static SampleStaticDeserializable ReadNew(IBinaryReader br)
       => new(br.ReadInt32());
+  }
+
+  private sealed class SampleStaticConvertible(int value)
+      : IBinaryConvertible, IBinaryConvertible<SampleStaticConvertible> {
+    public SampleStaticConvertible() : this(0) { }
+    public int Value { get; set; } = value;
+
+    public void Read(IBinaryReader br) => this.Value = br.ReadInt32();
+
+    public static SampleStaticConvertible ReadNew(IBinaryReader br)
+      => new(br.ReadInt32());
+
+    public void Write(IBinaryWriter bw) => bw.WriteInt32(this.Value);
   }
 
   [Test]
@@ -208,6 +224,58 @@ internal sealed class SchemaAbstractionsCoverageTests {
     var many = new SampleStaticDeserializable[1];
     br.ReadNewsStatic(many);
     Assert.AreEqual(7, many[0].Value);
+  }
+
+  [Test]
+  public async System.Threading.Tasks.Task TestSchemaTestingAssertAndMemoryStreamsCoverage() {
+    var s1 = new SampleStaticConvertible(11);
+    var s2 = new SampleStaticConvertible(22);
+    await BinarySchemaAssert.WritesAllAndReadsIdentically(Endianness.LittleEndian, s1, s2);
+    await BinarySchemaAssert.WritesAllAndReadsIdentically(Endianness.LittleEndian, false, s1, s2);
+
+    using var sr = new SchemaBinaryReader(BitConverter.GetBytes(99));
+    await BinarySchemaAssert.ReadsAndWritesIdenticallyNew<SampleStaticConvertible>(sr, true);
+    await BinarySchemaAssert.WritesAndReadsIdentically(s1, Endianness.BigEndian, false);
+
+    using var sms = SchemaMemoryStream.From(new byte[] { 10, 20, 30, 40 });
+    Assert.AreEqual(10, sms.ReadByte());
+    var buf = new byte[2];
+    sms.ReadIntoBuffer(buf);
+    CollectionAssert.AreEqual(new byte[] { 20, 30 }, buf);
+    Assert.AreEqual(1, sms.TryToReadIntoBuffer(buf));
+
+    using var wsms = new SchemaMemoryStream(new System.IO.MemoryStream());
+    wsms.WriteByte(0xAB);
+    wsms.Write(new byte[] { 0xCD, 0xEF });
+    wsms.Position = 0;
+    Assert.AreEqual(0xAB, wsms.ReadByte());
+
+    using var cms = new ChunkedMemoryStream([1, 2, 3, 4], maxRead: 2, seekable: true);
+    Assert.AreEqual(4, cms.Length);
+    cms.Seek(1, System.IO.SeekOrigin.Begin);
+    Assert.AreEqual(2, cms.ReadByte());
+    cms.Seek(-1, System.IO.SeekOrigin.End);
+    Assert.AreEqual(4, cms.ReadByte());
+    Assert.Throws<System.IO.IOException>(() => cms.Seek(-5, System.IO.SeekOrigin.Begin));
+    Assert.Throws<NotSupportedException>(() => cms.SetLength(2));
+    Assert.Throws<NotSupportedException>(() => cms.WriteByte(1));
+    cms.Dispose();
+    Assert.IsTrue(cms.Disposed);
+
+    Span<byte> spanBuf = stackalloc byte[16];
+    var sw = new SchemaSpanWriter(spanBuf, Endianness.LittleEndian);
+    sw.SetEndianness(Endianness.BigEndian);
+    sw.WriteKnownFloatStruct(new System.Numerics.Vector2(1.5f, -2.5f));
+    sw.SetEndianness(Endianness.LittleEndian);
+    sw.WriteUInt32(0x11223344u);
+
+    var spanReader = new SchemaSpanReader(spanBuf, Endianness.LittleEndian);
+    spanReader.SetEndianness(Endianness.BigEndian);
+    Assert.IsTrue(spanReader.TryReadVector2(out var v2, true));
+    Assert.AreEqual(new System.Numerics.Vector2(1.5f, -2.5f), v2);
+    spanReader.SetEndianness(Endianness.LittleEndian);
+    Assert.IsTrue(spanReader.TryReadUInt32(out var u32));
+    Assert.AreEqual(0x11223344u, u32);
   }
 }
 #endif

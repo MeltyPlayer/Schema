@@ -1132,4 +1132,43 @@ internal class BinarySchemaGeneratorPipelineTests {
     Assert.IsTrue(ifaceSym.TryGetMember("Beta", out var ifaceBeta));
     Assert.AreEqual("ISubIface", ifaceBeta.Symbol.ContainingType.Name);
   }
+
+  [Test]
+  public void TestGraphDiagnosticLocationUpdatesWhenLinesShift() {
+    const string body = """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.graphloc;
+
+        [BinarySchema]
+        public sealed partial class MissingLabelHost : IBinaryConvertible {
+          [WPointerToLabel("Missing")]
+          public uint Offset { get; set; }
+        }
+        """;
+
+    var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+    var driver = CSharpGeneratorDriver.Create(
+        new ISourceGenerator[] { new BinarySchemaGenerator().AsSourceGenerator() },
+        parseOptions: parseOptions);
+
+    var tree1 = CSharpSyntaxTree.ParseText(body, parseOptions, path: "Test.cs");
+    var comp1 = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(tree1);
+    driver = (CSharpGeneratorDriver) driver.RunGeneratorsAndUpdateCompilation(
+        comp1,
+        out _,
+        out var diags1);
+    var diag1 = diags1.First(d => d.Id == validators.LabelValidator.MISSING_MARK_LABEL_RULE.DiagnosticDescriptor.Id);
+    var line1 = diag1.Location.GetLineSpan().StartLinePosition.Line;
+    Assert.Greater(line1, 0, $"diag1 kind={diag1.Location.Kind}, path='{diag1.Location.GetLineSpan().Path}', span={diag1.Location.SourceSpan}");
+
+    var tree2 = CSharpSyntaxTree.ParseText("\n\n\n" + body, parseOptions, path: "Test.cs");
+    var comp2 = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(tree2);
+    driver.RunGeneratorsAndUpdateCompilation(comp2, out _, out var diags2);
+    var diag2 = diags2.First(d => d.Id == validators.LabelValidator.MISSING_MARK_LABEL_RULE.DiagnosticDescriptor.Id);
+    var line2 = diag2.Location.GetLineSpan().StartLinePosition.Line;
+
+    Assert.AreEqual(line1 + 3, line2);
+  }
 }

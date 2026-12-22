@@ -344,7 +344,11 @@ internal static class ExtensionFeatureParsers {
     var current = containerSymbol;
     while (current != null && current.SpecialType != SpecialType.System_Object) {
       foreach (var m in current.GetMembers(methodName).OfType<IMethodSymbol>()) {
+        if (!IsMethodAccessible_(m, containerSymbol)) {
+          continue;
+        }
         if (m.Parameters.Length == 1 &&
+            m.Parameters[0].RefKind == RefKind.None &&
             m.Parameters[0].Type is INamedTypeSymbol { Name: "ReadOnlySpan", TypeArguments.Length: 1 } spanType &&
             spanType.TypeArguments[0].SpecialType == SpecialType.System_Byte &&
             m.ReturnType.SpecialType is SpecialType.System_Byte
@@ -371,12 +375,14 @@ internal static class ExtensionFeatureParsers {
     var current = containerSymbol;
     while (current != null && current.SpecialType != SpecialType.System_Object) {
       foreach (var m in current.GetMembers(methodName).OfType<IMethodSymbol>()) {
-        if (m.ReturnType.SpecialType != SpecialType.System_Boolean) {
+        if (!IsMethodAccessible_(m, containerSymbol) ||
+            m.ReturnType.SpecialType != SpecialType.System_Boolean) {
           continue;
         }
 
         if (memberTypeSymbol != null &&
             m.Parameters.Length == 1 &&
+            m.Parameters[0].RefKind == RefKind.None &&
             SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, memberTypeSymbol)) {
           return m;
         }

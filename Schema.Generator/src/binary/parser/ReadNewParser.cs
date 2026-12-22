@@ -29,12 +29,12 @@ internal static class ReadNewParser {
     var hasReadMethod = containerSymbol.MemberNames.Any(m => m == "Read");
     var hasReadNewMethod = containerSymbol.MemberNames.Any(m => m == "ReadNew");
 
-    var hasIgnoredRequired =
+    var hasRequiredWithoutSetsCtor =
         !HasSetsRequiredMembersParameterlessCtor_(containerSymbol) &&
-        HasIgnoredRequiredMember_(containerSymbol);
+        HasRequiredMember_(containerSymbol);
     var needsInstanceRead = implementsInstanceDeser && !hasReadMethod;
     var needsStaticReadNew =
-        ((implementsInstanceDeser && !hasIgnoredRequired) || implementsGenericDeser) &&
+        ((implementsInstanceDeser && !hasRequiredWithoutSetsCtor) || implementsGenericDeser) &&
         !containerSymbol.IsAbstractClass() &&
         !hasReadNewMethod;
     var needsRead = needsInstanceRead || needsStaticReadNew;
@@ -53,7 +53,8 @@ internal static class ReadNewParser {
           ctorCandidateNames.Add(p.Name);
         }
       }
-    } else if (!hasParameterlessCtor) {
+    } else if (!hasParameterlessCtor ||
+               (containerSymbol.IsValueType && HasReadOnlySerializedMember_(containerSymbol))) {
       foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
         foreach (var p in ctor.Parameters) {
           if (!p.HasAttribute<InjectFromContextAttribute>()) {
@@ -99,7 +100,9 @@ internal static class ReadNewParser {
                                          !injectedMemberNames.Contains(p.Name));
 
     var hasMatchingSerializedParameterizedCtor = false;
-    if (primaryCtor == null && !hasParameterlessCtor) {
+    if (primaryCtor == null &&
+        (!hasParameterlessCtor ||
+         (containerSymbol.IsValueType && HasReadOnlySerializedMember_(containerSymbol)))) {
       foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
         if (ctor.Parameters.Length > 0 &&
             ctor.Parameters.Any(p => !p.HasAttribute<InjectFromContextAttribute>() &&
@@ -204,7 +207,8 @@ internal static class ReadNewParser {
       if (!TryMatchCtorParams_(containerSymbol, chosenCtor, assignableMembers, ctorParams)) {
         hasMissingCtor = true;
       }
-    } else if (!pre.HasParameterlessCtor) {
+    } else if (!pre.HasParameterlessCtor ||
+               (containerSymbol.IsValueType && HasReadOnlySerializedMember_(containerSymbol))) {
       var candidateCtors = GetCandidateConstructors_(containerSymbol)
           .Where(c => c.Parameters.Length > 0)
           .OrderByDescending(c => c.Parameters.Length)
@@ -217,7 +221,7 @@ internal static class ReadNewParser {
           break;
         }
       }
-      if (chosenCtor == null) {
+      if (chosenCtor == null && !pre.HasParameterlessCtor) {
         hasMissingCtor = true;
       }
     }
@@ -233,6 +237,7 @@ internal static class ReadNewParser {
     var hasChildParentCycleError = false;
     var hasNonStaticMethodError = false;
     var hasReadLogicError = false;
+    var hasReadOnlyFixedArrayError = false;
 
     foreach (var member in members) {
       if (member is ISchemaMethodMember { IsReadLogic: true }) {
@@ -241,6 +246,16 @@ internal static class ReadNewParser {
 
       if (member is not ISchemaValueMember { IsSkipped: false } vm) {
         continue;
+      }
+
+      if (!vm.IsPosition &&
+          !passedInCtor.Contains(vm.Name) &&
+          vm.MemberType is ISequenceMemberType {
+              IsReadOnly: true,
+              SequenceType: SequenceType.MUTABLE_ARRAY or SequenceType.MEMORY,
+              LengthSourceType: SequenceCountType.ReadOnly,
+          }) {
+        hasReadOnlyFixedArrayError = true;
       }
 
       if (ReferencesChildOfParent_(vm.MemberType)) {
@@ -275,6 +290,7 @@ internal static class ReadNewParser {
         HasChildParentCycleError: hasChildParentCycleError,
         HasNonStaticMethodError: hasNonStaticMethodError,
         HasReadLogicError: hasReadLogicError,
+        HasReadOnlyFixedArrayError: hasReadOnlyFixedArrayError,
         NeedsInstanceRead: pre.NeedsInstanceRead);
   }
 
@@ -408,17 +424,14 @@ internal static class ReadNewParser {
     return null;
   }
 
-  private static bool HasIgnoredRequiredMember_(INamedTypeSymbol containerSymbol) {
+  private static bool HasRequiredMember_(INamedTypeSymbol containerSymbol) {
     var current = containerSymbol;
     while (current != null && current.SpecialType != SpecialType.System_Object) {
       foreach (var member in current.GetMembers()) {
         if (member.IsStatic || member is not (IPropertySymbol or IFieldSymbol)) {
           continue;
         }
-        if (!IsRequiredMember_(member)) {
-          continue;
-        }
-        if (member.HasAttribute<IgnoreAttribute>()) {
+        if (IsRequiredMember_(member)) {
           return true;
         }
       }
@@ -456,6 +469,23 @@ internal static class ReadNewParser {
       if (ctor.Parameters.Length == 0 &&
           ctor.GetAttributes().Any(
               a => a.AttributeClass?.Name == "SetsRequiredMembersAttribute")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static bool HasReadOnlySerializedMember_(INamedTypeSymbol containerSymbol) {
+    foreach (var member in containerSymbol.GetMembers()) {
+      if (member.IsStatic ||
+          member.HasAttribute<IgnoreAttribute>() ||
+          member.HasAttribute<InjectFromContextAttribute>()) {
+        continue;
+      }
+      if (member is IPropertySymbol prop && !prop.IsIndexer && prop.SetMethod == null) {
+        return true;
+      }
+      if (member is IFieldSymbol field && field.IsReadOnly) {
         return true;
       }
     }

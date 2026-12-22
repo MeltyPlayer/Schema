@@ -33,7 +33,7 @@ internal static class RwCounterpartGraphValidator {
                   RwCounterpartValidator
                       .R_POINTERS_TO_ELEMENTS_NOT_ALLOWED_ON_CONVERTIBLE_RULE
                       .DiagnosticDescriptor,
-                  entry.Location.ToLocation(),
+                  entry.Location,
                   entry.MemberName,
                   "RPointersToElements",
                   node.DisplayName,
@@ -49,7 +49,7 @@ internal static class RwCounterpartGraphValidator {
                   RwCounterpartValidator
                       .R_POINTERS_TO_ELEMENTS_NOT_ALLOWED_ON_CONVERTIBLE_RULE
                       .DiagnosticDescriptor,
-                  entry.Location.ToLocation(),
+                  entry.Location,
                   entry.MemberName,
                   "RPointersToElementsOrNull",
                   node.DisplayName,
@@ -194,7 +194,7 @@ internal static class RwCounterpartGraphValidator {
             TargetHasBinarySchema: true,
             Diagnostic: DiagnosticModel.Create(
                 descriptor,
-                entry.Location.ToLocation(),
+                entry.Location,
                 entry.MemberName,
                 entry.AttributeDisplayName,
                 node.DisplayName,

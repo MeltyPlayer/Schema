@@ -897,7 +897,12 @@ internal static class PrimitiveCodegen {
       return $"({cond}) ? ({enumType}?) null : ({enumType}) {rawVar}";
     }
 
-    var csharpType = SchemaGeneratorUtil.GetTypeName(primitiveType.PrimitiveType.AsNumberType());
+    var csharpType = primitiveType.PrimitiveType switch {
+        SchemaPrimitiveType.Char       => "char",
+        SchemaPrimitiveType.Decimal    => "decimal",
+        SchemaPrimitiveType.SystemHalf => "System.Half",
+        _ => SchemaGeneratorUtil.GetTypeName(primitiveType.PrimitiveType.AsNumberType()),
+    };
     if (primitiveType is IIntegerMemberType && primitiveType.UseAltFormat) {
       return $"({cond}) ? ({csharpType}?) null : ({csharpType}) {rawVar}";
     }

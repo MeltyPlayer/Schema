@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 using schema.binary.attributes;
@@ -74,7 +75,7 @@ public partial struct DosDateTime
 
   public override string ToString()
     => this.TryToDateTime(out var dt)
-        ? dt.ToString("yyyy-MM-dd HH:mm:ss")
+        ? dt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
         : $"DosDateTime(0x{this.DosTime:X4}, 0x{this.DosDate:X4})";
 
   public static bool operator ==(DosDateTime left, DosDateTime right) => left.Equals(right);

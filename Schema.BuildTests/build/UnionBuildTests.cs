@@ -610,5 +610,60 @@ internal partial class UnionBuildTests {
     CollectionAssert.AreEqual(new[] { 10, 20 }, ((RnodSection) dst.PreMatl[1]).Indices);
     CollectionAssert.AreEqual(new[] { 0x12345678u }, dst.Materials);
   }
+
+  [BinarySchema]
+  public sealed partial class ReversedLongTagItem : IReversedPreSection {
+    public ushort Val { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class ReversedWrittenEndTagStream : IBinaryConvertible {
+    [SwitchOnElements<string>(
+        TagCharCount = 10,
+        SizeType = IntegerType.UInt32,
+        EndTag = "ENDMARKER!",
+        ReverseBytes = true)]
+    [SwitchCase("AB", typeof(VsclSection))]
+    [SwitchCase("LONGTAG123", typeof(ReversedLongTagItem))]
+    public List<IReversedPreSection> Entries { get; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class EndTagIncludesSizeWithHeaderStream : IBinaryConvertible {
+    [SwitchOnElements(IntegerType.Byte, SizeType = IntegerType.UInt32, IncludedHeaderBytes = 5, EndTag = (byte) 0xFF, EndTagIncludesSize = true)]
+    [SwitchCase((byte) 1, typeof(NopOpcodeCmd))]
+    public List<IOpcodedCmd> Items { get; } = [];
+  }
+
+  [BinarySchema]
+  public sealed partial class SwitchDefaultNullableUnion : IBinaryConvertible {
+    public byte Kind { get; set; }
+
+    [SwitchOn(nameof(Kind))]
+    [SwitchCase((byte) 1, typeof(NopOpcodeCmd))]
+    [SwitchDefault(null)]
+    public IOpcodedCmd? Payload { get; set; }
+  }
+
+  [Test]
+  public async Task TestWrittenReversedEndTagLongTagIncludedSizeAndSwitchDefault() {
+    var revSrc = new ReversedWrittenEndTagStream();
+    revSrc.Entries.Add(new VsclSection { Scale = 3.25f });
+    revSrc.Entries.Add(new ReversedLongTagItem { Val = 0x4567 });
+    var revDst = await RoundTripAndReadAsync(revSrc);
+    Assert.AreEqual(2, revDst.Entries.Count);
+    Assert.AreEqual(3.25f, ((VsclSection) revDst.Entries[0]).Scale);
+    Assert.AreEqual(0x4567, ((ReversedLongTagItem) revDst.Entries[1]).Val);
+
+    var incSrc = new EndTagIncludesSizeWithHeaderStream();
+    incSrc.Items.Add(new NopOpcodeCmd { Padding = 0x99 });
+    var incDst = await RoundTripAndReadAsync(incSrc);
+    Assert.AreEqual(1, incDst.Items.Count);
+    Assert.AreEqual(0x99, ((NopOpcodeCmd) incDst.Items[0]).Padding);
+
+    var defNull = new SwitchDefaultNullableUnion { Kind = 0, Payload = null };
+    var defDst = await RoundTripAndReadAsync(defNull);
+    Assert.IsNull(defDst.Payload);
+  }
 }
 

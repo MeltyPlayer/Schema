@@ -86,6 +86,7 @@ public sealed record ReadNewModel(
     bool HasChildParentCycleError = false,
     bool HasNonStaticMethodError = false,
     bool HasReadLogicError = false,
+    bool HasReadOnlyFixedArrayError = false,
     bool NeedsInstanceRead = true);
 
 public sealed record FixedSizeModel(

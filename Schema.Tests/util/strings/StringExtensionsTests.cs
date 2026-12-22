@@ -86,4 +86,11 @@ public class StringExtensionsTests {
     CollectionAssert.AreEqual(expectedStrings,
                               input.SplitViaString(separators, includeEmpty));
   }
+
+  [Test]
+  public void TestTrimNt() {
+    Assert.AreEqual("abc", "abc\0xyz".TrimNt().ToString());
+    Assert.AreEqual("plain", "plain".TrimNt().ToString());
+    Assert.AreEqual("", "\0tail".TrimNt().ToString());
+  }
 }

@@ -46,7 +46,8 @@ public readonly struct MarkedLabelEntry(
     => this.LabelKey.Equals(other.LabelKey) &&
        this.MemberName == other.MemberName &&
        this.IsConditional == other.IsConditional &&
-       this.MemberOrdinal == other.MemberOrdinal;
+       this.MemberOrdinal == other.MemberOrdinal &&
+       this.Location.Equals(other.Location);
 
   public override bool Equals(object? obj)
     => obj is MarkedLabelEntry other && this.Equals(other);
@@ -58,6 +59,7 @@ public readonly struct MarkedLabelEntry(
       hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.MemberName ?? "");
       hash = hash * 31 + this.IsConditional.GetHashCode();
       hash = hash * 31 + this.MemberOrdinal;
+      hash = hash * 31 + this.Location.GetHashCode();
       return hash;
     }
   }
@@ -82,7 +84,8 @@ public readonly struct LabelPointerEntry(
        this.MemberName == other.MemberName &&
        this.IsNullable == other.IsNullable &&
        this.IsBaseLabel == other.IsBaseLabel &&
-       this.MemberOrdinal == other.MemberOrdinal;
+       this.MemberOrdinal == other.MemberOrdinal &&
+       this.Location.Equals(other.Location);
 
   public override bool Equals(object? obj)
     => obj is LabelPointerEntry other && this.Equals(other);
@@ -95,6 +98,7 @@ public readonly struct LabelPointerEntry(
       hash = hash * 31 + this.IsNullable.GetHashCode();
       hash = hash * 31 + this.IsBaseLabel.GetHashCode();
       hash = hash * 31 + this.MemberOrdinal;
+      hash = hash * 31 + this.Location.GetHashCode();
       return hash;
     }
   }
@@ -165,7 +169,8 @@ public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
            this.IsViaInject == other.IsViaInject &&
            this.IsTargetReadOnlyOrIgnored == other.IsTargetReadOnlyOrIgnored &&
            this.TargetTypeKey == other.TargetTypeKey &&
-           this.TargetMemberName == other.TargetMemberName;
+           this.TargetMemberName == other.TargetMemberName &&
+           this.Location.Equals(other.Location);
   }
 
   public override bool Equals(object? obj) => this.Equals(obj as RwRoleEntry);
@@ -181,6 +186,7 @@ public sealed class RwRoleEntry : IEquatable<RwRoleEntry> {
       hash = hash * 31 + this.IsTargetReadOnlyOrIgnored.GetHashCode();
       hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TargetTypeKey);
       hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TargetMemberName);
+      hash = hash * 31 + this.Location.GetHashCode();
       return hash;
     }
   }
@@ -192,15 +198,19 @@ public readonly struct SizeOfBasePositionScopeEntry(
   public string MemberName { get; } = memberName;
   public LocationModel Location { get; } = location;
 
-  // Intentionally excludes Location so unrelated line shifts don't invalidate caches.
   public bool Equals(SizeOfBasePositionScopeEntry other)
-    => this.MemberName == other.MemberName;
+    => this.MemberName == other.MemberName &&
+       this.Location.Equals(other.Location);
 
   public override bool Equals(object? obj)
     => obj is SizeOfBasePositionScopeEntry other && this.Equals(other);
 
-  public override int GetHashCode()
-    => StringComparer.Ordinal.GetHashCode(this.MemberName ?? "");
+  public override int GetHashCode() {
+    unchecked {
+      return (StringComparer.Ordinal.GetHashCode(this.MemberName ?? "") * 31) +
+             this.Location.GetHashCode();
+    }
+  }
 }
 
 public readonly record struct SchemaGraphDiagnostic(
@@ -346,9 +356,9 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
       return false;
     }
 
-    // Intentionally excludes Location so unrelated line shifts don't invalidate caches.
     return this.TypeKey == other.TypeKey &&
            this.DisplayName == other.DisplayName &&
+           this.Location.Equals(other.Location) &&
            this.IsGenericDefinition == other.IsGenericDefinition &&
            this.IsAbstractOrInterface == other.IsAbstractOrInterface &&
            this.HasBinarySchemaAttribute == other.HasBinarySchemaAttribute &&
@@ -381,6 +391,7 @@ public sealed class SchemaTypeGraphNode : IEquatable<SchemaTypeGraphNode> {
       var hash = 17;
       hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.TypeKey);
       hash = hash * 31 + StringComparer.Ordinal.GetHashCode(this.DisplayName);
+      hash = hash * 31 + this.Location.GetHashCode();
       hash = hash * 31 + this.IsGenericDefinition.GetHashCode();
       hash = hash * 31 + this.IsAbstractOrInterface.GetHashCode();
       hash = hash * 31 + this.HasBinarySchemaAttribute.GetHashCode();
