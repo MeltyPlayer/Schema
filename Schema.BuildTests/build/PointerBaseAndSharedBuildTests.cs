@@ -73,7 +73,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     [RPointersToElementsOrNull(
         IntegerType.UInt32,
         nullValue: 0,
-        Base = nameof(offsets_) + "." + nameof(IWorldOffsets.MainDataStart))]
+        Base = nameof(offsets_.MainDataStart))]
     public ChunkByte?[] Chunks { get; set; } = [];
   }
 

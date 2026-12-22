@@ -58,7 +58,7 @@ internal class ProvideInjectTests {
           [RIf(nameof(HasExtra))]
           public ushort? Extra { get; set; }
 
-          [RElementCount(nameof(Header) + "." + nameof(Header.ItemCount))]
+          [RElementCount(nameof(Header.ItemCount))]
           public byte[] Items { get; set; } = [];
         }
         """,
@@ -173,7 +173,7 @@ internal class ProvideInjectTests {
           [InjectFromContext]
           public int? OptionalCallerValue { get; set; }
 
-          [RElementCount(nameof(Header) + "." + nameof(Header.ItemCount))]
+          [RElementCount(nameof(Header.ItemCount))]
           public byte[] Items { get; set; } = [];
         }
         """);

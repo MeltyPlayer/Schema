@@ -460,7 +460,7 @@ internal class BinarySchemaGeneratorPipelineTests {
                    public partial class ParentContainer : IBinarySerializable {
                      public uint Tag { get; set; }
 
-                     [WPointerTo("Child.Data")]
+                     [WPointerTo(nameof(Child.Data))]
                      private uint dataPtr_;
 
                      public ChildContainer Child { get; } = new();
@@ -970,7 +970,7 @@ internal class BinarySchemaGeneratorPipelineTests {
 
                       [BinarySchema]
                       public partial class BadParent : IBinaryConvertible {
-                        [WPointerTo("Child.Data")]
+                        [WPointerTo(nameof(Child.Data))]
                         private uint ptr_;
 
                         public UntrackedExternal Child { get; } = new();
@@ -995,7 +995,7 @@ internal class BinarySchemaGeneratorPipelineTests {
 
                        [BinarySchema]
                        public partial class GoodParent : IBinaryConvertible {
-                         [WPointerTo("Child.Data")]
+                         [WPointerTo(nameof(Child.Data))]
                          private uint ptr_;
 
                          public TrackedExternal Child { get; } = new();
@@ -1027,7 +1027,7 @@ internal class BinarySchemaGeneratorPipelineTests {
 
                   [BinarySchema]
                   public partial class PointerParent : IBinaryConvertible {
-                    [WPointerTo("Child.Value")]
+                    [WPointerTo(nameof(Child.Value))]
                     private uint ptr_;
 
                     public TrackedTarget Child { get; } = new();

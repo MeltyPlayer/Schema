@@ -81,7 +81,7 @@ internal partial class ProvideInjectBuildTests {
     [Ignore]
     private bool HasExtra => this.config_.HasExtra;
 
-    [RElementCount(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(header_.ItemCount))]
     public byte[] Items { get; set; } = [];
 
     [RIf(nameof(IncludeTag))]
@@ -157,7 +157,7 @@ internal partial class ProvideInjectBuildTests {
     [IntegerFormat(IntegerType.Byte)]
     public bool IncludeMagicTag => false;
 
-    [RElementCount(nameof(outerHeader_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(outerHeader_.ItemCount))]
     public byte[] OuterSizedItems { get; set; } = [];
 
     public InnerChild Child { get; } = new();
@@ -173,7 +173,7 @@ internal partial class ProvideInjectBuildTests {
     [InjectFromContext]
     private IModelHeader nearestHeader_ = null!;
 
-    [RElementCount(nameof(nearestHeader_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(nearestHeader_.ItemCount))]
     public byte[] InnerSizedItems { get; set; } = [];
   }
 
@@ -233,7 +233,7 @@ internal partial class ProvideInjectBuildTests {
     [InjectFromContext]
     private IModelHeader header_ = null!;
 
-    [RElementCount(nameof(header_) + "." + nameof(IModelHeader.ItemCount))]
+    [RElementCount(nameof(header_.ItemCount))]
     public byte[] Items { get; set; } = [];
   }
 
@@ -330,16 +330,16 @@ internal partial class ProvideInjectBuildTests {
     [InjectFromContext("OptionalMissing")]
     public ICountSource? OptionalMissing { get; set; }
 
-    [RElementCount(nameof(vertexSource_) + "." + nameof(ICountSource.Count))]
+    [RElementCount(nameof(vertexSource_.Count))]
     public byte[] Vertices { get; set; } = [];
 
-    [RElementCount(nameof(indexSource_) + "." + nameof(ICountSource.Count))]
+    [RElementCount(nameof(indexSource_.Count))]
     public byte[] Indices { get; set; } = [];
 
-    [RElementCount(nameof(stringSource_) + "." + nameof(ICountSource.Count))]
+    [RElementCount(nameof(stringSource_.Count))]
     public byte[] ShadowedViaStr { get; set; } = [];
 
-    [RElementCount(nameof(defaultSource_) + "." + nameof(ICountSource.Count))]
+    [RElementCount(nameof(defaultSource_.Count))]
     public byte[] Unkeyed { get; set; } = [];
   }
 

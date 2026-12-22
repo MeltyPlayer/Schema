@@ -133,7 +133,7 @@ internal partial class IChildOfBuildTests {
       : IBinaryConvertible, IChildOf<ISharedParentHeader> {
     public ISharedParentHeader Parent { get; set; } = null!;
 
-    [RElementCount(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
+    [RElementCount(nameof(Parent.SharedCount))]
     public byte[] Items { get; set; } = [];
   }
 
@@ -142,7 +142,7 @@ internal partial class IChildOfBuildTests {
       : IPolyUnionChild, IChildOf<ISharedParentHeader> {
     public ISharedParentHeader Parent { get; set; } = null!;
 
-    [RElementCount(nameof(Parent) + "." + nameof(ISharedParentHeader.SharedCount))]
+    [RElementCount(nameof(Parent.SharedCount))]
     public ushort[] Shorts { get; set; } = [];
   }
 

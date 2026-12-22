@@ -14,13 +14,13 @@ namespace build;
 internal partial class CrossAssemblyTests {
   [BinarySchema]
   public partial class ExternalMemberPointerAndSizeConsumer : IBinarySerializable {
-    [WPointerTo("External.Payload")]
+    [WPointerTo(nameof(External.Payload))]
     public uint PayloadOffset { get; private set; }
 
-    [WSizeOfMember("External.Payload")]
+    [WSizeOfMember(nameof(External.Payload))]
     public uint PayloadSize { get; private set; }
 
-    [WPointerTo("External.Footer")]
+    [WPointerTo(nameof(External.Footer))]
     public uint FooterOffset { get; private set; }
 
     public ExternalPayloadContainer External { get; } = new();
@@ -37,10 +37,10 @@ internal partial class CrossAssemblyTests {
 
   [BinarySchema]
   public partial class ExternalSectionConsumer : IBinarySerializable {
-    [WPointerTo("Section.Data")]
+    [WPointerTo(nameof(Section.Data))]
     public uint SectionDataPtr { get; private set; }
 
-    [WSizeOfMember("Section.Data")]
+    [WSizeOfMember(nameof(Section.Data))]
     public uint SectionDataSize { get; private set; }
 
     public ExternalSectionWrapper Section { get; } = new();

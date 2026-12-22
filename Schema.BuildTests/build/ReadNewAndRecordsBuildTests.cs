@@ -155,7 +155,7 @@ public partial class ReadNewAndRecordsBuildTests {
   [BinarySchema]
   [ProvideToContext]
   public partial class ContextLengthParent : IBinaryConvertible {
-    [WElementCountOf($"{nameof(ContextLengthParent.Child)}.{nameof(ContextLengthChild.Values)}")]
+    [WElementCountOf(nameof(Child.Values))]
     public uint Count { get; private set; }
 
     public ContextLengthChild Child { get; } = new();

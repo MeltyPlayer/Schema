@@ -684,12 +684,14 @@ internal static class SchemaTypeGraphExtractor {
     }
 
     if (attrClass.IsType<WChecksumAttribute>()) {
-      if (attrData.ConstructorArguments.Length >= 2 &&
-          attrData.ConstructorArguments[1].Value is string startPath &&
-          !string.IsNullOrWhiteSpace(startPath)) {
+      var startPath = AttributeUtil.GetStringMemberPathArgument(
+          attrData,
+          1,
+          containerSymbol);
+      if (!string.IsNullOrWhiteSpace(startPath)) {
         MemberPathResolver.WalkMemberPathForRw(
             containerSymbol,
-            startPath,
+            startPath!,
             scopeTrackedTypeKeys);
       }
 

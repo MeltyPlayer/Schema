@@ -192,7 +192,7 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
   }
 
   [BinarySchema]
-  [FixedSize("Parent.CertSize", FillByte = 0xCC)]
+  [FixedSize(nameof(Parent.CertSize), FillByte = 0xCC)]
   public partial class ParentSizedChild
       : IBinaryConvertible, IChildOf<ParentSizedRoot> {
     [schema.binary.attributes.Ignore]

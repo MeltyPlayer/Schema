@@ -91,7 +91,7 @@ internal class ChildOfDiagnosticsTests {
         public sealed partial class SharedChild : IChildOf<IHasCount>, IBinaryConvertible {
           public IHasCount Parent { get; set; }
 
-          [RElementCount(nameof(Parent) + "." + nameof(IHasCount.BaseCount))]
+          [RElementCount(nameof(Parent.BaseCount))]
           public byte[] Values { get; set; }
         }
 

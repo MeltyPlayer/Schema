@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis;
 using schema.binary.attributes;
 using schema.binary.parser;
 using schema.binary.steps;
+using schema.util;
 using schema.util.generators;
 using schema.util.symbols;
 
@@ -150,7 +151,8 @@ internal static class SpanFastPathClassifier {
 
           if (name == nameof(RSequenceByteCountAttribute)) {
             hasRSequenceByteCount = true;
-            if (attr.ConstructorArguments.Any(a => a.Value is string s && s.Contains('.'))) {
+            var path = AttributeUtil.GetFirstStringMemberPathArgument(attr, cur);
+            if (path != null && path.Contains('.')) {
               return false;
             }
           }

@@ -16,7 +16,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryDeserializable {
-                                                        [RElementCount("Count")]
+                                                        [RElementCount(nameof(Count))]
                                                         public int[] Field { get; set; }
                                                     
                                                         public int Count { get; set; }
@@ -39,7 +39,7 @@ internal class SequenceDiagnosticsTests {
                                                     namespace foo.bar {
                                                       [BinarySchema]
                                                       public partial class ByteWrapper : IBinaryConvertible {
-                                                        [RElementCount("Count")]
+                                                        [RElementCount(nameof(Count))]
                                                         public int[] Field { get; set; }
                                                     
                                                         [Ignore]
@@ -65,7 +65,7 @@ internal class SequenceDiagnosticsTests {
                                                         [ElementCount(IntegerType.UInt32)]
                                                         public SequenceImpl<int> Field1 { get; set; }
                                                     
-                                                        [RElementCount("Count")]
+                                                        [RElementCount(nameof(Count))]
                                                         public SequenceImpl<int> Field2 { get; set; }
                                                     
                                                         [Ignore]
@@ -94,7 +94,7 @@ internal class SequenceDiagnosticsTests {
                                                         [ElementCount(IntegerType.UInt32)]
                                                         public SequenceImpl<int, int> Field1 { get; set; }
                                                     
-                                                        [RElementCount("Count")]
+                                                        [RElementCount(nameof(Count))]
                                                         public SequenceImpl<int, int> Field2 { get; set; }
                                                     
                                                         [Ignore]
@@ -126,7 +126,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class ChildItem : IBinaryDeserializable, IChildOf<Root>, IIndexed {
-          [RElementCount("Parent.ExpectedLen")]
+          [RElementCount(nameof(Parent.ExpectedLen))]
           public byte[] Data { get; set; } = [];
 
           [Ignore]
@@ -152,7 +152,7 @@ internal class SequenceDiagnosticsTests {
 
         [BinarySchema]
         public partial class ChildItem : IBinaryDeserializable, IChildOf<Root>, IIndexed {
-          [RElementCount("Parent.ExpectedLen")]
+          [RElementCount(nameof(Parent.ExpectedLen))]
           public byte[] Data { get; set; } = [];
 
           public Root Parent { get; set; } = null!;

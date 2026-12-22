@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
 using schema.binary.parser;
+using schema.util;
 using schema.util.symbols;
 
 namespace schema.binary.validators;
@@ -156,9 +157,13 @@ public sealed class TupleValidator : IValueMemberValidator {
   private static bool CheckPathArgsTraverseTuple_(
       IBetterSymbol<INamedTypeSymbol> containingType,
       AttributeData attrData) {
-    foreach (var arg in attrData.ConstructorArguments) {
+    for (var i = 0; i < attrData.ConstructorArguments.Length; ++i) {
+      var arg = attrData.ConstructorArguments[i];
       if (arg.Kind != TypedConstantKind.Array &&
-          arg.Value is string s &&
+          AttributeUtil.GetStringMemberPathArgument(
+              attrData,
+              i,
+              containingType.Symbol) is { } s &&
           PathTraversesTuple_(containingType, s)) {
         return true;
       }
@@ -166,7 +171,10 @@ public sealed class TupleValidator : IValueMemberValidator {
 
     foreach (var named in attrData.NamedArguments) {
       if (named.Value.Kind != TypedConstantKind.Array &&
-          named.Value.Value is string s &&
+          AttributeUtil.GetNamedStringMemberPathArgument(
+              attrData,
+              named.Key,
+              containingType.Symbol) is { } s &&
           PathTraversesTuple_(containingType, s)) {
         return true;
       }

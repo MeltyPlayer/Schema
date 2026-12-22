@@ -76,7 +76,7 @@ internal partial class UnionBuildTests {
   public sealed partial class NestedTagEnvelope : IBinaryConvertible {
     public NestedTagHeader Header { get; } = new();
 
-    [SwitchOn(nameof(Header) + "." + nameof(NestedTagHeader.Format))]
+    [SwitchOn(nameof(Header.Format))]
     [SwitchCase(PayloadFormat.NONE, typeof(FallbackSection))]
     [SwitchCase(PayloadFormat.IMAGE, typeof(ImageSection))]
     [SwitchCase(PayloadFormat.SOUND, typeof(SoundSection))]
@@ -166,7 +166,7 @@ internal partial class UnionBuildTests {
     public partial class ChildUnionChild : IBinaryConvertible, IChildOf<ParentTagHost> {
       public ParentTagHost Parent { get; set; } = null!;
 
-      [SwitchOn("Parent.Tag")]
+      [SwitchOn(nameof(Parent.Tag))]
       [SwitchCase("}", typeof(BaseUnionPayload))]
       [SwitchCase("+", typeof(DerivedUnionPayload))]
       public BaseUnionPayload Payload { get; set; } = null!;
@@ -416,8 +416,8 @@ internal partial class UnionBuildTests {
     public uint SegmentedAddress { get; set; }
 
     [RAtPointer(nameof(SegmentedAddress),
-                Resolver = nameof(Parent) + "." + nameof(SegmentedReadOnlyDisplayListDoc.SegmentResolver))]
-    [RElementCount(nameof(Params) + "." + nameof(PackedVtxParams.Count))]
+                Resolver = nameof(Parent.SegmentResolver))]
+    [RElementCount(nameof(Params.Count))]
     public List<short> Positions { get; } = [];
   }
 

@@ -379,7 +379,7 @@ internal class PointerBaseAndSharedTests {
         public sealed partial class CrossContainerSelfRel : IBinaryDeserializable {
           public Header Head { get; } = new();
 
-          [RAtPointer(nameof(Head) + "." + nameof(Header.Offset), SelfRelative = true)]
+          [RAtPointer(nameof(Head.Offset), SelfRelative = true)]
           public byte Data { get; set; }
         }
         """);
@@ -614,7 +614,7 @@ internal class PointerBaseAndSharedTests {
           public ParentOrigin Parent { get; set; } = null!;
           public uint Off { get; init; }
 
-          [RAtPointer(nameof(Off), PointerOriginMember = "Parent.BaseVal")]
+          [RAtPointer(nameof(Off), PointerOriginMember = nameof(Parent.BaseVal))]
           public byte Payload { get; init; }
         }
         """);

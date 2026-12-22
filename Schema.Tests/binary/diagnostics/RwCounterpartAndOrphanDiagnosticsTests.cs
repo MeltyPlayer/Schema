@@ -910,7 +910,7 @@ internal class RwCounterpartAndOrphanDiagnosticsTests {
           public PlainIntermediate Header { get; } = new();
 
           [ElementCount(IntegerType.Byte)]
-          [PointersToElements(IntegerType.UInt32, Base = "Header.BaseOffset")]
+          [PointersToElements(IntegerType.UInt32, Base = nameof(Header.BaseOffset))]
           public int[] Values { get; set; } = [];
         }
         """);

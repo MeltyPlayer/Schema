@@ -423,7 +423,7 @@ internal class FixedSizeAndSkipToPositionTests {
         }
 
         [BinarySchema]
-        [FixedSize("Parent.ChildSize")]
+        [FixedSize(nameof(Parent.ChildSize))]
         public sealed partial record ReadNewChild(uint Header)
             : IBinaryDeserializable, IChildOf<ParentFrame> {
           [Ignore]

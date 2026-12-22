@@ -221,7 +221,7 @@ internal class TupleDiagnosticsTests {
                                                       [NumberFormat(NumberType.Half)]
                                                       public (int Count, uint Offset) Pair { get; set; }
 
-                                                      [RElementCount("Pair.Count")]
+                                                      [RElementCount(nameof(Pair.Count))]
                                                       public int[] Items { get; set; }
                                                     }
                                                     """);

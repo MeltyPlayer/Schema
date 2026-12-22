@@ -108,10 +108,10 @@ internal partial class PointerToTests {
       IBinarySerializable {
     public MiddleTracked Parent { get; set; } = null!;
 
-    [WPointerTo("Parent.Parent.Footer")]
+    [WPointerTo(nameof(Parent.Parent.Footer))]
     public byte FooterPtr { get; private set; }
 
-    [WSizeOfMember("Parent.Parent.Footer")]
+    [WSizeOfMember(nameof(Parent.Parent.Footer))]
     public byte FooterSize { get; private set; }
   }
 
@@ -135,7 +135,7 @@ internal partial class PointerToTests {
   public partial class OuterLocalSpace : IBinarySerializable {
     public ushort Padding { get; set; }
 
-    [WPointerTo("Inner.Data")]
+    [WPointerTo(nameof(Inner.Data))]
     public byte OuterPtr { get; private set; }
 
     public InnerLocalSpace Inner { get; } = new();
