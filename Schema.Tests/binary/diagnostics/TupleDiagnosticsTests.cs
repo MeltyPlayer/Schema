@@ -263,4 +263,34 @@ internal class TupleDiagnosticsTests {
         StructOfArraysValidator.SOA_ELEMENT_UNSUPPORTED_RULE.DiagnosticDescriptor,
         StructOfArraysValidator.SOA_VARIABLE_LENGTH_REQUIRES_KNOWN_STRIDE_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestDisallowsDiConstructorContainerInsideTuple() {
+    var structure = BinarySchemaTestUtil.ParseAll("""
+                                                  using schema.binary;
+                                                  using schema.binary.attributes;
+
+                                                  namespace foo.bar;
+
+                                                  [BinarySchema]
+                                                  public partial class DiChild : IBinaryConvertible {
+                                                    public DiChild([InjectFromContext] int scale) {
+                                                      Scale = scale;
+                                                    }
+                                                    [Ignore]
+                                                    public int Scale { get; }
+                                                    public int Value { get; set; }
+                                                  }
+
+                                                  [BinarySchema]
+                                                  public partial class BadHost : IBinaryConvertible {
+                                                    [ProvideToContext]
+                                                    public int Scale { get; set; }
+                                                    public (DiChild Item, uint Tag) Pair { get; set; }
+                                                  }
+                                                  """).Last();
+    BinarySchemaTestUtil.AssertDiagnostics(
+        structure.Diagnostics,
+        TupleValidator.TUPLE_ELEMENT_CONTAINER_REQUIRES_UNSUPPORTED_WIRING_RULE.DiagnosticDescriptor);
+  }
 }

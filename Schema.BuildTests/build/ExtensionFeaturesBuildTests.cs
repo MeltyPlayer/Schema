@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -15,7 +16,7 @@ using schema.util.asserts;
 namespace build;
 
 public partial class ExtensionFeaturesBuildTests {
-  public sealed class Xor5ATransform : IBinaryTransform {
+  public sealed class Xor5ATransform : IStreamTransform {
     public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
       var dst = decoded.GetSpan(encoded.Length);
       for (var i = 0; i < encoded.Length; ++i) {
@@ -28,7 +29,7 @@ public partial class ExtensionFeaturesBuildTests {
       => this.Decode(decoded, encoded);
   }
 
-  public sealed class DeflateTransform : IBinaryTransform {
+  public sealed class DeflateTransform : IStreamTransform {
     public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
       using var src = new MemoryStream(encoded.ToArray());
       using var deflate = new DeflateStream(src, CompressionMode.Decompress);
@@ -69,14 +70,14 @@ public partial class ExtensionFeaturesBuildTests {
     public uint Magic { get; set; }
 
     [ScopedSize(IntegerType.Int32)]
-    [Transform(typeof(DeflateTransform))]
+    [StreamTransform(typeof(DeflateTransform))]
     public InnerPayload Payload { get; } = new();
 
     public ushort Tail { get; set; }
   }
 
   [BinarySchema]
-  [Transform(typeof(Xor5ATransform))]
+  [StreamTransform(typeof(Xor5ATransform))]
   public partial struct TransformedStructPacket : IBinaryConvertible {
     public ushort Header { get; set; }
     public int Value { get; set; }
@@ -375,7 +376,7 @@ public partial class ExtensionFeaturesBuildTests {
   }
 
   [BinarySchema]
-  [Transform<Xor5ATransform>]
+  [StreamTransform<Xor5ATransform>]
   public partial struct GenericTransformedPacket : IBinaryConvertible {
     public GenericTransformedPacket() { }
 
@@ -383,7 +384,7 @@ public partial class ExtensionFeaturesBuildTests {
     public RgbColor Tint { get; set; }
 
     [ScopedSize<ushort>]
-    [Transform<Xor5ATransform>]
+    [StreamTransform<Xor5ATransform>]
     public InnerPayload Inner { get; } = new();
   }
 
@@ -403,7 +404,7 @@ public partial class ExtensionFeaturesBuildTests {
     [AlignStart(4)]
     [PadStart(1, FillByte = 0xAA)]
     [ScopedSize<byte>]
-    [Transform<Xor5ATransform>]
+    [StreamTransform<Xor5ATransform>]
     [PadEnd(1, FillByte = 0xBB)]
     [AlignEnd(4)]
     public InnerPayload Payload { get; } = new();
@@ -437,6 +438,216 @@ public partial class ExtensionFeaturesBuildTests {
     Assert.AreEqual(20, bytes.Length);
 
     await BinarySchemaAssert.WritesAndReadsIdentically(src);
+  }
+
+  public sealed class XorKeyTransform([InjectFromContext] byte key) : IStreamTransform {
+    public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
+      var dst = decoded.GetSpan(encoded.Length);
+      for (var i = 0; i < encoded.Length; ++i) {
+        dst[i] = (byte) (encoded[i] ^ key);
+      }
+      decoded.Advance(encoded.Length);
+    }
+
+    public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+      => this.Decode(decoded, encoded);
+  }
+
+  public readonly struct ScaledBiasConverter(
+      [InjectFromContext] int scale,
+      [InjectFromContext("Bias")] int bias) : IBinaryConverter<int> {
+    public int Read(IBinaryReader br) => (br.ReadInt32() * scale) + bias;
+    public void Write(IBinaryWriter bw, int value) => bw.WriteInt32((value - bias) / scale);
+  }
+
+  [BinarySchema]
+  public partial class DynamicTxAndDiHost : IBinaryConvertible {
+    [ProvideToContext]
+    public byte XorKey { get; set; }
+
+    [ProvideToContext]
+    public int Scale { get; set; }
+
+    [ProvideToContext("Bias")]
+    public int Bias { get; set; }
+
+    public byte SelectMode { get; set; }
+
+    [ScopedSize<byte>]
+    [StreamTransform<XorKeyTransform>]
+    public InnerPayload DiTransformed { get; } = new();
+
+    [ScopedSize<byte>]
+    [SelectStreamTransform(nameof(ResolveTransform_))]
+    public InnerPayload SelectedPayload { get; } = new();
+
+    [BinaryConverter<ScaledBiasConverter>]
+    public int ScaledValue { get; set; }
+
+    private IStreamTransform? ResolveTransform_()
+      => this.SelectMode == 1 ? new Xor5ATransform() : null;
+  }
+
+  [Test]
+  public async Task TestDiTransformSelectTransformAndDiConverterRoundTrips() {
+    var active = new DynamicTxAndDiHost {
+        XorKey = 0x3C,
+        Scale = 4,
+        Bias = 7,
+        SelectMode = 1,
+        ScaledValue = 47,
+    };
+    active.DiTransformed.Values = [11, 22, 33];
+    active.SelectedPayload.Values = [99, 100];
+    await BinarySchemaAssert.WritesAndReadsIdentically(active);
+
+    var rawPassThrough = new DynamicTxAndDiHost {
+        XorKey = 0x1F,
+        Scale = 2,
+        Bias = -3,
+        SelectMode = 0,
+        ScaledValue = 19,
+    };
+    rawPassThrough.DiTransformed.Values = [5];
+    rawPassThrough.SelectedPayload.Values = [1, 2, 3];
+    await BinarySchemaAssert.WritesAndReadsIdentically(rawPassThrough);
+  }
+
+  public enum SwitchDiKind : byte {
+    PLAIN = 1,
+  }
+
+  [BinarySchema]
+  public partial class DiMutableUv : IBinaryConvertible, IChildOf<DiContainerParent>, IIndexed {
+    [schema.binary.attributes.Ignore]
+    private readonly float scale_;
+
+    public DiMutableUv([InjectFromContext] float scale) {
+      this.scale_ = scale;
+    }
+
+    [schema.binary.attributes.Ignore]
+    public DiContainerParent Parent { get; set; } = null!;
+
+    [schema.binary.attributes.Ignore]
+    public int Index { get; set; }
+
+    public short RawU { get; set; }
+    public short RawV { get; set; }
+
+    [schema.binary.attributes.Ignore]
+    public float ScaledU => this.RawU * this.scale_;
+  }
+
+  [BinarySchema]
+  public partial class DiMutableSoaElem : IBinaryConvertible {
+    [schema.binary.attributes.Ignore]
+    private readonly int mult_;
+
+    public DiMutableSoaElem([InjectFromContext("SoaMult")] int mult) {
+      this.mult_ = mult;
+    }
+
+    public int BaseVal { get; set; }
+
+    [schema.binary.attributes.Ignore]
+    public int Computed => this.BaseVal * this.mult_;
+  }
+
+  [BinarySchema]
+  public partial record DiPositionalRecord(
+      ushort Id,
+      [InjectFromContext] float Scale,
+      [InjectFromContext("Bias")] int? OptionalBias) : IBinaryConvertible<DiPositionalRecord>;
+
+  [BinarySchema]
+  [WEmitDeferredAtEnd("Ptrs")]
+  public partial class DiContainerParent : IBinaryConvertible {
+    [ProvideToContext]
+    public float Scale { get; set; }
+
+    [ProvideToContext("SoaMult")]
+    public int SoaMult { get; set; }
+
+    public DiMutableUv SingleChild { get; set; } = null!;
+
+    [ElementCount(2)]
+    public DiMutableUv[] ChildArray { get; set; } = [];
+
+    [ElementCount(2)]
+    public List<DiMutableSoaElem> DirectList { get; set; } = [];
+
+    [StructOfArrays]
+    [ElementCount(2)]
+    public DiMutableSoaElem[] SoaArray { get; set; } = [];
+
+    [WPointerTo(nameof(PointedTarget))]
+    private uint ptrOffset_;
+
+    [RAtPointer(nameof(ptrOffset_))]
+    [WDeferTo("Ptrs")]
+    [SharedReference]
+    public DiMutableSoaElem PointedTarget { get; set; } = null!;
+
+    public SwitchDiKind Kind { get; set; }
+
+    [SwitchOn(nameof(Kind))]
+    [SwitchCase(SwitchDiKind.PLAIN, typeof(DiMutableSoaElem))]
+    public IBinaryConvertible SwitchPayload { get; set; } = null!;
+
+    public DiPositionalRecord RecordMember { get; set; } = default!;
+  }
+
+  [Test]
+  public async Task TestDiContainerRecordMutableAndSoaRoundTrip() {
+    var src = new DiContainerParent {
+        Scale = 0.25f,
+        SoaMult = 10,
+        SingleChild = new DiMutableUv(0.25f) { RawU = 40, RawV = -8 },
+        ChildArray = [
+            new DiMutableUv(0.25f) { RawU = 10, RawV = 20 },
+            new DiMutableUv(0.25f) { RawU = 30, RawV = 40 },
+        ],
+        DirectList = [
+            new DiMutableSoaElem(10) { BaseVal = 3 },
+            new DiMutableSoaElem(10) { BaseVal = 7 },
+        ],
+        SoaArray = [
+            new DiMutableSoaElem(10) { BaseVal = 11 },
+            new DiMutableSoaElem(10) { BaseVal = 13 },
+        ],
+        PointedTarget = new DiMutableSoaElem(10) { BaseVal = 77 },
+        Kind = SwitchDiKind.PLAIN,
+        SwitchPayload = new DiMutableSoaElem(10) { BaseVal = 88 },
+        RecordMember = new DiPositionalRecord(42, 0.25f, null),
+    };
+
+    var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    src.Write(bw);
+    using var ms = new MemoryStream();
+    bw.CompleteAndCopyTo(ms);
+
+    ms.Position = 0;
+    using var br = new SchemaBinaryReader(ms, Endianness.LittleEndian);
+    var dst = DiContainerParent.ReadNew(br);
+
+    Assert.AreEqual(10f, dst.SingleChild.ScaledU);
+    Assert.AreEqual(1, dst.ChildArray[1].Index);
+    Assert.AreSame(dst, dst.ChildArray[1].Parent);
+    Assert.AreEqual(70, dst.DirectList[1].Computed);
+    Assert.AreEqual(130, dst.SoaArray[1].Computed);
+    Assert.AreEqual(770, dst.PointedTarget.Computed);
+    Assert.AreEqual(880, ((DiMutableSoaElem) dst.SwitchPayload).Computed);
+    Assert.AreEqual((ushort) 42, dst.RecordMember.Id);
+    Assert.AreEqual(0.25f, dst.RecordMember.Scale);
+    Assert.IsNull(dst.RecordMember.OptionalBias);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src, assertExactLength: false);
+    var dstBw = new SchemaBinaryWriter(Endianness.LittleEndian);
+    dst.Write(dstBw);
+    using var dstMs = new MemoryStream();
+    dstBw.CompleteAndCopyTo(dstMs);
+    CollectionAssert.AreEqual(ms.ToArray(), dstMs.ToArray());
   }
 }
 

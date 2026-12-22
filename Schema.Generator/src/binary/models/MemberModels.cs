@@ -57,11 +57,52 @@ public enum StatelessInstantiationKind {
   STATIC_SINGLETON = 2,
 }
 
+public enum DiConstructorError {
+  NONE = 0,
+  NO_VALID_CONSTRUCTOR = 1,
+  AMBIGUOUS_DI_CONSTRUCTORS = 2,
+  UNANNOTATED_PARAMS_IN_DI_CONSTRUCTOR = 3,
+}
+
+public sealed record DiConstructorParamModel(
+    string ParameterName,
+    string QualifiedTypeName,
+    bool IsNullable,
+    bool IsValueType,
+    SchemaKeyModel Key = default,
+    bool HasInvalidKey = false,
+    bool HasDuplicateKey = false,
+    bool TargetsMarkerType = false,
+    string RawTypeDisplayName = "",
+    string UnwrappedTypeKey = "");
+
+public sealed record DiConstructorModel(
+    bool HasDiConstructor,
+    bool IsAccessible,
+    EquatableArray<DiConstructorParamModel> Params,
+    DiConstructorError Error = DiConstructorError.NONE) {
+  public bool IsValid
+    => this.Error == DiConstructorError.NONE && this.IsAccessible;
+}
+
+public enum TransformKind {
+  STATIC_TYPE = 0,
+  SELECTOR_METHOD = 1,
+}
+
 public sealed record TransformModel(
     string TransformQualifiedName,
     bool IsValid,
     StatelessInstantiationKind InstantiationKind = StatelessInstantiationKind.NEW_INSTANCE,
-    string? SingletonFieldName = null);
+    string? SingletonFieldName = null,
+    TransformKind Kind = TransformKind.STATIC_TYPE,
+    DiConstructorModel? DiConstructor = null,
+    string? SelectorMethodName = null,
+    bool IsSelectorStatic = false,
+    bool HasConflictingAttributes = false,
+    bool SelectorMethodMissing = false,
+    bool SelectorInvalidSignature = false,
+    bool SelectorRequiresStaticInReadNew = false);
 
 public sealed record ValidateRangeModel(
     string MinLiteral,

@@ -16,7 +16,7 @@ internal class ExtensionFeaturesTests {
 
         namespace foo.bar;
 
-        public sealed class XorTransform : IBinaryTransform {
+        public sealed class XorTransform : IStreamTransform {
           public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
             => decoded.Write(encoded);
           public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
@@ -26,7 +26,7 @@ internal class ExtensionFeaturesTests {
         [BinarySchema]
         public partial class Packet : IBinaryConvertible {
           [ScopedSize(IntegerType.UInt32)]
-          [Transform(typeof(XorTransform))]
+          [StreamTransform(typeof(XorTransform))]
           public Payload Data { get; } = new();
         }
 
@@ -120,13 +120,13 @@ internal class ExtensionFeaturesTests {
 
         namespace foo.bar;
 
-        public abstract class AbstractTransform : IBinaryTransform {
+        public abstract class AbstractTransform : IStreamTransform {
           public abstract void Decode(System.ReadOnlySpan<byte> encoded, System.Buffers.IBufferWriter<byte> decoded);
           public abstract void Encode(System.ReadOnlySpan<byte> decoded, System.Buffers.IBufferWriter<byte> encoded);
         }
 
         [BinarySchema]
-        [Transform(typeof(AbstractTransform))]
+        [StreamTransform(typeof(AbstractTransform))]
         public partial class BadPacket : IBinaryConvertible {
           public int Value { get; set; }
         }
@@ -394,21 +394,21 @@ internal class ExtensionFeaturesTests {
 
         namespace foo.optc;
 
-        public sealed class StatelessTx : IBinaryTransform {
+        public sealed class StatelessTx : IStreamTransform {
           public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
             => decoded.Write(encoded);
           public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
             => encoded.Write(decoded);
         }
 
-        public readonly struct StructTx : IBinaryTransform {
+        public readonly struct StructTx : IStreamTransform {
           public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
             => decoded.Write(encoded);
           public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
             => encoded.Write(decoded);
         }
 
-        public class BaseStatefulTx : IBinaryTransform {
+        public class BaseStatefulTx : IStreamTransform {
           private int count_;
           public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {
             this.count_++;
@@ -446,13 +446,13 @@ internal class ExtensionFeaturesTests {
 
         [BinarySchema]
         public partial class AllKinds : IBinaryConvertible {
-          [Transform(typeof(StatelessTx))]
+          [StreamTransform(typeof(StatelessTx))]
           public int StatelessTransformed { get; set; }
 
-          [Transform<StructTx>]
+          [StreamTransform<StructTx>]
           public int StructTransformed { get; set; }
 
-          [Transform(typeof(DerivedStatefulTx))]
+          [StreamTransform(typeof(DerivedStatefulTx))]
           public int StatefulTransformed { get; set; }
 
           [BinaryConverter<StatelessConv>]
@@ -486,6 +486,289 @@ internal class ExtensionFeaturesTests {
     Assert.That(generated, Does.Contain("__schemaConverter_StatelessConverted.Read(br)"));
     Assert.That(generated, Does.Contain("default(StructConv).Read(br)"));
     Assert.That(generated, Does.Contain("new StatefulConv().Read(br)"));
+  }
+
+  [Test]
+  public void TestSelectStreamTransformCodegenAndSingleEval() {
+    var gen = BinarySchemaTestUtil.GenerateAll(
+        """
+        using System;
+        using System.Buffers;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class PassXor : IStreamTransform {
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
+            => decoded.Write(encoded);
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
+            => encoded.Write(decoded);
+        }
+
+        [BinarySchema]
+        public partial class Packet : IBinaryConvertible {
+          public byte Mode { get; set; }
+
+          [RScopedSize(IntegerType.UInt16)]
+          [RUntilEof]
+          [SelectStreamTransform(nameof(SelectTx))]
+          public byte[] Payload { get; set; } = [];
+
+          private IStreamTransform? SelectTx()
+            => this.Mode == 1 ? new PassXor() : null;
+        }
+        """);
+
+    Assert.That(gen.Reader, Does.Contain("var _tx = this.SelectTx();"));
+    Assert.That(gen.Reader, Does.Contain("var _txActive = _tx != null;"));
+    Assert.That(gen.Reader, Does.Contain("if (_txActive)"));
+    Assert.That(gen.Reader, Does.Contain("br.BeginTransformRead((_raw, _out) => _tx!.Decode(_raw, _out));"));
+    Assert.That(gen.Reader, Does.Contain("br.EndTransformRead();"));
+    Assert.That(gen.Reader, Does.Not.Contain("BeginTransformRead(static"));
+
+    Assert.That(gen.Writer, Does.Contain("var _tx = this.SelectTx();"));
+    Assert.That(gen.Writer, Does.Contain("bw.BeginTransformWrite();"));
+    Assert.That(gen.Writer, Does.Contain("bw.EndTransformWrite((_raw, _out) => _tx.Encode(_raw, _out));"));
+    Assert.That(gen.Writer, Does.Contain("bw.AbortTransformWrite();"));
+    Assert.That(gen.Writer, Does.Not.Contain("EndTransformWrite(static"));
+  }
+
+  [Test]
+  public void TestSelectStreamTransformDiagnostics() {
+    var badSigDiags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class BadSig : IBinaryConvertible {
+          [SelectStreamTransform(nameof(Missing))]
+          public int A { get; set; }
+
+          [SelectStreamTransform(nameof(WrongParams))]
+          public int B { get; set; }
+
+          [SelectStreamTransform(nameof(WrongReturn))]
+          public int C { get; set; }
+
+          private IStreamTransform? WrongParams(int x) => null;
+          private int WrongReturn() => 0;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        badSigDiags,
+        ExtensionFeatureValidators.TRANSFORM_SELECTOR_INVALID_RULE.DiagnosticDescriptor,
+        ExtensionFeatureValidators.TRANSFORM_SELECTOR_INVALID_RULE.DiagnosticDescriptor,
+        ExtensionFeatureValidators.TRANSFORM_SELECTOR_INVALID_RULE.DiagnosticDescriptor);
+
+    var conflictDiags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System;
+        using System.Buffers;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class DummyTx : IStreamTransform {
+          public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded) {}
+          public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded) {}
+        }
+
+        [BinarySchema]
+        [StreamTransform<DummyTx>]
+        [SelectStreamTransform(nameof(Pick))]
+        public partial class Combined : IBinaryConvertible {
+          public int X { get; set; }
+          private static IStreamTransform? Pick() => null;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        conflictDiags,
+        ExtensionFeatureValidators.CANNOT_COMBINE_STREAM_TRANSFORM_AND_SELECT_RULE.DiagnosticDescriptor);
+
+    var readNewInstanceDiags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial record ReadNewRec(
+            [property: SelectStreamTransform(nameof(Pick))] int Value) : IBinaryConvertible<ReadNewRec> {
+          private IStreamTransform? Pick() => null;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        readNewInstanceDiags,
+        ExtensionFeatureValidators.READ_NEW_REQUIRES_STATIC_METHOD_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestDiConstructorDiagnosticsAcrossTransformsConvertersAndContainers() {
+    var diags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System;
+        using System.Buffers;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class AmbiguousTx : IStreamTransform {
+          public AmbiguousTx([InjectFromContext] byte k) {}
+          public AmbiguousTx([InjectFromContext] byte k, [InjectFromContext] int extra) {}
+          public void Decode(ReadOnlySpan<byte> e, IBufferWriter<byte> d) {}
+          public void Encode(ReadOnlySpan<byte> d, IBufferWriter<byte> e) {}
+        }
+
+        public sealed class MixedConv : IBinaryConverter<int> {
+          public MixedConv([InjectFromContext] int a, int notInjected) {}
+          public int Read(IBinaryReader br) => br.ReadInt32();
+          public void Write(IBinaryWriter bw, int v) => bw.WriteInt32(v);
+        }
+
+        public sealed class MarkerTx : IStreamTransform {
+          public MarkerTx([InjectFromContext] IBinarySerializable badMarker) {}
+          public void Decode(ReadOnlySpan<byte> e, IBufferWriter<byte> d) {}
+          public void Encode(ReadOnlySpan<byte> d, IBufferWriter<byte> e) {}
+        }
+
+        [BinarySchema]
+        public partial class DiChild : IBinaryConvertible {
+          public DiChild([InjectFromContext] byte key) {}
+          public byte V { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class Host : IBinaryConvertible {
+          [ProvideToContext]
+          public byte Key { get; set; }
+
+          [StreamTransform<AmbiguousTx>]
+          public int A { get; set; }
+
+          [BinaryConverter<MixedConv>]
+          public int B { get; set; }
+
+          [StreamTransform<MarkerTx>]
+          public int C { get; set; }
+
+          public DiChild ReadOnlyChild { get; } = null!;
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diags,
+        ExtensionFeatureValidators.AMBIGUOUS_DI_CONSTRUCTOR_RULE.DiagnosticDescriptor,
+        ExtensionFeatureValidators.DI_CONSTRUCTOR_UNANNOTATED_PARAMS_RULE.DiagnosticDescriptor,
+        InjectValidator.INJECT_CANNOT_TARGET_MARKER_TYPE_RULE.DiagnosticDescriptor,
+        ExtensionFeatureValidators.CHILD_DI_CTOR_REQUIRES_SETTABLE_MEMBER_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestDiConstructorGraphOrderingAndMissingProvideDiagnostics() {
+    var diags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System;
+        using System.Buffers;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class KeyTx : IStreamTransform {
+          public KeyTx([InjectFromContext] byte key) {}
+          public void Decode(ReadOnlySpan<byte> e, IBufferWriter<byte> d) {}
+          public void Encode(ReadOnlySpan<byte> d, IBufferWriter<byte> e) {}
+        }
+
+        public sealed class ScaleConv : IBinaryConverter<int> {
+          public ScaleConv([InjectFromContext("Scale")] short scale) {}
+          public int Read(IBinaryReader br) => br.ReadInt32();
+          public void Write(IBinaryWriter bw, int v) => bw.WriteInt32(v);
+        }
+
+        [BinarySchema]
+        public partial class BadOrderRoot : IBinaryConvertible {
+          [StreamTransform<KeyTx>]
+          public int Payload { get; set; }
+
+          [ProvideToContext]
+          public byte KeyAfter { get; set; }
+
+          [BinaryConverter<ScaleConv>]
+          public int MissingKeyed { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diags,
+        ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor,
+        ProvideValidator.MISSING_PROVIDE_RULE.DiagnosticDescriptor);
+  }
+
+  [Test]
+  public void TestPositionalRecordInjectFromContextAndStandaloneHelpersHaveNoOrphanWarning() {
+    var src =
+        """
+        #nullable enable
+        using System;
+        using System.Buffers;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public sealed class HelperTx([InjectFromContext] byte key) : IStreamTransform {
+          public void Decode(ReadOnlySpan<byte> e, IBufferWriter<byte> d) => d.Write(e);
+          public void Encode(ReadOnlySpan<byte> d, IBufferWriter<byte> e) => e.Write(d);
+        }
+
+        public readonly struct HelperConv([InjectFromContext("Mul")] int mul) : IBinaryConverter<int> {
+          public int Read(IBinaryReader br) => br.ReadInt32() * mul;
+          public void Write(IBinaryWriter bw, int v) => bw.WriteInt32(v / mul);
+        }
+
+        [BinarySchema]
+        public partial record ChildRecord(
+            int Serialized,
+            [InjectFromContext] byte Mode) : IBinaryConvertible<ChildRecord>;
+
+        [BinarySchema]
+        public partial class RootHost : IBinaryConvertible {
+          [ProvideToContext]
+          public byte Mode { get; set; }
+
+          [ProvideToContext("Mul")]
+          public int Mul { get; set; }
+
+          [StreamTransform<HelperTx>]
+          public ChildRecord Child { get; set; } = default!;
+
+          [BinaryConverter<HelperConv>]
+          public int Scaled { get; set; }
+        }
+        """;
+
+    var syntaxTree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(src);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(syntaxTree);
+    var result = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver
+        .Create(new BinarySchemaGenerator())
+        .RunGenerators(compilation)
+        .GetRunResult();
+    Assert.IsEmpty(result.Diagnostics);
+
+    var childTree = System.Linq.Enumerable.Single(
+        result.GeneratedTrees,
+        t => t.FilePath.EndsWith("ChildRecord_0.g.cs")).ToString();
+    Assert.That(childTree, Does.Contain("_m_Serialized = br.ReadInt32();"));
+    Assert.That(childTree, Does.Contain("_m_Mode = br.GetProvided<byte>();"));
+    Assert.That(childTree, Does.Not.Contain("Mode = br.ReadByte()"));
+    Assert.That(childTree, Does.Contain("bw.WriteInt32(this.Serialized);"));
+    Assert.That(childTree, Does.Not.Contain("bw.WriteByte(this.Mode)"));
   }
 }
 

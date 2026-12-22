@@ -1,3 +1,5 @@
+using System.Linq;
+
 using Microsoft.CodeAnalysis;
 
 using schema.binary.attributes;
@@ -10,8 +12,33 @@ namespace schema.binary.validators;
 public sealed class ExtensionFeatureValidators : IValueMemberValidator {
   public static readonly Rule TRANSFORM_INVALID_TYPE_RULE
       = new(
-          $"Invalid {nameof(TransformAttribute)} type",
-          $"\"{{0}}\" specifies a {nameof(TransformAttribute)} type that is not an instantiable {nameof(IBinaryTransform)} implementation.");
+          $"Invalid {nameof(StreamTransformAttribute)} type",
+          $"\"{{0}}\" specifies a {nameof(StreamTransformAttribute)} type that is not an instantiable {nameof(IStreamTransform)} implementation.");
+
+  public static readonly Rule TRANSFORM_SELECTOR_INVALID_RULE
+      = new(
+          $"Invalid {nameof(SelectStreamTransformAttribute)} method",
+          $"\"{{0}}\" specifies a {nameof(SelectStreamTransformAttribute)} method that was not found, has parameters, or does not return {nameof(IStreamTransform)}?.");
+
+  public static readonly Rule CANNOT_COMBINE_STREAM_TRANSFORM_AND_SELECT_RULE
+      = new(
+          $"Cannot combine [{nameof(StreamTransformAttribute)}] and [{nameof(SelectStreamTransformAttribute)}]",
+          $"\"{{0}}\" cannot combine [{nameof(StreamTransformAttribute)}] and [{nameof(SelectStreamTransformAttribute)}] on the same target.");
+
+  public static readonly Rule AMBIGUOUS_DI_CONSTRUCTOR_RULE
+      = new(
+          $"Multiple constructors declare [{nameof(InjectFromContextAttribute)}] parameters",
+          $"\"{{0}}\" declares multiple constructors with [{nameof(InjectFromContextAttribute)}] parameters; at most one DI constructor is allowed.");
+
+  public static readonly Rule DI_CONSTRUCTOR_UNANNOTATED_PARAMS_RULE
+      = new(
+          $"DI constructor must annotate all parameters with [{nameof(InjectFromContextAttribute)}]",
+          $"\"{{0}}\" references a type whose DI constructor mixes [{nameof(InjectFromContextAttribute)}] and unannotated parameters.");
+
+  public static readonly Rule CHILD_DI_CTOR_REQUIRES_SETTABLE_MEMBER_RULE
+      = new(
+          "Read-only property cannot hold child requiring DI constructor",
+          "Member '{0}' is read-only, so parent cannot construct its DI-constructor child type without a setter or ReadNew constructor.");
 
   public static readonly Rule BINARY_CONVERTER_INVALID_TYPE_RULE
       = new(
@@ -67,9 +94,15 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
       IBetterSymbol<INamedTypeSymbol> containerSymbol,
       TransformModel? transform,
       EquatableArray<AssertMethodModel> assertMethods,
-      ReadNewModel? readNewModel = null) {
-    if (transform is { IsValid: false }) {
-      containerSymbol.Report(TRANSFORM_INVALID_TYPE_RULE);
+      ReadNewModel? readNewModel = null,
+      DiConstructorModel? containerDiCtor = null) {
+    ReportTransformDiagnostics_(containerSymbol, transform);
+    if (containerDiCtor != null) {
+      if (containerDiCtor.Error == DiConstructorError.AMBIGUOUS_DI_CONSTRUCTORS) {
+        containerSymbol.Report(AMBIGUOUS_DI_CONSTRUCTOR_RULE);
+      } else {
+        ReportDiParamDiagnostics_(containerSymbol, containerDiCtor);
+      }
     }
 
     foreach (var assertModel in assertMethods) {
@@ -95,6 +128,11 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
       if (readNewModel.HasReadLogicError) {
         containerSymbol.Report(READ_NEW_CANNOT_RUN_INSTANCE_RLOGIC_RULE);
       }
+      foreach (var p in readNewModel.ConstructorParams) {
+        if (p.DiParam is { } diParam) {
+          ReportSingleDiParamDiagnostic_(containerSymbol, diParam);
+        }
+      }
     }
   }
 
@@ -103,12 +141,37 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
       ITypeInfo? memberTypeInfo,
       ISchemaValueMember valueMember,
       BoundMemberAttributes boundAttributes) {
-    if (valueMember.Transform is { IsValid: false }) {
-      memberSymbol.Report(TRANSFORM_INVALID_TYPE_RULE);
+    ReportTransformDiagnostics_(memberSymbol, valueMember.Transform);
+
+    if (valueMember.MemberType is IConverterMemberType convMember &&
+        !convMember.IsConverterValid) {
+      ReportHelperDiOrInvalidDiagnostics_(
+          memberSymbol,
+          convMember.DiConstructor,
+          BINARY_CONVERTER_INVALID_TYPE_RULE);
     }
 
-    if (valueMember.MemberType is IConverterMemberType { IsConverterValid: false }) {
-      memberSymbol.Report(BINARY_CONVERTER_INVALID_TYPE_RULE);
+    var unwrappedContainer = valueMember.MemberType switch {
+        IContainerMemberType cm => cm,
+        ISequenceMemberType { ElementType: IContainerMemberType elemCm } => elemCm,
+        IGenericMemberType { ConstraintType: IContainerMemberType gCm } => gCm,
+        _ => null,
+    };
+    if (valueMember.MemberType is IContainerMemberType {
+            IsReadOnly: true,
+            IsStruct: false,
+            HasAccessibleParameterlessCtor: false,
+            DiConstructor: { HasDiConstructor: true },
+        }) {
+      var ownerType = memberSymbol.GetContainingType()?.TypedSymbol;
+      if (ownerType != null &&
+          !ReadNewParser.AnalyzePreMemberParse(ownerType).UsesReadNewConstruction) {
+        memberSymbol.Report(CHILD_DI_CTOR_REQUIRES_SETTABLE_MEMBER_RULE);
+      }
+    }
+
+    if (unwrappedContainer?.DiConstructor is { Error: DiConstructorError.AMBIGUOUS_DI_CONSTRUCTORS }) {
+      memberSymbol.Report(AMBIGUOUS_DI_CONSTRUCTOR_RULE);
     }
 
     if (valueMember.MemberType is IIntegerMemberType { Checksum: { } checksum }) {
@@ -129,6 +192,86 @@ public sealed class ExtensionFeatureValidators : IValueMemberValidator {
         memberSymbol.Report(ASSERT_INVALID_METHOD_RULE);
         break;
       }
+    }
+  }
+
+  private static void ReportTransformDiagnostics_(
+      IBetterSymbol targetSymbol,
+      TransformModel? transform) {
+    if (transform == null || transform.IsValid) {
+      return;
+    }
+
+    if (transform.HasConflictingAttributes) {
+      targetSymbol.Report(CANNOT_COMBINE_STREAM_TRANSFORM_AND_SELECT_RULE);
+      return;
+    }
+
+    if (transform.Kind == TransformKind.SELECTOR_METHOD) {
+      if (transform.SelectorRequiresStaticInReadNew) {
+        targetSymbol.Report(READ_NEW_REQUIRES_STATIC_METHOD_RULE);
+      } else {
+        targetSymbol.Report(TRANSFORM_SELECTOR_INVALID_RULE);
+      }
+      return;
+    }
+
+    ReportHelperDiOrInvalidDiagnostics_(
+        targetSymbol,
+        transform.DiConstructor,
+        TRANSFORM_INVALID_TYPE_RULE);
+  }
+
+  private static void ReportHelperDiOrInvalidDiagnostics_(
+      IBetterSymbol targetSymbol,
+      DiConstructorModel? diCtor,
+      Rule fallbackInvalidTypeRule) {
+    if (diCtor == null || diCtor.Error == DiConstructorError.NO_VALID_CONSTRUCTOR) {
+      targetSymbol.Report(fallbackInvalidTypeRule);
+      return;
+    }
+
+    if (diCtor.Error == DiConstructorError.AMBIGUOUS_DI_CONSTRUCTORS) {
+      targetSymbol.Report(AMBIGUOUS_DI_CONSTRUCTOR_RULE);
+      return;
+    }
+
+    if (diCtor.Error == DiConstructorError.UNANNOTATED_PARAMS_IN_DI_CONSTRUCTOR) {
+      targetSymbol.Report(DI_CONSTRUCTOR_UNANNOTATED_PARAMS_RULE);
+      return;
+    }
+
+    if (!diCtor.IsAccessible) {
+      targetSymbol.Report(fallbackInvalidTypeRule);
+      return;
+    }
+
+    ReportDiParamDiagnostics_(targetSymbol, diCtor);
+  }
+
+  private static void ReportDiParamDiagnostics_(
+      IBetterSymbol targetSymbol,
+      DiConstructorModel diCtor) {
+    foreach (var p in diCtor.Params) {
+      ReportSingleDiParamDiagnostic_(targetSymbol, p);
+    }
+  }
+
+  private static void ReportSingleDiParamDiagnostic_(
+      IBetterSymbol targetSymbol,
+      DiConstructorParamModel p) {
+    if (p.HasDuplicateKey) {
+      targetSymbol.Report(InjectValidator.INJECT_DUPLICATE_KEY_RULE);
+    } else if (p.HasInvalidKey) {
+      targetSymbol.Report(InjectValidator.INJECT_INVALID_KEY_RULE);
+    }
+    if (p.TargetsMarkerType) {
+      targetSymbol.ReportDiagnosticModel(
+          schema.util.diagnostics.DiagnosticModel.Create(
+              InjectValidator.INJECT_CANNOT_TARGET_MARKER_TYPE_RULE.DiagnosticDescriptor,
+              targetSymbol.Symbol.Locations.FirstOrDefault(),
+              p.ParameterName,
+              p.RawTypeDisplayName));
     }
   }
 }

@@ -149,6 +149,17 @@ internal static class MemberReferenceUtil {
             namedContainer == null ||
             namedContainer.Locations.Any(l => l.IsInSource) ||
             namedContainer.HasAttribute<GenerateStructOfArraysAttribute>();
+        var sourceNamed = sourceTypeSymbol as INamedTypeSymbol;
+        var containerDiCtor = namedContainer != null && sourceNamed != null
+            ? attributes.DiConstructorParser.TryParseContainerDiConstructor(
+                namedContainer,
+                sourceNamed)
+            : null;
+        var hasAccessibleParameterlessCtor =
+            namedContainer == null ||
+            attributes.DiConstructorParser.HasAccessibleParameterlessConstructor(
+                namedContainer,
+                sourceNamed);
 
         return new ContainerMemberType(
             IsReadOnly: containerTypeInfo.IsReadOnly,
@@ -167,7 +178,9 @@ internal static class MemberReferenceUtil {
             IsSpanFastPathReadEligible: isSpanFastPathReadEligible,
             IsSpanFastPathWriteEligible: isSpanFastPathWriteEligible,
             HasUniformSoaStride: hasUniformSoaStride,
-            HasSoaHelpers: hasSoaHelpers);
+            HasSoaHelpers: hasSoaHelpers,
+            DiConstructor: containerDiCtor,
+            HasAccessibleParameterlessCtor: hasAccessibleParameterlessCtor);
       }
       case IGenericTypeInfo genericTypeInfo: {
         var rawConstraintTypeInfos = genericTypeInfo.ConstraintTypeInfos;
@@ -392,7 +405,8 @@ internal static class MemberReferenceUtil {
           cur.HasAttribute<FixedSizeAttribute>() ||
           cur.HasAttribute<BomEndiannessAttribute>() ||
           cur.HasAttribute<ScopedSizeAttribute>() ||
-          cur.HasAttribute<TransformAttribute>()) {
+          cur.HasAttribute<StreamTransformAttribute>() ||
+          cur.HasAttribute<SelectStreamTransformAttribute>()) {
         return false;
       }
 

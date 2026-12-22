@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 using schema.binary.parser;
@@ -30,6 +31,17 @@ internal static class SharedCodegenHelpers {
         StatelessInstantiationKind.DEFAULT_STRUCT   => $"default({qualifiedTypeName})",
         _                                           => $"new {qualifiedTypeName}()",
     };
+
+  public static string FormatDiConstructorCall(
+      string qualifiedTypeName,
+      IReadOnlyList<DiConstructorParamModel> parameters,
+      string varPrefix = "_di_",
+      string depthSuffix = "") {
+    var args = string.Join(
+        ", ",
+        parameters.Select(p => $"{varPrefix}{p.ParameterName.TrimStart('@')}{depthSuffix}"));
+    return $"new {qualifiedTypeName}({args})";
+  }
 
   public static void EmitClearMember(
       ISourceWriter sw,
@@ -135,14 +147,17 @@ internal static class SharedCodegenHelpers {
       string prefix,
       string? blockSuffix = null,
       bool isIndexedSoa = false) {
-    string FormatVar(string memberName) {
-      var clean = memberName.TrimStart('@');
+    string FormatVar(ReadNewConstructorParamModel p) {
+      if (p.DiParam != null) {
+        return $"_di_{p.ParameterName.TrimStart('@')}";
+      }
+      var clean = p.MemberName.TrimStart('@');
       return isIndexedSoa ? $"_soa_{clean}[_i]" : $"_m_{clean}";
     }
 
     var ctorArgs = string.Join(
         ", ",
-        readNew.ConstructorParams.Select(p => FormatVar(p.MemberName)));
+        readNew.ConstructorParams.Select(FormatVar));
     var createExpr = $"new {container.Type.FullTypeKey}({ctorArgs})";
     if (readNew.InitializerMemberNames.Count == 0) {
       sw.WriteLine($"{prefix}{createExpr}{blockSuffix ?? ";"}");
@@ -151,7 +166,7 @@ internal static class SharedCodegenHelpers {
 
     sw.EnterBlock($"{prefix}{createExpr}");
     foreach (var initName in readNew.InitializerMemberNames) {
-      sw.WriteLine($"{initName.EscapeKeyword()} = {FormatVar(initName)},");
+      sw.WriteLine($"{initName.EscapeKeyword()} = {(isIndexedSoa ? $"_soa_{initName.TrimStart('@')}[_i]" : $"_m_{initName.TrimStart('@')}")},");
     }
     sw.ExitBlock(blockSuffix ?? ";");
   }

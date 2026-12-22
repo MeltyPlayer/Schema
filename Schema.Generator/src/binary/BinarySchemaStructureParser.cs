@@ -167,6 +167,15 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var switchTagMember = SwitchTagParser.ParseContainerSwitchTag(containerSymbol, preReadNew);
     var switchTagMemberNames = SwitchTagParser.CollectSwitchTagMemberNames(containerSymbol);
 
+    var pureDiCtor = !preReadNew.UsesReadNewConstruction
+        ? DiConstructorParser.TryParsePureContainerDiConstructor(containerSymbol)
+        : null;
+    var containerDiCtor = preReadNew.UsesReadNewConstruction
+        ? null
+        : pureDiCtor;
+    var primaryCtorInjectedParams =
+        DiConstructorParser.GetPrimaryCtorInjectedParams(containerSymbol);
+
     var membersWithSymbols =
         new List<(ISchemaMember Member, IBetterSymbol BetterSymbol, ITypeInfo? TypeInfo, BoundMemberAttributes? BoundAttributes)>();
     var seenChunkMember = false;
@@ -215,13 +224,17 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         continue;
       }
 
-      if (memberSymbol.HasAttribute<InjectFromContextAttribute>()) {
+      if (memberSymbol.HasAttribute<InjectFromContextAttribute>() ||
+          (memberSymbol is IPropertySymbol { SetMethod.IsInitOnly: true } &&
+           primaryCtorInjectedParams.ContainsKey(memberSymbol.Name))) {
+        primaryCtorInjectedParams.TryGetValue(memberSymbol.Name, out var matchingParam);
         injectedMembers.Add(
             ParseInjectMember_(
                 containerSymbol,
                 memberSymbol,
                 parsedMember.Item3,
-                preReadNew));
+                preReadNew,
+                matchingParam));
         continue;
       }
 
@@ -281,7 +294,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var containerTransform =
         ExtensionFeatureParsers.ParseTransform(
             containerBetterSymbol,
-            containerSymbol);
+            containerSymbol,
+            usesReadNewConstruction: preReadNew.UsesReadNewConstruction);
     var containerAssertMethods =
         ExtensionFeatureParsers.ParseAssertMethods(
             containerBetterSymbol,
@@ -294,7 +308,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         membersWithSymbols.Select(pair => pair.Member).ToArray(),
         injectedMembers,
         containerProvides.Count,
-        switchTagMember);
+        switchTagMember,
+        pureDiCtor);
 
     MarkSelfRelativeCapturePositions_(membersWithSymbols);
     ValidateContainerAndMembers_(
@@ -305,7 +320,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         containerBetterSymbol,
         containerTransform,
         containerAssertMethods,
-        readNewModel);
+        readNewModel,
+        containerDiCtor);
 
     EvaluateBaseSpanInheritance_(
         containerSymbol,
@@ -352,7 +368,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
         FixedSize: fixedSize,
         SwitchTagMember: switchTagMember,
         HasGenerateStructOfArraysAttribute: hasGenerateStructOfArraysAttr,
-        IsStructOfArraysTarget: hasGenerateStructOfArraysAttr);
+        IsStructOfArraysTarget: hasGenerateStructOfArraysAttr,
+        DiConstructor: containerDiCtor);
 
     FixedSizeAndSkipToPositionValidator.ValidateContainer(
         containerBetterSymbol,
@@ -632,28 +649,31 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
       INamedTypeSymbol containerSymbol,
       ISymbol memberSymbol,
       ITypeSymbol memberTypeSymbol,
-      ReadNewParser.PreAnalysis? preReadNew = null) {
+      ReadNewParser.PreAnalysis? preReadNew = null,
+      IParameterSymbol? primaryCtorParam = null) {
     var isReadOnly = memberSymbol switch {
         IFieldSymbol field => field.IsReadOnly,
         IPropertySymbol prop => prop.SetMethod is null or { IsInitOnly: true },
         _ => true,
     };
 
-    var inCtor = preReadNew?.CtorCandidateMemberNames.Contains(memberSymbol.Name) == true;
+    var inCtor = preReadNew?.CtorCandidateMemberNames.Contains(memberSymbol.Name) == true ||
+                 primaryCtorParam != null;
     var canAssignInReadNew = !isReadOnly ||
                              inCtor ||
                              (preReadNew?.TreatInitOnlyAsWritable == true &&
                               memberSymbol is IPropertySymbol { SetMethod.IsInitOnly: true });
 
+    var effectiveType = primaryCtorParam?.Type ?? memberTypeSymbol;
     var isNullable = false;
-    var unwrapped = memberTypeSymbol.WithNullableAnnotation(NullableAnnotation.None);
-    if (memberTypeSymbol is INamedTypeSymbol {
+    var unwrapped = effectiveType.WithNullableAnnotation(NullableAnnotation.None);
+    if (effectiveType is INamedTypeSymbol {
             OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
             TypeArguments.Length: 1
         } nullableValue) {
       unwrapped = nullableValue.TypeArguments[0];
       isNullable = true;
-    } else if (memberTypeSymbol.NullableAnnotation == NullableAnnotation.Annotated) {
+    } else if (effectiveType.NullableAnnotation == NullableAnnotation.Annotated) {
       isNullable = true;
     }
 
@@ -663,7 +683,11 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
             : unwrapped.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
     var injectKey = SchemaKeyModel.None;
-    foreach (var attrData in memberSymbol.GetAttributeData<InjectFromContextAttribute>()) {
+    var attrSource = memberSymbol.HasAttribute<InjectFromContextAttribute>()
+        ? memberSymbol.GetAttributeData<InjectFromContextAttribute>()
+        : primaryCtorParam?.GetAttributeData<InjectFromContextAttribute>() ??
+          Enumerable.Empty<AttributeData>();
+    foreach (var attrData in attrSource) {
       SchemaKeyParser.TryParseInjectAttribute(attrData, out var parsedKey, out var parseError);
       if (parseError == KeyParseError.NONE) {
         injectKey = parsedKey;
@@ -855,7 +879,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
     var memberTransform = ExtensionFeatureParsers.ParseTransform(
         memberBetterSymbol,
         containerTypeSymbol,
-        memberBetterSymbol.Name);
+        memberBetterSymbol.Name,
+        usesReadNewConstruction: usesReadNewConstruction);
     var validateRange = ExtensionFeatureParsers.ParseValidateRange(
         memberBetterSymbol,
         memberType);

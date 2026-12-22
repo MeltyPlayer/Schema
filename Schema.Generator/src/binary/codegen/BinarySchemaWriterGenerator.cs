@@ -654,27 +654,76 @@ public class BinarySchemaWriterGenerator {
         break;
       }
       case TransformBinaryStep transformStep: {
-        var txOkVar = ctx.TransformDepth == 0 ? "_txOk" : $"_txOk_{ctx.TransformDepth}";
+        var tx = transformStep.Transform;
+        var depthSuffix = ctx.TransformDepth == 0 ? "" : $"_{ctx.TransformDepth}";
+        var txOkVar = $"_txOk{depthSuffix}";
         var childCtx = ctx with { TransformDepth = ctx.TransformDepth + 1 };
-        sw.EnterBlock();
-        sw.WriteLine($"{writerName}.BeginTransformWrite();");
-        sw.WriteLine($"var {txOkVar} = false;");
-        sw.EnterBlock("try");
-        HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
-        var txTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
-            transformStep.Transform.InstantiationKind,
-            transformStep.Transform.SingletonFieldName,
-            transformStep.Transform.TransformQualifiedName);
-        sw.WriteLine(
-            $"{writerName}.EndTransformWrite(static (_raw, _out) => {txTargetExpr}.Encode(_raw, _out));");
-        sw.WriteLine($"{txOkVar} = true;");
-        sw.ExitBlock();
-        sw.EnterBlock("finally");
-        sw.EnterBlock($"if (!{txOkVar})");
-        sw.WriteLine($"{writerName}.AbortTransformWrite();");
-        sw.ExitBlock();
-        sw.ExitBlock();
-        sw.ExitBlock();
+        if (tx.Kind == TransformKind.SELECTOR_METHOD) {
+          var callTarget = tx.IsSelectorStatic
+              ? tx.SelectorMethodName!
+              : $"{selfAccessor}.{tx.SelectorMethodName}";
+          var txVar = $"_tx{depthSuffix}";
+          sw.EnterBlock();
+          sw.WriteLine($"var {txVar} = {callTarget}();");
+          sw.EnterBlock($"if ({txVar} != null)");
+          sw.WriteLine($"{writerName}.BeginTransformWrite();");
+          sw.ExitBlock();
+          sw.WriteLine($"var {txOkVar} = false;");
+          sw.EnterBlock("try");
+          HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
+          sw.EnterBlock($"if ({txVar} != null)");
+          sw.WriteLine(
+              $"{writerName}.EndTransformWrite((_raw, _out) => {txVar}.Encode(_raw, _out));");
+          sw.ExitBlock();
+          sw.WriteLine($"{txOkVar} = true;");
+          sw.ExitBlock();
+          sw.EnterBlock("finally");
+          sw.EnterBlock($"if ({txVar} != null && !{txOkVar})");
+          sw.WriteLine($"{writerName}.AbortTransformWrite();");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else if (tx.DiConstructor is { HasDiConstructor: true } diCtor) {
+          var txVar = $"_tx{depthSuffix}";
+          sw.EnterBlock();
+          sw.WriteLine($"{writerName}.BeginTransformWrite();");
+          sw.WriteLine($"var {txOkVar} = false;");
+          sw.EnterBlock("try");
+          HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
+          ProvideCodegen.WriteDiConstructorLocals(sw, diCtor, writerName, "_txDi_", depthSuffix);
+          sw.WriteLine(
+              $"var {txVar} = {SharedCodegenHelpers.FormatDiConstructorCall(tx.TransformQualifiedName, diCtor.Params, "_txDi_", depthSuffix)};");
+          sw.WriteLine(
+              $"{writerName}.EndTransformWrite((_raw, _out) => {txVar}.Encode(_raw, _out));");
+          sw.WriteLine($"{txOkVar} = true;");
+          sw.ExitBlock();
+          sw.EnterBlock("finally");
+          sw.EnterBlock($"if (!{txOkVar})");
+          sw.WriteLine($"{writerName}.AbortTransformWrite();");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else {
+          sw.EnterBlock();
+          sw.WriteLine($"{writerName}.BeginTransformWrite();");
+          sw.WriteLine($"var {txOkVar} = false;");
+          sw.EnterBlock("try");
+          HandleSteps_(sw, transformStep.Children, writerName, selfAccessor, childCtx);
+          var txTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+              tx.InstantiationKind,
+              tx.SingletonFieldName,
+              tx.TransformQualifiedName);
+          sw.WriteLine(
+              $"{writerName}.EndTransformWrite(static (_raw, _out) => {txTargetExpr}.Encode(_raw, _out));");
+          sw.WriteLine($"{txOkVar} = true;");
+          sw.ExitBlock();
+          sw.EnterBlock("finally");
+          sw.EnterBlock($"if (!{txOkVar})");
+          sw.WriteLine($"{writerName}.AbortTransformWrite();");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          sw.ExitBlock();
+        }
         break;
       }
       case ValidateMemberBinaryStep validateStep: {
@@ -790,12 +839,24 @@ public class BinarySchemaWriterGenerator {
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
           var memberName = member.Name.EscapeKeyword();
-          var convTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
-              converterMemberType.InstantiationKind,
-              converterMemberType.SingletonFieldName,
-              converterMemberType.ConverterQualifiedName);
-          sw.WriteLine(
-              $"{convTargetExpr}.Write({writerName}, {selfAccessor}.{memberName});");
+          if (converterMemberType.DiConstructor is { HasDiConstructor: true } diCtor) {
+            sw.EnterBlock();
+            ProvideCodegen.WriteDiConstructorLocals(sw, diCtor, writerName, "_convDi_");
+            var convCall = SharedCodegenHelpers.FormatDiConstructorCall(
+                converterMemberType.ConverterQualifiedName,
+                diCtor.Params,
+                "_convDi_");
+            sw.WriteLine($"var _conv = {convCall};");
+            sw.WriteLine($"_conv.Write({writerName}, {selfAccessor}.{memberName});");
+            sw.ExitBlock();
+          } else {
+            var convTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+                converterMemberType.InstantiationKind,
+                converterMemberType.SingletonFieldName,
+                converterMemberType.ConverterQualifiedName);
+            sw.WriteLine(
+                $"{convTargetExpr}.Write({writerName}, {selfAccessor}.{memberName});");
+          }
         }
         break;
       }

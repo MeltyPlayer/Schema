@@ -18,35 +18,92 @@ internal static class ProvideCodegen {
       }
 
       var targetExpr = CodegenFormatting.FormatMemberAccess(inject.Name, targetPrefix);
-      if (inject.Key.IsEmpty) {
-        if (inject.IsNullable) {
-          var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
-          var defaultExpr = inject.IsValueType
-              ? $"default({inject.QualifiedTypeName}?)"
-              : "default";
-          sw.WriteLine(
-              $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{inject.QualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
-        } else {
-          sw.WriteLine(
-              $"{targetExpr} = {readerOrWriterName}.GetProvided<{inject.QualifiedTypeName}>();");
-        }
+      WriteInjectExpr_(
+          sw,
+          targetExpr,
+          $"_injected_{inject.Name.TrimStart('@')}",
+          inject.QualifiedTypeName,
+          inject.IsNullable,
+          inject.IsValueType,
+          inject.Key,
+          readerOrWriterName);
+    }
+  }
+
+  public static void WriteDiConstructorLocals(
+      ISourceWriter sw,
+      DiConstructorModel diCtor,
+      string readerOrWriterName,
+      string varPrefix = "_di_",
+      string depthSuffix = "") {
+    foreach (var p in diCtor.Params) {
+      WriteDiParamLocal(sw, p, readerOrWriterName, varPrefix, depthSuffix);
+    }
+  }
+
+  public static void WriteDiParamLocal(
+      ISourceWriter sw,
+      DiConstructorParamModel param,
+      string readerOrWriterName,
+      string varPrefix = "_di_",
+      string depthSuffix = "") {
+    var cleanName = param.ParameterName.TrimStart('@');
+    var varName = $"{varPrefix}{cleanName}{depthSuffix}";
+    var nullableSuffix = param.IsNullable && !param.QualifiedTypeName.EndsWith("?")
+        ? "?"
+        : "";
+    var tempVar = $"_injected_{cleanName}{depthSuffix}_{varPrefix.Trim('_')}";
+    WriteInjectExpr_(
+        sw,
+        $"var {varName}",
+        tempVar,
+        param.QualifiedTypeName,
+        param.IsNullable,
+        param.IsValueType,
+        param.Key,
+        readerOrWriterName,
+        nullableSuffix);
+  }
+
+  private static void WriteInjectExpr_(
+      ISourceWriter sw,
+      string targetExpr,
+      string tempVar,
+      string qualifiedTypeName,
+      bool isNullable,
+      bool isValueType,
+      SchemaKeyModel key,
+      string readerOrWriterName,
+      string? valueTypeNullableSuffix = null) {
+    if (key.IsEmpty) {
+      if (isNullable) {
+        var suffix = valueTypeNullableSuffix ?? "?";
+        var defaultExpr = isValueType
+            ? $"default({qualifiedTypeName}{suffix})"
+            : $"({qualifiedTypeName}{suffix}) default";
+        sw.WriteLine(
+            $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{qualifiedTypeName}>(out var {tempVar}) ? {tempVar} : {defaultExpr};");
       } else {
-        var keyArg = CodegenFormatting.FormatSchemaKeyArgument(inject.Key);
-        var typeArgs = inject.Key.IsEnum
-            ? $"{inject.QualifiedTypeName}, {inject.Key.EnumQualifiedTypeName}"
-            : inject.QualifiedTypeName;
-        if (inject.IsNullable) {
-          var tempVar = $"_injected_{inject.Name.TrimStart('@')}";
-          var defaultExpr = inject.IsValueType
-              ? $"default({inject.QualifiedTypeName}?)"
-              : "default";
-          sw.WriteLine(
-              $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{typeArgs}>({keyArg}, out var {tempVar}) ? {tempVar} : {defaultExpr};");
-        } else {
-          sw.WriteLine(
-              $"{targetExpr} = {readerOrWriterName}.GetProvided<{typeArgs}>({keyArg});");
-        }
+        sw.WriteLine(
+            $"{targetExpr} = {readerOrWriterName}.GetProvided<{qualifiedTypeName}>();");
       }
+      return;
+    }
+
+    var keyArg = CodegenFormatting.FormatSchemaKeyArgument(key);
+    var typeArgs = key.IsEnum
+        ? $"{qualifiedTypeName}, {key.EnumQualifiedTypeName}"
+        : qualifiedTypeName;
+    if (isNullable) {
+      var suffix = valueTypeNullableSuffix ?? "?";
+      var defaultExpr = isValueType
+          ? $"default({qualifiedTypeName}{suffix})"
+          : $"({qualifiedTypeName}{suffix}) default";
+      sw.WriteLine(
+          $"{targetExpr} = {readerOrWriterName}.TryGetProvided<{typeArgs}>({keyArg}, out var {tempVar}) ? {tempVar} : {defaultExpr};");
+    } else {
+      sw.WriteLine(
+          $"{targetExpr} = {readerOrWriterName}.GetProvided<{typeArgs}>({keyArg});");
     }
   }
 

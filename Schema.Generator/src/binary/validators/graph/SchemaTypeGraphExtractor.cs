@@ -162,6 +162,29 @@ internal static class SchemaTypeGraphExtractor {
           SchemaKeyParser.TryParseDeferredAttribute(attrData, out var key)) {
         AddUniqueKey_(emitDeferred, key);
         emitDeferredEntries.Add(new DeferredSectionEntry(key, int.MaxValue));
+      } else if (attrData.AttributeClass?.IsAttribute<StreamTransformAttribute>() == true &&
+                 WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(attrData, out var containerTxRaw) &&
+                 containerTxRaw?.AsNonNullable() is INamedTypeSymbol containerTxNamed) {
+        AddDiConstructorRequiredInjects_(
+            containerTxNamed,
+            symbol,
+            $"{symbol.Name} ([{nameof(StreamTransformAttribute)}<{containerTxNamed.Name}>])",
+            allowSelfProvide: false,
+            memberOrdinal: 0,
+            requiredInjects);
+      }
+    }
+
+    var primaryCtorInjectedParams =
+        DiConstructorParser.GetPrimaryCtorInjectedParams(symbol);
+    var containerDiCtors = DiConstructorParser.GetCandidateConstructors(symbol)
+        .Where(c => c.Parameters.Any(p => p.HasAttribute<InjectFromContextAttribute>()))
+        .ToArray();
+    if (containerDiCtors.Length == 1) {
+      foreach (var param in containerDiCtors[0].Parameters) {
+        if (param.HasAttribute<InjectFromContextAttribute>()) {
+          AddParamRequiredInject_(param, symbol, param.Name, allowSelfProvide: false, memberOrdinal: 0, requiredInjects);
+        }
       }
     }
 
@@ -254,35 +277,42 @@ internal static class SchemaTypeGraphExtractor {
             memberProvideKeys.OrderBy(k => k, StringComparer.Ordinal).ToEquatableArray()));
       }
 
-      if (member.HasAttribute<InjectFromContextAttribute>()) {
-        var injectKey = SchemaKeyModel.None;
-        var hasValidInjectKey = true;
-        foreach (var injectAttrData in member.GetAttributeData<InjectFromContextAttribute>()) {
-          SchemaKeyParser.TryParseInjectAttribute(
-              injectAttrData,
-              out var parsedInjectKey,
-              out var injectErr);
-          if (injectErr == KeyParseError.NONE) {
-            injectKey = parsedInjectKey;
-          } else {
-            hasValidInjectKey = false;
+      if (member.HasAttribute<InjectFromContextAttribute>() ||
+          (member is IPropertySymbol { SetMethod.IsInitOnly: true } &&
+           primaryCtorInjectedParams.ContainsKey(member.Name))) {
+        var isAlreadyTrackedViaCtorParam =
+            primaryCtorInjectedParams.ContainsKey(member.Name) &&
+            containerDiCtors.Length == 1;
+        if (!isAlreadyTrackedViaCtorParam) {
+          var injectKey = SchemaKeyModel.None;
+          var hasValidInjectKey = true;
+          foreach (var injectAttrData in member.GetAttributeData<InjectFromContextAttribute>()) {
+            SchemaKeyParser.TryParseInjectAttribute(
+                injectAttrData,
+                out var parsedInjectKey,
+                out var injectErr);
+            if (injectErr == KeyParseError.NONE) {
+              injectKey = parsedInjectKey;
+            } else {
+              hasValidInjectKey = false;
+            }
+            break;
           }
-          break;
-        }
 
-        if (hasValidInjectKey &&
-            memberType != null &&
-            !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
-          var reqTypeKey = SchemaKeyParser.FormatPartitionedProvideKey(
-              unwrappedInjectType.GetFullyQualifiedKey(),
-              injectKey);
-          var displayType = injectKey.IsEmpty
-              ? unwrappedInjectType.Name
-              : $"{unwrappedInjectType.Name} [Key={injectKey.FormatForDisplay()}]";
-          requiredInjects.Add(new RequiredInjectEntry(
-              reqTypeKey,
-              member.Name,
-              displayType));
+          if (hasValidInjectKey &&
+              memberType != null &&
+              !IsInjectOptionalNullable_(memberType, out var unwrappedInjectType)) {
+            var reqTypeKey = SchemaKeyParser.FormatPartitionedProvideKey(
+                unwrappedInjectType.GetFullyQualifiedKey(),
+                injectKey);
+            var displayType = injectKey.IsEmpty
+                ? unwrappedInjectType.Name
+                : $"{unwrappedInjectType.Name} [Key={injectKey.FormatForDisplay()}]";
+            requiredInjects.Add(new RequiredInjectEntry(
+                reqTypeKey,
+                member.Name,
+                displayType));
+          }
         }
         continue;
       }
@@ -390,6 +420,18 @@ internal static class SchemaTypeGraphExtractor {
                 currentOrdinal,
                 attrLoc));
           }
+        } else if (attrCls.IsAttribute<StreamTransformAttribute>() ||
+                   attrCls.IsAttribute<BinaryConverterAttribute>()) {
+          if (WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(attrData, out var helperRaw) &&
+              helperRaw?.AsNonNullable() is INamedTypeSymbol helperNamed) {
+            AddDiConstructorRequiredInjects_(
+                helperNamed,
+                symbol,
+                $"{member.Name} ({helperNamed.Name})",
+                allowSelfProvide: true,
+                memberOrdinal: currentOrdinal,
+                requiredInjects);
+          }
         } else if (attrCls.IsType<WSizeOfBasePositionScopeAttribute>()) {
           var attrLoc = LocationModel.FromLocation(
               attrData.ApplicationSyntaxReference?.GetSyntax().GetLocation() ??
@@ -494,6 +536,69 @@ internal static class SchemaTypeGraphExtractor {
     });
 
     return extraTypesToExtract;
+  }
+
+  private static void AddDiConstructorRequiredInjects_(
+      INamedTypeSymbol helperType,
+      INamedTypeSymbol referencingContainer,
+      string contextName,
+      bool allowSelfProvide,
+      int memberOrdinal,
+      List<RequiredInjectEntry> requiredInjects) {
+    var ctors = DiConstructorParser.GetCandidateConstructors(helperType)
+        .Where(c => c.Parameters.Any(p => p.HasAttribute<InjectFromContextAttribute>()))
+        .ToArray();
+    if (ctors.Length != 1 ||
+        ctors[0].Parameters.Any(p => !p.HasAttribute<InjectFromContextAttribute>())) {
+      return;
+    }
+
+    foreach (var param in ctors[0].Parameters) {
+      AddParamRequiredInject_(
+          param,
+          referencingContainer,
+          $"{contextName}.{param.Name}",
+          allowSelfProvide,
+          memberOrdinal,
+          requiredInjects);
+    }
+  }
+
+  private static void AddParamRequiredInject_(
+      IParameterSymbol param,
+      INamedTypeSymbol referencingContainer,
+      string entryName,
+      bool allowSelfProvide,
+      int memberOrdinal,
+      List<RequiredInjectEntry> requiredInjects) {
+    if (ProvideValidator.IsMarkerType(param.Type)) {
+      return;
+    }
+
+    var injectKey = SchemaKeyModel.None;
+    foreach (var attrData in param.GetAttributeData<InjectFromContextAttribute>()) {
+      SchemaKeyParser.TryParseInjectAttribute(attrData, out var parsedKey, out var err);
+      if (err != KeyParseError.NONE) {
+        return;
+      }
+      injectKey = parsedKey;
+      break;
+    }
+
+    if (!IsInjectOptionalNullable_(param.Type, out var unwrappedInjectType)) {
+      var reqTypeKey = SchemaKeyParser.FormatPartitionedProvideKey(
+          unwrappedInjectType.GetFullyQualifiedKey(),
+          injectKey);
+      var displayType = injectKey.IsEmpty
+          ? unwrappedInjectType.Name
+          : $"{unwrappedInjectType.Name} [Key={injectKey.FormatForDisplay()}]";
+      requiredInjects.Add(new RequiredInjectEntry(
+          reqTypeKey,
+          entryName,
+          displayType,
+          AllowSelfProvide: allowSelfProvide,
+          MemberOrdinal: memberOrdinal));
+    }
   }
 
   private static bool IsInjectOptionalNullable_(

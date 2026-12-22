@@ -38,6 +38,13 @@ internal static class SpanFastPathClassifier {
       return false;
     }
 
+    if (forRead &&
+        symbol.Constructors.Any(c =>
+            !c.IsStatic &&
+            c.Parameters.Any(p => p.HasAttribute<InjectFromContextAttribute>()))) {
+      return false;
+    }
+
     if (symbol.Locations.All(l => !l.IsInSource)) {
       if (forRead) {
         return symbol.Interfaces.Any(
@@ -85,7 +92,8 @@ internal static class SpanFastPathClassifier {
 
       foreach (var ctor in cur.InstanceConstructors) {
         if (!ctor.IsStatic &&
-            ctor.Parameters.Any(p => p.HasAttribute<SwitchTagAttribute>())) {
+            (ctor.Parameters.Any(p => p.HasAttribute<SwitchTagAttribute>()) ||
+             (forRead && ctor.Parameters.Any(p => p.HasAttribute<InjectFromContextAttribute>())))) {
           return false;
         }
       }
@@ -269,13 +277,6 @@ internal static class SpanFastPathClassifier {
         return true;
       }
 
-      foreach (var ctor in cur.InstanceConstructors) {
-        if (!ctor.IsStatic &&
-            ctor.Parameters.Any(p => p.HasAttribute<SwitchTagAttribute>())) {
-          return false;
-        }
-      }
-
       foreach (var member in cur.GetMembers()) {
         if (member is (IPropertySymbol or IFieldSymbol) &&
             !member.IsStatic &&
@@ -401,6 +402,10 @@ internal static class SpanFastPathClassifier {
                       UsesReadNewConstruction: false,
                       NeedsInstanceRead: false,
                   });
+    if (container.DiConstructor is { HasDiConstructor: true } ||
+        container.ReadNewModel?.ConstructorParams.Any(p => p.IsInjected) == true) {
+      canRead = false;
+    }
     var canWrite = container.NeedsWrite;
     if (!canRead && !canWrite) {
       return;

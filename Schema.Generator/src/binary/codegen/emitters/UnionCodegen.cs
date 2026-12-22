@@ -160,6 +160,43 @@ internal static class UnionCodegen {
       return;
     }
 
+    var hasDiCtor = unionCase.DiConstructor is {
+                        HasDiConstructor: true,
+                        IsValid: true
+                    };
+    if (hasDiCtor &&
+        !unionCase.IsTargetChild &&
+        passSwitchTagExpr == null &&
+        unionCase.HasStaticReadNew) {
+      sw.WriteLine(
+          $"{assignTargetExpr} = {unionCase.NonNullableTargetQualifiedName}.ReadNew({READER_});");
+      return;
+    }
+
+    if (hasDiCtor) {
+      sw.EnterBlock();
+      ProvideCodegen.WriteDiConstructorLocals(
+          sw,
+          unionCase.DiConstructor!,
+          READER_,
+          "_unionDi_");
+      sw.WriteLine(
+          $"var value = {SharedCodegenHelpers.FormatDiConstructorCall(unionCase.NonNullableTargetQualifiedName, unionCase.DiConstructor!.Params, "_unionDi_")};");
+      if (passSwitchTagExpr != null &&
+          unionCase.IsSwitchTagWritableMember &&
+          !string.IsNullOrEmpty(unionCase.SwitchTagMemberName)) {
+        sw.WriteLine(
+            $"value.{unionCase.SwitchTagMemberName!.EscapeKeyword()} = {passSwitchTagExpr};");
+      }
+      if (unionCase.IsTargetChild) {
+        sw.WriteLine($"value.Parent = {selfAccessor};");
+      }
+      sw.WriteLine($"value.Read({READER_});");
+      sw.WriteLine($"{assignTargetExpr} = value;");
+      sw.ExitBlock();
+      return;
+    }
+
     sw.WriteLine(
         $"var value = new {unionCase.NonNullableTargetQualifiedName}();");
     if (passSwitchTagExpr != null &&

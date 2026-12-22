@@ -38,7 +38,7 @@ public sealed class StructOfArraysValidator : IValueMemberValidator {
 
   public static readonly Rule GENERATE_SOA_ELEMENT_UNSUPPORTED_RULE = new(
       $"[{nameof(GenerateStructOfArraysAttribute)}] type contains unsupported members or attributes",
-      $"Type '{{0}}' uses [{nameof(GenerateStructOfArraysAttribute)}], which does not support hand-written Read/Write, [RLogic]/[WLogic], [FixedSize], [Chunks], [ScopedSize], [Transform], pointers/deferred sections, dynamic endianness, or private inherited base fields.");
+      $"Type '{{0}}' uses [{nameof(GenerateStructOfArraysAttribute)}], which does not support hand-written Read/Write, [RLogic]/[WLogic], [FixedSize], [Chunks], [ScopedSize], [StreamTransform], pointers/deferred sections, dynamic endianness, or private inherited base fields.");
 
   [ThreadStatic]
   private static Dictionary<INamedTypeSymbol, IBinarySchemaContainer>? activeContainers_;

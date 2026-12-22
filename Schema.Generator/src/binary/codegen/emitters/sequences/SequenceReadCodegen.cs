@@ -927,7 +927,17 @@ internal static class SequenceReadCodegen {
       var isStruct = containerElementType.IsStruct;
       var isIndexed = containerElementType.IsIndexed;
       var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
-      if (!containerElementType.ImplementsInstanceRead &&
+      var hasDiCtor = containerElementType.DiConstructor is {
+                          HasDiConstructor: true,
+                          IsValid: true
+                      };
+      var requiresDiConstruction =
+          (!containerElementType.ImplementsInstanceRead && containerElementType.HasStaticReadNew) ||
+          hasDiCtor ||
+          !containerElementType.HasAccessibleParameterlessCtor;
+      if (requiresDiConstruction &&
+          !isIndexed &&
+          !containerElementType.IsChild &&
           containerElementType.HasStaticReadNew) {
         sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
@@ -943,7 +953,7 @@ internal static class SequenceReadCodegen {
                            or SequenceType.MEMORY ||
            target.HasExplicitTarget);
 
-      if (!isStruct && !isIndexed && !needsNullInit && sequenceType != SequenceType.MEMORY) {
+      if (!isStruct && !isIndexed && !needsNullInit && !requiresDiConstruction && sequenceType != SequenceType.MEMORY) {
         sw.EnterBlock($"foreach (var e in {targetSpanExpr})");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
         ElementCodegen.EmitReadExistingContainer(
@@ -957,7 +967,7 @@ internal static class SequenceReadCodegen {
       } else {
         sw.EnterBlock($"for (var i = 0; i < {target.LengthExpr}; ++i)");
         SequenceCodegen.EmitElementAlign(sw, sequenceMemberType.ElementAlignStart, READER_, target.SelfAccessor);
-        if (target.HasExplicitTarget && !isStruct) {
+        if ((target.HasExplicitTarget || requiresDiConstruction) && !isStruct) {
           ElementCodegen.EmitReadNewContainer(
               sw,
               containerElementType,
@@ -966,7 +976,7 @@ internal static class SequenceReadCodegen {
               isIndexed ? "i" : null,
               selfAccessor: target.SelfAccessor);
           sw.WriteLine($"{targetSpanExpr}[i] = e;");
-        } else if (isStruct && target.CanRefIndexElement) {
+        } else if (isStruct && !requiresDiConstruction && target.CanRefIndexElement) {
           sw.WriteLine($"ref var e = ref {targetSpanExpr}[i];");
           ElementCodegen.EmitReadExistingContainer(
               sw,
@@ -974,6 +984,15 @@ internal static class SequenceReadCodegen {
               "e",
               isIndexed ? "i" : null,
               selfAccessor: target.SelfAccessor);
+        } else if (isStruct && hasDiCtor) {
+          ElementCodegen.EmitReadNewContainer(
+              sw,
+              containerElementType,
+              elemTypeName,
+              "e",
+              isIndexed ? "i" : null,
+              selfAccessor: target.SelfAccessor);
+          sw.WriteLine($"{targetSpanExpr}[i] = e;");
         } else {
           if (needsNullInit) {
             sw.WriteLine(
@@ -1128,10 +1147,26 @@ internal static class SequenceReadCodegen {
     var indices = string.Join(", ", System.Linq.Enumerable.Range(0, rank).Select(d => $"_d{d}"));
     var elemTarget = $"{target.Target}[{indices}]";
     if (elementType is IContainerMemberType containerElementType) {
-      if (!containerElementType.ImplementsInstanceRead &&
+      var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
+      var requiresDiConstruction =
+          (!containerElementType.ImplementsInstanceRead && containerElementType.HasStaticReadNew) ||
+          containerElementType.DiConstructor is { HasDiConstructor: true } ||
+          !containerElementType.HasAccessibleParameterlessCtor;
+      if (requiresDiConstruction &&
+          !containerElementType.IsChild &&
+          !containerElementType.IsIndexed &&
           containerElementType.HasStaticReadNew) {
         sw.WriteLine(
-            $"{elemTarget} = {sequenceMemberType.ElementNonNullableQualifiedName}.ReadNew({READER_});");
+            $"{elemTarget} = {elemTypeName}.ReadNew({READER_});");
+      } else if (containerElementType.DiConstructor is { HasDiConstructor: true, IsValid: true }) {
+        ElementCodegen.EmitReadNewContainer(
+            sw,
+            containerElementType,
+            elemTypeName,
+            "e",
+            indexExpr: null,
+            selfAccessor: target.SelfAccessor);
+        sw.WriteLine($"{elemTarget} = e;");
       } else if (containerElementType.IsStruct && !containerElementType.IsNullable) {
         sw.WriteLine($"ref var e = ref {elemTarget};");
         ElementCodegen.EmitReadExistingContainer(

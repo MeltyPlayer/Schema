@@ -49,37 +49,63 @@ internal static class ReadNewParser {
     var ctorCandidateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     if (primaryCtor != null) {
       foreach (var p in primaryCtor.Parameters) {
-        ctorCandidateNames.Add(p.Name);
+        if (!p.HasAttribute<InjectFromContextAttribute>()) {
+          ctorCandidateNames.Add(p.Name);
+        }
       }
     } else if (!hasParameterlessCtor) {
       foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
         foreach (var p in ctor.Parameters) {
-          ctorCandidateNames.Add(p.Name);
+          if (!p.HasAttribute<InjectFromContextAttribute>()) {
+            ctorCandidateNames.Add(p.Name);
+          }
         }
       }
     }
 
     var switchTagMemberNames = SwitchTagParser.CollectSwitchTagMemberNames(containerSymbol);
+    var injectedMemberNames = new HashSet<string>(
+        containerSymbol.GetMembers()
+                       .Where(m => m is IPropertySymbol or IFieldSymbol &&
+                                   !m.IsStatic &&
+                                   m.HasAttribute<InjectFromContextAttribute>())
+                       .Select(m => m.Name),
+        StringComparer.OrdinalIgnoreCase);
     var serializableMemberNames = new HashSet<string>(
         containerSymbol.GetMembers()
                        .Where(m => m is IPropertySymbol or IFieldSymbol &&
                                    !m.IsStatic &&
                                    !m.HasAttribute<IgnoreAttribute>() &&
+                                   !injectedMemberNames.Contains(m.Name) &&
                                    !switchTagMemberNames.Contains(m.Name))
                        .Select(m => m.Name)
                        .Concat(switchTagMemberNames),
         StringComparer.OrdinalIgnoreCase);
 
+    static bool IsCtorParamMatched(
+        IParameterSymbol p,
+        HashSet<string> serializedNames,
+        HashSet<string> injectedNames)
+      => p.HasAttribute<InjectFromContextAttribute>() ||
+         serializedNames.Contains(p.Name) ||
+         injectedNames.Contains(p.Name);
+
     var hasMatchingPrimaryCtor =
         primaryCtor != null &&
-        primaryCtor.Parameters.All(p => serializableMemberNames.Contains(p.Name));
+        primaryCtor.Parameters.All(p => IsCtorParamMatched(p, serializableMemberNames, injectedMemberNames));
+    var hasSerializedPrimaryCtorParam =
+        hasMatchingPrimaryCtor &&
+        primaryCtor!.Parameters.Any(p => !p.HasAttribute<InjectFromContextAttribute>() &&
+                                         !injectedMemberNames.Contains(p.Name));
 
-    var hasMatchingParameterizedCtor = false;
+    var hasMatchingSerializedParameterizedCtor = false;
     if (primaryCtor == null && !hasParameterlessCtor) {
       foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {
         if (ctor.Parameters.Length > 0 &&
-            ctor.Parameters.All(p => serializableMemberNames.Contains(p.Name))) {
-          hasMatchingParameterizedCtor = true;
+            ctor.Parameters.Any(p => !p.HasAttribute<InjectFromContextAttribute>() &&
+                                     !injectedMemberNames.Contains(p.Name)) &&
+            ctor.Parameters.All(p => IsCtorParamMatched(p, serializableMemberNames, injectedMemberNames))) {
+          hasMatchingSerializedParameterizedCtor = true;
           break;
         }
       }
@@ -88,10 +114,11 @@ internal static class ReadNewParser {
     var usesReadNewConstruction =
         !containerSymbol.IsAbstractClass() &&
         needsRead &&
-        (hasMatchingPrimaryCtor ||
+        (hasSerializedPrimaryCtorParam ||
+         (hasMatchingPrimaryCtor && containerSymbol.IsRecord) ||
          hasInitOnlyProperty ||
          !implementsInstanceDeser ||
-         hasMatchingParameterizedCtor);
+         hasMatchingSerializedParameterizedCtor);
 
     return new PreAnalysis(
         UsesReadNewConstruction: usesReadNewConstruction,
@@ -110,19 +137,28 @@ internal static class ReadNewParser {
       IReadOnlyList<ISchemaMember> members,
       IReadOnlyList<InjectMemberModel> injectedMembers,
       int containerProvidesCount,
-      SwitchTagMemberModel? switchTagMember = null) {
+      SwitchTagMemberModel? switchTagMember = null,
+      DiConstructorModel? pureDiCtor = null) {
     var containerSymbol = containerBetterSymbol.TypedSymbol;
     if (!pre.NeedsRead) {
       return null;
     }
 
     if (!pre.UsesReadNewConstruction) {
+      var hasPureDiCtor = pureDiCtor is { HasDiConstructor: true, IsValid: true };
+      var hasInvalidMixedDiCtor =
+          !containerSymbol.IsAbstractClass() &&
+          !pre.HasParameterlessCtor &&
+          pureDiCtor == null &&
+          attributes.DiConstructorParser.HasAnyInjectParameter(containerSymbol);
       return new ReadNewModel(
           UsesReadNewConstruction: false,
           NeedsExplicitInterfaceReadStub: false,
-          NeedsStaticReadNewWrapper: pre.NeedsStaticReadNew && pre.HasParameterlessCtor,
+          NeedsStaticReadNewWrapper: pre.NeedsStaticReadNew &&
+                                     (pre.HasParameterlessCtor || hasPureDiCtor),
           ConstructorParams: EquatableArray<ReadNewConstructorParamModel>.Empty,
           InitializerMemberNames: EquatableArray<string>.Empty,
+          HasMissingConstructor: hasInvalidMixedDiCtor,
           NeedsInstanceRead: pre.NeedsInstanceRead);
     }
 
@@ -165,7 +201,7 @@ internal static class ReadNewParser {
 
     if (pre.PrimaryCtor != null) {
       chosenCtor = pre.PrimaryCtor;
-      if (!TryMatchCtorParams_(chosenCtor, assignableMembers, ctorParams)) {
+      if (!TryMatchCtorParams_(containerSymbol, chosenCtor, assignableMembers, ctorParams)) {
         hasMissingCtor = true;
       }
     } else if (!pre.HasParameterlessCtor) {
@@ -175,7 +211,7 @@ internal static class ReadNewParser {
           .ToList();
       foreach (var ctor in candidateCtors) {
         var matched = new List<ReadNewConstructorParamModel>();
-        if (TryMatchCtorParams_(ctor, assignableMembers, matched)) {
+        if (TryMatchCtorParams_(containerSymbol, ctor, assignableMembers, matched)) {
           chosenCtor = ctor;
           ctorParams = matched;
           break;
@@ -243,17 +279,35 @@ internal static class ReadNewParser {
   }
 
   private static bool TryMatchCtorParams_(
+      INamedTypeSymbol containerSymbol,
       IMethodSymbol ctor,
       Dictionary<string, (string ExactName, bool IsInjected)> assignableMembers,
       List<ReadNewConstructorParamModel> matched) {
     foreach (var param in ctor.Parameters) {
-      if (!assignableMembers.TryGetValue(param.Name, out var target)) {
+      if (param.HasAttribute<InjectFromContextAttribute>()) {
+        if (assignableMembers.TryGetValue(param.Name, out var target) &&
+            target.IsInjected) {
+          matched.Add(new ReadNewConstructorParamModel(
+              param.Name,
+              target.ExactName,
+              IsInjected: true));
+        } else {
+          matched.Add(new ReadNewConstructorParamModel(
+              param.Name,
+              param.Name,
+              IsInjected: true,
+              DiParam: DiConstructorParser.ParseParameter(param, containerSymbol)));
+        }
+        continue;
+      }
+
+      if (!assignableMembers.TryGetValue(param.Name, out var matchedTarget)) {
         return false;
       }
       matched.Add(new ReadNewConstructorParamModel(
           param.Name,
-          target.ExactName,
-          target.IsInjected));
+          matchedTarget.ExactName,
+          matchedTarget.IsInjected));
     }
     return true;
   }
@@ -321,11 +375,19 @@ internal static class ReadNewParser {
                          .Concat(switchTagParamNames),
           StringComparer.OrdinalIgnoreCase);
       foreach (var p in primaryParams.Parameters) {
-        if (!serializableMemberNames.Contains(p.Identifier.ValueText)) {
+        var matchedParam = paramListFromSymbolOrSyntax(containerSymbol, p);
+        if (!matchedParam && !serializableMemberNames.Contains(p.Identifier.ValueText)) {
           return null;
         }
       }
     }
+
+    static bool paramListFromSymbolOrSyntax(
+        INamedTypeSymbol owner,
+        ParameterSyntax pSyntax)
+      => DiConstructorParser.FindPrimaryConstructorSymbol(owner)?.Parameters
+             .Any(p => p.Name == pSyntax.Identifier.ValueText &&
+                       p.HasAttribute<InjectFromContextAttribute>()) == true;
 
     var paramCount = primaryParams.Parameters.Count;
     foreach (var ctor in GetCandidateConstructors_(containerSymbol)) {

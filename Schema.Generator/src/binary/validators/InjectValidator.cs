@@ -92,6 +92,34 @@ public sealed class InjectValidator : IContainerValidator {
             memberType.ToDisplayString()));
       }
     }
+
+    var primaryCtorParams =
+        attributes.DiConstructorParser.GetPrimaryCtorInjectedParams(containerSymbol.TypedSymbol);
+    foreach (var kvp in primaryCtorParams) {
+      var param = kvp.Value;
+      foreach (var attrData in param.GetAttributeData<InjectFromContextAttribute>()) {
+        SchemaKeyParser.TryParseInjectAttribute(attrData, out _, out var keyError);
+        if (keyError == KeyParseError.DUPLICATE_KEY) {
+          containerSymbol.ReportDiagnosticModel(DiagnosticModel.Create(
+              INJECT_DUPLICATE_KEY_RULE.DiagnosticDescriptor,
+              param.Locations.FirstOrDefault(),
+              param.Name));
+        } else if (keyError == KeyParseError.INVALID_KEY) {
+          containerSymbol.ReportDiagnosticModel(DiagnosticModel.Create(
+              INJECT_INVALID_KEY_RULE.DiagnosticDescriptor,
+              param.Locations.FirstOrDefault(),
+              param.Name));
+        }
+      }
+
+      if (ProvideValidator.IsMarkerType(param.Type)) {
+        containerSymbol.ReportDiagnosticModel(DiagnosticModel.Create(
+            INJECT_CANNOT_TARGET_MARKER_TYPE_RULE.DiagnosticDescriptor,
+            param.Locations.FirstOrDefault(),
+            param.Name,
+            param.Type.ToDisplayString()));
+      }
+    }
   }
 }
 

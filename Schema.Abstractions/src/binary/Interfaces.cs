@@ -9,7 +9,7 @@ public delegate void BinaryTransformHandler(
     ReadOnlySpan<byte> input,
     IBufferWriter<byte> output);
 
-public interface IBinaryTransform {
+public interface IStreamTransform {
   void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded);
   void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded);
 }

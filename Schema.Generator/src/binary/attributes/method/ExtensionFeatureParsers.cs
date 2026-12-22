@@ -17,16 +17,65 @@ internal static class ExtensionFeatureParsers {
   public static TransformModel? ParseTransform(
       IBetterSymbol targetSymbol,
       INamedTypeSymbol containerSymbol,
-      string? memberName = null) {
-    var attrData = targetSymbol.Symbol
-                               .GetAttributeData<TransformAttribute>()
-                               .FirstOrDefault();
-    if (attrData == null) {
+      string? memberName = null,
+      bool usesReadNewConstruction = false) {
+    var streamAttrData = targetSymbol.Symbol
+                                     .GetAttributeData<StreamTransformAttribute>()
+                                     .FirstOrDefault();
+    var selectAttrData = targetSymbol.Symbol
+                                     .GetAttributeData<SelectStreamTransformAttribute>()
+                                     .FirstOrDefault();
+    if (streamAttrData == null && selectAttrData == null) {
       return null;
     }
 
+    if (streamAttrData != null && selectAttrData != null) {
+      return new TransformModel(
+          "",
+          IsValid: false,
+          HasConflictingAttributes: true);
+    }
+
+    if (selectAttrData != null) {
+      var methodName =
+          selectAttrData.ConstructorArguments.Length > 0
+              ? selectAttrData.ConstructorArguments[0].Value as string
+              : null;
+      if (string.IsNullOrWhiteSpace(methodName)) {
+        return new TransformModel(
+            "",
+            IsValid: false,
+            Kind: TransformKind.SELECTOR_METHOD,
+            SelectorMethodMissing: true);
+      }
+
+      var selectorMethod = FindTransformSelectorMethod_(
+          containerSymbol,
+          methodName!,
+          out var foundAnyWithName);
+      if (selectorMethod == null) {
+        return new TransformModel(
+            "",
+            IsValid: false,
+            Kind: TransformKind.SELECTOR_METHOD,
+            SelectorMethodName: methodName,
+            SelectorMethodMissing: !foundAnyWithName,
+            SelectorInvalidSignature: foundAnyWithName);
+      }
+
+      var requiresStaticInReadNew =
+          usesReadNewConstruction && !selectorMethod.IsStatic;
+      return new TransformModel(
+          "",
+          IsValid: !requiresStaticInReadNew,
+          Kind: TransformKind.SELECTOR_METHOD,
+          SelectorMethodName: selectorMethod.Name,
+          IsSelectorStatic: selectorMethod.IsStatic,
+          SelectorRequiresStaticInReadNew: requiresStaticInReadNew);
+    }
+
     if (!WireTypeSymbolConverter.TryGetTypeArgumentOrTypeof(
-            attrData,
+            streamAttrData!,
             out var rawType) ||
         rawType == null) {
       return new TransformModel("", IsValid: false);
@@ -34,22 +83,40 @@ internal static class ExtensionFeatureParsers {
 
     var transformType = rawType.AsNonNullable();
     var qualified = containerSymbol.GetQualifiedNameFromCurrentSymbol(transformType);
-    var isValid =
+    DiConstructorModel? diCtor = null;
+    var isTypeCompatible =
         transformType is INamedTypeSymbol named &&
         named.TypeKind is TypeKind.Class or TypeKind.Struct &&
         !named.IsAbstract &&
         !named.IsUnboundGenericType &&
-        named.Implements<IBinaryTransform>() &&
-        HasAccessibleParameterlessCtor_(named);
-    var instKind = isValid && transformType is INamedTypeSymbol validNamed
-        ? GetInstantiationKind_(validNamed)
+        named.Implements<IStreamTransform>();
+    if (isTypeCompatible && transformType is INamedTypeSymbol validNamed) {
+      diCtor = DiConstructorParser.ParseHelperDiConstructor(
+          validNamed,
+          containerSymbol);
+    }
+
+    var isValid =
+        isTypeCompatible &&
+        diCtor is { IsValid: true } &&
+        !diCtor.Params.Any(p => p.HasInvalidKey || p.HasDuplicateKey || p.TargetsMarkerType);
+    var instKind = isValid &&
+                   !diCtor!.HasDiConstructor &&
+                   transformType is INamedTypeSymbol singletonNamed
+        ? GetInstantiationKind_(singletonNamed)
         : StatelessInstantiationKind.NEW_INSTANCE;
     var singletonFieldName = instKind == StatelessInstantiationKind.STATIC_SINGLETON
         ? (memberName == null
             ? "__schemaTransform"
             : $"__schemaTransform_{memberName.TrimStart('@')}")
         : null;
-    return new TransformModel(qualified, isValid, instKind, singletonFieldName);
+    return new TransformModel(
+        qualified,
+        isValid,
+        instKind,
+        singletonFieldName,
+        Kind: TransformKind.STATIC_TYPE,
+        DiConstructor: diCtor);
   }
 
   public static ConverterMemberType? TryParseConverter(
@@ -82,24 +149,35 @@ internal static class ExtensionFeatureParsers {
     var converterQualified =
         containerSymbol.GetQualifiedNameFromCurrentSymbol(converterType);
 
-    var isValid = false;
-    var instKind = StatelessInstantiationKind.NEW_INSTANCE;
+    DiConstructorModel? diCtor = null;
+    var isTypeCompatible = false;
     if (converterType is INamedTypeSymbol namedConverter &&
         namedConverter.TypeKind is TypeKind.Class or TypeKind.Struct &&
         !namedConverter.IsAbstract &&
-        !namedConverter.IsUnboundGenericType &&
-        HasAccessibleParameterlessCtor_(namedConverter)) {
-      isValid = namedConverter.AllInterfaces.Any(iface =>
+        !namedConverter.IsUnboundGenericType) {
+      isTypeCompatible = namedConverter.AllInterfaces.Any(iface =>
           iface.Name == "IBinaryConverter" &&
           iface.ContainingNamespace?.ToDisplayString() == "schema.binary" &&
           iface.TypeArguments.Length == 1 &&
           SymbolEqualityComparer.Default.Equals(
               iface.TypeArguments[0],
               memberTypeInfo.TypeSymbol));
-      if (isValid) {
-        instKind = GetInstantiationKind_(namedConverter);
+      if (isTypeCompatible) {
+        diCtor = DiConstructorParser.ParseHelperDiConstructor(
+            namedConverter,
+            containerSymbol);
       }
     }
+
+    var isValid =
+        isTypeCompatible &&
+        diCtor is { IsValid: true } &&
+        !diCtor.Params.Any(p => p.HasInvalidKey || p.HasDuplicateKey || p.TargetsMarkerType);
+    var instKind = isValid &&
+                   !diCtor!.HasDiConstructor &&
+                   converterType is INamedTypeSymbol singletonNamed
+        ? GetInstantiationKind_(singletonNamed)
+        : StatelessInstantiationKind.NEW_INSTANCE;
 
     var singletonFieldName = instKind == StatelessInstantiationKind.STATIC_SINGLETON
         ? $"__schemaConverter_{memberSymbol.Name.TrimStart('@')}"
@@ -111,7 +189,8 @@ internal static class ExtensionFeatureParsers {
         converterQualified,
         IsConverterValid: isValid,
         InstantiationKind: instKind,
-        SingletonFieldName: singletonFieldName);
+        SingletonFieldName: singletonFieldName,
+        DiConstructor: diCtor);
   }
 
   public static IMemberType ParseChecksum(
@@ -311,11 +390,53 @@ internal static class ExtensionFeatureParsers {
     return fallbackZeroArg;
   }
 
-  private static bool HasAccessibleParameterlessCtor_(INamedTypeSymbol type)
-    => type.TypeKind == TypeKind.Struct ||
-       type.InstanceConstructors.Any(c =>
-           c.Parameters.Length == 0 &&
-           c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal);
+  private static IMethodSymbol? FindTransformSelectorMethod_(
+      INamedTypeSymbol containerSymbol,
+      string methodName,
+      out bool foundAnyWithName) {
+    foundAnyWithName = false;
+    var current = containerSymbol;
+    while (current != null && current.SpecialType != SpecialType.System_Object) {
+      foreach (var m in current.GetMembers(methodName).OfType<IMethodSymbol>()) {
+        if (!IsMethodAccessible_(m, containerSymbol)) {
+          continue;
+        }
+        foundAnyWithName = true;
+        if (m.Parameters.Length == 0 &&
+            m.ReturnType is INamedTypeSymbol retNamed) {
+          var nonNullRet = retNamed.WithNullableAnnotation(NullableAnnotation.None);
+          if (nonNullRet.IsType<IStreamTransform>() ||
+              nonNullRet.Implements<IStreamTransform>()) {
+            return m;
+          }
+        }
+      }
+      current = current.BaseType;
+    }
+    return null;
+  }
+
+  private static bool IsMethodAccessible_(
+      IMethodSymbol method,
+      INamedTypeSymbol referencingContainer) {
+    switch (method.DeclaredAccessibility) {
+      case Accessibility.Public:
+      case Accessibility.Internal:
+      case Accessibility.ProtectedOrInternal:
+        return true;
+      case Accessibility.Protected:
+        for (var cur = referencingContainer; cur != null; cur = cur.BaseType) {
+          if (SymbolEqualityComparer.Default.Equals(cur, method.ContainingType)) {
+            return true;
+          }
+        }
+        return false;
+      case Accessibility.Private:
+        return SymbolEqualityComparer.Default.Equals(method.ContainingType, referencingContainer);
+      default:
+        return false;
+    }
+  }
 
   private static StatelessInstantiationKind GetInstantiationKind_(
       INamedTypeSymbol namedType) {

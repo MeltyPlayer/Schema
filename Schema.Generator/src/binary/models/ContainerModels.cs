@@ -55,6 +55,7 @@ public interface IBinarySchemaContainer {
   SwitchTagMemberModel? SwitchTagMember { get; }
   bool HasGenerateStructOfArraysAttribute { get; }
   bool IsStructOfArraysTarget { get; }
+  DiConstructorModel? DiConstructor { get; }
 
   bool HasAnyProvides { get; }
 
@@ -71,7 +72,8 @@ public interface IBinarySchemaContainer {
 public sealed record ReadNewConstructorParamModel(
     string ParameterName,
     string MemberName,
-    bool IsInjected);
+    bool IsInjected,
+    DiConstructorParamModel? DiParam = null);
 
 public sealed record ReadNewModel(
     bool UsesReadNewConstruction,
@@ -260,7 +262,8 @@ public sealed record BinarySchemaContainer(
     FixedSizeModel? FixedSize = null,
     SwitchTagMemberModel? SwitchTagMember = null,
     bool HasGenerateStructOfArraysAttribute = false,
-    bool IsStructOfArraysTarget = false) : IBinarySchemaContainer {
+    bool IsStructOfArraysTarget = false,
+    DiConstructorModel? DiConstructor = null) : IBinarySchemaContainer {
   public bool HasAnyProvides
     => this.ContainerProvides.Count > 0 ||
        this.Members.Any(

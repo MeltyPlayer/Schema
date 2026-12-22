@@ -97,9 +97,9 @@ internal static class SchemaAttributeTypes {
       return false;
     }
 
-    // SwitchCaseAttribute, SwitchCaseRangeAttribute, SwitchDefaultAttribute, ProvideToContextAttribute, TransformAttribute, and
-    // BinaryConverterAttribute take a Type argument or generic type parameter and are bound directly from AttributeData
-    // instead of runtime reflection.
+    // SwitchCaseAttribute, SwitchCaseRangeAttribute, SwitchDefaultAttribute, ProvideToContextAttribute,
+    // StreamTransformAttribute, and BinaryConverterAttribute take a Type argument or generic type parameter
+    // and are bound directly from AttributeData instead of runtime reflection.
     if (attributeClass.IsType<SwitchCaseAttribute>() ||
         attributeClass.IsType<SwitchCaseRangeAttribute>() ||
         attributeClass.IsType<SwitchDefaultAttribute>() ||
@@ -108,7 +108,8 @@ internal static class SchemaAttributeTypes {
         attributeClass.IsType<WDeferToAttribute>() ||
         attributeClass.IsType<WEmitDeferredAtAttribute>() ||
         attributeClass.IsType<WEmitDeferredAtEndAttribute>() ||
-        attributeClass.IsAttribute<TransformAttribute>() ||
+        attributeClass.IsAttribute<StreamTransformAttribute>() ||
+        attributeClass.IsType<SelectStreamTransformAttribute>() ||
         attributeClass.IsAttribute<BinaryConverterAttribute>()) {
       return false;
     }

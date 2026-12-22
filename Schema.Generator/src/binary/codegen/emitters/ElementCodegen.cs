@@ -163,7 +163,13 @@ internal static class ElementCodegen {
         sw.WriteLine($"var e = {elemNonNullableQualifiedName}.ReadNew({READER_});");
         sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
       } else {
-        sw.WriteLine($"var e = new {elemNonNullableQualifiedName}();");
+        if (sharedContainerType.DiConstructor is { HasDiConstructor: true, IsValid: true } diCtor) {
+          ProvideCodegen.WriteDiConstructorLocals(sw, diCtor, READER_, "_elemDi_");
+          sw.WriteLine(
+              $"var e = {SharedCodegenHelpers.FormatDiConstructorCall(elemNonNullableQualifiedName, diCtor.Params, "_elemDi_")};");
+        } else {
+          sw.WriteLine($"var e = new {elemNonNullableQualifiedName}();");
+        }
         sw.WriteLine($"{READER_}.SetShared(_absPos, e);");
         EmitReadExistingContainer(
             sw,
@@ -225,9 +231,31 @@ internal static class ElementCodegen {
       string varName,
       string? indexExpr,
       string selfAccessor = "this") {
-    if (!containerElementType.ImplementsInstanceRead &&
-        containerElementType.HasStaticReadNew) {
+    var hasDiCtor = containerElementType.DiConstructor is {
+                        HasDiConstructor: true,
+                        IsValid: true
+                    };
+    var requiresDiConstruction =
+        hasDiCtor || !containerElementType.HasAccessibleParameterlessCtor;
+    if ((!containerElementType.ImplementsInstanceRead &&
+         containerElementType.HasStaticReadNew) ||
+        (requiresDiConstruction &&
+         !containerElementType.IsChild &&
+         !containerElementType.IsIndexed &&
+         containerElementType.HasStaticReadNew)) {
       sw.WriteLine($"var {varName} = {elemNonNullableQualifiedName}.ReadNew({READER_});");
+      return;
+    }
+
+    if (hasDiCtor) {
+      ProvideCodegen.WriteDiConstructorLocals(
+          sw,
+          containerElementType.DiConstructor!,
+          READER_,
+          "_elemDi_");
+      sw.WriteLine(
+          $"var {varName} = {SharedCodegenHelpers.FormatDiConstructorCall(elemNonNullableQualifiedName, containerElementType.DiConstructor!.Params, "_elemDi_")};");
+      EmitReadExistingContainer(sw, containerElementType, varName, indexExpr, selfAccessor);
       return;
     }
 

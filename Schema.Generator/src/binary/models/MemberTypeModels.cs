@@ -93,6 +93,8 @@ public interface IContainerMemberType : IMemberType {
   bool HasUniformSoaStride { get; }
   bool HasSoaHelpers { get; }
   IBinarySchemaContainer? ExternalSoaContainer { get; }
+  DiConstructorModel? DiConstructor { get; }
+  bool HasAccessibleParameterlessCtor { get; }
 }
 
 public enum KnownStruct {
@@ -165,7 +167,9 @@ public sealed record UnionCaseModel(
     bool HasSwitchTag = false,
     bool IsSwitchTagWritableMember = false,
     bool HasSwitchTagTypeMismatch = false,
-    bool NeedsSwitchTagCast = false);
+    bool NeedsSwitchTagCast = false,
+    DiConstructorModel? DiConstructor = null,
+    bool HasAccessibleParameterlessCtor = true);
 
 public interface IUnionMemberType : IMemberType {
   IChain<IAccessChainNode> AccessChainToTag { get; }
@@ -364,7 +368,9 @@ public sealed record ContainerMemberType(
     bool IsSpanFastPathWriteEligible = false,
     bool HasUniformSoaStride = false,
     bool HasSoaHelpers = true,
-    IBinarySchemaContainer? ExternalSoaContainer = null) : IContainerMemberType;
+    IBinarySchemaContainer? ExternalSoaContainer = null,
+    DiConstructorModel? DiConstructor = null,
+    bool HasAccessibleParameterlessCtor = true) : IContainerMemberType;
 
 public interface IConverterMemberType : IMemberType {
   string ValueQualifiedName { get; }
@@ -372,6 +378,7 @@ public interface IConverterMemberType : IMemberType {
   bool IsConverterValid { get; }
   StatelessInstantiationKind InstantiationKind { get; }
   string? SingletonFieldName { get; }
+  DiConstructorModel? DiConstructor { get; }
 }
 
 public sealed record ConverterMemberType(
@@ -381,7 +388,8 @@ public sealed record ConverterMemberType(
     string ConverterQualifiedName,
     bool IsConverterValid,
     StatelessInstantiationKind InstantiationKind = StatelessInstantiationKind.NEW_INSTANCE,
-    string? SingletonFieldName = null) : IConverterMemberType;
+    string? SingletonFieldName = null,
+    DiConstructorModel? DiConstructor = null) : IConverterMemberType;
 
 public sealed record UnionMemberType(
     bool IsReadOnly,

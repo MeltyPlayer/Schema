@@ -680,7 +680,7 @@ internal class TypeOfAndGenericAttributeTests {
 
         namespace foo.bar;
 
-        public sealed class FlipTransform : IBinaryTransform {
+        public sealed class FlipTransform : IStreamTransform {
           public void Decode(ReadOnlySpan<byte> encoded, IBufferWriter<byte> decoded)
             => decoded.Write(encoded);
           public void Encode(ReadOnlySpan<byte> decoded, IBufferWriter<byte> encoded)
@@ -693,13 +693,13 @@ internal class TypeOfAndGenericAttributeTests {
         }
 
         [BinarySchema]
-        [Transform<FlipTransform>]
+        [StreamTransform<FlipTransform>]
         public partial class TransformedHost : IBinaryConvertible {
           [BinaryConverter<IntWrapConverter>]
           public int Converted { get; set; }
 
           [ScopedSize(IntegerType.UInt16)]
-          [Transform<FlipTransform>]
+          [StreamTransform<FlipTransform>]
           public Payload Inner { get; } = new();
 
           [ElementCount<byte>]

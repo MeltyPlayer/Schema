@@ -121,7 +121,8 @@ public sealed class TupleValidator : IValueMemberValidator {
 
   private static bool HasInjectFromContextMember_(ITypeSymbol symbol)
     => symbol is INamedTypeSymbol named &&
-       named.GetInstanceMembers().Any(m => m.HasAttribute<InjectFromContextAttribute>());
+       (named.GetInstanceMembers().Any(m => m.HasAttribute<InjectFromContextAttribute>()) ||
+        attributes.DiConstructorParser.HasAnyInjectParameter(named));
 
   private static bool ContainsReferenceContainer_(ITupleMemberType tupleType) {
     foreach (var elem in tupleType.Elements) {

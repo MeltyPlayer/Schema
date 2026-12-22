@@ -378,6 +378,18 @@ internal static class UnionParser {
         hasSwitchTagTypeMismatch = !compatible;
       }
 
+      var namedTargetSymbol = parsedTarget.NonNullableSymbol as INamedTypeSymbol;
+      var targetDiCtor = namedTargetSymbol != null
+          ? DiConstructorParser.TryParseContainerDiConstructor(
+              namedTargetSymbol,
+              containerTypeSymbol)
+          : null;
+      var hasAccessibleParameterlessCtor =
+          namedTargetSymbol == null ||
+          DiConstructorParser.HasAccessibleParameterlessConstructor(
+              namedTargetSymbol,
+              containerTypeSymbol);
+
       return new UnionCaseModel(
           TagLiteral: tagLiteral,
           IsNullCase: false,
@@ -406,7 +418,9 @@ internal static class UnionParser {
           HasSwitchTag: hasSwitchTag,
           IsSwitchTagWritableMember: isSwitchTagWritableMember,
           HasSwitchTagTypeMismatch: hasSwitchTagTypeMismatch,
-          NeedsSwitchTagCast: needsSwitchTagCast);
+          NeedsSwitchTagCast: needsSwitchTagCast,
+          DiConstructor: targetDiCtor,
+          HasAccessibleParameterlessCtor: hasAccessibleParameterlessCtor);
     }
 
     foreach (var attributeData in memberBetterSymbol.Symbol.GetAttributes()) {

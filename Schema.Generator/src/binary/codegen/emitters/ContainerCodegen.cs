@@ -21,13 +21,20 @@ internal static class ContainerCodegen {
                             containerMemberType.NonNullableQualifiedName;
     var useStaticReadNew = !containerMemberType.ImplementsInstanceRead &&
                            containerMemberType.HasStaticReadNew;
+    var hasDiCtor = containerMemberType.DiConstructor is {
+                        HasDiConstructor: true,
+                        IsValid: true
+                    };
+    var requiresDiConstruction =
+        hasDiCtor || !containerMemberType.HasAccessibleParameterlessCtor;
     var parentSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
 
     if (overrideQualifiedTypeName != null &&
         targetPrefix != "this." &&
         !member.IsShared &&
         !isNullable &&
-        !useStaticReadNew) {
+        !useStaticReadNew &&
+        !requiresDiConstruction) {
       if (containerMemberType.IsReadOnly) {
         if (isChild) {
           sw.WriteLine($"{targetExpr}.Parent = {parentSelf};");
@@ -61,8 +68,18 @@ internal static class ContainerCodegen {
           .ExitBlock()
           .ExitBlock();
       } else {
-        sw.WriteLine($"var value = new {qualifiedTypeName}();")
-          .WriteLine($"{READER_}.SetShared(_absPos, value);");
+        if (hasDiCtor) {
+          ProvideCodegen.WriteDiConstructorLocals(
+              sw,
+              containerMemberType.DiConstructor!,
+              READER_,
+              "_sharedDi_");
+          sw.WriteLine(
+              $"var value = {SharedCodegenHelpers.FormatDiConstructorCall(qualifiedTypeName, containerMemberType.DiConstructor!.Params, "_sharedDi_")};");
+        } else {
+          sw.WriteLine($"var value = new {qualifiedTypeName}();");
+        }
+        sw.WriteLine($"{READER_}.SetShared(_absPos, value);");
         if (isChild) {
           sw.WriteLine($"value.Parent = {parentSelf};");
         }
@@ -74,8 +91,27 @@ internal static class ContainerCodegen {
       return;
     }
 
-    if (useStaticReadNew) {
+    if (useStaticReadNew ||
+        (requiresDiConstruction && !isChild && containerMemberType.HasStaticReadNew)) {
       sw.WriteLine($"{targetExpr} = {qualifiedTypeName}.ReadNew({READER_});");
+      return;
+    }
+
+    if (hasDiCtor) {
+      sw.EnterBlock();
+      ProvideCodegen.WriteDiConstructorLocals(
+          sw,
+          containerMemberType.DiConstructor!,
+          READER_,
+          "_childDi_");
+      sw.WriteLine(
+          $"var value = {SharedCodegenHelpers.FormatDiConstructorCall(qualifiedTypeName, containerMemberType.DiConstructor!.Params, "_childDi_")};");
+      if (isChild) {
+        sw.WriteLine($"value.Parent = {parentSelf};");
+      }
+      sw.WriteLine($"value.Read({READER_});")
+        .WriteLine($"{targetExpr} = value;")
+        .ExitBlock();
       return;
     }
 

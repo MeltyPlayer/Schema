@@ -89,7 +89,13 @@ public class BinarySchemaReaderGenerator {
     if (emitSpanFastRead) {
       EmitReadNewSpanFastPathCheck_(sw);
     }
-    sw.WriteLine($"var _result = new {container.Type.FullTypeKey}();");
+    if (container.DiConstructor is { HasDiConstructor: true, IsValid: true } diCtor) {
+      ProvideCodegen.WriteDiConstructorLocals(sw, diCtor, READER);
+      sw.WriteLine(
+          $"var _result = {SharedCodegenHelpers.FormatDiConstructorCall(container.Type.FullTypeKey, diCtor.Params)};");
+    } else {
+      sw.WriteLine($"var _result = new {container.Type.FullTypeKey}();");
+    }
     sw.WriteLine($"_result.Read({READER});");
     sw.WriteLine("return _result;");
     sw.ExitBlock();
@@ -131,6 +137,11 @@ public class BinarySchemaReaderGenerator {
     }
     EmitReadNewLocalDeclarations_(sw, container);
     ProvideCodegen.WriteInjectAssignments(sw, container, READER, "_m_");
+    foreach (var ctorParam in readNew.ConstructorParams) {
+      if (ctorParam.DiParam is { } diParam) {
+        ProvideCodegen.WriteDiParamLocal(sw, diParam, READER);
+      }
+    }
     ProvideCodegen.WriteProvideContainerBegin(sw, container, READER);
     EmitCapturedPositionDeclarations_(sw, steps);
 
@@ -242,9 +253,10 @@ public class BinarySchemaReaderGenerator {
       bool inBlock,
       string targetPrefix = "this.",
       Action<ISourceWriter>? onBeforeOrderedChunks = null,
-      FixedSizeModel? containerFixedSize = null) {
+      FixedSizeModel? containerFixedSize = null,
+      int transformDepth = 0) {
     foreach (var step in steps) {
-      HandleStep_(sw, step, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize);
+      HandleStep_(sw, step, inBlock, targetPrefix, onBeforeOrderedChunks, containerFixedSize, transformDepth);
     }
   }
 
@@ -254,7 +266,8 @@ public class BinarySchemaReaderGenerator {
       bool inBlock,
       string targetPrefix = "this.",
       Action<ISourceWriter>? onBeforeOrderedChunks = null,
-      FixedSizeModel? containerFixedSize = null) {
+      FixedSizeModel? containerFixedSize = null,
+      int transformDepth = 0) {
     switch (step) {
       case AlignStartBinaryStep alignStartBinaryStep: {
         var alignStart = alignStartBinaryStep.Attribute;
@@ -671,18 +684,60 @@ public class BinarySchemaReaderGenerator {
         break;
       }
       case TransformBinaryStep transformStep: {
-        var txTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
-            transformStep.Transform.InstantiationKind,
-            transformStep.Transform.SingletonFieldName,
-            transformStep.Transform.TransformQualifiedName);
-        sw.WriteLine(
-            $"{READER}.BeginTransformRead(static (_raw, _out) => {txTargetExpr}.Decode(_raw, _out));");
-        sw.EnterBlock("try");
-        HandleSteps_(sw, transformStep.Children, true, targetPrefix);
-        sw.ExitBlock();
-        sw.EnterBlock("finally");
-        sw.WriteLine($"{READER}.EndTransformRead();");
-        sw.ExitBlock();
+        var tx = transformStep.Transform;
+        var depthSuffix = transformDepth == 0 ? "" : $"_{transformDepth}";
+        if (tx.Kind == TransformKind.SELECTOR_METHOD) {
+          var selfAccessor = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
+          var callTarget = tx.IsSelectorStatic
+              ? tx.SelectorMethodName!
+              : $"{selfAccessor}.{tx.SelectorMethodName}";
+          var txVar = $"_tx{depthSuffix}";
+          var activeVar = $"_txActive{depthSuffix}";
+          sw.EnterBlock();
+          sw.WriteLine($"var {txVar} = {callTarget}();");
+          sw.WriteLine($"var {activeVar} = {txVar} != null;");
+          sw.EnterBlock($"if ({activeVar})");
+          sw.WriteLine(
+              $"{READER}.BeginTransformRead((_raw, _out) => {txVar}!.Decode(_raw, _out));");
+          sw.ExitBlock();
+          sw.EnterBlock("try");
+          HandleSteps_(sw, transformStep.Children, true, targetPrefix, transformDepth: transformDepth + 1);
+          sw.ExitBlock();
+          sw.EnterBlock("finally");
+          sw.EnterBlock($"if ({activeVar})");
+          sw.WriteLine($"{READER}.EndTransformRead();");
+          sw.ExitBlock();
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else if (tx.DiConstructor is { HasDiConstructor: true } diCtor) {
+          var txVar = $"_tx{depthSuffix}";
+          sw.EnterBlock();
+          ProvideCodegen.WriteDiConstructorLocals(sw, diCtor, READER, "_txDi_", depthSuffix);
+          sw.WriteLine(
+              $"var {txVar} = {SharedCodegenHelpers.FormatDiConstructorCall(tx.TransformQualifiedName, diCtor.Params, "_txDi_", depthSuffix)};");
+          sw.WriteLine(
+              $"{READER}.BeginTransformRead((_raw, _out) => {txVar}.Decode(_raw, _out));");
+          sw.EnterBlock("try");
+          HandleSteps_(sw, transformStep.Children, true, targetPrefix, transformDepth: transformDepth + 1);
+          sw.ExitBlock();
+          sw.EnterBlock("finally");
+          sw.WriteLine($"{READER}.EndTransformRead();");
+          sw.ExitBlock();
+          sw.ExitBlock();
+        } else {
+          var txTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+              tx.InstantiationKind,
+              tx.SingletonFieldName,
+              tx.TransformQualifiedName);
+          sw.WriteLine(
+              $"{READER}.BeginTransformRead(static (_raw, _out) => {txTargetExpr}.Decode(_raw, _out));");
+          sw.EnterBlock("try");
+          HandleSteps_(sw, transformStep.Children, true, targetPrefix, transformDepth: transformDepth + 1);
+          sw.ExitBlock();
+          sw.EnterBlock("finally");
+          sw.WriteLine($"{READER}.EndTransformRead();");
+          sw.ExitBlock();
+        }
         break;
       }
       case ValidateMemberBinaryStep validateStep: {
@@ -793,12 +848,24 @@ public class BinarySchemaReaderGenerator {
       }
       case IConverterMemberType converterMemberType: {
         if (converterMemberType.IsConverterValid) {
-          var convTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
-              converterMemberType.InstantiationKind,
-              converterMemberType.SingletonFieldName,
-              converterMemberType.ConverterQualifiedName);
-          sw.WriteLine(
-              $"{targetExpr} = {convTargetExpr}.Read({READER});");
+          if (converterMemberType.DiConstructor is { HasDiConstructor: true } diCtor) {
+            sw.EnterBlock();
+            ProvideCodegen.WriteDiConstructorLocals(sw, diCtor, READER, "_convDi_");
+            var convCall = SharedCodegenHelpers.FormatDiConstructorCall(
+                converterMemberType.ConverterQualifiedName,
+                diCtor.Params,
+                "_convDi_");
+            sw.WriteLine($"var _conv = {convCall};");
+            sw.WriteLine($"{targetExpr} = _conv.Read({READER});");
+            sw.ExitBlock();
+          } else {
+            var convTargetExpr = SharedCodegenHelpers.FormatStatelessInstantiation(
+                converterMemberType.InstantiationKind,
+                converterMemberType.SingletonFieldName,
+                converterMemberType.ConverterQualifiedName);
+            sw.WriteLine(
+                $"{targetExpr} = {convTargetExpr}.Read({READER});");
+          }
         }
         break;
       }

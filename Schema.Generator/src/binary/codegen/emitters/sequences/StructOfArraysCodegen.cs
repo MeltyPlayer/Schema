@@ -111,6 +111,12 @@ internal static class StructOfArraysCodegen {
     var isStruct = containerElem.IsStruct;
     var useStaticReadNew = !containerElem.ImplementsInstanceRead &&
                            containerElem.HasStaticReadNew;
+    var hasDiCtor = containerElem.DiConstructor is {
+                        HasDiConstructor: true,
+                        IsValid: true
+                    };
+    var requiresDiClassInit =
+        !isStruct && (hasDiCtor || !containerElem.HasAccessibleParameterlessCtor);
     var seqType = target.Kind;
 
     if (useStaticReadNew) {
@@ -133,10 +139,25 @@ internal static class StructOfArraysCodegen {
         countExpr,
         isUntilEof,
         isReadOnlyElem: false,
-        isClassElem: !isStruct,
+        isClassElem: !isStruct && !requiresDiClassInit,
         spanExpr => {
-          if (!isStruct && target.Kind != SequenceType.MUTABLE_LIST) {
-            sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{elemTypeName}>({spanExpr});");
+          if (!isStruct) {
+            if (hasDiCtor) {
+              sw.EnterBlock();
+              ProvideCodegen.WriteDiConstructorLocals(
+                  sw,
+                  containerElem.DiConstructor!,
+                  READER_,
+                  "_soaDi_");
+              sw.WriteLine($"var _soaInitSpan = {spanExpr};");
+              sw.EnterBlock("for (var _i = 0; _i < _soaInitSpan.Length; ++_i)");
+              sw.WriteLine(
+                  $"_soaInitSpan[_i] = {SharedCodegenHelpers.FormatDiConstructorCall(elemTypeName, containerElem.DiConstructor!.Params, "_soaDi_")};");
+              sw.ExitBlock();
+              sw.ExitBlock();
+            } else if (target.Kind != SequenceType.MUTABLE_LIST) {
+              sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{elemTypeName}>({spanExpr});");
+            }
           }
           if (spanExpr.StartsWith("_soa", StringComparison.Ordinal)) {
             EmitChildAndIndexedSetup_(sw, target, containerElem, spanExpr);
@@ -151,7 +172,7 @@ internal static class StructOfArraysCodegen {
             EmitInvokeReadHelpers_(sw, containerElem, elemTypeName, spanExpr);
           }
         },
-        reuseReadOnlyContainerWhenMutableClass: !isStruct);
+        reuseReadOnlyContainerWhenMutableClass: !isStruct && !requiresDiClassInit);
   }
 
   public static void EmitWriteSoa(
@@ -824,6 +845,12 @@ internal static class StructOfArraysCodegen {
         vm => !vm.IsSkipped && vm.IsPosition && vm.MemberType.IsReadOnly);
     var needsItemVar = hasContainerAsserts || hasReadOnlyPositions;
 
+    foreach (var ctorParam in readNew.ConstructorParams) {
+      if (ctorParam.DiParam is { } diParam) {
+        ProvideCodegen.WriteDiParamLocal(sw, diParam, READER_);
+      }
+    }
+
     sw.EnterBlock($"for (var _i = 0; _i < {spanVar}.Length; ++_i)");
     if (needsItemVar) {
       SharedCodegenHelpers.EmitReadNewObjectCreation(
@@ -1302,7 +1329,17 @@ internal static class StructOfArraysCodegen {
             sw.WriteLine($"{subType}.ReadStructOfArraysNew({READER_}, _soaSub.AsSpan());");
           } else {
             if (!cm.IsStruct) {
-              sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{subType}>(_soaSub.AsSpan());");
+              if (cm.DiConstructor is { HasDiConstructor: true, IsValid: true } cmDi) {
+                sw.EnterBlock();
+                ProvideCodegen.WriteDiConstructorLocals(sw, cmDi, READER_, "_soaSubDi_");
+                sw.EnterBlock("for (var _i = 0; _i < _soaSub.Length; ++_i)");
+                sw.WriteLine(
+                    $"_soaSub[_i] = {SharedCodegenHelpers.FormatDiConstructorCall(subType, cmDi.Params, "_soaSubDi_")};");
+                sw.ExitBlock();
+                sw.ExitBlock();
+              } else {
+                sw.WriteLine($"SequencesUtil.EnsureClassElementsInitialized<{subType}>(_soaSub.AsSpan());");
+              }
             }
             EmitInvokeReadHelpers_(sw, cm, subType, "_soaSub.AsSpan()");
           }
