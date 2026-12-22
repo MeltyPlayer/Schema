@@ -657,9 +657,9 @@ public partial class BinarySchemaHotPaths {
   public long WriteDeferredQueuesVarintsAndStrings() {
     var bw = this.pooledWriter_!;
     bw.Reset(Endianness.LittleEndian);
-    bw.PushQueueScope("items");
+    bw.PushDeferredScope("items");
     for (var i = 0; i < 64; ++i) {
-      bw.DeferToQueue(
+      bw.DeferTo(
           "items",
           i,
           static (w, idx) => {
@@ -667,7 +667,7 @@ public partial class BinarySchemaHotPaths {
             w.WriteStringWithExactByteCount(TextEncoding.Ascii, "item_name", 12);
           });
     }
-    bw.PopAndEmitQueueScope("items");
+    bw.PopAndEmitDeferredScope("items");
     return bw.ToArray().Length;
   }
 
