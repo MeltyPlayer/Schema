@@ -210,7 +210,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     container.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // VertexClass is BigEndian with [AlignEnd(4)] container tail:
     // Plane X (2 * 2B): 11 22 | 33 44 (offset 4, already 4-aligned for Flags)
@@ -290,7 +290,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<AllSoaCollectionContainer>();
@@ -331,7 +331,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<KnownStructSoaContainer>();
@@ -355,7 +355,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw1 = new SchemaBinaryWriter();
     childSrc.Write(bw1);
-    var bytes1 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw1);
+    var bytes1 = await BinarySchemaAssert.GetWriterBytes(bw1);
 
     using var br1 = new SchemaBinaryReader(new MemoryStream(bytes1));
     var childDst = br1.ReadNew<ParentChildSoaContainer>();
@@ -376,7 +376,7 @@ internal partial class StructOfArraysBuildTests {
     };
     var bw2 = new SchemaBinaryWriter();
     byteLenSrc.Write(bw2);
-    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+    var bytes2 = await BinarySchemaAssert.GetWriterBytes(bw2);
     CollectionAssert.AreEqual(
         new byte[] { 6, 0, 0x34, 0x12, 0x78, 0x56, 0xAA, 0xBB },
         bytes2);
@@ -401,7 +401,7 @@ internal partial class StructOfArraysBuildTests {
     };
     var bw4 = new SchemaBinaryWriter();
     vecSrc.Write(bw4);
-    var bytes4 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw4);
+    var bytes4 = await BinarySchemaAssert.GetWriterBytes(bw4);
     using var br4 = new SchemaBinaryReader(new MemoryStream(bytes4));
     var vecDst = br4.ReadNew<KnownStructUntilEofSoa>();
     CollectionAssert.AreEqual(vecSrc.Positions, vecDst.Positions);
@@ -489,7 +489,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = MixedAoSAndSoaRecordContainer.ReadNew(br);
@@ -513,7 +513,7 @@ internal partial class StructOfArraysBuildTests {
     };
     var bw2 = new SchemaBinaryWriter();
     eofSrc.Write(bw2);
-    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+    var bytes2 = await BinarySchemaAssert.GetWriterBytes(bw2);
     CollectionAssert.AreEqual(
         new byte[] { 0x20, 0x10, 0x40, 0x30, 0xAA, 0xBB },
         bytes2);
@@ -583,7 +583,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<LargeBatchSoaContainer>();
@@ -633,7 +633,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Verify wire layout is actually SoA (all 32 Pixels first, then all 32 PaletteIndex).
     using var rawBr = new SchemaBinaryReader(bytes);
@@ -713,7 +713,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Verify first plane on disk is all 25 Counts followed by all 25 Offsets (SoA!).
     using var rawBr = new SchemaBinaryReader(bytes);
@@ -750,7 +750,7 @@ internal partial class StructOfArraysBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(bytes);
     var dst = br.ReadNew<SoaTupleVariantsContainer>();

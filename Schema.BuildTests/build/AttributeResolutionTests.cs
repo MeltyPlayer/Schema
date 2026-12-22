@@ -41,7 +41,7 @@ namespace build {
       var obj = new QualifiedSchemaClass { Value = 0x1234 };
       var bw = new SchemaBinaryWriter();
       obj.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
       using var br = new SchemaBinaryReader(new MemoryStream(bytes));
       var read = br.ReadNew<QualifiedSchemaClass>();
@@ -56,7 +56,7 @@ namespace build {
       };
       var bw = new SchemaBinaryWriter();
       obj.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
       CollectionAssert.AreEqual(new byte[] { 0x5A, 0xEF, 0xBE }, bytes);
 
       using var br = new SchemaBinaryReader(new MemoryStream(bytes));

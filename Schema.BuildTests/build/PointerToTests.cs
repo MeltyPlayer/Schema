@@ -34,7 +34,7 @@ internal partial class PointerToTests {
     var bw = new SchemaBinaryWriter();
     parent.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 1, 12, 0, 0, 0 }, bytes);
   }
 
@@ -71,7 +71,7 @@ internal partial class PointerToTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     parent.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 0: ChildPtr = 2
     // 1: ChildSize = 2
     // 2: Child.ParentFieldPtr = 4
@@ -122,7 +122,7 @@ internal partial class PointerToTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     root.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 0: MiddlePtr = 1
     // 1: Middle.LeafSize = 2
     // 2: Leaf.FooterPtr = 4
@@ -160,7 +160,7 @@ internal partial class PointerToTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     outer.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 0..2: Padding
     // 2: OuterPtr -> Inner.Data at abs offset 4 (relative to Outer PositionScope 0)
     // 3: Inner.InnerPtr -> Data at inner offset 1 (relative to Inner PositionScope 3)
@@ -196,7 +196,7 @@ internal partial class PointerToTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     parent.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 0..2: Header
     // 2: Anchor
     // 3: RelOffset = pos(LocalData=4) - pos(Anchor=2) = 2
@@ -255,7 +255,7 @@ internal partial class PointerToTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     parent.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 0: ItemsSize = 4
     // 1: Items count = 2
     // 2..4: Items[0]: FooterPtr=6, Value=0xA1

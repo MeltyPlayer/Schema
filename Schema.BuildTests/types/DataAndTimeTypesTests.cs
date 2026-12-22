@@ -49,11 +49,11 @@ internal partial class DataAndTimeTypesTests {
 
     var bwLe = new SchemaBinaryWriter(Endianness.LittleEndian);
     fourCc.Write(bwLe);
-    var leBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwLe);
+    var leBytes = await BinarySchemaAssert.GetWriterBytes(bwLe);
 
     var bwBe = new SchemaBinaryWriter(Endianness.BigEndian);
     fourCc.Write(bwBe);
-    var beBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwBe);
+    var beBytes = await BinarySchemaAssert.GetWriterBytes(bwBe);
 
     CollectionAssert.AreEqual("J3D2"u8.ToArray(), leBytes);
     CollectionAssert.AreEqual("J3D2"u8.ToArray(), beBytes);
@@ -160,7 +160,7 @@ internal partial class DataAndTimeTypesTests {
         async c => {
           var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
           c.Write(bw);
-          Assert.AreEqual((ushort) 8, BitConverter.ToUInt16(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw), 0));
+          Assert.AreEqual((ushort) 8, BitConverter.ToUInt16(await BinarySchemaAssert.GetWriterBytes(bw), 0));
         });
 
     await AssertChunkRoundTrips(
@@ -171,7 +171,7 @@ internal partial class DataAndTimeTypesTests {
         async c => {
           var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
           c.Write(bw);
-          Assert.AreEqual(14UL, BitConverter.ToUInt64(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw), 0));
+          Assert.AreEqual(14UL, BitConverter.ToUInt64(await BinarySchemaAssert.GetWriterBytes(bw), 0));
         });
 
     await AssertChunkRoundTrips(
@@ -196,7 +196,7 @@ internal partial class DataAndTimeTypesTests {
     // Wrong magic should throw on read.
     var bwWrong = new SchemaBinaryWriter(Endianness.LittleEndian);
     magic32.Write(bwWrong);
-    var bytesWrong = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwWrong);
+    var bytesWrong = await BinarySchemaAssert.GetWriterBytes(bwWrong);
     using var brWrong = new SchemaBinaryReader(bytesWrong, Endianness.LittleEndian);
     var wrongMagic = new WrongMagic32HeaderChunk();
     Assert.Catch<Exception>(() => wrongMagic.Read(brWrong));
@@ -215,7 +215,7 @@ internal partial class DataAndTimeTypesTests {
       await assertWritten(src);
     }
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     Assert.AreEqual(expectedTotalBytes, bytes.Length);
 
     var dst = createDst();
@@ -234,7 +234,7 @@ internal partial class DataAndTimeTypesTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     chunk.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     Assert.AreEqual(8 + 5, bytes.Length);
     Assert.AreEqual(13u, BitConverter.ToUInt32(bytes, 4));
 

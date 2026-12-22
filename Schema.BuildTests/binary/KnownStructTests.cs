@@ -182,7 +182,7 @@ public partial class KnownStructTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] {
             0x01, 0x02, 0x03, 0x04,
@@ -238,7 +238,7 @@ public partial class KnownStructTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // HalfPos (6B) + ByteColor (4B) + Rot (8B) + DoubleUv (16B) + HalfUvs (2*4B) + FixedColors (2B) = 44B
     Assert.AreEqual(44, bytes.Length);
   }

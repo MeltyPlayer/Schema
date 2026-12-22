@@ -44,7 +44,7 @@ internal partial class IfBuildTests {
 
     var bw = new SchemaBinaryWriter();
     wrapper.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(new byte[] { 0, 0 }, bytes);
 
@@ -66,7 +66,7 @@ internal partial class IfBuildTests {
 
     var bw = new SchemaBinaryWriter();
     wrapper.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         new byte[] {
@@ -142,7 +142,7 @@ internal partial class IfBuildTests {
 
     var bw = new SchemaBinaryWriter();
     present.Write(bw);
-    var presentBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var presentBytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(presentBytes));
     var readPresent = br.ReadNew<VersionedAndFlaggedPacket>();
@@ -161,7 +161,7 @@ internal partial class IfBuildTests {
 
     var bwAbsent = new SchemaBinaryWriter();
     absent.Write(bwAbsent);
-    var absentBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwAbsent);
+    var absentBytes = await BinarySchemaAssert.GetWriterBytes(bwAbsent);
 
     using var brAbsent = new SchemaBinaryReader(new MemoryStream(absentBytes));
     var readAbsent = brAbsent.ReadNew<VersionedAndFlaggedPacket>();
@@ -318,7 +318,7 @@ internal partial class IfBuildTests {
 
     var bw = new SchemaBinaryWriter();
     packet.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var read = br.ReadNew<FlagPropagationAndIsNullPacket>();
@@ -497,7 +497,7 @@ internal partial class IfBuildTests {
     };
     using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     wNull.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 1, 4, 0, 0, 0, 1, 0 }, bytes);
   }
 }

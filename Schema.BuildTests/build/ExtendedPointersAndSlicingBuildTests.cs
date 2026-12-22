@@ -77,7 +77,7 @@ public partial class ExtendedPointersAndSlicingBuildTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // BiasedPtr (4) + Reserved (4) => deferred Data / BiasedTarget at offset 8.
     // Write: effective = 8 - 4 + 8 = 12 => / 4 = 3.

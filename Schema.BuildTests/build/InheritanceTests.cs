@@ -34,7 +34,7 @@ internal partial class InheritanceTests {
 
     var bw = new SchemaBinaryWriter();
     obj.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 7, 3, 10, 20, 30 }, bytes);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));

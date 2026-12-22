@@ -74,7 +74,7 @@ internal partial class PointersToElementsBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 4 (count=2) + 8 (2 uint ptrs: 12, 18) + 6 ("Alpha\0") + 5 ("Beta\0") = 23
     Assert.AreEqual(23, bytes.Length);
@@ -109,7 +109,7 @@ internal partial class PointersToElementsBuildTests {
     var bw = new SchemaBinaryWriter();
     bw.WriteUInt32(0x11223344); // outer offset 4 to test [BasePositionScope]
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Inside local space:
     // Header: Magic(2) + Count(2) + Entries ptrs(12) + Names ptrs(12) + HeaderEnd(1) = 29 bytes
@@ -138,7 +138,7 @@ internal partial class PointersToElementsBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 1 (count=3) + 12 (3 uint ptrs) + 8 (2 int32 values) = 21 bytes
     Assert.AreEqual(21, bytes.Length);
@@ -246,7 +246,7 @@ internal partial class PointersToElementsBuildTests {
 
     var bw = new SchemaBinaryWriter();
     value.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var parsed = br.ReadNew<PointerMemorySequencesTable>();
@@ -289,7 +289,7 @@ internal partial class PointersToElementsBuildTests {
 
     var bw = new SchemaBinaryWriter();
     value.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 1 byte count + 4 byte ptr = 5 bytes header; matrix 0 starts at offset 5.
     // Column-major writes M11, M21, M31, M41, M12... => second float is M21 (= 5).

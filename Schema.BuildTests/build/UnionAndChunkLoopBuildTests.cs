@@ -663,7 +663,7 @@ public partial class UnionAndChunkLoopBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // "HEAD" written as "DAEH", "TEST" written as "TSET"
     CollectionAssert.AreEqual(
@@ -755,7 +755,7 @@ public partial class UnionAndChunkLoopBuildTests {
     txDoc.SetFirst(new PairPayload { Left = 11, Right = 22 });
     using var bw = new SchemaBinaryWriter();
     txDoc.Write(bw);
-    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var raw = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(raw);
     var txRead = ReadNewTransformedChunksDoc.ReadNew(br);
     Assert.AreEqual(11, txRead.First?.Left);

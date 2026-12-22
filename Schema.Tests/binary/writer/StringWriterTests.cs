@@ -19,7 +19,7 @@ internal class StringWriterTests {
     // "Hi" has 2 chars; padded to 8 UTF-16 LE chars with 6 NUL chars (16 bytes).
     bw.WriteStringWithExactCharCount(TextEncoding.Utf16, "Hi", 8);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     Assert.AreEqual(25, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
@@ -36,7 +36,7 @@ internal class StringWriterTests {
     bw.WriteString(TextEncoding.Ascii, largeAscii);
     bw.WriteStringWithExactCharCount(TextEncoding.Utf8, largeUtf8, 2048);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     Assert.AreEqual(2048 + 600 * 3 + 1448, bytes.Length);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
@@ -50,7 +50,7 @@ internal class StringWriterTests {
     bw.WriteStringWithExactCharCount(TextEncoding.Utf8, "😀", 1);
     bw.WriteNullTerminatedString(TextEncoding.Utf32, "hi");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     Assert.AreEqual(0, bytes[0]);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.BigEndian);
@@ -64,7 +64,7 @@ internal class StringWriterTests {
     bw.WriteStringWithExactCharCount(Encoding.ASCII, "A😀", 4);
     bw.WriteByte(0x7F);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] { (byte) 'A', (byte) '?', (byte) '?', 0, 0x7F },
         bytes);

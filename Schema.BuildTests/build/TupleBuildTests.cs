@@ -144,7 +144,7 @@ internal partial class TupleBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<RichAoSTupleContainer>();
@@ -171,7 +171,7 @@ internal partial class TupleBuildTests {
     var recSrc = new RecordWithTuples((123, 456u), (78, new Vector2(9f, 10f)));
     var recBw = new SchemaBinaryWriter();
     recSrc.Write(recBw);
-    var recBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(recBw);
+    var recBytes = await BinarySchemaAssert.GetWriterBytes(recBw);
     using var recBr = new SchemaBinaryReader(new MemoryStream(recBytes));
     var recDst = RecordWithTuples.ReadNew(recBr);
     Assert.AreEqual(recSrc, recDst);
@@ -181,7 +181,7 @@ internal partial class TupleBuildTests {
     };
     var eofBw = new SchemaBinaryWriter();
     eofSrc.Write(eofBw);
-    var eofBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(eofBw);
+    var eofBytes = await BinarySchemaAssert.GetWriterBytes(eofBw);
     using var eofBr = new SchemaBinaryReader(new MemoryStream(eofBytes));
     var eofDst = eofBr.ReadNew<UntilEofTupleContainer>();
     CollectionAssert.AreEqual(eofSrc.Entries, eofDst.Entries);
@@ -208,7 +208,7 @@ internal partial class TupleBuildTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var slowBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var slowBytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
 #if NET8_0_OR_GREATER
     var spanBytes = SchemaSerializer.ToArray(src, Endianness.LittleEndian);
@@ -249,7 +249,7 @@ internal partial class TupleBuildTests {
     src.OptionalTuple = null;
     var nullBw = new SchemaBinaryWriter(Endianness.BigEndian);
     src.Write(nullBw);
-    var nullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(nullBw);
+    var nullBytes = await BinarySchemaAssert.GetWriterBytes(nullBw);
 #if NET8_0_OR_GREATER
     var nullSpanBytes = SchemaSerializer.ToArray(src, Endianness.BigEndian);
     CollectionAssert.AreEqual(nullBytes, nullSpanBytes);

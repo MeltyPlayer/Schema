@@ -55,7 +55,7 @@ internal partial class CrossAssemblyTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     consumer.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 0..12: ptrs/size (12 bytes)
     // 12..14: Header (0x1234)
@@ -93,7 +93,7 @@ internal partial class CrossAssemblyTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     consumer.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 0..8: SectionDataPtr, SectionDataSize
     // 8..12: Section.size_ = 7

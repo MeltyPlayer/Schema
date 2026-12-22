@@ -74,7 +74,7 @@ public partial class StringSequenceTests {
 
     var bw = new SchemaBinaryWriter();
     expected.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var actual = br.ReadNew<InlineStringSequences>();
@@ -107,7 +107,7 @@ public partial class StringSequenceTests {
     var src = new FixedReadonlyTerminatedStrings();
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         System.Text.Encoding.ASCII.GetBytes("alpha|beta|"),

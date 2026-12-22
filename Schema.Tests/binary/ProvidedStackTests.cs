@@ -103,7 +103,7 @@ internal class ProvidedStackTests {
     // After section emit completes, the outer stack remains empty.
     Assert.IsFalse(bw.TryGetProvided<IVersion>(out _));
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 20 }, bytes);
   }
 

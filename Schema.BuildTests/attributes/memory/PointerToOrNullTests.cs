@@ -91,7 +91,7 @@ internal partial class PointerToOrNullTests {
       var parent = createWithValue();
       var bw = new SchemaBinaryWriter();
       parent.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
       CollectionAssert.AreEqual(new byte[] { 1, 12, 0, 0, 0 }, bytes);
     }
 
@@ -100,7 +100,7 @@ internal partial class PointerToOrNullTests {
       var parent = new TParent();
       var bw = new SchemaBinaryWriter();
       parent.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
       CollectionAssert.AreEqual(new byte[] { 123 }, bytes);
     }
   }

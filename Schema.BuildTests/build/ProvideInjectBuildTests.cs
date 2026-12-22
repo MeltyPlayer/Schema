@@ -106,7 +106,7 @@ internal partial class ProvideInjectBuildTests {
 
     var bw = new SchemaBinaryWriter();
     root.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Header: Version(1) + ItemCount(1) + IncludeMagicTag(1) = 3
     // MiddleGroup.LeafPtr(4) -> relative ptr inside ArchiveRoot local space = 7
@@ -189,7 +189,7 @@ internal partial class ProvideInjectBuildTests {
 
     var bw = new SchemaBinaryWriter();
     outer.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         new byte[] { 3, 1, 2, 0, 1, 2, 3, 9, 8 },
@@ -245,7 +245,7 @@ internal partial class ProvideInjectBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Outer ItemCount(1) + IncludeMagicTag(1) + Mid.LeafOffset(=4, relative to Mid start)(4) + Leaf.Items(3) = 9 bytes
     Assert.AreEqual(9, bytes.Length);
@@ -270,7 +270,7 @@ internal partial class ProvideInjectBuildTests {
   public async Task TestMissingOptionalStructInjectStaysNull() {
     var bw = new SchemaBinaryWriter();
     new OptionalStructInjectContainer { Value = 42 }.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var read = br.ReadNew<OptionalStructInjectContainer>();
@@ -354,7 +354,7 @@ internal partial class ProvideInjectBuildTests {
 
     var bw = new SchemaBinaryWriter();
     root.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         new byte[] { 2, 3, 1, 10, 11, 20, 21, 22, 30, 31, 40 },

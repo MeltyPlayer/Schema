@@ -270,7 +270,7 @@ public class SchemaTypesAndChunkGuardsTests {
     using var tagBw = new SchemaBinaryWriter(Endianness.LittleEndian);
     SchemaBinaryTagHelper.WriteReversedString(tagBw, "TEXR", 4);
     SchemaBinaryTagHelper.WriteReversedString(tagBw, "LONGERTAG1", 10);
-    var tagBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(tagBw);
+    var tagBytes = await BinarySchemaAssert.GetWriterBytes(tagBw);
     using var tagBr = new SchemaBinaryReader(tagBytes, Endianness.LittleEndian);
     Assert.AreEqual("TEXR", SchemaBinaryTagHelper.ReadReversedString(tagBr, 4));
     Assert.AreEqual("LONGERTAG1", SchemaBinaryTagHelper.ReadReversedString(tagBr, 10));

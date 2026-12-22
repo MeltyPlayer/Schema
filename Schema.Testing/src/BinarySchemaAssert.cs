@@ -8,7 +8,7 @@ using schema.util.asserts;
 namespace schema.binary.testing;
 
 public static class BinarySchemaAssert {
-  public static async Task<byte[]> GetEndianBinaryWriterBytes(
+  public static async Task<byte[]> GetWriterBytes(
       SchemaBinaryWriter bw) {
     var outputStream = new MemoryStream();
     await bw.CompleteAndCopyToAsync(outputStream);
@@ -17,12 +17,12 @@ public static class BinarySchemaAssert {
 
   public static Task<T> WritesAndReadsIdentically<T>(
       T value,
-      Endianness endianess = Endianness.LittleEndian,
+      Endianness endianness = Endianness.LittleEndian,
       bool assertExactLength = true)
       where T : IBinaryConvertible, new()
     => WritesAndReadsIdenticallyCore_(
         value,
-        endianess,
+        endianness,
         static br => {
           var instance = new T();
           instance.Read(br);
@@ -87,10 +87,10 @@ public static class BinarySchemaAssert {
 #if NET7_0_OR_GREATER
   public static Task<T> WritesAndReadsIdenticallyNew<T>(
       T value,
-      Endianness endianess = Endianness.LittleEndian,
+      Endianness endianness = Endianness.LittleEndian,
       bool assertExactLength = true)
       where T : IBinaryConvertible<T>
-    => WritesAndReadsIdenticallyCore_(value, endianess, T.ReadNew, assertExactLength);
+    => WritesAndReadsIdenticallyCore_(value, endianness, T.ReadNew, assertExactLength);
 
   public static Task<T> ReadsAndWritesIdenticallyNew<T>(
       IBinaryReader br,
@@ -108,7 +108,7 @@ public static class BinarySchemaAssert {
     using var bw = new SchemaBinaryWriter(endianness);
     value.Write(bw);
 
-    var actualBytes = await GetEndianBinaryWriterBytes(bw);
+    var actualBytes = await GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(actualBytes, endianness);
     return await ReadsAndWritesIdenticallyCore_(br, readFunc, assertExactLength);
@@ -130,7 +130,7 @@ public static class BinarySchemaAssert {
     using var bw = new SchemaBinaryWriter(br.Endianness);
     instance.Write(bw);
 
-    var actualBytes = await GetEndianBinaryWriterBytes(bw);
+    var actualBytes = await GetWriterBytes(bw);
 
     if (assertExactLength) {
       Asserts.Equal(expectedReadLength, actualBytes.Length);

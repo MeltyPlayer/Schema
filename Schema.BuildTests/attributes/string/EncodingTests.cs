@@ -122,7 +122,7 @@ internal partial class EncodingTests {
 
     var bw = new SchemaBinaryWriter(endianness);
     input.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), endianness);
     var output = br.ReadNew<MultibyteStringsWrapper>();

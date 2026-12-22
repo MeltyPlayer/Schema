@@ -143,7 +143,7 @@ public class PositionTests {
     bw.WriteByte(0xCC);
     bw.PopBasePositionScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB, 0, 0, 0, 0xCC }, bytes);
   }
 

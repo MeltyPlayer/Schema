@@ -234,7 +234,7 @@ public partial class ISequenceTests {
     };
     var bw = new SchemaBinaryWriter();
     wrapper.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 3, 11, 22, 33, 2, 0, 0 }, bytes);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));

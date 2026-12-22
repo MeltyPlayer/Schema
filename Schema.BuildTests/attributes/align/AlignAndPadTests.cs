@@ -43,7 +43,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Alignment (1) + First (1) + align4 (2) = 4
     // Second (1) + pad3 (3) = 8 (align4 already aligned)
@@ -68,7 +68,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Alignment (1) + First (1) + align4 (2) = 4
     // Second (1) + pad3 (3) = 8
@@ -102,7 +102,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 0: 0x11 (Header)
     // 1..4: 0xAA, 0xAA, 0xAA (AlignStart 4)
@@ -139,7 +139,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Alignment (4) + SelfAlign (2) + align4 (2) = 8 + Tail (1) = 9 -> align16 = 16
     Assert.AreEqual(16, bytes.Length);
@@ -156,7 +156,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using (var strictOk = new SchemaBinaryReader(bytes, SchemaValidationOptions.Strict)) {
       var read = strictOk.ReadNew<FillByteModel>();
@@ -215,7 +215,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 2 bytes First + 3 zero bytes + 1 byte Second + 1 byte ExtraTag = 7 bytes
     Assert.AreEqual(7, bytes.Length);
@@ -292,7 +292,7 @@ internal partial class AlignAndPadTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 0: Stride (1B) + pad 3B -> 4: StartByte (1B) -> 5
     // 5: PaddedBytes[0] (AA, 2*CC to 8), 8: PaddedBytes[1] (BB, 3*CC to 12)

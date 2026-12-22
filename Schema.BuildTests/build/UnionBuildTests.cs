@@ -240,7 +240,7 @@ internal partial class UnionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     fallback.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var parsedFallback = br.ReadNew<DefaultFallbackPacket>();
@@ -254,7 +254,7 @@ internal partial class UnionBuildTests {
     };
     var bw2 = new SchemaBinaryWriter();
     nullSrc.Write(bw2);
-    var bytes2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+    var bytes2 = await BinarySchemaAssert.GetWriterBytes(bw2);
 
     using var br2 = new SchemaBinaryReader(new MemoryStream(bytes2));
     var parsedNull = br2.ReadNew<DefaultNullPacket>();
@@ -308,7 +308,7 @@ internal partial class UnionBuildTests {
         assertExactLength: assertExactLength);
     var bw = new SchemaBinaryWriter();
     value.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var copy = new T();
     copy.Read(br);
@@ -594,7 +594,7 @@ internal partial class UnionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // NODE -> "EDON"
     CollectionAssert.AreEqual(
         new byte[] { (byte) 'E', (byte) 'D', (byte) 'O', (byte) 'N' },

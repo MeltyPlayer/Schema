@@ -92,7 +92,7 @@ internal partial class ChunksAndTypesOptTests {
 
     using var bw = new SchemaBinaryWriter();
     doc.Write(bw);
-    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var raw = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(raw);
     var decoded = br.ReadNew<OrderedSingleListDoc>();
 
@@ -155,7 +155,7 @@ internal partial class ChunksAndTypesOptTests {
 
     using var bw = new SchemaBinaryWriter();
     s.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes);
     var decoded = br.ReadNew<StructOrderedChunkDoc>();
 
@@ -276,7 +276,7 @@ internal partial class ChunksAndTypesOptTests {
     // Explicitly test RawMagicChunk & Sized32Chunk with IncludedHeaderBytes > 0
     using (var bwUnk = new SchemaBinaryWriter()) {
       unknown.Write(bwUnk);
-      var unkBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwUnk);
+      var unkBytes = await BinarySchemaAssert.GetWriterBytes(bwUnk);
       using var brUnk = new SchemaBinaryReader(unkBytes);
       var decodedUnk = new RawMagicChunk();
       decodedUnk.Read(brUnk);
@@ -289,7 +289,7 @@ internal partial class ChunksAndTypesOptTests {
     using (var bwSz = new SchemaBinaryWriter()) {
       var sized32Hdr = new Sized32Chunk { Data = new TagLeaf { Value = 77 } };
       sized32Hdr.Write(bwSz);
-      var szBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwSz);
+      var szBytes = await BinarySchemaAssert.GetWriterBytes(bwSz);
       using var brSz = new SchemaBinaryReader(szBytes);
       var decodedSz = new Sized32Chunk();
       decodedSz.Read(brSz);
@@ -346,7 +346,7 @@ internal partial class ChunksAndTypesOptTests {
 
     using var bw = new SchemaBinaryWriter();
     doc.Write(bw);
-    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var raw = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(raw);
     var rt = br.ReadNew<FormattedChunkCasesDoc>();
     Assert.That(rt.HalfScalar, Is.EqualTo(1.5f));

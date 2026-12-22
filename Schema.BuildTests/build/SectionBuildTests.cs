@@ -91,7 +91,7 @@ internal partial class SectionBuildTests {
     bw.PushBasePositionScope();
     src.Write(bw);
     bw.PopBasePositionScope();
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Header inside [BasePositionScope] is 12 bytes: TitleOffset(4) + ValuesOffset(4) + InlineCount(4) = 12.
     // "Data" writes 3 ushorts = 6 bytes -> local 18.
@@ -120,7 +120,7 @@ internal partial class SectionBuildTests {
 
     var bwNull = new SchemaBinaryWriter();
     nullSrc.Write(bwNull);
-    var nullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwNull);
+    var nullBytes = await BinarySchemaAssert.GetWriterBytes(bwNull);
     // 2 (HeaderId) + 4 (LabelPtr = 0), no alignment bytes added in empty section!
     Assert.AreEqual(6, nullBytes.Length);
 
@@ -138,7 +138,7 @@ internal partial class SectionBuildTests {
 
     var bwNonNull = new SchemaBinaryWriter();
     nonNullSrc.Write(bwNonNull);
-    var nonNullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwNonNull);
+    var nonNullBytes = await BinarySchemaAssert.GetWriterBytes(bwNonNull);
     // 6 header bytes -> "ok\0" = 9 bytes
     Assert.AreEqual(9, nonNullBytes.Length);
 
@@ -158,7 +158,7 @@ internal partial class SectionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Header: Kind(1) + PayloadSize(4) + PayloadOffset(4) = 9
     // "Payloads" writes "abc\0" (4 bytes) at offset 9 -> total 13 bytes
@@ -210,7 +210,7 @@ internal partial class SectionBuildTests {
     var bw = new SchemaBinaryWriter();
     bw.WriteUInt32(0xCAFEBABE); // outer offset 4 to test [BasePositionScope]
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Local space starts at 4:
     // Header(2) + Count(1) + Entry0(ptr 4 + tag 1) + Entry1(ptr 4 + tag 1) = 13 local bytes
@@ -266,7 +266,7 @@ internal partial class SectionBuildTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 1 (Kind) + 4 (ScopedWrite size of Middle inline = 5) + 5 (Middle: ptr 4 + tag 1)
     // + Payloads (Inner: 4 BE offset) + Data (2 BE: 0x11, 0x22) + Strings ("Mid\0" = 4)
@@ -342,7 +342,7 @@ internal partial class SectionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // BodyPtr(4: value=4) + "AB\0"(3: 'A'=65, 'B'=66, 0) => sum = 4 + 65 + 66 = 135 (0x87)
     CollectionAssert.AreEqual(
@@ -382,7 +382,7 @@ internal partial class SectionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // BodyPtr(4: value=8) + FooterPtr(4: value=13) + "ABCD\0"(5) + TrailingFooter(4: 0xDEADBEEF) = 17 bytes
     CollectionAssert.AreEqual(
@@ -463,7 +463,7 @@ internal partial class SectionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<EnumQueuedArchive>();
@@ -575,7 +575,7 @@ internal partial class SectionBuildTests {
     };
     var emptyBw = new SchemaBinaryWriter();
     emptyTable.Write(emptyBw);
-    var emptyBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(emptyBw);
+    var emptyBytes = await BinarySchemaAssert.GetWriterBytes(emptyBw);
     // 4 (SecOffset=0) + 1 (Count=2) + 8 (2 * uint null 0) = 13 bytes, NOT padded to 16!
     Assert.AreEqual(13, emptyBytes.Length);
     Assert.AreEqual(0u, System.BitConverter.ToUInt32(emptyBytes, 0));
@@ -586,7 +586,7 @@ internal partial class SectionBuildTests {
     };
     var nonEmptyBw = new SchemaBinaryWriter();
     nonEmptyTable.Write(nonEmptyBw);
-    var nonEmptyBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(nonEmptyBw);
+    var nonEmptyBytes = await BinarySchemaAssert.GetWriterBytes(nonEmptyBw);
     Assert.AreEqual(20, nonEmptyBytes.Length);
     Assert.AreEqual(16u, System.BitConverter.ToUInt32(nonEmptyBytes, 0));
     Assert.AreEqual(0u, System.BitConverter.ToUInt32(nonEmptyBytes, 5));
@@ -603,7 +603,7 @@ internal partial class SectionBuildTests {
     };
     var condEmptyBw = new SchemaBinaryWriter();
     condEmpty.Write(condEmptyBw);
-    var condEmptyBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(condEmptyBw);
+    var condEmptyBytes = await BinarySchemaAssert.GetWriterBytes(condEmptyBw);
     using var condEmptyBr = new SchemaBinaryReader(new MemoryStream(condEmptyBytes));
     var condEmptyRead = condEmptyBr.ReadNew<ConditionalDeferredRoundTripPack>();
     Assert.AreEqual(0xFFFFFFFFu, condEmptyRead.ExposedOptSecPtr);
@@ -627,7 +627,7 @@ internal partial class SectionBuildTests {
     };
     var condFullBw = new SchemaBinaryWriter();
     condFull.Write(condFullBw);
-    var condFullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(condFullBw);
+    var condFullBytes = await BinarySchemaAssert.GetWriterBytes(condFullBw);
     using var condFullBr = new SchemaBinaryReader(new MemoryStream(condFullBytes));
     var condFullRead = condFullBr.ReadNew<ConditionalDeferredRoundTripPack>();
     Assert.AreEqual(0u, condFullRead.ExposedOptSecPtr % 16);

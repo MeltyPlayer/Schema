@@ -50,7 +50,7 @@ public partial class DynamicAndBomEndiannessBuildTests {
     foreach (var endianness in new[] { Endianness.BigEndian, Endianness.LittleEndian }) {
       var bw = new SchemaBinaryWriter(endianness);
       model.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
       Assert.AreEqual(8, bytes.Length);
       Assert.AreEqual(endianness == Endianness.BigEndian ? 0xFE : 0xFF, bytes[0]);
       Assert.AreEqual(endianness == Endianness.BigEndian ? 0xFF : 0xFE, bytes[1]);

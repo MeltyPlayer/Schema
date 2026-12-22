@@ -40,7 +40,7 @@ internal class NormalizedNumberTests {
       byte expectedByte) {
     var bw = new SchemaBinaryWriter();
     bw.WriteSNorm8(input);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new[] { expectedByte }, bytes);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
@@ -59,7 +59,7 @@ internal class NormalizedNumberTests {
       byte[] expectedBytes) {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     bw.WriteSNorm16(input);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(expectedBytes, bytes);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes),
@@ -78,7 +78,7 @@ internal class NormalizedNumberTests {
     bw.WriteUNorm16(2.0f);
     bw.WriteUNorm16(99.9f / 65535f); // rounds to 100
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] {
             0x00,
@@ -126,7 +126,7 @@ internal class NormalizedNumberTests {
     bw.WriteUInt24s(uint24s);
     bw.WriteDecimals(decimals);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), endianness);
 
     var readUn8 = br.ReadUNorm8s(count);

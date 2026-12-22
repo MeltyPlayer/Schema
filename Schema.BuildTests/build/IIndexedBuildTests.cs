@@ -51,7 +51,7 @@ internal partial class IIndexedBuildTests {
     CollectionAssert.AreEqual(new[] { 0, 1, 2 },
                               wrapper.Field.Select(e => e.Index));
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 3, 4, 5, 6 }, bytes);
   }
 }

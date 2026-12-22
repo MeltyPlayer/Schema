@@ -62,7 +62,7 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 4 (MagicTag) + 1 (AlignmentSkew) + 16 (FixedSpanEntry) + 2 (Trailer) = 23 bytes
     Assert.AreEqual(23, bytes.Length);
@@ -103,7 +103,7 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     Assert.AreEqual(32, bytes.Length);
     // "hello\0" is 6 bytes -> bytes [6..16] filled with 0xEE
@@ -217,7 +217,7 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
     var dyn = new DynamicSizeContainer { TotalSize = 12, Value = 0x1234 };
     var bw = new SchemaBinaryWriter();
     dyn.Write(bw);
-    var dynBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var dynBytes = await BinarySchemaAssert.GetWriterBytes(bw);
     Assert.AreEqual(12, dynBytes.Length);
     CollectionAssert.AreEqual(Enumerable.Repeat((byte) 0xAA, 6), dynBytes[6..12]);
     await BinarySchemaAssert.WritesAndReadsIdentically(dyn);
@@ -240,7 +240,7 @@ public partial class FixedSizeAndSkipToPositionBuildTests {
 
     var bw = new SchemaBinaryWriter();
     archive.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Inline: 16 header + 4 skip(0x55) + 6 chunk + 4 pad(0x77) + 2 align(0xEE/0x77) = 32,
     // plus DeferredBlock (FixedSize 8 filled with 0xBB) = 40 total.

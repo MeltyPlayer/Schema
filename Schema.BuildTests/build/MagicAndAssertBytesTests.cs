@@ -56,7 +56,7 @@ public partial class MagicAndAssertBytesTests {
 
     var bw = new SchemaBinaryWriter();
     expected.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     Assert.AreEqual(HeaderWithMagicAndConst.SCHEMA_SIZE, bytes.Length);
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
@@ -101,7 +101,7 @@ public partial class MagicAndAssertBytesTests {
 
     var bw = new SchemaBinaryWriter();
     expected.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var actual = br.ReadNew<ConditionalAndPointerMagic>();
@@ -143,7 +143,7 @@ public partial class MagicAndAssertBytesTests {
     var src = new ReversedMagicSpanBlock { Size = 42 };
     var bw = new SchemaBinaryWriter(Endianness.BigEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         new byte[] { (byte) 'E', (byte) 'D', (byte) 'O', (byte) 'N', 0, 0, 0, 42 },

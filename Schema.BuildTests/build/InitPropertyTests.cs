@@ -21,7 +21,7 @@ internal partial class InitPropertyTests {
     var wrapper = new InitPropertyWrapper { Magic = 0xDEADBEEFU, Payload = 0x5A };
     var bw = new SchemaBinaryWriter();
     wrapper.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var read = InitPropertyWrapper.ReadNew(br);

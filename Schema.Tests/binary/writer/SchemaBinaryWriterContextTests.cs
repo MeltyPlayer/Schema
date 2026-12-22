@@ -50,7 +50,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PopAndEmitDeferredScope("Payloads");
     bw.PopAndEmitDeferredScope("Strings");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // Layout:
     // 0..4: LE uint ptr to Child.Label = 6
     // 4..6: Payloads: LE ushort 0x1122 -> [0x22, 0x11]
@@ -95,7 +95,7 @@ public sealed class SchemaBinaryWriterContextTests {
 
     bw.PopAndEmitDeferredScope("Strings");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] {
             6, 0,
@@ -121,7 +121,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.DeferTo("Data", _bw => _bw.WriteByte(3));
     bw.PopAndEmitDeferredScope("Data");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 2, 1, 3 }, bytes);
   }
 
@@ -188,7 +188,7 @@ public sealed class SchemaBinaryWriterContextTests {
 
     bw.PopAndEmitDeferredScope("Tail");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // ScopedWrite only measured 0x11 (length 1); 0x22 wrote to outer Tail!
     CollectionAssert.AreEqual(new byte[] { 1, 0x11, 0x22 }, bytes);
   }
@@ -225,7 +225,7 @@ public sealed class SchemaBinaryWriterContextTests {
 
     bw.PopAndEmitDeferredScope("Deferred");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // Pointer (4 bytes) -> 0x11 at offset 4 -> Inner (0x22) at offset 5
     CollectionAssert.AreEqual(new byte[] { 5, 0, 0, 0, 0x11, 0x22 }, bytes);
   }
@@ -336,7 +336,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.WriteNullTerminatedString(Encoding.UTF8, "ok".AsSpan());
     bw.WriteStringWithExactCharCount(Encoding.UTF8, "xy".AsSpan(), 4);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
     Assert.AreEqual(-0x0102030405060708L, br.ReadInt64());
     Assert.AreEqual(0x1122334455667788UL, br.ReadUInt64());
@@ -398,7 +398,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PopAndEmitDeferredScope("q");
     bw.PopContainerScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 0x11, 0x00, 0x44, 0x02, 0x22, 0x33 }, bytes);
   }
 
@@ -426,7 +426,7 @@ public sealed class SchemaBinaryWriterContextTests {
 
     bw.PopAndEmitDeferredScope("Payloads");
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] { 4, 0, 0, 0, 0x12, 0x34 },
         bytes);
@@ -461,7 +461,7 @@ public sealed class SchemaBinaryWriterContextTests {
 
     bw.PopContainerScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] { 6, 0, 0, 0, 0x22, 0x11, 0x44, 0x33 },
         bytes);
@@ -493,7 +493,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PopAndEmitDeferredScope("Data");
     bw.PopContainerScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(
         new byte[] { 4, 0, 0, 0, 0xCD, 0xAB },
         bytes);
@@ -545,7 +545,7 @@ public sealed class SchemaBinaryWriterContextTests {
 
     bw.PopContainerScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // Offset 0..4: ptr to Data (= 7)
     // Offset 4: Prefix (0x11), 5: Dummy (0x22), 6: Tag (0x33), 7..9: Data (0x44, 0x55)
     CollectionAssert.AreEqual(
@@ -583,7 +583,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.PopAndEmitDeferredScope("Q");
     bw.PopBasePositionScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
 
     Assert.AreEqual((uint) bytes.Length, br.ReadUInt32());
@@ -648,7 +648,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.EndSharedWrite(sharedHandle);
     bw.MarkLabel(endLabel);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
     var ptrToShared = br.ReadUInt32();
     var computed = br.ReadUInt32();
@@ -779,7 +779,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.WritePointerToDeferred(IntegerType.UInt16, ManualDeferredKey.Strings);
     bw.PopBasePositionScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
 
     Assert.AreEqual(17, br.ReadUInt16());     // "body" = 17
@@ -830,7 +830,7 @@ public sealed class SchemaBinaryWriterContextTests {
     Assert.IsTrue(outerRan);
     // Outer writer recovered cleanly back to root stream and remains usable.
     bw.WriteUInt32(0xCAFEBABEu);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 0xBE, 0xBA, 0xFE, 0xCA }, bytes);
   }
 
@@ -868,7 +868,7 @@ public sealed class SchemaBinaryWriterContextTests {
     bw.MarkLabel(endLabel); // pos 23
     bw.PopBasePositionScope();
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(bytes, Endianness.LittleEndian);
     Assert.AreEqual(-2, br.ReadInt16());
     Assert.AreEqual(3, br.ReadUInt16());

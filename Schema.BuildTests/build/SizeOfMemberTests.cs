@@ -34,7 +34,7 @@ internal partial class SizeOfMemberTests {
     var bw = new SchemaBinaryWriter();
     parent.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 4, 12, 0, 0, 0 }, bytes);
 
     using var br = new SchemaBinaryReader(bytes);

@@ -63,7 +63,7 @@ internal partial class IChildOfBuildTests {
     var parentNull = new ClassParent { NullableChild = null }.SetChildCount(2);
     var bwNull = new SchemaBinaryWriter();
     parentNull.Write(bwNull);
-    var nullBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwNull);
+    var nullBytes = await BinarySchemaAssert.GetWriterBytes(bwNull);
     CollectionAssert.AreEqual(new byte[] { 2, 0 }, nullBytes);
 
     using (var brNull = new SchemaBinaryReader(new MemoryStream(nullBytes))) {
@@ -77,7 +77,7 @@ internal partial class IChildOfBuildTests {
     }.SetChildCount(3);
     var bwVal = new SchemaBinaryWriter();
     parentValue.Write(bwVal);
-    var valBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwVal);
+    var valBytes = await BinarySchemaAssert.GetWriterBytes(bwVal);
     CollectionAssert.AreEqual(new byte[] { 3, 1, 10, 20, 30 }, valBytes);
 
     using (var brVal = new SchemaBinaryReader(new MemoryStream(valBytes))) {
@@ -102,7 +102,7 @@ internal partial class IChildOfBuildTests {
 
     var bw = new SchemaBinaryWriter();
     parent.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 2, 1, 2, 1, 3, 4, 2, 5, 6, 7, 8 },
                               bytes);
 
@@ -179,7 +179,7 @@ internal partial class IChildOfBuildTests {
     }.SetCount(3);
     var bwA = new SchemaBinaryWriter();
     a.Write(bwA);
-    var bytesA = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwA);
+    var bytesA = await BinarySchemaAssert.GetWriterBytes(bwA);
     CollectionAssert.AreEqual(new byte[] { 3, 11, 22, 33 }, bytesA);
 
     using (var brA = new SchemaBinaryReader(new MemoryStream(bytesA))) {
@@ -193,7 +193,7 @@ internal partial class IChildOfBuildTests {
     }.SetCount(2);
     var bwB = new SchemaBinaryWriter();
     b.Write(bwB);
-    var bytesB = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwB);
+    var bytesB = await BinarySchemaAssert.GetWriterBytes(bwB);
     CollectionAssert.AreEqual(
         new byte[] { 2, 1, 0x22, 0x11, 0x44, 0x33 },
         bytesB);

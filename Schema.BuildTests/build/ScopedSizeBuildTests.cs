@@ -91,7 +91,7 @@ internal partial class ScopedSizeBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 4 (TrailerOffset) + 4 (immediate payload size = 5) + 5 (Payload) + 4 (Trailer) = 17
     Assert.AreEqual(17, bytes.Length);
@@ -121,7 +121,7 @@ internal partial class ScopedSizeBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Payload is 4 bytes; with includedHeaderBytes=4 the serialized uint stores 4 + 4 = 8.
     Assert.AreEqual(9, bytes.Length);
@@ -147,7 +147,7 @@ internal partial class ScopedSizeBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 4 (Magic) + 4 (Size = 7) + 7 (MeshBody) + 1 (EndMarker) = 16
     Assert.AreEqual(16, bytes.Length);
@@ -211,7 +211,7 @@ internal partial class ScopedSizeBuildTests {
     var bw = new SchemaBinaryWriter();
     bw.WriteUInt32(0xAABBCCDD); // prefix 4 bytes to verify [BasePositionScope]
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // 4 (prefix) + [4 (OuterTrailerOffset) + 4 (Nested size=16) + 16 (Nested) + 2 (OuterTrailer)] = 30 bytes
     Assert.AreEqual(30, bytes.Length);
@@ -259,7 +259,7 @@ internal partial class ScopedSizeBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         new byte[] { 1, 2, 3, 0, 0, 0, 0, 0, 0x34, 0x12 },
@@ -311,7 +311,7 @@ internal partial class ScopedSizeBuildTests {
     bw.WriteUInt32(0x11223344); // 4-byte outer prefix
     src.Write(bw);
     bw.WriteUInt16(0x9988); // 2-byte suffix outside scope
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Outer chunk starts at byte 4:
     // Magic (4) + BodyByteLength (4) + Nested (BlockSize=5: 4+1) + "hi\0" (3) = 16 -> AlignEnd(4) keeps 16

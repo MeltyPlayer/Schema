@@ -6,7 +6,7 @@ namespace schema.text.writer;
 public interface ITextWriter : ITextStream, IDataWriter, IIndentable {
   void WriteBytes(ReadOnlySpan<byte> values, string separator);
   void WriteHexByte(byte value);
-  void WriteHexByte(ReadOnlySpan<byte> values, string separator);
+  void WriteHexBytes(ReadOnlySpan<byte> values, string separator);
 
   void WriteSBytes(ReadOnlySpan<sbyte> values, string separator);
   void WriteHexSByte(sbyte value);

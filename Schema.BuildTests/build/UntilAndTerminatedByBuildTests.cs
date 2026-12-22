@@ -88,7 +88,7 @@ internal partial class UntilAndTerminatedByBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     CollectionAssert.AreEqual(
         System.Text.Encoding.ASCII.GetBytes("\"hello world\"")
@@ -111,7 +111,7 @@ internal partial class UntilAndTerminatedByBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<SentinelSequences>();
@@ -129,7 +129,7 @@ internal partial class UntilAndTerminatedByBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<SentinelSequences>();
@@ -149,7 +149,7 @@ internal partial class UntilAndTerminatedByBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<PredicateParent>();
@@ -203,7 +203,7 @@ internal partial class UntilAndTerminatedByBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<StructPredicateContainer>();
@@ -249,7 +249,7 @@ internal partial class UntilAndTerminatedByBuildTests {
     var src = new VarintAndFixedPointUntilSchema();
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<VarintAndFixedPointUntilSchema>();
@@ -292,7 +292,7 @@ internal partial class UntilAndTerminatedByBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 2*(4+4) + 4(sentinel uint 0) + (3+2) + 4("END\0") + 4(TrailingCheck) = 33 bytes
     Assert.AreEqual(33, bytes.Length);
 
@@ -341,11 +341,11 @@ internal partial class UntilAndTerminatedByBuildTests {
   public async Task TestFirstMemberOnlyEmptyFixedPointAndEncodedStringsRoundTrip() {
     // Empty FixedEntries + 1 encoded line
     var emptyFirst = new ExtendedFirstMemberHost();
-    emptyFirst.Lines.Add(new FirstMemberEndianStringEntry { Header = "café", Payload = 0x1234 });
+    emptyFirst.Lines.Add(new FirstMemberEndianStringEntry { Header = "cafï¿½", Payload = 0x1234 });
     var dstEmpty = await BinarySchemaAssert.WritesAndReadsIdentically(emptyFirst);
     Assert.IsEmpty(dstEmpty.FixedEntries);
     Assert.AreEqual(1, dstEmpty.Lines.Count);
-    Assert.AreEqual("café", dstEmpty.Lines[0].Header);
+    Assert.AreEqual("cafï¿½", dstEmpty.Lines[0].Header);
     Assert.AreEqual(0x1234, dstEmpty.Lines[0].Payload);
 
     // Non-empty FixedPoint first member

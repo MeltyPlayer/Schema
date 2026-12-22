@@ -61,7 +61,7 @@ internal partial class PositionScopeAttributeTests {
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     chunk.Write(bw);
 
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // Payload is 6 bytes, IncludedHeaderBytes is 4 => written header size is 10.
     Assert.AreEqual(10u, BitConverter.ToUInt32(bytes, 0));
 

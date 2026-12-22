@@ -84,7 +84,7 @@ internal partial class WireTypeAttributesAndChunksTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var raw = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(raw, Endianness.LittleEndian);
     var dst = new GenericAttributePacket();
     dst.Read(br);
@@ -109,7 +109,7 @@ internal partial class WireTypeAttributesAndChunksTests {
     await BinarySchemaAssert.WritesAndReadsIdentically(defaultChunk);
     var bw1 = new SchemaBinaryWriter(Endianness.LittleEndian);
     defaultChunk.Write(bw1);
-    var raw1 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw1);
+    var raw1 = await BinarySchemaAssert.GetWriterBytes(bw1);
     using var br1 = new SchemaBinaryReader(raw1, Endianness.LittleEndian);
     var roundTrippedDefault = new Sized32BitFieldChunk();
     roundTrippedDefault.Read(br1);
@@ -123,7 +123,7 @@ internal partial class WireTypeAttributesAndChunksTests {
     await BinarySchemaAssert.WritesAndReadsIdentically(magic);
     var bw2 = new SchemaBinaryWriter(Endianness.LittleEndian);
     magic.Write(bw2);
-    var raw2 = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2);
+    var raw2 = await BinarySchemaAssert.GetWriterBytes(bw2);
     using var br2 = new SchemaBinaryReader(raw2, Endianness.LittleEndian);
     var roundTrippedMagic = new SampleMagicChunk();
     roundTrippedMagic.Read(br2);

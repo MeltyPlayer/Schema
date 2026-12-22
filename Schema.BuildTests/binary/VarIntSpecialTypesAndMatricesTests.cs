@@ -99,7 +99,7 @@ public partial class VarIntSpecialTypesAndMatricesTests {
 
       var bw = new SchemaBinaryWriter();
       pkt.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
       using var br = new SchemaBinaryReader(new MemoryStream(bytes));
       var parsed = br.ReadNew<VarIntPacket>();
@@ -122,7 +122,7 @@ public partial class VarIntSpecialTypesAndMatricesTests {
 
     var bw = new SchemaBinaryWriter();
     pkt.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var parsed = br.ReadNew<EncodingsPacket>();
@@ -156,7 +156,7 @@ public partial class VarIntSpecialTypesAndMatricesTests {
 
     var bw = new SchemaBinaryWriter(endianness);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), endianness);
     var dst = br.ReadNew<WideAndFixedPacket>();
@@ -190,7 +190,7 @@ public partial class VarIntSpecialTypesAndMatricesTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.LittleEndian);
     var dst = br.ReadNew<MemoryAndMultiDimPacket>();
@@ -222,7 +222,7 @@ public partial class VarIntSpecialTypesAndMatricesTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     // Check first float column of Mat4 in stream is column 0: [1, 5, 9, 13]
     using (var rawBr = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.LittleEndian)) {
@@ -262,7 +262,7 @@ public partial class VarIntSpecialTypesAndMatricesTests {
 
     var bw = new SchemaBinaryWriter();
     model.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     Assert.AreEqual(0x80, bytes[0] & 0x80);
     await BinarySchemaAssert.WritesAndReadsIdentically(model);

@@ -99,7 +99,7 @@ internal partial class RemainingAttributesRoundTripTests {
 
     using var bw = new SchemaBinaryWriter(endianness);
     writerModel.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using (var br = new SchemaBinaryReader(bytes, endianness)) {
       var readOnly = br.ReadNew<PointerTableReaderOnly>();

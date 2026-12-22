@@ -178,7 +178,7 @@ internal partial class SpanAndBulkStructTests {
 
     using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     input.Write(bw);
-    var rwBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var rwBytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(rwBytes, Endianness.LittleEndian);
     var decoded = br.ReadNew<BulkArrayContainer>();
     CollectionAssert.AreEqual(input.BeItems, decoded.BeItems);
@@ -212,7 +212,7 @@ internal partial class SpanAndBulkStructTests {
 
     using var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     input.Write(bw);
-    var rwBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var rwBytes = await BinarySchemaAssert.GetWriterBytes(bw);
     using var br = new SchemaBinaryReader(rwBytes, Endianness.LittleEndian);
     var decoded = br.ReadNew<ConstantFixupPointersPacket>();
     Assert.That(decoded.SelfRelPtr, Is.EqualTo(12u));
@@ -592,7 +592,7 @@ internal partial class SpanAndBulkStructTests {
 
       using var bw = new SchemaBinaryWriter(endianness);
       expected.Write(bw);
-      var streamBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var streamBytes = await BinarySchemaAssert.GetWriterBytes(bw);
       CollectionAssert.AreEqual(streamBytes, spanBytes);
 
       var spanDecoded = SchemaSerializer.Deserialize<SpanFastPathAllPrimitivesAndKnownStructs>(

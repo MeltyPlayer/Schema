@@ -286,7 +286,7 @@ public partial class ReadNewAndRecordsBuildTests {
     var derived = new DerivedFromInitBase { Magic = 0x11223344u, Value = 0x77 };
     using (var bwDerived = new SchemaBinaryWriter()) {
       derived.Write(bwDerived);
-      var rawDerived = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bwDerived);
+      var rawDerived = await BinarySchemaAssert.GetWriterBytes(bwDerived);
       using var brDerived = new SchemaBinaryReader(rawDerived);
       var rtDerived = DerivedFromInitBase.ReadNew(brDerived);
       Assert.AreEqual(derived.Magic, rtDerived.Magic);
@@ -313,7 +313,7 @@ public partial class ReadNewAndRecordsBuildTests {
     // Build and verify ReadNew compiles and round-trips (pointer table followed by string pool)
     using (var bw = new SchemaBinaryWriter()) {
       ptrPacket.Write(bw);
-      var raw = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var raw = await BinarySchemaAssert.GetWriterBytes(bw);
       using var br = new SchemaBinaryReader(raw);
       var rtPtr = ReadNewPositionAndPtrsPacket.ReadNew(br);
       Assert.AreEqual(ptrPacket.Header, rtPtr.Header);
@@ -364,7 +364,7 @@ public partial class ReadNewAndRecordsBuildTests {
     var genericSrc = new GenericClassReadNewWrapper<GenericInnerBox>(new GenericInnerBox { Code = 42 });
     using (var bw = new SchemaBinaryWriter()) {
       genericSrc.Write(bw);
-      var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+      var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
       using var br = new SchemaBinaryReader(bytes);
       var genericDst = GenericClassReadNewWrapper<GenericInnerBox>.ReadNew(br);
       Assert.AreEqual(42, genericDst.Data.Code);

@@ -89,7 +89,7 @@ internal partial class ColorAndMathTypesTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     // 3 + 4 + 4 + 4 + 2 + 2 + 2 + 4 + 2 + (2 * 3) = 33
     Assert.AreEqual(33, bytes.Length);
   }

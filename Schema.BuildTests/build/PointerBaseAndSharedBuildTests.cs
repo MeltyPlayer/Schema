@@ -90,7 +90,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     var bw = new SchemaBinaryWriter();
     root.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var readBr = new SchemaBinaryReader(new MemoryStream(bytes));
     var readBack = readBr.ReadNew<BaseWithRPositionRoot>();
@@ -169,7 +169,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     var bw = new SchemaBinaryWriter();
     root.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var magic = br.ReadUInt32();
@@ -227,7 +227,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<SelfRelativeContainer>();
@@ -299,7 +299,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     var bw = new SchemaBinaryWriter();
     root.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     var markerCount = 0;
     for (var i = 0; i <= bytes.Length - 4; ++i) {
@@ -381,7 +381,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     var bw = new SchemaBinaryWriter();
     root.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var parsed = br.ReadNew<AlignedQueuedSharedRoot>();
@@ -576,7 +576,7 @@ internal partial class PointerBaseAndSharedBuildTests {
 
     var bw = new SchemaBinaryWriter();
     src.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));
     var dst = br.ReadNew<DynamicOriginAndZeroResolvedPacket>();
@@ -607,7 +607,7 @@ internal partial class PointerBaseAndSharedBuildTests {
     };
     var tblBw = new SchemaBinaryWriter();
     tblSrc.Write(tblBw);
-    var tblBytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(tblBw);
+    var tblBytes = await BinarySchemaAssert.GetWriterBytes(tblBw);
     using var tblBr = new SchemaBinaryReader(new MemoryStream(tblBytes));
     var tblDst = tblBr.ReadNew<ParallelOriginAndNullZeroTable>();
     Assert.That(tblDst.Values, Is.EqualTo(new uint?[] { null, 0xCAFEBABEu, 0x12345678u }));

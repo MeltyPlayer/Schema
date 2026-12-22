@@ -52,7 +52,7 @@ public partial class RSequenceLengthAttributeTests {
     }.SetCounts(2, 1);
     var bw = new SchemaBinaryWriter();
     wrapper.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
     CollectionAssert.AreEqual(new byte[] { 2, 0xAA, 0xBB, 1, 0xCC }, bytes);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes));

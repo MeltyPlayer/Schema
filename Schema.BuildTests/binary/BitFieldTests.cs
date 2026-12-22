@@ -106,7 +106,7 @@ public partial class BitFieldTests {
 
     var bw = new SchemaBinaryWriter(Endianness.LittleEndian);
     ctrl.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.LittleEndian);
     var parsed = br.ReadNew<PacketControl>();
@@ -166,7 +166,7 @@ public partial class BitFieldTests {
 
     var bw = new SchemaBinaryWriter(Endianness.BigEndian);
     parent.Write(bw);
-    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    var bytes = await BinarySchemaAssert.GetWriterBytes(bw);
 
     Assert.AreEqual(4, bytes.Length);
     using var br = new SchemaBinaryReader(new MemoryStream(bytes), Endianness.BigEndian);

@@ -76,28 +76,28 @@ internal partial class GeneratorBugFixTests {
     var bw1 = new SchemaBinaryWriter();
     inner1.Write(bw1);
     using var br1 = new SchemaBinaryReader(
-        new MemoryStream(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw1)));
+        new MemoryStream(await BinarySchemaAssert.GetWriterBytes(bw1)));
     Assert.AreEqual(0xAB, br1.ReadNew<Outer<int>.Inner>().@object);
 
     var inner2 = new Outer<int, string>.Inner { @event = 0x1234 };
     var bw2 = new SchemaBinaryWriter();
     inner2.Write(bw2);
     using var br2 = new SchemaBinaryReader(
-        new MemoryStream(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw2)));
+        new MemoryStream(await BinarySchemaAssert.GetWriterBytes(bw2)));
     Assert.AreEqual(0x1234, br2.ReadNew<Outer<int, string>.Inner>().@event);
 
     var protectedInternal = new ProtectedInternalSchema { Tag = 0x7E };
     var bw3 = new SchemaBinaryWriter();
     protectedInternal.Write(bw3);
     using var br3 = new SchemaBinaryReader(
-        new MemoryStream(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw3)));
+        new MemoryStream(await BinarySchemaAssert.GetWriterBytes(bw3)));
     Assert.AreEqual(0x7E, br3.ReadNew<ProtectedInternalSchema>().Tag);
 
     var privateProtected = new PrivateProtectedSchema { Kind = 0x9F01 };
     var bw4 = new SchemaBinaryWriter();
     privateProtected.Write(bw4);
     using var br4 = new SchemaBinaryReader(
-        new MemoryStream(await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw4)));
+        new MemoryStream(await BinarySchemaAssert.GetWriterBytes(bw4)));
     Assert.AreEqual(0x9F01, br4.ReadNew<PrivateProtectedSchema>().Kind);
   }
 
