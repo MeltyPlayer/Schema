@@ -111,8 +111,7 @@ internal static class SequenceCodegen {
 
     if (elementType is IContainerMemberType containerElem &&
         ((!containerElem.ImplementsInstanceRead && containerElem.HasStaticReadNew) ||
-         containerElem.DiConstructor is { HasDiConstructor: true } ||
-         !containerElem.HasAccessibleParameterlessCtor)) {
+         containerElem.DiConstructor is { HasDiConstructor: true, IsValid: true })) {
       return true;
     }
 

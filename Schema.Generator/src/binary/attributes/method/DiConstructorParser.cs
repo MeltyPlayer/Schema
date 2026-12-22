@@ -83,6 +83,32 @@ internal static class DiConstructorParser {
            c.Parameters.Length == 0 &&
            IsConstructorAccessibleFrom(c, referencingContainer));
 
+  public static bool HasStaticReadNew(
+      ITypeSymbol nonNullableTarget,
+      bool usesReadNewOnly) {
+    if (usesReadNewOnly || nonNullableTarget.ImplementsGenericBinaryDeserializable()) {
+      return true;
+    }
+
+    if (!nonNullableTarget.IsBinaryDeserializable() ||
+        !nonNullableTarget.HasAttribute<BinarySchemaAttribute>()) {
+      return false;
+    }
+
+    if (nonNullableTarget is not INamedTypeSymbol named) {
+      return true;
+    }
+
+    if (HasAccessibleParameterlessConstructor(named, referencingContainer: null)) {
+      return true;
+    }
+
+    return TryParsePureContainerDiConstructor(named) is {
+        HasDiConstructor: true,
+        IsValid: true
+    };
+  }
+
   public static IEnumerable<IMethodSymbol> GetCandidateConstructors(
       INamedTypeSymbol typeSymbol) {
     foreach (var ctor in typeSymbol.InstanceConstructors) {

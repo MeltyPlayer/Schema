@@ -933,8 +933,7 @@ internal static class SequenceReadCodegen {
                       };
       var requiresDiConstruction =
           (!containerElementType.ImplementsInstanceRead && containerElementType.HasStaticReadNew) ||
-          hasDiCtor ||
-          !containerElementType.HasAccessibleParameterlessCtor;
+          hasDiCtor;
       if (requiresDiConstruction &&
           !isIndexed &&
           !containerElementType.IsChild &&
@@ -1150,8 +1149,7 @@ internal static class SequenceReadCodegen {
       var elemTypeName = sequenceMemberType.ElementNonNullableQualifiedName;
       var requiresDiConstruction =
           (!containerElementType.ImplementsInstanceRead && containerElementType.HasStaticReadNew) ||
-          containerElementType.DiConstructor is { HasDiConstructor: true } ||
-          !containerElementType.HasAccessibleParameterlessCtor;
+          containerElementType.DiConstructor is { HasDiConstructor: true, IsValid: true };
       if (requiresDiConstruction &&
           !containerElementType.IsChild &&
           !containerElementType.IsIndexed &&

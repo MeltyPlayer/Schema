@@ -115,8 +115,7 @@ internal static class StructOfArraysCodegen {
                         HasDiConstructor: true,
                         IsValid: true
                     };
-    var requiresDiClassInit =
-        !isStruct && (hasDiCtor || !containerElem.HasAccessibleParameterlessCtor);
+    var requiresDiClassInit = !isStruct && hasDiCtor;
     var seqType = target.Kind;
 
     if (useStaticReadNew) {

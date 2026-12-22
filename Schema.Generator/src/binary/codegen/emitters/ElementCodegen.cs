@@ -235,11 +235,9 @@ internal static class ElementCodegen {
                         HasDiConstructor: true,
                         IsValid: true
                     };
-    var requiresDiConstruction =
-        hasDiCtor || !containerElementType.HasAccessibleParameterlessCtor;
     if ((!containerElementType.ImplementsInstanceRead &&
          containerElementType.HasStaticReadNew) ||
-        (requiresDiConstruction &&
+        (hasDiCtor &&
          !containerElementType.IsChild &&
          !containerElementType.IsIndexed &&
          containerElementType.HasStaticReadNew)) {

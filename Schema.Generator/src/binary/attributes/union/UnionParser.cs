@@ -400,10 +400,9 @@ internal static class UnionParser {
           TagValidationStatus: tagValidationStatus,
           InlineMemberType: parsedTarget.InlineMemberType,
           ImplementsInstanceRead: !usesReadNewOnly,
-          HasStaticReadNew: usesReadNewOnly ||
-                            (parsedTarget.NonNullableSymbol.IsBinaryDeserializable() &&
-                             (parsedTarget.NonNullableSymbol.HasAttribute<BinarySchemaAttribute>() ||
-                              parsedTarget.NonNullableSymbol.ImplementsGenericBinaryDeserializable())),
+          HasStaticReadNew: DiConstructorParser.HasStaticReadNew(
+              parsedTarget.NonNullableSymbol,
+              usesReadNewOnly),
           AdditionalTagLiterals: additionalTagLiterals,
           AdditionalTagValidationStatuses: additionalTagStatuses,
           IsRange: isRange,

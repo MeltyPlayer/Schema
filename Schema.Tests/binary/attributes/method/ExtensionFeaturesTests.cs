@@ -770,5 +770,54 @@ internal class ExtensionFeaturesTests {
     Assert.That(childTree, Does.Contain("bw.WriteInt32(this.Serialized);"));
     Assert.That(childTree, Does.Not.Contain("bw.WriteByte(this.Mode)"));
   }
+
+  [Test]
+  public void TestPreAllocatedReadOnlyCustomCtorChildDoesNotRequireReadNew() {
+    BinarySchemaTestUtil.AssertReaderGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class CustomChild(int arg) : IBinaryDeserializable {
+          [Ignore]
+          public int Arg { get; } = arg;
+          public byte Value { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class HostWrapper(int arg) : IBinaryDeserializable {
+          private readonly CustomChild impl_ = new(arg);
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x1 (1 byte)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: impl_ (1 B, CustomChild)<br/>
+        /// </remarks>
+        public sealed partial class HostWrapper;
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public sealed partial class HostWrapper {
+          public void Read(IBinaryReader br) {
+            this.impl_.Read(br);
+          }
+        }
+
+        """,
+        targetTypeName: "HostWrapper");
+  }
 }
 

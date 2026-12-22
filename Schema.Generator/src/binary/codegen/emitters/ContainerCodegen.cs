@@ -25,8 +25,6 @@ internal static class ContainerCodegen {
                         HasDiConstructor: true,
                         IsValid: true
                     };
-    var requiresDiConstruction =
-        hasDiCtor || !containerMemberType.HasAccessibleParameterlessCtor;
     var parentSelf = CodegenFormatting.GetSelfAccessorFromTargetPrefix(targetPrefix);
 
     if (overrideQualifiedTypeName != null &&
@@ -34,7 +32,7 @@ internal static class ContainerCodegen {
         !member.IsShared &&
         !isNullable &&
         !useStaticReadNew &&
-        !requiresDiConstruction) {
+        !hasDiCtor) {
       if (containerMemberType.IsReadOnly) {
         if (isChild) {
           sw.WriteLine($"{targetExpr}.Parent = {parentSelf};");
@@ -92,12 +90,12 @@ internal static class ContainerCodegen {
     }
 
     if (useStaticReadNew ||
-        (requiresDiConstruction && !isChild && containerMemberType.HasStaticReadNew)) {
+        (hasDiCtor && !isChild && containerMemberType.HasStaticReadNew && !containerMemberType.IsReadOnly)) {
       sw.WriteLine($"{targetExpr} = {qualifiedTypeName}.ReadNew({READER_});");
       return;
     }
 
-    if (hasDiCtor) {
+    if (hasDiCtor && !containerMemberType.IsReadOnly) {
       sw.EnterBlock();
       ProvideCodegen.WriteDiConstructorLocals(
           sw,

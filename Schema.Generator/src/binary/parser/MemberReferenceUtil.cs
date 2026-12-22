@@ -117,10 +117,9 @@ internal static class MemberReferenceUtil {
              namedContainer.HasAttribute<BinarySchemaAttribute>() &&
              ReadNewParser.AnalyzePreMemberParse(namedContainer).UsesReadNewConstruction);
         var hasStaticReadNew =
-            usesReadNewOnly ||
-            (nonNullableTypeSymbol.IsBinaryDeserializable() &&
-             (nonNullableTypeSymbol.HasAttribute<BinarySchemaAttribute>() ||
-              nonNullableTypeSymbol.ImplementsGenericBinaryDeserializable()));
+            attributes.DiConstructorParser.HasStaticReadNew(
+                nonNullableTypeSymbol,
+                usesReadNewOnly);
 
         var bulk = namedContainer != null && containerTypeInfo.TypeSymbol.IsStruct()
             ? BulkStructClassifier.Classify(namedContainer, symbolCache)
