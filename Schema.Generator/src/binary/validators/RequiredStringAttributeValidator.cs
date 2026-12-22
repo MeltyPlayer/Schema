@@ -25,6 +25,10 @@ public sealed class RequiredStringAttributeValidator
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
+    if (valueMember.MemberType is IConverterMemberType) {
+      return;
+    }
+
     var isDirectString = typeInfo?.Kind == SchemaTypeKind.STRING;
     var seqStringInfo = typeInfo as ISequenceTypeInfo;
     var isInlineStringSequence =

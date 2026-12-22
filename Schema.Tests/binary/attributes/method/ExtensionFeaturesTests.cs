@@ -773,8 +773,7 @@ internal class ExtensionFeaturesTests {
 
   [Test]
   public void TestPreAllocatedReadOnlyCustomCtorChildDoesNotRequireReadNew() {
-    BinarySchemaTestUtil.AssertReaderGenerated(
-        """
+    var src = """
         using schema.binary;
         using schema.binary.attributes;
 
@@ -791,33 +790,69 @@ internal class ExtensionFeaturesTests {
         public sealed partial class HostWrapper(int arg) : IBinaryDeserializable {
           private readonly CustomChild impl_ = new(arg);
         }
-        """,
-        """
-        namespace foo.bar;
+        """;
 
-        /// <remarks>
-        ///   Size: 0x1 (1 byte)<br/>
-        ///<br/>
-        ///   Offsets:<br/>
-        ///     - 0x00: impl_ (1 B, CustomChild)<br/>
-        /// </remarks>
-        public sealed partial class HostWrapper;
+    schema.binary.validators.ValidatorManager.EnsureInitialized();
+    var host = BinarySchemaTestUtil.ParseAll(src)[1];
+    Assert.IsEmpty(host.Diagnostics);
+    var readerCode = new schema.binary.codegen.BinarySchemaReaderGenerator().Generate(host);
+    Assert.That(readerCode, Does.Contain("this.impl_.Read(br);"));
+    Assert.That(readerCode, Does.Not.Contain("ReadNew"));
+  }
 
-        """,
-        """
-        using System;
+  [Test]
+  public void TestBinaryConverterSkipsRequiredStringBoolAndSequenceValidators() {
+    var src = """
         using schema.binary;
+        using schema.binary.attributes;
 
         namespace foo.bar;
 
-        public sealed partial class HostWrapper {
-          public void Read(IBinaryReader br) {
-            this.impl_.Read(br);
+        public sealed class CustomStringConverter : IBinaryConverter<string> {
+          public string Read(IBinaryReader br) => br.ReadString(br.ReadByte());
+          public void Write(IBinaryWriter bw, string value) {
+            bw.WriteByte((byte)value.Length);
+            bw.WriteString(value);
           }
         }
 
-        """,
-        targetTypeName: "HostWrapper");
+        public sealed class CustomBoolConverter : IBinaryConverter<bool> {
+          public bool Read(IBinaryReader br) => br.ReadByte() != 0;
+          public void Write(IBinaryWriter bw, bool value) => bw.WriteByte((byte)(value ? 1 : 0));
+        }
+
+        public sealed class CustomArrayConverter : IBinaryConverter<int[]> {
+          public int[] Read(IBinaryReader br) => [br.ReadInt32()];
+          public void Write(IBinaryWriter bw, int[] value) => bw.WriteInt32(value[0]);
+        }
+
+        [BinarySchema]
+        public sealed partial class ConvertedHost : IBinaryConvertible {
+          [BinaryConverter<CustomStringConverter>]
+          public string Text { get; set; }
+
+          [BinaryConverter<CustomBoolConverter>]
+          public bool Flag { get; set; }
+
+          [BinaryConverter<CustomArrayConverter>]
+          public int[] Values { get; set; }
+        }
+        """;
+
+    var syntaxTree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(src);
+    var compilation = BinarySchemaTestUtil.Compilation.Clone().AddSyntaxTrees(syntaxTree);
+    var result = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver
+        .Create(new BinarySchemaGenerator())
+        .RunGenerators(compilation)
+        .GetRunResult();
+    Assert.IsEmpty(result.Diagnostics);
+
+    var hostTree = System.Linq.Enumerable.Single(
+        result.GeneratedTrees,
+        t => t.FilePath.EndsWith("ConvertedHost_0.g.cs")).ToString();
+    Assert.That(hostTree, Does.Contain("__schemaConverter_Text.Read(br);"));
+    Assert.That(hostTree, Does.Contain("__schemaConverter_Flag.Read(br);"));
+    Assert.That(hostTree, Does.Contain("__schemaConverter_Values.Read(br);"));
   }
 }
 

@@ -30,7 +30,8 @@ public sealed class RequiredSequenceAttributeValidator
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
                        BoundMemberAttributes boundAttributes) {
-    if (valueMember.IsChunkMember) {
+    if (valueMember.IsChunkMember ||
+        valueMember.MemberType is IConverterMemberType) {
       return;
     }
 

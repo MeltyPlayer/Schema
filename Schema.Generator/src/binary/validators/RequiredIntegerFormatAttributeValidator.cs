@@ -70,6 +70,7 @@ public sealed class RequiredIntegerFormatAttributeValidator
 
     var isBoolOrBoolSequence = unwrappedTypeInfo?.Kind == SchemaTypeKind.BOOL;
     if (isBoolOrBoolSequence &&
+        valueMember.MemberType is not IConverterMemberType &&
         intFormatAttr is not { IntegerType: not IntegerType.Undefined } &&
         !hasTypeSyntaxIntFormat &&
         !hasDynamicWidth) {
