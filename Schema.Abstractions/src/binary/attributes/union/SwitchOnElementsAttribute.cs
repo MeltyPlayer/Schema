@@ -51,6 +51,19 @@ public class SwitchOnElementsAttribute : Attribute {
   ///   tag prefix before writing the case type.
   /// </summary>
   public bool PeekTag { get; set; } = false;
+
+  /// <summary>
+  ///   When <see langword="true"/> alongside <see cref="EndTag"/>, hitting <see cref="EndTag"/>
+  ///   rewinds the reader back to before the end tag instead of consuming it (so subsequent
+  ///   members can read it), and omits writing <see cref="EndTag"/> at the end of the sequence.
+  /// </summary>
+  public bool PeekEndTag { get; set; } = false;
+
+  /// <summary>
+  ///   When <see langword="true"/> with a fixed-length string tag (<see cref="TagCharCount"/> &gt; 0),
+  ///   reverses the wire bytes of each read/written tag (for endian-swapped 4CC chunk tags).
+  /// </summary>
+  public bool ReverseBytes { get; set; } = false;
 }
 
 #if NET7_0_OR_GREATER

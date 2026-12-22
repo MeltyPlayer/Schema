@@ -18,6 +18,16 @@ internal static class ExpectationEncoder {
       return true;
     }
 
+    var success = TryEncodeMagicString_(exp, out rawBytes);
+    if (success && exp.MagicReverseBytes) {
+      Array.Reverse(rawBytes);
+    }
+    return success;
+  }
+
+  private static bool TryEncodeMagicString_(
+      FixedExpectationModel exp,
+      out byte[] rawBytes) {
     var text = exp.MagicValue ?? "";
     var nullTerm = exp.MagicNullTerminated;
     switch (exp.MagicEncoding) {

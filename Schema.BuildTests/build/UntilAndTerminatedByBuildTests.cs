@@ -258,4 +258,55 @@ internal partial class UntilAndTerminatedByBuildTests {
     CollectionAssert.AreEqual(src.VarintCounts, dst.VarintCounts);
     CollectionAssert.AreEqual(src.FixedFloats, dst.FixedFloats);
   }
+
+  [BinarySchema]
+  public sealed partial class FirstMemberWeightEntry : IBinaryConvertible {
+    public uint JObjOffset { get; set; }
+    public float Weight { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial record FirstMemberStringEntry(
+      [property: NullTerminated] string Name,
+      ushort Value) : IBinaryConvertible<FirstMemberStringEntry>;
+
+  [BinarySchema]
+  public sealed partial class FirstMemberSentinelHost : IBinaryConvertible {
+    [UntilSentinel(0u, FirstMemberOnly = true)]
+    public List<FirstMemberWeightEntry> Weights { get; } = [];
+
+    [UntilSentinel("END", FirstMemberOnly = true)]
+    public List<FirstMemberStringEntry> Named { get; } = [];
+
+    public uint TrailingCheck { get; set; }
+  }
+
+  [Test]
+  public async Task TestFirstMemberOnlySentinelRoundTripAndWireSize() {
+    var src = new FirstMemberSentinelHost {
+        TrailingCheck = 0xCAFEBABEu,
+    };
+    src.Weights.Add(new FirstMemberWeightEntry { JObjOffset = 0x10, Weight = 0.25f });
+    src.Weights.Add(new FirstMemberWeightEntry { JObjOffset = 0x20, Weight = 0.75f });
+    src.Named.Add(new FirstMemberStringEntry("AB", 123));
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    // 2*(4+4) + 4(sentinel uint 0) + (3+2) + 4("END\0") + 4(TrailingCheck) = 33 bytes
+    Assert.AreEqual(33, bytes.Length);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<FirstMemberSentinelHost>();
+    Assert.AreEqual(2, dst.Weights.Count);
+    Assert.AreEqual(0x10u, dst.Weights[0].JObjOffset);
+    Assert.AreEqual(0.25f, dst.Weights[0].Weight);
+    Assert.AreEqual(0x20u, dst.Weights[1].JObjOffset);
+    Assert.AreEqual(0.75f, dst.Weights[1].Weight);
+    Assert.AreEqual(1, dst.Named.Count);
+    Assert.AreEqual("AB", dst.Named[0].Name);
+    Assert.AreEqual(123, dst.Named[0].Value);
+    Assert.AreEqual(0xCAFEBABEu, dst.TrailingCheck);
+    Assert.AreEqual(bytes.Length, br.Position);
+  }
 }

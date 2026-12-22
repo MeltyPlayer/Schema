@@ -25,5 +25,11 @@ public sealed class MagicAttribute : Attribute {
   public string Value { get; }
   public TextEncoding Encoding { get; set; }
   public bool NullTerminated { get; set; }
+
+  /// <summary>
+  ///   When <see langword="true"/>, reverses the fixed-width byte sequence of
+  ///   <see cref="Value"/> on the wire (for endian-swapped 4CC magic strings such as <c>"NODE"</c> stored as <c>"EDON"</c>).
+  /// </summary>
+  public bool ReverseBytes { get; set; }
 }
 

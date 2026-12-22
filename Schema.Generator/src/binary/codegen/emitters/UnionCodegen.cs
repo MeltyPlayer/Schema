@@ -239,11 +239,15 @@ internal static class UnionCodegen {
       SwitchTagKind tagKind,
       IntegerType tagIntType,
       string tagQualifiedName,
-      uint tagCharCount) {
+      uint tagCharCount,
+      bool reverseBytes = false) {
     if (tagKind == SwitchTagKind.STRING) {
-      return tagCharCount > 0
-          ? $"{READER_}.ReadString({tagCharCount})"
-          : $"{READER_}.ReadNullTerminatedString()";
+      if (tagCharCount > 0) {
+        return reverseBytes
+            ? $"SchemaBinaryTagHelper.ReadReversedString({READER_}, {tagCharCount})"
+            : $"{READER_}.ReadString({tagCharCount})";
+      }
+      return $"{READER_}.ReadNullTerminatedString()";
     }
 
     var label = SchemaGeneratorUtil.GetIntLabel(tagIntType);
@@ -260,11 +264,17 @@ internal static class UnionCodegen {
       uint tagCharCount,
       string tagExpr,
       string writerName,
-      bool castIntExpr = false) {
+      bool castIntExpr = false,
+      bool reverseBytes = false) {
     if (tagKind == SwitchTagKind.STRING) {
       if (tagCharCount > 0) {
-        sw.WriteLine(
-            $"{writerName}.WriteStringWithExactCharCount({tagExpr}, {tagCharCount});");
+        if (reverseBytes) {
+          sw.WriteLine(
+              $"SchemaBinaryTagHelper.WriteReversedString({writerName}, {tagExpr}, {tagCharCount});");
+        } else {
+          sw.WriteLine(
+              $"{writerName}.WriteStringWithExactCharCount({tagExpr}, {tagCharCount});");
+        }
       } else {
         sw.WriteLine($"{writerName}.WriteNullTerminatedString({tagExpr});");
       }
@@ -569,19 +579,22 @@ internal static class UnionCodegen {
       uint tagCharCount,
       bool usePackedAsciiTag,
       string tagVar,
-      string keyVar) {
+      string keyVar,
+      bool reverseBytes = false) {
     if (usePackedAsciiTag) {
       var helperMethod = tagCharCount <= 4
           ? "ReadPackedAsciiTag32"
           : "ReadPackedAsciiTag64";
+      var reverseArg = reverseBytes ? ", true" : "";
       sw.WriteLine(
-          $"var {keyVar} = SchemaBinaryTagHelper.{helperMethod}({READER_}, {tagCharCount});");
+          $"var {keyVar} = SchemaBinaryTagHelper.{helperMethod}({READER_}, {tagCharCount}{reverseArg});");
     } else {
       var readTagExpr = GetReadSwitchTagExpr(
           tagKind,
           tagIntegerType,
           tagQualifiedName,
-          tagCharCount);
+          tagCharCount,
+          reverseBytes);
       sw.WriteLine($"var {tagVar} = {readTagExpr};");
     }
   }
@@ -595,7 +608,8 @@ internal static class UnionCodegen {
       string keyVar,
       IntegerType sizeType,
       bool endTagIncludesSize,
-      int includedHeaderBytes) {
+      int includedHeaderBytes,
+      string? rewindPosExpr = null) {
     if (usePackedAsciiTag &&
         TryPackAsciiTagLiteral_(endTagLit, tagCharCount, out var endPacked)) {
       sw.EnterBlock(
@@ -603,7 +617,9 @@ internal static class UnionCodegen {
     } else {
       sw.EnterBlock($"if ({tagVar} == {endTagLit})");
     }
-    if (sizeType != IntegerType.Undefined && endTagIncludesSize) {
+    if (rewindPosExpr != null) {
+      sw.WriteLine($"{READER_}.Position = {rewindPosExpr};");
+    } else if (sizeType != IntegerType.Undefined && endTagIncludesSize) {
       var sizeLabel = SchemaGeneratorUtil.GetIntLabel(sizeType);
       sw.WriteLine($"var _endSize = {READER_}.Read{sizeLabel}();");
       var endPayloadExpr = includedHeaderBytes != 0
@@ -688,7 +704,7 @@ internal static class UnionCodegen {
               TryPackAsciiTagLiteral_(c.TagLiteral, inlineTag.TagCharCount, out _) &&
               c.AdditionalTagLiterals.All(extra => TryPackAsciiTagLiteral_(extra, inlineTag.TagCharCount, out _)));
 
-      if (inlineTag.PeekTag) {
+      if (inlineTag.PeekTag || (inlineTag.PeekEndTag && endTagLit != null)) {
         sw.WriteLine($"var _tagPos = {READER_}.Position;");
       }
 
@@ -700,7 +716,8 @@ internal static class UnionCodegen {
           inlineTag.TagCharCount,
           usePackedAsciiTag,
           "_tag",
-          "_tagKey");
+          "_tagKey",
+          inlineTag.ReverseBytes);
 
       if (endTagLit != null) {
         EmitEndTagCheckPrefix_(
@@ -712,7 +729,8 @@ internal static class UnionCodegen {
             "_tagKey",
             inlineTag.SizeType,
             inlineTag.EndTagIncludesSize,
-            inlineTag.IncludedHeaderBytes);
+            inlineTag.IncludedHeaderBytes,
+            rewindPosExpr: inlineTag.PeekEndTag ? "_tagPos" : null);
       }
 
       if (inlineTag.PeekTag) {
@@ -926,7 +944,8 @@ internal static class UnionCodegen {
             inlineTag.TagCharCount,
             tagWriteExpr,
             writerName,
-            castIntExpr: useSwitchTagMember);
+            castIntExpr: useSwitchTagMember,
+            reverseBytes: inlineTag.ReverseBytes);
       }
 
       if (inlineTag.SizeType != IntegerType.Undefined) {
@@ -955,7 +974,8 @@ internal static class UnionCodegen {
           inlineTag.TagIntegerType,
           inlineTag.TagCharCount,
           nullCase.TagLiteral,
-          writerName);
+          writerName,
+          reverseBytes: inlineTag.ReverseBytes);
       if (inlineTag.SizeType != IntegerType.Undefined) {
         EmitWriteSwitchTag(
             sw,
@@ -982,7 +1002,7 @@ internal static class UnionCodegen {
     sw.ExitBlock();
 
     var endTagLit = inlineTag.EndTagLiteral ?? sequenceMemberType.Until?.SentinelLiteral;
-    if (endTagLit != null) {
+    if (endTagLit != null && !inlineTag.PeekEndTag) {
       SequenceCodegen.EmitElementAlign(
           sw,
           sequenceMemberType.ElementAlignStart,
@@ -994,7 +1014,8 @@ internal static class UnionCodegen {
           inlineTag.TagIntegerType,
           inlineTag.TagCharCount,
           endTagLit,
-          writerName);
+          writerName,
+          reverseBytes: inlineTag.ReverseBytes);
       if (inlineTag.SizeType != IntegerType.Undefined && inlineTag.EndTagIncludesSize) {
         var zeroSizeExpr = inlineTag.IncludedHeaderBytes == 0
             ? "0"
@@ -1091,7 +1112,8 @@ internal static class UnionCodegen {
         chunkLoop.TagCharCount,
         usePackedAsciiTag,
         "_chunkTag",
-        "_chunkTagKey");
+        "_chunkTagKey",
+        chunkLoop.ReverseBytes);
 
     if (chunkLoop.EndTagLiteral is { } endTagLit) {
       EmitEndTagCheckPrefix_(
@@ -1247,7 +1269,8 @@ internal static class UnionCodegen {
           chunkLoop.TagIntegerType,
           chunkLoop.TagCharCount,
           chunk.TagLiteral,
-          writerName);
+          writerName,
+          reverseBytes: chunkLoop.ReverseBytes);
       if (chunkLoop.SizeType != IntegerType.Undefined) {
         sw.WriteLine(
             $"var _chunkSizePatch = {writerName}.ReservePatch(IntegerType.{chunkLoop.SizeType});");
@@ -1275,7 +1298,8 @@ internal static class UnionCodegen {
           chunkLoop.TagIntegerType,
           chunkLoop.TagCharCount,
           "_chunkEntry.Tag",
-          writerName);
+          writerName,
+          reverseBytes: chunkLoop.ReverseBytes);
       if (chunkLoop.SizeType != IntegerType.Undefined) {
         sw.WriteLine(
             $"var _chunkSizePatch = {writerName}.ReservePatch(IntegerType.{chunkLoop.SizeType});");
@@ -1382,7 +1406,8 @@ internal static class UnionCodegen {
           chunkLoop.TagIntegerType,
           chunkLoop.TagCharCount,
           endTagLit,
-          writerName);
+          writerName,
+          reverseBytes: chunkLoop.ReverseBytes);
       if (chunkLoop.SizeType != IntegerType.Undefined && chunkLoop.EndTagIncludesSize) {
         var zeroSizeExpr = chunkLoop.IncludedHeaderBytes == 0
             ? "0"

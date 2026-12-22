@@ -82,7 +82,8 @@ internal static class BinarySchemaRemarksFormatter {
           labelText = $"Magic({CodegenFormatting.FormatStringLiteral(exp.MagicValue ?? "")})";
           detailsText =
               SchemaRemarksFormatting.FormatEncoding(exp.MagicEncoding) +
-              (exp.MagicNullTerminated ? ", null-terminated" : "");
+              (exp.MagicNullTerminated ? ", null-terminated" : "") +
+              (exp.MagicReverseBytes ? ", reversed" : "");
         } else {
           labelText = "AssertBytes";
           detailsText = null;

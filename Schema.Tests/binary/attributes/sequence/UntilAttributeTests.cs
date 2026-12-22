@@ -309,5 +309,133 @@ internal class UntilAttributeTests {
 
         """);
   }
+
+  [Test]
+  public void TestUntilSentinelFirstMemberOnlyCodegenAndDiagnostics() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public partial class WeightHost : IBinaryConvertible {
+          [UntilSentinel(0u, FirstMemberOnly = true)]
+          public List<WeightEntry> Weights { get; } = [];
+        }
+
+        [BinarySchema]
+        [Endianness(Endianness.LittleEndian)]
+        public partial class WeightEntry : IBinaryConvertible {
+          public uint JObjOffset { get; set; }
+          public float Weight { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: variable (min 0x0 / 0 bytes)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: Weights (variable, WeightEntry[])<br/>
+        /// </remarks>
+        public partial class WeightHost;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class WeightHost {
+          public void Read(IBinaryReader br) {
+            {
+              this.Weights.Clear();
+              while (true) {
+                var _elemStart = br.Position;
+                br.PushMemberEndianness(Endianness.LittleEndian);
+                var _first = br.ReadUInt32();
+                br.PopEndianness();
+                if (_first == ((uint)0U)) {
+                  break;
+                }
+                br.Position = _elemStart;
+                var e = new WeightEntry();
+                e.Read(br);
+                this.Weights.Add(e);
+              }
+            }
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class WeightHost {
+          public void Write(IBinaryWriter bw) {
+            foreach (var e in this.Weights) {
+              e.Write(bw);
+            }
+            bw.PushMemberEndianness(Endianness.LittleEndian);
+            bw.WriteUInt32(((uint)0U));
+            bw.PopEndianness();
+          }
+        }
+
+        """);
+
+    var diags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public class PlainType : IBinaryConvertible {
+          public uint Id { get; set; }
+          public void Read(IBinaryReader br) => this.Id = br.ReadUInt32();
+          public void Write(IBinaryWriter bw) => bw.WriteUInt32(this.Id);
+        }
+
+        [BinarySchema]
+        public partial class BadFirstMemberElement : IBinaryConvertible {
+          [RIf(IfSourceType.ImmediateValue)]
+          public byte? Flagged { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class HostWithErrors : IBinaryConvertible {
+          [UntilSentinel(0u, IncludeTerminator = true, FirstMemberOnly = true)]
+          public List<WeightEntryOk> Conflict { get; } = [];
+
+          [UntilSentinel(0u, FirstMemberOnly = true)]
+          public List<PlainType> NonSchema { get; } = [];
+
+          [UntilSentinel((byte) 0, FirstMemberOnly = true)]
+          public List<BadFirstMemberElement> BadFirst { get; } = [];
+        }
+
+        [BinarySchema]
+        public partial class WeightEntryOk : IBinaryConvertible {
+          public uint Id { get; set; }
+          public float Weight { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diags,
+        schema.binary.validators.UntilValidator.UNTIL_FIRST_MEMBER_ONLY_INCLUDE_TERMINATOR_CONFLICT_RULE.DiagnosticDescriptor,
+        schema.binary.validators.UntilValidator.UNTIL_FIRST_MEMBER_ONLY_INCOMPATIBLE_ELEMENT_RULE.DiagnosticDescriptor,
+        schema.binary.validators.UntilValidator.UNTIL_FIRST_MEMBER_ONLY_INCOMPATIBLE_ELEMENT_RULE.DiagnosticDescriptor);
+  }
 }
 

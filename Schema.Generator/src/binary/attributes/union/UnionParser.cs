@@ -217,6 +217,13 @@ internal static class UnionParser {
                         !c.HasSwitchTag ||
                         string.IsNullOrEmpty(c.SwitchTagMemberName)));
 
+    var peekEndTag = inlineAttr.PeekEndTag;
+    var reverseBytes = inlineAttr.ReverseBytes;
+    var hasPeekEndTagWithoutEndTag = peekEndTag && endTagArg.IsNull;
+    var hasPeekEndTagWithEndTagIncludesSize = peekEndTag && inlineAttr.EndTagIncludesSize;
+    var hasInvalidReverseBytes =
+        reverseBytes && (tagKind != SwitchTagKind.STRING || inlineAttr.TagCharCount == 0);
+
     switchOnElementsModel = new SwitchOnElementsModel(
         TagKind: tagKind,
         TagIntegerType: tagIntType,
@@ -236,7 +243,12 @@ internal static class UnionParser {
         HasOverlappingTagRanges: hasOverlappingTagRanges,
         HasPeekTagWithSizeType: hasPeekTagWithSizeType,
         HasPeekTagWithNullCase: hasPeekTagWithNullCase,
-        HasRangeWithoutWritableTagOnWrite: hasRangeWithoutWritableTagOnWrite);
+        HasRangeWithoutWritableTagOnWrite: hasRangeWithoutWritableTagOnWrite,
+        PeekEndTag: peekEndTag,
+        ReverseBytes: reverseBytes,
+        HasPeekEndTagWithoutEndTag: hasPeekEndTagWithoutEndTag,
+        HasPeekEndTagWithEndTagIncludesSize: hasPeekEndTagWithEndTagIncludesSize,
+        HasInvalidReverseBytes: hasInvalidReverseBytes);
     return true;
   }
 

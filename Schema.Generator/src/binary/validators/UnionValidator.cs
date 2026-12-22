@@ -122,6 +122,21 @@ public sealed class UnionValidator : IValueMemberValidator {
           $"{nameof(SwitchCaseRangeAttribute)} on {nameof(IBinarySerializable)} {nameof(SwitchOnElementsAttribute)} requires {nameof(SwitchOnElementsAttribute.PeekTag)} = true or [{nameof(SwitchTagAttribute)}]",
           $"Member '{{0}}' uses {nameof(SwitchCaseRangeAttribute)} on a writable {nameof(SwitchOnElementsAttribute)} without {nameof(SwitchOnElementsAttribute.PeekTag)} = true or a readable [{nameof(SwitchTagAttribute)}] member on the target case type.");
 
+  public static readonly Rule INLINE_SWITCH_PEEK_END_TAG_REQUIRES_END_TAG_RULE
+      = new(
+          $"{nameof(SwitchOnElementsAttribute)}.{nameof(SwitchOnElementsAttribute.PeekEndTag)} requires {nameof(SwitchOnElementsAttribute.EndTag)}",
+          $"Member '{{0}}' sets {nameof(SwitchOnElementsAttribute.PeekEndTag)} = true without specifying {nameof(SwitchOnElementsAttribute.EndTag)}.");
+
+  public static readonly Rule INLINE_SWITCH_PEEK_END_TAG_INCLUDES_SIZE_CONFLICT_RULE
+      = new(
+          $"{nameof(SwitchOnElementsAttribute)}.{nameof(SwitchOnElementsAttribute.PeekEndTag)} cannot combine with {nameof(SwitchOnElementsAttribute.EndTagIncludesSize)}",
+          $"Member '{{0}}' cannot set {nameof(SwitchOnElementsAttribute.PeekEndTag)} = true together with {nameof(SwitchOnElementsAttribute.EndTagIncludesSize)} = true.");
+
+  public static readonly Rule INLINE_SWITCH_REVERSE_BYTES_REQUIRES_FIXED_STRING_TAG_RULE
+      = new(
+          $"{nameof(SwitchOnElementsAttribute)}.{nameof(SwitchOnElementsAttribute.ReverseBytes)} requires fixed-length string tags",
+          $"Member '{{0}}' sets {nameof(SwitchOnElementsAttribute.ReverseBytes)} = true, which requires string tags with {nameof(SwitchOnElementsAttribute.TagCharCount)} > 0.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? memberTypeInfo,
                        ISchemaValueMember valueMember,
@@ -166,6 +181,15 @@ public sealed class UnionValidator : IValueMemberValidator {
       }
       if (inlineSwitch.HasRangeWithoutWritableTagOnWrite) {
         memberSymbol.Report(INLINE_SWITCH_RANGE_WITHOUT_WRITABLE_TAG_RULE);
+      }
+      if (inlineSwitch.HasPeekEndTagWithoutEndTag) {
+        memberSymbol.Report(INLINE_SWITCH_PEEK_END_TAG_REQUIRES_END_TAG_RULE);
+      }
+      if (inlineSwitch.HasPeekEndTagWithEndTagIncludesSize) {
+        memberSymbol.Report(INLINE_SWITCH_PEEK_END_TAG_INCLUDES_SIZE_CONFLICT_RULE);
+      }
+      if (inlineSwitch.HasInvalidReverseBytes) {
+        memberSymbol.Report(INLINE_SWITCH_REVERSE_BYTES_REQUIRES_FIXED_STRING_TAG_RULE);
       }
       ValidateCasesAndDefault_(
           memberSymbol,

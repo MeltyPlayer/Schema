@@ -551,5 +551,64 @@ internal partial class UnionBuildTests {
     Assert.That(vtxCmd.Params.BufferOffset, Is.EqualTo(2));
     Assert.That(vtxCmd.Positions, Is.EqualTo(new short[] { 100, 200, 300, -100, -200, -300 }));
   }
+
+  public interface IReversedPreSection : IBinaryConvertible;
+
+  [BinarySchema]
+  public sealed partial class VsclSection : IReversedPreSection {
+    public float Scale { get; set; }
+  }
+
+  [BinarySchema]
+  public sealed partial class RnodSection : IReversedPreSection {
+    [ElementCount<uint>]
+    public int[] Indices { get; set; } = [];
+  }
+
+  [BinarySchema]
+  [Endianness(Endianness.BigEndian)]
+  [Magic("NODE", ReverseBytes = true)]
+  public sealed partial class ReversedNodeWithPeekEndTag : IBinaryConvertible {
+    [SwitchOnElements<string>(
+        TagCharCount = 4,
+        SizeType = IntegerType.UInt32,
+        EndTag = "MATL",
+        PeekEndTag = true,
+        ReverseBytes = true)]
+    [SwitchCase("VSCL", typeof(VsclSection))]
+    [SwitchCase("RNOD", typeof(RnodSection))]
+    public List<IReversedPreSection> PreMatl { get; } = [];
+
+    [Magic("MATL", ReverseBytes = true)]
+    [ElementCount<uint>]
+    public uint[] Materials { get; set; } = [];
+  }
+
+  [Test]
+  public async Task TestReversedTagSwitchWithPeekEndTagRoundTrip() {
+    var src = new ReversedNodeWithPeekEndTag {
+        Materials = [0x12345678u],
+    };
+    src.PreMatl.Add(new VsclSection { Scale = 2.5f });
+    src.PreMatl.Add(new RnodSection { Indices = [10, 20] });
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+    // NODE -> "EDON"
+    CollectionAssert.AreEqual(
+        new byte[] { (byte) 'E', (byte) 'D', (byte) 'O', (byte) 'N' },
+        bytes[..4]);
+    // VSCL -> "LCSV"
+    CollectionAssert.AreEqual(
+        new byte[] { (byte) 'L', (byte) 'C', (byte) 'S', (byte) 'V' },
+        bytes[4..8]);
+
+    var dst = await RoundTripAndReadAsync(src);
+    Assert.AreEqual(2, dst.PreMatl.Count);
+    Assert.AreEqual(2.5f, ((VsclSection) dst.PreMatl[0]).Scale);
+    CollectionAssert.AreEqual(new[] { 10, 20 }, ((RnodSection) dst.PreMatl[1]).Indices);
+    CollectionAssert.AreEqual(new[] { 0x12345678u }, dst.Materials);
+  }
 }
 

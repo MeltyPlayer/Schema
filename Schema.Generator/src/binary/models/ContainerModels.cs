@@ -173,7 +173,8 @@ public sealed record FixedExpectationModel(
     TextEncoding MagicEncoding = TextEncoding.Ascii,
     bool MagicNullTerminated = false,
     EquatableArray<byte> ExpectedBytes = default,
-    Endianness? StaticEndianness = null);
+    Endianness? StaticEndianness = null,
+    bool MagicReverseBytes = false);
 
 public sealed record ChunkMemberEntry(
     string MemberName,
@@ -226,7 +227,9 @@ public sealed record ChunksModel(
     bool HasValueTypeMismatchWithExplicitInterface = false,
     bool HasInaccessibleValueType = false,
     bool HasEndTagCollisionWithChunkCase = false,
-    bool HasMultipleChunkDefaults = false);
+    bool HasMultipleChunkDefaults = false,
+    bool ReverseBytes = false,
+    bool HasInvalidReverseBytes = false);
 
 public sealed record BinarySchemaContainer(
     EquatableArray<DiagnosticModel> DiagnosticModels,

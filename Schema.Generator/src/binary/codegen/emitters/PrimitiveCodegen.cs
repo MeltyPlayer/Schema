@@ -378,9 +378,25 @@ internal static class PrimitiveCodegen {
 
     if (exp.Kind == FixedExpectationKind.MAGIC_STRING &&
         exp.MagicEncoding is not (TextEncoding.Utf16 or TextEncoding.Utf32)) {
-      TryFormatUtf8Literal_(exp.MagicValue ?? "", exp.MagicNullTerminated, out utf8Literal);
+      if (exp.MagicReverseBytes) {
+        if (TryFormatUtf8BytesLiteral_(rawBytes, out utf8Literal)) {
+          return true;
+        }
+      } else {
+        TryFormatUtf8Literal_(exp.MagicValue ?? "", exp.MagicNullTerminated, out utf8Literal);
+      }
     }
     return true;
+  }
+
+  private static bool TryFormatUtf8BytesLiteral_(
+      byte[] rawBytes,
+      out string? utf8Literal) {
+    var chars = new char[rawBytes.Length];
+    for (var i = 0; i < rawBytes.Length; ++i) {
+      chars[i] = (char) rawBytes[i];
+    }
+    return TryFormatUtf8Literal_(new string(chars), nullTerm: false, out utf8Literal);
   }
 
   private static bool TryFormatUtf8Literal_(

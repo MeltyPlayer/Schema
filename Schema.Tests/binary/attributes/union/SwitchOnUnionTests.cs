@@ -1124,4 +1124,166 @@ internal class SwitchOnUnionTests {
         rangeWithoutSwitchTagOnWrite.Diagnostics,
         UnionValidator.INLINE_SWITCH_RANGE_WITHOUT_WRITABLE_TAG_RULE.DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestSwitchOnElementsPeekEndTagAndReverseBytesCodegenAndDiagnostics() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        public interface IPreMatlSection : IBinaryConvertible;
+
+        [BinarySchema]
+        public sealed partial class BwNodeSection : IBinaryConvertible {
+          [SwitchOnElements<string>(
+              TagCharCount = 4,
+              SizeType = IntegerType.UInt32,
+              EndTag = "MATL",
+              PeekEndTag = true,
+              ReverseBytes = true)]
+          [SwitchCase("VSCL", typeof(VsclPayload))]
+          public List<IPreMatlSection> PreMatl { get; } = [];
+
+          [Magic("MATL", ReverseBytes = true)]
+          public uint MatlSize { get; set; }
+        }
+
+        [BinarySchema]
+        public sealed partial class VsclPayload : IPreMatlSection {
+          public float Scale { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: variable (min 0x8 / 8 bytes)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: PreMatl (variable, IPreMatlSection[])<br/>
+        ///     - (indeterminate): Magic(&quot;MATL&quot;) (4 B, ASCII, reversed)<br/>
+        ///     - (indeterminate): MatlSize (4 B, U32)<br/>
+        /// </remarks>
+        public partial class BwNodeSection;
+
+        """,
+        """
+        using System;
+        using System.Collections.Generic;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class BwNodeSection {
+          public void Read(IBinaryReader br) {
+            {
+              this.PreMatl.Clear();
+              while (true) {
+                var _tagPos = br.Position;
+                var _tagKey = SchemaBinaryTagHelper.ReadPackedAsciiTag32(br, 4, true);
+                if (_tagKey == 0x4C54414Du) {
+                  br.Position = _tagPos;
+                  break;
+                }
+                IPreMatlSection _elem = default!;
+                var _chunkSize = br.ReadUInt32();
+                var _scopedEnd = br.BeginScopedRead((long) _chunkSize);
+                try {
+                  switch (_tagKey) {
+                    case 0x4C435356u: {
+                      var value = new VsclPayload();
+                      value.Read(br);
+                      _elem = value;
+                      break;
+                    }
+                    default: {
+                      var _tag = SchemaBinaryTagHelper.UnpackAsciiTag32(_tagKey);
+                      throw new InvalidOperationException("Unsupported inline switch tag '" + _tag + "' for member 'PreMatl'.");
+                    }
+                  }
+                }
+                finally {
+                  br.EndScopedRead();
+                  br.Position = _scopedEnd;
+                }
+                this.PreMatl.Add(_elem);
+              }
+            }
+            br.AssertBytes("LTAM"u8);
+            this.MatlSize = br.ReadUInt32();
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class BwNodeSection {
+          public void Write(IBinaryWriter bw) {
+            {
+              foreach (var _elem in this.PreMatl) {
+                switch (_elem) {
+                  case VsclPayload _typed: {
+                    SchemaBinaryTagHelper.WriteReversedString(bw, "VSCL", 4);
+                    var _sizePatch = bw.ReservePatch(IntegerType.UInt32);
+                    var _scopedStart = bw.GetAbsolutePosition();
+                    _typed.Write(bw);
+                    var _subSize = bw.GetAbsolutePosition() - _scopedStart;
+                    bw.ResolvePatch(_sizePatch, _subSize);
+                    break;
+                  }
+                  default: {
+                    throw new InvalidOperationException("Unsupported inline switch element '" + _elem + "' for member 'PreMatl'.");
+                  }
+                }
+              }
+            }
+            bw.WriteBytes("LTAM"u8);
+            bw.WriteUInt32(this.MatlSize);
+          }
+        }
+
+        """);
+
+    var diags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using System.Collections.Generic;
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        public sealed partial class BadPeekEndAndReverse : IBinaryConvertible {
+          [RUntilEof]
+          [SwitchOnElements<string>(TagCharCount = 4, PeekEndTag = true)]
+          [SwitchCase("VSCL", typeof(Item))]
+          public List<Item> MissingEndTag { get; } = [];
+
+          [SwitchOnElements<string>(TagCharCount = 4, SizeType = IntegerType.UInt32, EndTag = "MATL", EndTagIncludesSize = true, PeekEndTag = true)]
+          [SwitchCase("VSCL", typeof(Item))]
+          public List<Item> PeekEndWithSize { get; } = [];
+
+          [RUntilEof]
+          [SwitchOnElements(IntegerType.UInt32, ReverseBytes = true)]
+          [SwitchCase(1u, typeof(Item))]
+          public List<Item> ReverseInt { get; } = [];
+        }
+
+        [BinarySchema]
+        public sealed partial class Item : IBinaryConvertible { public byte V { get; set; } }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diags,
+        UnionValidator.INLINE_SWITCH_PEEK_END_TAG_REQUIRES_END_TAG_RULE.DiagnosticDescriptor,
+        UnionValidator.INLINE_SWITCH_PEEK_END_TAG_INCLUDES_SIZE_CONFLICT_RULE.DiagnosticDescriptor,
+        UnionValidator.INLINE_SWITCH_REVERSE_BYTES_REQUIRES_FIXED_STRING_TAG_RULE.DiagnosticDescriptor);
+  }
 }

@@ -258,6 +258,13 @@ internal static class SequenceMemberParser {
           Until = untilModel,
       };
     } else if (untilSentinelAttribute != null) {
+      var hasInvalidFirstMemberContext =
+          sequenceMemberType.SwitchOnElements != null ||
+          sequenceMemberType.PointersToElements != null ||
+          sequenceMemberType.NextOffset != null ||
+          sequenceMemberType.ScopedToNextOffset != null ||
+          (untilSentinelAttribute.FirstMemberOnly &&
+           sequenceMemberType.LengthSourceType != SequenceCountType.Unspecified);
       var sentinelTargetType = sequenceMemberType.PointersToElements is { } ptrsModel
           ? new IntegerMemberType(
               PrimitiveType: ptrsModel.PointerType.AsPrimitiveType(),
@@ -274,7 +281,11 @@ internal static class SequenceMemberParser {
           : sequenceMemberType.ElementType;
       var untilModel = UntilHelper.ParseUntilSentinelModel(
           untilSentinelAttribute,
-          sentinelTargetType);
+          sentinelTargetType,
+          elementTypeSymbol: seqTypeInfo.ElementTypeInfo.TypeSymbol,
+          parentContainerSymbol: containerTypeSymbol,
+          symbolCache: containerBetterSymbol.SymbolCache,
+          hasInvalidContext: hasInvalidFirstMemberContext);
       sequenceMemberType = sequenceMemberType with {
           LengthSourceType =
           sequenceMemberType.LengthSourceType == SequenceCountType.Unspecified

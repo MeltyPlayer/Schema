@@ -451,7 +451,11 @@ internal static class ChunksParser {
         HasValueTypeMismatchWithExplicitInterface: hasValueTypeMismatchWithExplicitInterface,
         HasInaccessibleValueType: hasInaccessibleValueType,
         HasEndTagCollisionWithChunkCase: hasEndTagCollisionWithChunkCase,
-        HasMultipleChunkDefaults: defaultCount > 1);
+        HasMultipleChunkDefaults: defaultCount > 1,
+        ReverseBytes: chunksAttr.ReverseBytes,
+        HasInvalidReverseBytes: chunksAttr.ReverseBytes &&
+                                (tagKind != SwitchTagKind.STRING ||
+                                 chunksAttr.TagCharCount == 0));
   }
 
   private static bool IsRawByteArraySymbol_(ITypeSymbol symbol)

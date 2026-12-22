@@ -131,5 +131,30 @@ public partial class MagicAndAssertBytesTests {
     };
     await BinarySchemaAssert.WritesAndReadsIdentically(value, Endianness.LittleEndian);
   }
+
+  [BinarySchema]
+  [Magic("NODE", ReverseBytes = true)]
+  public partial class ReversedMagicSpanBlock : IBinaryConvertible {
+    public uint Size { get; set; }
+  }
+
+  [Test]
+  public async Task TestReversedMagicBytesRoundTripAndWireOrder() {
+    var src = new ReversedMagicSpanBlock { Size = 42 };
+    var bw = new SchemaBinaryWriter(Endianness.BigEndian);
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    CollectionAssert.AreEqual(
+        new byte[] { (byte) 'E', (byte) 'D', (byte) 'O', (byte) 'N', 0, 0, 0, 42 },
+        bytes);
+
+    await BinarySchemaAssert.WritesAndReadsIdentically(src, Endianness.BigEndian);
+
+    // Verify Read fails when non-reversed "NODE" appears on wire.
+    var wrong = new byte[] { (byte) 'N', (byte) 'O', (byte) 'D', (byte) 'E', 0, 0, 0, 42 };
+    using var br = new SchemaBinaryReader(new MemoryStream(wrong), Endianness.BigEndian);
+    Assert.Catch<System.Exception>(() => br.ReadNew<ReversedMagicSpanBlock>());
+  }
 }
 

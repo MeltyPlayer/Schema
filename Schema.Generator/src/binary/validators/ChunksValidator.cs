@@ -119,6 +119,11 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
           $"{nameof(ChunkEntry<int, int>)} is only valid on {nameof(ChunkDefaultAttribute)}",
           $"Member '{{0}}' uses ChunkEntry<TTag, byte[]>, which is only valid with [{nameof(ChunkDefaultAttribute)}] and matching container TTag.");
 
+  public static readonly Rule CHUNKS_REVERSE_BYTES_REQUIRES_FIXED_STRING_TAG_RULE
+      = new(
+          $"{nameof(ChunksAttribute)}.{nameof(ChunksAttribute.ReverseBytes)} requires fixed-length string tags",
+          $"Container '{{0}}' sets {nameof(ChunksAttribute.ReverseBytes)} = true, which requires string tags with {nameof(ChunksAttribute.TagCharCount)} > 0.");
+
   public void Validate(IBetterSymbol<INamedTypeSymbol> containerSymbol) {
     if (!containerSymbol.HasAttribute<ChunksAttribute>() &&
         ChunksParser.HasIChunksInterface(containerSymbol.TypedSymbol)) {
@@ -140,6 +145,10 @@ public sealed class ChunksValidator : IContainerValidator, IValueMemberValidator
 
     if (chunks.HasInvalidEndTag) {
       containerSymbol.Report(CHUNKS_INVALID_END_TAG_RULE);
+    }
+
+    if (chunks.HasInvalidReverseBytes) {
+      containerSymbol.Report(CHUNKS_REVERSE_BYTES_REQUIRES_FIXED_STRING_TAG_RULE);
     }
 
     if (chunks.HasEndTagCollisionWithChunkCase) {

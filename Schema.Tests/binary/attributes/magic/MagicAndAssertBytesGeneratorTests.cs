@@ -237,5 +237,84 @@ internal class MagicAndAssertBytesGeneratorTests {
             .BINARY_SCHEMA_ATTRIBUTE_WITHOUT_BINARY_SCHEMA_RULE
             .DiagnosticDescriptor);
   }
+
+  [Test]
+  public void TestReverseBytesMagicCodegenAndDiagnostics() {
+    BinarySchemaTestUtil.AssertGenerated(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Magic("NODE", ReverseBytes = true)]
+        public sealed partial class ReversedNodeHeader : IBinaryConvertible {
+          public uint Size { get; set; }
+        }
+        """,
+        """
+        namespace foo.bar;
+
+        /// <remarks>
+        ///   Size: 0x8 (8 bytes)<br/>
+        ///<br/>
+        ///   Offsets:<br/>
+        ///     - 0x00: Magic(&quot;NODE&quot;) (4 B, ASCII, reversed)<br/>
+        ///     - 0x04: Size (4 B, U32)<br/>
+        /// </remarks>
+        public partial class ReversedNodeHeader {
+          public const int SCHEMA_SIZE = 0x8;
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class ReversedNodeHeader {
+          public void Read(IBinaryReader br) {
+            br.AssertBytes("EDON"u8);
+            this.Size = br.ReadUInt32();
+          }
+        }
+
+        """,
+        """
+        using System;
+        using schema.binary;
+
+        namespace foo.bar;
+
+        public partial class ReversedNodeHeader {
+          public void Write(IBinaryWriter bw) {
+            bw.WriteBytes("EDON"u8);
+            bw.WriteUInt32(this.Size);
+          }
+        }
+
+        """);
+
+    var diags = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Magic("BAD", NullTerminated = true, ReverseBytes = true)]
+        public sealed partial class BadReversedMagic : IBinaryConvertible {
+          [Magic("U16", Encoding = TextEncoding.Utf16, ReverseBytes = true)]
+          public uint Value { get; set; }
+        }
+        """);
+    BinarySchemaTestUtil.AssertDiagnostics(
+        diags,
+        MagicValidator.MAGIC_REVERSE_BYTES_INVALID_RULE.DiagnosticDescriptor,
+        MagicValidator.MAGIC_REVERSE_BYTES_INVALID_RULE.DiagnosticDescriptor);
+  }
 }
 

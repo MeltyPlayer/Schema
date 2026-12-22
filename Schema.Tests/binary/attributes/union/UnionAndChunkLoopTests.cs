@@ -500,6 +500,27 @@ internal class UnionAndChunkLoopTests {
     Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_DEFAULT_REQUIRES_SIZE_TYPE_RULE.DiagnosticDescriptor.Id));
     Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_BYTE_ARRAY_REQUIRES_SIZE_TYPE_RULE.DiagnosticDescriptor.Id));
     Assert.That(ids, Does.Contain(ChunksValidator.CHUNK_ENTRY_ONLY_VALID_ON_DEFAULT_RULE.DiagnosticDescriptor.Id));
+
+    var reverseInvalid = BinarySchemaTestUtil.GetAllDiagnostics(
+        """
+        using schema.binary;
+        using schema.binary.attributes;
+
+        namespace foo.bar;
+
+        [BinarySchema]
+        [Chunks(IntegerType.UInt32, SizeType = IntegerType.UInt32, ReverseBytes = true)]
+        public partial class BadReverseChunks : IBinaryConvertible {
+          [ChunkCase(1u)]
+          public Pair? Head { get; set; }
+        }
+
+        [BinarySchema]
+        public partial class Pair : IBinaryConvertible { public int A { get; set; } }
+        """);
+    Assert.That(
+        reverseInvalid.Select(d => d.Id),
+        Does.Contain(ChunksValidator.CHUNKS_REVERSE_BYTES_REQUIRES_FIXED_STRING_TAG_RULE.DiagnosticDescriptor.Id));
   }
 }
 

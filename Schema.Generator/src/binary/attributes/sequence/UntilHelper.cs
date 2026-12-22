@@ -76,11 +76,89 @@ public static class UntilHelper {
 
   public static UntilModel ParseUntilSentinelModel(
       UntilSentinelAttribute untilSentinelAttribute,
-      IMemberType elementMemberType) {
+      IMemberType elementMemberType,
+      ITypeSymbol? elementTypeSymbol = null,
+      INamedTypeSymbol? parentContainerSymbol = null,
+      BetterSymbolCache? symbolCache = null,
+      bool hasInvalidContext = false) {
+    if (!untilSentinelAttribute.FirstMemberOnly) {
+      TryFormatSentinelLiteral(
+          untilSentinelAttribute.SentinelValue,
+          elementMemberType,
+          out var sentinelLiteral,
+          out _);
+
+      return new UntilModel(
+          IsPredicate: false,
+          PredicateName: null,
+          IsPredicateStatic: false,
+          IsPredicateByIn: false,
+          SentinelLiteral: sentinelLiteral,
+          IncludeTerminator: untilSentinelAttribute.IncludeTerminator,
+          TerminatorName: null,
+          IsTerminatorStatic: false,
+          IsTerminatorMethod: false);
+    }
+
+    if (untilSentinelAttribute.IncludeTerminator) {
+      return new UntilModel(
+          IsPredicate: false,
+          PredicateName: null,
+          IsPredicateStatic: false,
+          IsPredicateByIn: false,
+          SentinelLiteral: null,
+          IncludeTerminator: true,
+          TerminatorName: null,
+          IsTerminatorStatic: false,
+          IsTerminatorMethod: false,
+          FirstMemberOnly: true,
+          FirstMemberStatus: FirstMemberOnlyStatus.INCLUDE_TERMINATOR_CONFLICT);
+    }
+
+    if (hasInvalidContext) {
+      return new UntilModel(
+          IsPredicate: false,
+          PredicateName: null,
+          IsPredicateStatic: false,
+          IsPredicateByIn: false,
+          SentinelLiteral: null,
+          IncludeTerminator: false,
+          TerminatorName: null,
+          IsTerminatorStatic: false,
+          IsTerminatorMethod: false,
+          FirstMemberOnly: true,
+          FirstMemberStatus: FirstMemberOnlyStatus.INVALID_CONTEXT);
+    }
+
+    var firstStatus = FirstMemberOnlyStatus.REQUIRES_BINARY_SCHEMA_ELEMENT;
+    if (elementTypeSymbol == null ||
+        parentContainerSymbol == null ||
+        symbolCache == null ||
+        !TryResolveFirstMemberOfElement(
+            parentContainerSymbol,
+            elementTypeSymbol,
+            symbolCache,
+            out var firstMemberType,
+            out var firstMemberEndianness,
+            out firstStatus)) {
+      return new UntilModel(
+          IsPredicate: false,
+          PredicateName: null,
+          IsPredicateStatic: false,
+          IsPredicateByIn: false,
+          SentinelLiteral: null,
+          IncludeTerminator: false,
+          TerminatorName: null,
+          IsTerminatorStatic: false,
+          IsTerminatorMethod: false,
+          FirstMemberOnly: true,
+          FirstMemberStatus: firstStatus);
+    }
+
     TryFormatSentinelLiteral(
         untilSentinelAttribute.SentinelValue,
-        elementMemberType,
-        out var sentinelLiteral,
+        firstMemberType!,
+        out var firstSentinelLiteral,
         out _);
 
     return new UntilModel(
@@ -88,11 +166,198 @@ public static class UntilHelper {
         PredicateName: null,
         IsPredicateStatic: false,
         IsPredicateByIn: false,
-        SentinelLiteral: sentinelLiteral,
-        IncludeTerminator: untilSentinelAttribute.IncludeTerminator,
+        SentinelLiteral: firstSentinelLiteral,
+        IncludeTerminator: false,
         TerminatorName: null,
         IsTerminatorStatic: false,
-        IsTerminatorMethod: false);
+        IsTerminatorMethod: false,
+        FirstMemberOnly: true,
+        FirstMemberType: firstMemberType,
+        FirstMemberEndianness: firstMemberEndianness,
+        FirstMemberStatus: FirstMemberOnlyStatus.OK);
+  }
+
+  public static bool TryResolveFirstMemberOfElement(
+      INamedTypeSymbol parentContainerSymbol,
+      ITypeSymbol elementTypeSymbol,
+      BetterSymbolCache symbolCache,
+      out IMemberType? firstMemberType,
+      out Endianness? effectiveEndianness,
+      out FirstMemberOnlyStatus status) {
+    firstMemberType = null;
+    effectiveEndianness = null;
+
+    var unwrappedElem = elementTypeSymbol.AsNonNullable() as INamedTypeSymbol;
+    if (unwrappedElem == null ||
+        !unwrappedElem.HasAttribute<BinarySchemaAttribute>() ||
+        unwrappedElem.HasAttribute<BitFieldSchemaAttribute>()) {
+      status = FirstMemberOnlyStatus.REQUIRES_BINARY_SCHEMA_ELEMENT;
+      return false;
+    }
+
+    var elemBetter = symbolCache.FromType(unwrappedElem);
+    if (unwrappedElem.HasAttribute<MagicAttribute>() ||
+        unwrappedElem.HasAttribute<AssertBytesAttribute>() ||
+        unwrappedElem.HasAttribute<PadStartAttribute>() ||
+        unwrappedElem.HasAttribute<AlignStartAttribute>() ||
+        unwrappedElem.HasAttribute<ChunksAttribute>() ||
+        unwrappedElem.HasAttribute<StreamTransformAttribute>() ||
+        unwrappedElem.HasAttribute<SelectStreamTransformAttribute>()) {
+      status = FirstMemberOnlyStatus.CONTAINER_UNSUPPORTED;
+      return false;
+    }
+
+    if (unwrappedElem.HasAttribute<BomEndiannessAttribute>() ||
+        elemBetter.GetAttribute<EndiannessAttribute>()?.IsDynamic == true) {
+      status = FirstMemberOnlyStatus.DYNAMIC_ENDIANNESS;
+      return false;
+    }
+
+    var containerEndianness =
+        elemBetter.GetAttribute<EndiannessAttribute>() is { IsDynamic: false } ce
+            ? ce.Endianness
+            : (Endianness?) null;
+
+    var preReadNew = ReadNewParser.AnalyzePreMemberParse(unwrappedElem);
+    var parsedMembers = TypeInfoParser.Instance.ParseMembers(
+        unwrappedElem,
+        preReadNew.TreatInitOnlyAsWritable,
+        preReadNew.CtorCandidateMemberNames);
+    var switchTagNames = SwitchTagParser.CollectSwitchTagMemberNames(unwrappedElem);
+    unwrappedElem.IsChild(out var elemParentSymbol);
+    var primaryCtorInjectedParams = DiConstructorParser.GetPrimaryCtorInjectedParams(unwrappedElem);
+
+    foreach (var parsedMember in parsedMembers) {
+      var (parseStatus, memberSymbol, _, memberTypeInfo) = parsedMember;
+      if (parseStatus == TypeInfoParser.ParseStatus.NOT_A_FIELD_OR_PROPERTY_OR_METHOD) {
+        continue;
+      }
+
+      if (memberSymbol is IPropertySymbol { IsIndexer: true }) {
+        continue;
+      }
+
+      var memberBetter = elemBetter.GetMember(memberSymbol);
+      if (memberSymbol is IMethodSymbol) {
+        if (memberBetter.HasAttribute<RLogicAttribute>() ||
+            memberBetter.HasAttribute<WLogicAttribute>()) {
+          status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+          return false;
+        }
+        continue;
+      }
+
+      if (memberBetter.HasAttribute<IgnoreAttribute>()) {
+        continue;
+      }
+
+      if (memberSymbol.HasAttribute<InjectFromContextAttribute>() ||
+          (memberSymbol is IPropertySymbol { SetMethod.IsInitOnly: true } &&
+           primaryCtorInjectedParams.ContainsKey(memberSymbol.Name)) ||
+          memberBetter.HasAttribute<SwitchTagAttribute>() ||
+          switchTagNames.Contains(memberSymbol.Name) ||
+          (memberSymbol.Name == nameof(IChildOf<IBinaryConvertible>.Parent) &&
+           elemParentSymbol != null) ||
+          (unwrappedElem.IsIndexed() && memberSymbol.Name == nameof(IIndexed.Index))) {
+        status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+        return false;
+      }
+
+      if (parseStatus == TypeInfoParser.ParseStatus.NOT_IMPLEMENTED ||
+          memberTypeInfo == null ||
+          memberTypeInfo.IsNullable ||
+          memberBetter.HasAttribute<MagicAttribute>() ||
+          memberBetter.HasAttribute<AssertBytesAttribute>() ||
+          memberBetter.HasAttribute<PadStartAttribute>() ||
+          memberBetter.HasAttribute<AlignStartAttribute>() ||
+          memberBetter.HasAttribute<SkipToPositionAttribute>() ||
+          memberBetter.HasAttribute<FixedSizeAttribute>() ||
+          memberBetter.HasAttribute<RPositionAttribute>() ||
+          memberBetter.HasAttribute<NullIfAttribute>() ||
+          memberBetter.HasAttribute<RIfAttribute>() ||
+          memberBetter.HasAttribute<RIfFlagAttribute>() ||
+          memberBetter.HasAttribute<RIfNotFlagAttribute>() ||
+          memberBetter.HasAttribute<RIfRemainingBytesAtLeastAttribute>() ||
+          memberBetter.HasAttribute<RAtPointerAttribute>() ||
+          memberBetter.HasAttribute<RAtPointerOrNullAttribute>() ||
+          memberBetter.HasAttribute<WDeferToAttribute>() ||
+          memberBetter.HasAttribute<WPointerToAttribute>() ||
+          memberBetter.HasAttribute<WPointerToOrNullAttribute>() ||
+          memberBetter.HasAttribute<WPointerToLabelAttribute>() ||
+          memberBetter.HasAttribute<WPointerToLabelOrNullAttribute>() ||
+          memberBetter.HasAttribute<WPointerToDeferredAttribute>() ||
+          memberBetter.HasAttribute<WPointerToDeferredOrNullAttribute>() ||
+          memberBetter.HasAttribute<WSizeOfMemberAttribute>() ||
+          memberBetter.HasAttribute<WSizeOfStreamAttribute>() ||
+          memberBetter.HasAttribute<WSizeOfBasePositionScopeAttribute>() ||
+          memberBetter.HasAttribute<SwitchOnAttribute>() ||
+          memberSymbol.HasAttribute<BinaryConverterAttribute>() ||
+          memberSymbol.HasAttribute<StreamTransformAttribute>() ||
+          memberSymbol.HasAttribute<SelectStreamTransformAttribute>()) {
+        status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+        return false;
+      }
+
+      if (memberBetter.GetAttribute<EndiannessAttribute>() is { } me) {
+        if (me.IsDynamic) {
+          status = FirstMemberOnlyStatus.DYNAMIC_ENDIANNESS;
+          return false;
+        }
+        effectiveEndianness = me.Endianness;
+      } else {
+        effectiveEndianness = containerEndianness;
+      }
+
+      var boundAttributes = new BoundMemberAttributes(elemBetter, memberBetter);
+      var parsedType = MemberReferenceUtil.WrapTypeInfoWithMemberType(
+          memberTypeInfo,
+          parentContainerSymbol,
+          symbolCache);
+      parsedType = PrimitiveMemberParser.ParseOuterAttributes(
+          memberBetter,
+          memberTypeInfo,
+          parsedType,
+          boundAttributes);
+      parsedType = StringMemberParser.ParseString(
+          memberBetter,
+          parsedType,
+          boundAttributes);
+      parsedType = PrimitiveMemberParser.ApplyElementFormats(
+          memberBetter,
+          memberTypeInfo,
+          parsedType,
+          elemBetter);
+
+      if (parsedType.IsNullable) {
+        status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+        return false;
+      }
+
+      if (parsedType is IStringType strType) {
+        if (strType.LengthSourceType is not (StringCountType.Const
+                                          or StringCountType.ImmediateValue
+                                          or StringCountType.NullTerminated
+                                          or StringCountType.TerminatedBy)) {
+          status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+          return false;
+        }
+        firstMemberType = strType;
+        status = FirstMemberOnlyStatus.OK;
+        return true;
+      }
+
+      if (parsedType is IPrimitiveMemberType primType) {
+        firstMemberType = primType;
+        status = FirstMemberOnlyStatus.OK;
+        return true;
+      }
+
+      status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+      return false;
+    }
+
+    status = FirstMemberOnlyStatus.MEMBER_UNSUPPORTED;
+    return false;
   }
 
   public static bool TryResolvePredicate(

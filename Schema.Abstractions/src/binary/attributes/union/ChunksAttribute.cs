@@ -56,6 +56,12 @@ public class ChunksAttribute : Attribute {
   public uint Align { get; set; } = 1;
 
   /// <summary>
+  ///   When <see langword="true"/> with a fixed-length string tag (<see cref="TagCharCount"/> &gt; 0),
+  ///   reverses the wire bytes of each read/written tag (for endian-swapped 4CC chunk tags).
+  /// </summary>
+  public bool ReverseBytes { get; set; } = false;
+
+  /// <summary>
   ///   Optional common base/interface type exposed via <see cref="IChunks{TTag, TValueBase}"/>.
   ///   When omitted, the generator infers the most specific shared base type or interface.
   /// </summary>

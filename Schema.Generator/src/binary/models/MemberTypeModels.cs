@@ -139,7 +139,12 @@ public sealed record SwitchOnElementsModel(
     bool HasOverlappingTagRanges = false,
     bool HasPeekTagWithSizeType = false,
     bool HasPeekTagWithNullCase = false,
-    bool HasRangeWithoutWritableTagOnWrite = false);
+    bool HasRangeWithoutWritableTagOnWrite = false,
+    bool PeekEndTag = false,
+    bool ReverseBytes = false,
+    bool HasPeekEndTagWithoutEndTag = false,
+    bool HasPeekEndTagWithEndTagIncludesSize = false,
+    bool HasInvalidReverseBytes = false);
 
 public sealed record UnionCaseModel(
     string TagLiteral,
@@ -463,6 +468,16 @@ public sealed record SequenceMemberType(
     bool IsStructOfArrays = false,
     NextOffsetModel? NextOffset = null) : ISequenceMemberType;
 
+public enum FirstMemberOnlyStatus {
+  OK,
+  INCLUDE_TERMINATOR_CONFLICT,
+  INVALID_CONTEXT,
+  REQUIRES_BINARY_SCHEMA_ELEMENT,
+  CONTAINER_UNSUPPORTED,
+  MEMBER_UNSUPPORTED,
+  DYNAMIC_ENDIANNESS,
+}
+
 public sealed record UntilModel(
     bool IsPredicate,
     string? PredicateName,
@@ -472,7 +487,11 @@ public sealed record UntilModel(
     bool IncludeTerminator,
     string? TerminatorName,
     bool IsTerminatorStatic,
-    bool IsTerminatorMethod);
+    bool IsTerminatorMethod,
+    bool FirstMemberOnly = false,
+    IMemberType? FirstMemberType = null,
+    Endianness? FirstMemberEndianness = null,
+    FirstMemberOnlyStatus FirstMemberStatus = FirstMemberOnlyStatus.OK);
 
 public interface ITupleMemberType : IMemberType {
   string NonNullableQualifiedName { get; }

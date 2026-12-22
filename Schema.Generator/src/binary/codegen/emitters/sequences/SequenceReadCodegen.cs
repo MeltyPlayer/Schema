@@ -495,13 +495,36 @@ internal static class SequenceReadCodegen {
         arrayType.ElementAlignStart,
         READER_,
         target.SelfAccessor);
+    var targetPrefix = CodegenFormatting.GetTargetPrefix(target.SelfAccessor);
+    if (until.FirstMemberOnly && until.FirstMemberType is { } firstMemberType) {
+      sw.WriteLine($"var _elemStart = {READER_}.Position;");
+      if (until.FirstMemberEndianness is { } firstEnd) {
+        sw.WriteLine($"{READER_}.PushMemberEndianness(Endianness.{firstEnd});");
+      }
+      if (ElementCodegen.TryEmitReadScalarExpr(
+              sw,
+              firstMemberType,
+              out var firstReadExpr,
+              targetPrefix)) {
+        sw.WriteLine($"var _first = {firstReadExpr};");
+      }
+      if (until.FirstMemberEndianness != null) {
+        sw.WriteLine($"{READER_}.PopEndianness();");
+      }
+      var firstCondExpr = CodegenFormatting.FormatUntilCondition(until, "_first");
+      sw.EnterBlock($"if ({firstCondExpr})");
+      sw.WriteLine("break;");
+      sw.ExitBlock();
+      sw.WriteLine($"{READER_}.Position = _elemStart;");
+    }
+
     ElementCodegen.EmitReadElementToLocal(
         sw,
         target.ElementType,
         arrayType.ElementNonNullableQualifiedName,
         "e",
         indexExpr: isIndexed ? "i++" : null,
-        targetPrefix: CodegenFormatting.GetTargetPrefix(target.SelfAccessor));
+        targetPrefix: targetPrefix);
     SequenceCodegen.EmitElementAlign(
         sw,
         arrayType.ElementAlignEnd,
@@ -509,17 +532,21 @@ internal static class SequenceReadCodegen {
         target.SelfAccessor,
         guardNotEof: true);
 
-    var condExpr = CodegenFormatting.FormatUntilCondition(until, "e");
-    if (until.IncludeTerminator) {
+    if (until.FirstMemberOnly) {
       sw.WriteLine($"{listTarget}.Add(e);");
-      sw.EnterBlock($"if ({condExpr})");
-      sw.WriteLine("break;");
-      sw.ExitBlock();
     } else {
-      sw.EnterBlock($"if ({condExpr})");
-      sw.WriteLine("break;");
-      sw.ExitBlock();
-      sw.WriteLine($"{listTarget}.Add(e);");
+      var condExpr = CodegenFormatting.FormatUntilCondition(until, "e");
+      if (until.IncludeTerminator) {
+        sw.WriteLine($"{listTarget}.Add(e);");
+        sw.EnterBlock($"if ({condExpr})");
+        sw.WriteLine("break;");
+        sw.ExitBlock();
+      } else {
+        sw.EnterBlock($"if ({condExpr})");
+        sw.WriteLine("break;");
+        sw.ExitBlock();
+        sw.WriteLine($"{listTarget}.Add(e);");
+      }
     }
     sw.ExitBlock();
 

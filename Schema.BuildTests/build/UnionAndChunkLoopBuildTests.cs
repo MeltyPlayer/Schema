@@ -644,5 +644,38 @@ public partial class UnionAndChunkLoopBuildTests {
     Assert.AreEqual(9, unboxed.Items[0].Left);
     await BinarySchemaAssert.WritesAndReadsIdentically(unboxed);
   }
+
+  [BinarySchema]
+  [Chunks(typeof(string), SizeType = IntegerType.UInt32, TagCharCount = 4, ReverseBytes = true)]
+  public partial class ReversedChunksDoc : IBinaryConvertible {
+    [ChunkCase("HEAD")]
+    public partial PairPayload? Header { get; }
+
+    [ChunkDefault]
+    public partial IReadOnlyList<ChunkEntry<string, byte[]>> Unknowns { get; }
+  }
+
+  [Test]
+  public async Task TestReversedChunksRoundTripAndWireOrder() {
+    var src = new ReversedChunksDoc();
+    src.SetHeader(new PairPayload { Left = 3, Right = 7 });
+    src.AddUnknowns("TEST", [0xAA, 0xBB]);
+
+    var bw = new SchemaBinaryWriter();
+    src.Write(bw);
+    var bytes = await BinarySchemaAssert.GetEndianBinaryWriterBytes(bw);
+
+    // "HEAD" written as "DAEH", "TEST" written as "TSET"
+    CollectionAssert.AreEqual(
+        new byte[] { (byte) 'D', (byte) 'A', (byte) 'E', (byte) 'H' },
+        bytes[..4]);
+
+    using var br = new SchemaBinaryReader(new MemoryStream(bytes));
+    var dst = br.ReadNew<ReversedChunksDoc>();
+    Assert.AreEqual(new PairPayload { Left = 3, Right = 7 }, dst.Header);
+    Assert.AreEqual(1, dst.Unknowns.Count);
+    Assert.AreEqual("TEST", dst.Unknowns[0].Tag);
+    CollectionAssert.AreEqual(new byte[] { 0xAA, 0xBB }, dst.Unknowns[0].Value);
+  }
 }
 

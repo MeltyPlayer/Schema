@@ -572,7 +572,8 @@ public class BinarySchemaContainerParser : IBinarySchemaContainerParser {
               MagicValue: magic.Value,
               MagicEncoding: magic.Encoding,
               MagicNullTerminated: magic.NullTerminated,
-              StaticEndianness: staticEndianness));
+              StaticEndianness: staticEndianness,
+              MagicReverseBytes: magic.ReverseBytes));
           break;
         case AssertBytesAttribute assertBytes:
           list.Add(new FixedExpectationModel(

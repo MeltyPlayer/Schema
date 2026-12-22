@@ -69,6 +69,24 @@ public sealed class UntilValidator : IValueMemberValidator {
               $"{nameof(UntilSentinelAttribute)} value is out of range for element type",
               $"Member '{{0}}' has an [{nameof(UntilSentinelAttribute)}] value that overflows the range of the sequence element type.");
 
+  public static readonly Rule
+      UNTIL_FIRST_MEMBER_ONLY_INCLUDE_TERMINATOR_CONFLICT_RULE
+          = new(
+              $"{nameof(UntilSentinelAttribute)}.{nameof(UntilSentinelAttribute.FirstMemberOnly)} cannot combine with {nameof(UntilSentinelAttribute.IncludeTerminator)}",
+              $"Member '{{0}}' cannot set {nameof(UntilSentinelAttribute.FirstMemberOnly)} = true together with {nameof(UntilSentinelAttribute.IncludeTerminator)} = true.");
+
+  public static readonly Rule
+      UNTIL_FIRST_MEMBER_ONLY_INVALID_CONTEXT_RULE
+          = new(
+              $"{nameof(UntilSentinelAttribute)}.{nameof(UntilSentinelAttribute.FirstMemberOnly)} cannot combine with switch/pointer/next-offset/length attributes",
+              $"Member '{{0}}' sets {nameof(UntilSentinelAttribute.FirstMemberOnly)} = true, which cannot combine with [{nameof(SwitchOnElementsAttribute)}], [{nameof(RPointersToElementsAttribute)}], [{nameof(RNextOffsetAttribute)}], [{nameof(RScopedToNextOffsetAttribute)}], or other length attributes.");
+
+  public static readonly Rule
+      UNTIL_FIRST_MEMBER_ONLY_INCOMPATIBLE_ELEMENT_RULE
+          = new(
+              $"{nameof(UntilSentinelAttribute)}.{nameof(UntilSentinelAttribute.FirstMemberOnly)} requires compatible [{nameof(BinarySchemaAttribute)}] element",
+              $"Member '{{0}}' sets {nameof(UntilSentinelAttribute.FirstMemberOnly)} = true, which requires a [{nameof(BinarySchemaAttribute)}] element whose first serialized member is an unconditional non-nullable primitive, enum, or fixed/delimited string.");
+
   public void Validate(IBetterSymbol memberSymbol,
                        ITypeInfo? typeInfo,
                        ISchemaValueMember valueMember,
@@ -148,8 +166,37 @@ public sealed class UntilValidator : IValueMemberValidator {
             false, false, false, default, "", false, default, default, null, null)
         : sequenceMemberType.ElementType;
 
+    if (untilSentinelAttribute!.FirstMemberOnly) {
+      var untilModel = sequenceMemberType.Until;
+      if (untilSentinelAttribute.IncludeTerminator ||
+          untilModel is {
+              FirstMemberStatus: FirstMemberOnlyStatus.INCLUDE_TERMINATOR_CONFLICT
+          }) {
+        memberSymbol.Report(
+            UNTIL_FIRST_MEMBER_ONLY_INCLUDE_TERMINATOR_CONFLICT_RULE);
+        return;
+      }
+
+      if (untilModel is { FirstMemberStatus: FirstMemberOnlyStatus.INVALID_CONTEXT } ||
+          sequenceMemberType.PointersToElements != null ||
+          sequenceMemberType.SwitchOnElements != null ||
+          sequenceMemberType.NextOffset != null ||
+          sequenceMemberType.ScopedToNextOffset != null) {
+        memberSymbol.Report(UNTIL_FIRST_MEMBER_ONLY_INVALID_CONTEXT_RULE);
+        return;
+      }
+
+      if (untilModel?.FirstMemberType == null ||
+          untilModel.FirstMemberStatus != FirstMemberOnlyStatus.OK) {
+        memberSymbol.Report(UNTIL_FIRST_MEMBER_ONLY_INCOMPATIBLE_ELEMENT_RULE);
+        return;
+      }
+
+      sentinelTargetType = untilModel.FirstMemberType;
+    }
+
     if (!UntilHelper.TryFormatSentinelLiteral(
-            untilSentinelAttribute!.SentinelValue,
+            untilSentinelAttribute.SentinelValue,
             sentinelTargetType,
             out _,
             out var sentinelStatus)) {
